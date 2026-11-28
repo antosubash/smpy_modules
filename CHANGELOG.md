@@ -7,6 +7,12 @@ name the module they affect.
 
 ### Added
 
+- **news: include `slug` on public `GET /api/news/categories` items** (#486).
+  Each item now returns `{category, slug, count}` using the stored category slug
+  (falling back to `slugify(name)` for free-text categories without a category
+  row), so hosts can link directly to `/<prefix>/category/<slug>` even when a
+  category has a custom or renamed slug.
+
 - **news: reusable public metadata** (#446). `ArticleHead`, `ArchiveHead`, their
   prop types and `safeJsonLd` are exported from `@simple-module-py/news` so host
   page replacements keep the stock metadata and JSON-LD escaping.

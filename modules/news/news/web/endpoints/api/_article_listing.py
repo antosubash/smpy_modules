@@ -154,7 +154,7 @@ async def list_categories(
 ) -> CategoryListResponse:
     """Counts per category, for the filter pills and the public feed block.
 
-    Deliberately still the narrow ``{category, count}`` shape. The richer
+    Deliberately still the narrow ``{category, slug, count}`` shape. The richer
     management view lives at ``/categories/manage`` so this published,
     anonymously-readable contract does not change under its consumers.
     """

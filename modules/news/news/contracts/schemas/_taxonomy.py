@@ -22,6 +22,7 @@ TagName = Annotated[str, _trimmed(MAX_TAG_LEN)]
 
 class CategoryCount(BaseModel):
     category: str
+    slug: str
     count: int
 
 

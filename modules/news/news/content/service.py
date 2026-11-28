@@ -21,9 +21,10 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from news.content import card, query_filters
+from news.content.slugify import slugify
 from news.content.taxonomy import tag_service
 from news.contracts.schemas import ArticleRead, CategoryCount
-from news.core.constants import DEFAULT_LIMIT, MAX_LIMIT
+from news.core.constants import DEFAULT_LIMIT, MAX_CATEGORY_LEN, MAX_LIMIT
 from news.models import (
     NOT_TRASHED,
     NewsArticle,
@@ -168,16 +169,23 @@ async def list_categories(
     every ordered one, rather than vanishing from the filter bar.
     """
     stmt = (
-        select(NewsArticle.category, func.count(), NewsCategory.position)
+        select(NewsArticle.category, func.count(), NewsCategory.position, NewsCategory.slug)
         .select_from(NewsArticle)
         .outerjoin(NewsCategory, NewsCategory.name == NewsArticle.category)
         .where(NOT_TRASHED, NewsArticle.category != "")
-        .group_by(NewsArticle.category, NewsCategory.position)
+        .group_by(NewsArticle.category, NewsCategory.position, NewsCategory.slug)
         .order_by(NewsCategory.position.nullslast(), NewsArticle.category)
     )
     stmt = query_filters.visible(stmt, include_drafts=include_drafts)
     rows = (await db.execute(stmt)).all()
-    return [CategoryCount(category=name, count=int(count)) for name, count, _ in rows]
+    return [
+        CategoryCount(
+            category=name,
+            slug=slug or slugify(name, max_length=MAX_CATEGORY_LEN),
+            count=int(count),
+        )
+        for name, count, _, slug in rows
+    ]
 
 
 async def get_read(
