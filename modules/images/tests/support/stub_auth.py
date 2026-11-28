@@ -61,4 +61,10 @@ class HeaderAuthMiddleware(BaseHTTPMiddleware):
                 scopes=None,
             )
             request.state.resolved_permissions = perms
+            if (
+                request.headers.get("X-Tenant-ID")
+                or request.headers.get(TEST_TENANT_HEADER)
+                or getattr(request.state, "tenant_id", None)
+            ):
+                request.state.tenant_role = "member"
         return await call_next(request)
