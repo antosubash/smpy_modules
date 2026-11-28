@@ -87,7 +87,8 @@ def test_install_idempotent_on_each_logger():
 
 
 def test_rate_limit_logger_name_exists():
-    from simple_module_hosting import _observability, _rate_limit
+    from simple_module_hosting.observability import _observability
+    from simple_module_hosting.rate_limit import _rate_limit
 
     assert _rate_limit.logger.name in log_redact.LOGGERS
     assert _observability._request_logger.name in log_redact.LOGGERS
