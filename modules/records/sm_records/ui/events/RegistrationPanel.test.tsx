@@ -2,59 +2,19 @@
 import { updateI18n } from '@simple-module-py/i18n';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import {
-  definition,
-  field,
   input,
   send,
   server,
 } from '../components/public_submissions/form/record-form-test-support';
 import { click, mount, settle, setValue } from '../page-tests/test-dom';
 import { loadCatalogue } from '../utils/PageLocale';
+import { open, props, SLUG, view } from './registration-panel-test-support';
 
 vi.mock('../components/public_submissions/form/CaptchaWidget', () => ({
   CaptchaWidget: () => null,
 }));
 const { default: RegistrationPanel } = await import('./RegistrationPanel');
 
-const EID = '3f1c2a52-0000-4000-8000-000000000001';
-const props = { typeKey: 'regs', eventId: EID, occurrenceKey: EID, locale: 'en' };
-const info = {
-  title: 'Open day',
-  when_text: 'Wed 1 Jul, 10:00',
-  venue_name: 'Hall',
-  address: null,
-};
-const open = (over: Record<string, unknown> = {}) => ({
-  availability: {
-    state: 'open',
-    seats_left: null,
-    few_left: false,
-    opens_at: null,
-    closes_at: null,
-  },
-  event: info,
-  definition: {
-    ...definition({ kind: 'registration' as never, double_opt_in: true } as never),
-    fields: [
-      field('sm_name', 'text', { required: true }),
-      field('sm_email', 'email', { required: true }),
-    ],
-    consent: null,
-  },
-  ...over,
-});
-const view = (state: string, extra: Record<string, unknown> = {}) => ({
-  availability: {
-    state,
-    seats_left: null,
-    few_left: false,
-    opens_at: null,
-    closes_at: null,
-    ...extra,
-  },
-  event: info,
-  definition: null,
-});
 const text = () => document.body.textContent ?? '';
 
 beforeAll(() => loadCatalogue('de'));
@@ -78,7 +38,7 @@ it('asks the provider route for the event and occurrence, and posts the token wi
   const v = await mount(<RegistrationPanel {...props} />);
   await settle();
   expect(calls[0]?.url).toBe(
-    `/api/records/submissions/regs/registration?event=${EID}&occurrence=${EID}&locale=en`,
+    `/api/records/submissions/regs/registration?calendar=public&event=${SLUG}&occurrence=&locale=en`,
   );
   expect(text()).toContain('Open day');
   expect(text()).toContain('Wed 1 Jul, 10:00');
@@ -87,7 +47,7 @@ it('asks the provider route for the event and occurrence, and posts the token wi
   const body = JSON.parse(String(calls[1]?.init?.body));
   expect(calls[1]?.url).toBe('/api/records/submissions/regs/submit');
   expect(body.token).toBe('tok-1');
-  expect(JSON.stringify(body)).not.toContain(EID);
+  expect(JSON.stringify(body)).not.toContain(SLUG);
   expect(Object.keys(body).filter((k) => /event|occurrence/.test(k))).toEqual([]);
   await v.unmount();
 });

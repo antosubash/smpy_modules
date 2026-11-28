@@ -32,6 +32,7 @@ EXPECTED = [
     "describe",
     "release",
     "release_target",
+    "resolve_public",
     "seat_holders",
     "summaries",
     "format_instant",

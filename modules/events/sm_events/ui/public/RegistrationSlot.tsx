@@ -29,7 +29,7 @@ export function RegistrationSlot({ registration, locale }: Props) {
     );
   }
   if (registration.mode !== 'builtin' || !registration.target || !Panel) return null;
-  const key = registration.occurrence_key;
+  const key = registration.occurrence;
   if (key === null) {
     if (registration.upcoming.length === 0) return null;
     return (
@@ -57,8 +57,9 @@ export function RegistrationSlot({ registration, locale }: Props) {
     <PluginBoundary name={`${registration.provider}/public-registration`} fallback={null}>
       <Panel
         typeKey={registration.target}
-        eventId={key.split(':')[0] ?? ''}
-        occurrenceKey={key}
+        calendarSlug={registration.calendar_slug ?? ''}
+        eventSlug={registration.event_slug ?? ''}
+        occurrence={key}
         locale={locale}
       />
     </PluginBoundary>

@@ -41,12 +41,14 @@ from sm_records.public_submissions.confirmation import budget_wait
 from sm_records.public_submissions.definition import (
     EMAIL_KEY,
     consent_text,
-    page_locale,
 )
 from sm_records.public_submissions.errors import SubmissionRefused
 from sm_records.public_submissions.registration import codes, mail, notice_mail, seats
 from sm_records.public_submissions.registration.status import LIVE, PENDING, REGISTERED
-from sm_records.public_submissions.registration.tokens import RegistrationToken
+from sm_records.public_submissions.registration.tokens import (
+    preserve_locale,
+    registration_locale,
+)
 from sm_records.public_submissions.subscribe import normalise
 from sm_records.public_submissions.tokens import host_secret, ip_hash
 from sm_records.records.index.query import Filter, FilterOp, exists_query
@@ -82,28 +84,31 @@ def _fresh(
     rtype: RecordType,
     body: SubmitBody,
     settings: RecordsSettings,
-    token: RegistrationToken,
     avail: Any,
     email: str,
     name: str,
 ) -> dict[str, Any]:
     """Every system value a registration writes: a consent, a nonce, the event's facts."""
     config = rtype.public_submissions or {}
-    locale = page_locale(body.locale)
+    locale = preserve_locale(body.locale)
     double = bool(config.get("double_opt_in", True))
     now = utcnow()
     required = bool((config.get("consent") or {}).get("required"))
     return {
         EMAIL_KEY: email,
         NAME_KEY: name,
-        "sm_event_id": token.event_id,
-        "sm_occurrence_key": token.occurrence_key,
+        "sm_event_id": str(avail.event.event_id),
+        "sm_occurrence_key": avail.event.occurrence_key,
         "sm_occurrence_start": avail.event.starts_at,
         "sm_event_title": avail.event.title[:300],
         "sm_status": PENDING if double else REGISTERED,
         "sm_locale": locale,
         "sm_source_page": abuse.source_page(request),
-        "sm_consent_text": consent_text(config, settings, locale) if required else None,
+        "sm_consent_text": (
+            consent_text(config, settings, locale.lower() if locale else None)
+            if required
+            else None
+        ),
         "sm_consent_at": now,
         "sm_confirmed_at": None if double else now,
         "sm_cancelled_at": None,
@@ -131,7 +136,7 @@ def _check(rtype: RecordType, data: dict[str, Any], fresh: dict[str, Any], setti
 
 
 async def _live_registration(
-    db: AsyncSession, rtype: RecordType, email: str, token: RegistrationToken
+    db: AsyncSession, rtype: RecordType, email: str, event: Any
 ) -> Record | None:
     """The live, untrashed ``pending`` or ``registered`` record of this address for this
     occurrence, if there is one."""
@@ -142,8 +147,8 @@ async def _live_registration(
         list(rtype.fields or []),
         [
             Filter(EMAIL_KEY, FilterOp.EQ, email),
-            Filter("sm_event_id", FilterOp.EQ, token.event_id),
-            Filter("sm_occurrence_key", FilterOp.EQ, token.occurrence_key),
+            Filter("sm_event_id", FilterOp.EQ, str(event.event_id)),
+            Filter("sm_occurrence_key", FilterOp.EQ, event.occurrence_key),
         ],
     ).where(cls.tenant_id == tenant)
     ids = (await db.execute(probe)).scalars().all()
@@ -176,7 +181,7 @@ async def register(
     data: dict[str, Any],
     address: Any,
     name: Any,
-    token: RegistrationToken,
+    ref: tuple[str, str],
     body: SubmitBody,
     settings: RecordsSettings,
     verdicts: Any,
@@ -191,13 +196,13 @@ async def register(
     tenant = bound_tenant()
     email = normalise(address)
     clean_name = name.strip() if isinstance(name, str) else ""
-    lang = page_locale(body.locale) or locales.default(settings)
+    lang = registration_locale(body.locale, locales.default(settings))
     integration = seats.integration()
     avail = await integration.describe(
         db,
         tenant_id=tenant,
-        event_id=token.event_id,
-        occurrence_key=token.occurrence_key,
+        event_id=ref[0],
+        occurrence_key=ref[1],
         target=rtype.key,
         locale=lang,
     )
@@ -208,7 +213,7 @@ async def register(
         raise SubmissionRefused("form_expired", "form token has expired; load the form again")
     if (code := _availability_refusal(avail.state)) is not None:
         raise _refuse(code)
-    fresh = _fresh(request, rtype, body, settings, token, avail, email, clean_name)
+    fresh = _fresh(request, rtype, body, settings, avail, email, clean_name)
     outcome: tuple[str, Record | None] = ("registration", None)
     with checked(verdicts):
         _check(rtype, data, fresh, settings)
@@ -216,7 +221,7 @@ async def register(
         # A seat is taken at submit only where nothing later can attach it (single opt-in); on a
         # double opt-in form it is taken at the confirmation, so a submit never moves a count.
         takes_seat = fresh["sm_status"] == REGISTERED
-        existing = await _live_registration(db, rtype, email, token)
+        existing = await _live_registration(db, rtype, email, avail.event)
         if existing is not None:
             was_pending = (existing.data or {}).get("sm_status") == PENDING
             # No ``admit`` here, whatever the mode: a pending record takes its seat only through
@@ -239,8 +244,8 @@ async def register(
                     given = await seats.admit(
                         db,
                         tenant_id=tenant,
-                        event_id=token.event_id,
-                        occurrence_key=token.occurrence_key,
+                        event_id=ref[0],
+                        occurrence_key=ref[1],
                         target=rtype.key,
                         holder=record.uuid,
                         locale=lang,

@@ -156,7 +156,9 @@ export const NO_REGISTRATION = {
   url: null,
   provider: null,
   target: null,
-  occurrence_key: null,
+  calendar_slug: null,
+  event_slug: null,
+  occurrence: null,
   upcoming: [],
 };
 

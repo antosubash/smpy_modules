@@ -1,18 +1,8 @@
-"""The registration token: the form token, bound to one event and one occurrence (PR 9).
+"""A signed form bound to public calendar/event slugs, an original UTC stamp and a locale.
 
-``{digest}.{issued}.{nonce}.{event_id}.{occurrence_key}.{mac}``, with ``mac`` the same
-HMAC-SHA256 as the form token's, over ``registration|tenant|type_key|digest|issued|nonce|event_id|
-occurrence_key``. It proves what the form token proves (loaded from this host, for this type in
-this tenant, between ``min_fill`` and ``max_age`` ago, showing exactly ``digest``) **and** which
-event and which occurrence the visitor is registering for. The submit route takes the event *only*
-from here: no body field names it, and the type, not the page, says everything else.
-
-A different purpose label from the form token's ``"form"`` and six parts against four mean
-neither can be turned into the other. ``event_id`` and ``occurrence_key`` are checked for their one
-canonical spelling (ASCII, lower case, the key beginning with the event's own id) before the MAC is
-computed, so no separator can be smuggled in and two spellings never name one occurrence. The
-format matches events' (``sm_events.registration.args``): events refuses anything else, and
-records does not import events to share it.
+Nine dot-separated parts, with the registration purpose label, keep this distinct from the
+ordinary form token. An opaque HMAC tag binds the resolved identity without exposing it;
+events resolves the signed public reference again on submit. Old tokens expire.
 """
 
 from __future__ import annotations
@@ -21,6 +11,7 @@ import hmac
 import re
 import secrets
 import time
+import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -28,45 +19,64 @@ from sm_records.public_submissions.tokens import TokenError, _mac
 
 __all__ = [
     "RegistrationToken",
-    "canonical_event_id",
-    "canonical_key",
+    "canonical_reference",
+    "preserve_locale",
+    "registration_binding",
+    "registration_locale",
     "sign_registration",
     "verify_registration",
 ]
 
-_UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
-_EVENT = re.compile(rf"{_UUID}\Z", re.ASCII)
-_KEY = re.compile(rf"(?P<id>{_UUID})(?::(?P<stamp>[0-9]{{8}}T[0-9]{{6}}Z))?\Z", re.ASCII)
+_SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z", re.ASCII)
+_LOCALE = re.compile(r"[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*\Z", re.ASCII)
 _STAMP = "%Y%m%dT%H%M%SZ"
-MAX_TOKEN = 300
+MAX_TOKEN = 500
 
 
 @dataclass(frozen=True)
 class RegistrationToken:
     digest: str
     issued: int
-    event_id: str
-    occurrence_key: str
+    calendar_slug: str
+    event_slug: str
+    occurrence: str
+    locale: str
+    binding: str
 
 
-def canonical_event_id(value: object) -> str:
-    if not isinstance(value, str) or _EVENT.fullmatch(value) is None:
-        raise ValueError("not an event id")
-    return value
+def preserve_locale(value: str | None) -> str | None:
+    """The trimmed locale tag preserving BCP-47 casing (e.g. ``pt-BR``), or ``None``."""
+    cleaned = (value or "").strip()
+    return cleaned if cleaned and len(cleaned) <= 16 and _LOCALE.fullmatch(cleaned) else None
 
 
-def canonical_key(event_id: str, value: object) -> str:
-    """``value`` if it is ``event_id``'s own occurrence key in its one spelling."""
-    if not isinstance(value, str) or len(value) > 80:
-        raise ValueError("not an occurrence key")
-    found = _KEY.fullmatch(value)
-    if found is None or found["id"] != event_id:
-        raise ValueError("not an occurrence key of this event")
-    if found["stamp"] is not None:
-        parsed = datetime.strptime(found["stamp"], _STAMP).replace(tzinfo=UTC)
-        if parsed.strftime(_STAMP) != found["stamp"]:
+def registration_locale(value: str | None, default: str) -> str:
+    """``preserve_locale(value)`` if valid, else ``default``."""
+    return preserve_locale(value) or default
+
+
+def registration_binding(
+    secret: str, tenant: str, type_key: str, event_id: uuid.UUID | str, occurrence_key: str
+) -> str:
+    """An opaque tag of the immutable reference, so a reused slug cannot redirect a signup."""
+    return _mac(secret, "registration-bind", tenant, type_key, event_id, occurrence_key)[:16]
+
+
+def canonical_reference(calendar: str, event: str, occurrence: str, locale: str) -> None:
+    """Reject separators and noncanonical stamps before signing or resolving a reference."""
+    for value, maximum, pattern in (
+        (calendar, 80, _SLUG),
+        (event, 200, _SLUG),
+        (locale, 16, _LOCALE),
+    ):
+        if not isinstance(value, str) or len(value) > maximum or not pattern.fullmatch(value):
+            raise ValueError("not a public event reference")
+    if not isinstance(occurrence, str) or len(occurrence) > 16:
+        raise ValueError("not an occurrence stamp")
+    if occurrence:
+        parsed = datetime.strptime(occurrence, _STAMP).replace(tzinfo=UTC)
+        if parsed.strftime(_STAMP) != occurrence:
             raise ValueError("not the canonical spelling of an instant")
-    return value
 
 
 def sign_registration(
@@ -74,17 +84,22 @@ def sign_registration(
     tenant: str,
     type_key: str,
     digest: str,
-    event_id: str,
-    occurrence_key: str,
+    calendar_slug: str,
+    event_slug: str,
+    occurrence: str,
+    locale: str,
     *,
+    event_id: uuid.UUID | str,
+    occurrence_key: str,
     now: float | None = None,
 ) -> str:
-    event = canonical_event_id(event_id)
-    key = canonical_key(event, occurrence_key)
+    canonical_reference(calendar_slug, event_slug, occurrence, locale)
     issued = int(time.time() if now is None else now)
     nonce = secrets.token_hex(8)
-    mac = _mac(secret, "registration", tenant, type_key, digest, issued, nonce, event, key)
-    return f"{digest}.{issued}.{nonce}.{event}.{key}.{mac}"
+    binding = registration_binding(secret, tenant, type_key, event_id, occurrence_key)
+    claims = (digest, issued, nonce, calendar_slug, event_slug, occurrence, locale, binding)
+    mac = _mac(secret, "registration", tenant, type_key, *claims)
+    return ".".join(str(part) for part in (*claims, mac))
 
 
 def verify_registration(
@@ -97,23 +112,20 @@ def verify_registration(
     max_age: int,
     now: float | None = None,
 ) -> RegistrationToken:
-    """The token's claims, once its shape, MAC and age check out (``TokenError`` otherwise)."""
+    """The claims once their shape, MAC and age check out (``TokenError`` otherwise)."""
     parts = (
         token.split(".")
         if isinstance(token, str) and token.isascii() and len(token) <= MAX_TOKEN
         else []
     )
-    if len(parts) != 6 or not parts[0].isalnum() or not parts[1].isdigit():
+    if len(parts) != 9 or not parts[0].isalnum() or not parts[1].isdigit():
         raise TokenError("malformed registration token")
-    digest, issued, nonce, event_id, key, mac = parts
+    digest, issued, _nonce, calendar, event, occurrence, locale, binding, mac = parts
     try:
-        event = canonical_event_id(event_id)
-        canonical_key(event, key)
+        canonical_reference(calendar, event, occurrence, locale)
     except ValueError:
         raise TokenError("malformed registration token") from None
-    expected = _mac(
-        secret, "registration", tenant, type_key, digest, int(issued), nonce, event, key
-    )
+    expected = _mac(secret, "registration", tenant, type_key, *parts[:-1])
     if not hmac.compare_digest(expected, mac):
         raise TokenError("registration token does not verify")
     age = (time.time() if now is None else now) - int(issued)
@@ -121,4 +133,4 @@ def verify_registration(
         raise TokenError("form sent too soon after it was loaded")
     if age > max_age:
         raise TokenError("form token has expired")
-    return RegistrationToken(digest, int(issued), event, key)
+    return RegistrationToken(digest, int(issued), calendar, event, occurrence, locale, binding)

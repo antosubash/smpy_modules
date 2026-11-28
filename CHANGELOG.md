@@ -454,6 +454,14 @@ name the module they affect.
 
 ### Fixed
 
+- **events/records: public registration references use calendar and event slugs** (#427).
+  Panel props, queries and signed form tokens no longer reveal internal event UUIDs. Every load
+  and submit resolves the current public reference; renamed slugs or changes to publication or
+  privacy expire an open form. An opaque HMAC binding also expires a form when its slug is reused
+  by another event. Stored registrations and seat counters are unchanged.
+  The admin registrants list resolves current event titles in batches for each signup's language,
+  preserving stored snapshots. Records' events extra requires events 0.0.17 for `resolve_public`.
+
 - **host: serve `/favicon.ico` instead of 404** (#474). The demo host now serves
   a built-in ICO icon anonymously at `/favicon.ico` (`GET`/`HEAD`, unthrottled)
   and redirects to `/api/branding/favicon` when branding has a custom favicon

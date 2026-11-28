@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sm_records.core import constants
 from sm_records.core.settings import RecordsSettings
 from sm_records.models import RecordStatus, RecordType
+from sm_records.public_submissions.registration.list_titles import refresh_titles
 from sm_records.records.index.query import CursorError, Filter, Sort
 from sm_records.records.services import expand as expand_service
 from sm_records.records.services import records as record_service
@@ -132,12 +133,14 @@ async def list_records(
         if expand
         else None
     )
+    rows = record_list_read(rtype, result.items, expanded=expanded)
+    await refresh_titles(db, rtype, rows)
     return RecordPage(
         # ``record_list_read``, not a comprehension over ``record_read``: a
         # list reads each row leniently but does not validate it, so a page of
         # fifty costs one compiled-model pass rather than fifty (``invalid`` is
         # the record editor's badge — see the contracts module).
-        items=record_list_read(rtype, result.items, expanded=expanded),
+        items=rows,
         total=result.total,
         total_capped=result.total_capped,
         next_cursor=result.next_cursor,

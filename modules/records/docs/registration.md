@@ -2,8 +2,8 @@
 
 A registration type is a records type of kind `registration`. Records owns the people (the record is
 the registration); the events module owns the seats. A form is attached to an event in the event
-editor; the event and the occurrence come only from the signed, event-bound token the availability
-route issues (`GET /api/records/submissions/{type}/registration`).
+editor; the calendar slug, event slug, original occurrence stamp and locale come from the signed
+token the availability route issues (`GET /api/records/submissions/{type}/registration`).
 
 ## When a seat is taken
 
@@ -91,12 +91,11 @@ goes only to that address, so the form is no oracle for who is registered.
   registration answers 202 at that moment. That is the one difference by address, it needs events to
   be failing under contention, and it is pinned by `test_uniform_answer.py`. A full event answers
   `registration_full` for everyone alike, before anything about the address is read.
-- **The event's internal id is in the registration token and the panel.** The token (and the panel's
-  route and props) carry the event's internal id and occurrence key: signed, so they cannot be
-  forged or pointed at another event, but not secret. This leaks nothing today: an event that is
-  hidden, a draft, private or unknown answers the same 404 as any other, and the id alone gives no
-  access (every read re-checks the public gate). Public surfaces naming events by slug instead is a
-  tracked follow-up.
+
+The panel props, query and signed form token use public slugs and an optional original UTC
+occurrence stamp, never the event UUID. Every load and submit resolves that reference through
+events’ public gate; renaming either slug, unpublishing or changing privacy expires an open form.
+Stored registration data and seat counters keep their internal event ids and occurrence keys.
 
 ## When an event is trashed or deleted
 
@@ -131,11 +130,16 @@ person (the record IS the registration, kind `registration`). They meet only in
   deadlock inside the contract is also `SeatsBusy`.
 - Keep the [seat timing](#when-a-seat-is-taken) and [public answer rules](#one-answer).
 - The routes under `/api/records/submissions/` that carry a **registration token**
-  (`{digest}.{issued}.{nonce}.{event_id}.{occurrence_key}.{mac}`, HMAC purpose `registration`;
-  the event comes only from it) are records' form-token surface (the first documented
+  (`{digest}.{issued}.{nonce}.{calendar_slug}.{event_slug}.{occurrence}.{locale}.{binding}.{mac}`,
+  HMAC purpose `registration`) are records' form-token surface (the first documented
   exception to "the public surface binds the resolved tenant"), with two extra routes: the
   confirm and cancel links (`/records/submissions/confirm-registration`, `/cancel`; GET pages
   are inert, only the POST acts).
+- `occurrence` is the original UTC stamp (`YYYYMMDDTHHMMSSZ`), empty for a one-off.
+  `binding` is a 16-character opaque keyed HMAC tag over tenant, type and the resolved
+  `(event_id, occurrence_key)`, with purpose `registration-bind`; no UUID appears in the token.
+  Submit resolves the signed public slugs and locale again and compares the binding in constant
+  time. Renaming and reusing a slug expires the old form instead of registering for another event.
 - Follow the [submission bounds and captcha charging order](#bounds-on-the-anonymous-route-defaults)
   and the [configured-origin link rule](#links). "My registrations"
   (`/api/records/registrations/mine`) matches the caller's address as the account directory

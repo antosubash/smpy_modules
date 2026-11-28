@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import uuid
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -207,12 +208,18 @@ def registration_definition(
     secret: str,
     tenant: str,
     locale: str | None,
-    event_id: str,
+    calendar_slug: str,
+    event_slug: str,
+    occurrence: str,
+    event_id: uuid.UUID | str,
     occurrence_key: str,
     issued: float | None = None,
 ) -> SubmissionDefinition:
     """The form for one occurrence, with a token that binds it (PR 9)."""
-    from sm_records.public_submissions.registration.tokens import sign_registration
+    from sm_records.public_submissions.registration.tokens import (
+        registration_locale,
+        sign_registration,
+    )
 
     fields, consent = _shown(rtype, settings, locale)
     digest = _digest(rtype, fields, consent)
@@ -222,7 +229,17 @@ def registration_definition(
         fields=fields,
         consent=consent,
         token=sign_registration(
-            secret, tenant, rtype.key, digest, event_id, occurrence_key, now=issued
+            secret,
+            tenant,
+            rtype.key,
+            digest,
+            calendar_slug,
+            event_slug,
+            occurrence,
+            registration_locale(locale, locales.default(settings)),
+            event_id=event_id,
+            occurrence_key=occurrence_key,
+            now=issued,
         ),
         captcha=public_config(settings),
         min_fill_seconds=settings.public_submissions_min_fill_seconds,

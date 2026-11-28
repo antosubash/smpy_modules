@@ -20,18 +20,20 @@ from sm_events.web.schemas.public_event import NextOccurrence, PublicRegistratio
 __all__ = ["registration_prop"]
 
 
-def _key(event: Event, shown: ShownOccurrence | None, series: bool) -> str | None:
+def _stamp(shown: ShownOccurrence | None, series: bool) -> str | None:
     if not series:
-        return str(event.id)
+        return ""
     if shown is None:
         return None
     original = shown.previous_start or shown.start  # a moved occurrence keeps its original key
-    return f"{event.id}:{original.astimezone(UTC).strftime(constants.OCCURRENCE_KEY_STAMP)}"
+    return original.astimezone(UTC).strftime(constants.OCCURRENCE_KEY_STAMP)
 
 
 def registration_prop(
     event: Event,
     *,
+    calendar_slug: str,
+    event_slug: str,
     shown: ShownOccurrence | None,
     series: bool,
     cancelled: bool,
@@ -42,7 +44,9 @@ def registration_prop(
         url=None,
         provider=None,
         target=None,
-        occurrence_key=None,
+        calendar_slug=None,
+        event_slug=None,
+        occurrence=None,
         upcoming=[],
     )
     if cancelled:
@@ -62,13 +66,15 @@ def registration_prop(
         or registry.registration_provider(event.registration_provider) is None
     ):
         return none
-    key = _key(event, shown, series)
+    key = _stamp(shown, series)
     return PublicRegistrationOut(
         mode=constants.REGISTRATION_MODE_BUILTIN,
         url=None,
         provider=event.registration_provider,
         target=event.registration_target,
-        occurrence_key=key,
+        calendar_slug=calendar_slug,
+        event_slug=event_slug,
+        occurrence=key,
         upcoming=[]
         if key is not None
         else [o for o in upcoming if o.status != "cancelled"][: constants.REGISTRATION_UPCOMING],
