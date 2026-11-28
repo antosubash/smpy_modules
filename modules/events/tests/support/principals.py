@@ -1,5 +1,6 @@
 """Configure real framework principal resolution over the harness's mutable stores."""
 
+from permissions.grants.principal import role_overlays
 from simple_module_core.access.principals import PrincipalRegistry
 from simple_module_core.user_directory import get_user_directory
 from simple_module_db.queries.principals import bind_principal_registry
@@ -20,6 +21,7 @@ def bind_principals(app, state, *, multi):
         permissions=app.state.sm.permissions,
         directory=Directory(),
         membership_role=membership,
+        role_overlays=role_overlays,
         multi_tenant=multi,
         default_tenant="default",
     )

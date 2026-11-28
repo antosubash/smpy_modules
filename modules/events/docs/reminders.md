@@ -127,15 +127,16 @@ that reminders are unavailable. While unavailable, adding or changing a follow i
 always works.
 
 **What the page cannot know.** The web process answers `availability`, and it cannot see whether a
-beat is running or whether the worker's headless app can be built (a missing secret key, a failed
-build or role overlay). In those cases follows are accepted and nothing is mailed; the beat logs the
+beat is running or whether the worker's headless app can be built (a missing secret key or a failed
+build/settings hydration). In those cases follows are accepted and nothing is mailed; the beat logs the
 reason by exception class and its pass reports `unavailable`. Check the worker log, not the page.
 
 **How fresh the access check is.** Account state, membership roles, database role overlays and
-direct grants are read fresh through `principal_for` at claim time, without the request's
-30-second direct-grant cache. Unpublished, cancelled, moved or trashed events are also read
-at claim time. Custom grant sources should supply the framework's session-owned lookup;
-a source that fails contributes no permissions.
+direct grants are read fresh through `principal_for` once per tenant batch at the start of each
+tick (without the request's 30-second direct-grant cache), and that resolved principal is reused
+across the reminders sent in that batch. Unpublished, cancelled, moved or trashed events are
+re-checked when rendering and claiming each reminder. Custom grant sources should supply the
+framework's session-owned lookup; a source that fails contributes no permissions.
 
 ## The headless worker app
 
@@ -145,10 +146,10 @@ and the mail settings among them, are read from the database again on every pass
 from the host's project root, as `make worker` does (the framework finds the host's templates there),
 imports no host package, and **never provisions a secret key**: with none in the environment or the
 database it refuses to build, because building would otherwise create the deployment's session key.
-A failed build (or an unreadable role overlay) makes the worker unavailable for a minute, is logged once
+A failed build or settings read makes the worker unavailable for a minute, is logged once
 by exception class and is not retried inside that window. Web and worker images must be installed
-identically (the same modules). The permission screen's role edits are replayed from the permissions
-module's own service once per pass.
+identically (the same modules). Role overlays and direct grants are read directly by
+`principal_for` from the worker's bound session.
 
 ## Privacy
 

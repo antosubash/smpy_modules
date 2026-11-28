@@ -92,14 +92,6 @@ def _db_factory() -> Any:
     return worker_session_factory()
 
 
-async def _replay_overlay_default(app: Any, db: Any) -> None:
-    """The permissions module's own replay of the role overlay into the live registry."""
-    from permissions.core.service import PermissionService
-
-    registry = app.state.sm.permissions
-    await PermissionService(db, registry).load_all_into_registry()
-
-
 async def _hydrate_default(app: Any, db: Any) -> None:
     """Read every registered settings object from the database into ``app.state``, as the
     lifespan does at start (the worker's app never starts one) and a save on the Settings screen
@@ -135,17 +127,6 @@ async def _hydrate_default(app: Any, db: Any) -> None:
 _hydrate: Any = _hydrate_default
 """Replaced in a test of an app with no settings registry."""
 
-_replay_overlay: Any = _replay_overlay_default
-"""Replaced by ``None`` in a test of a host without the permissions module."""
-
-
-def _permissions_installed() -> bool:
-    try:
-        import permissions.core.service  # noqa: F401
-    except ImportError:
-        return False
-    return True
-
 
 def _build() -> Any:
     with _lock:
@@ -163,7 +144,7 @@ def _fail(exc: BaseException) -> None:
 
 
 def worker_runtime_supported() -> bool:
-    """False for a short while after a failed build or overlay read. A worker's failure is seen
+    """False for a short while after a failed build or settings read. A worker's failure is seen
     by this process only; the web process cannot see it and reports its own state."""
     return _clock() >= _failed_until
 
@@ -193,10 +174,4 @@ async def worker_runtime(db: Any) -> ReminderRuntime | None:
     except Exception as exc:
         _fail(exc)
         return None
-    if _replay_overlay is not None and _permissions_installed():
-        try:
-            await _replay_overlay(built.app, db)
-        except Exception as exc:
-            _fail(exc)
-            return None
     return web_runtime(built.app)
