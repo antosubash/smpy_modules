@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from sqlalchemy import Column, ForeignKey, Integer, MetaData, Table, event, text
@@ -101,42 +100,3 @@ async def test_file_sqlite_still_creates_missing_tables_without_losing_rows(harn
                     await conn.execute(table.insert().values(id=1))
         finally:
             await state.engine.dispose()
-
-
-@pytest.mark.parametrize("tables", [[], [("parent",), ("child",)]])
-async def test_postgres_truncate_discovers_tables_only_once(harness, tables):
-    conn = AsyncMock()
-    statements = []
-
-    async def execute(stmt):
-        statements.append(str(stmt))
-        return tables
-
-    conn.execute.side_effect = execute
-    await harness._truncate_all(conn)
-    await harness._truncate_all(conn)
-    catalogue = [sql for sql in statements if "pg_tables" in sql]
-    assert len(catalogue) == 1
-    assert "schemaname = current_schema() AND tablename <> 'alembic_version'" in catalogue[0]
-    truncates = [sql for sql in statements if sql.startswith("TRUNCATE")]
-    assert truncates == (
-        ['TRUNCATE "parent", "child" RESTART IDENTITY CASCADE'] * 2 if tables else []
-    )
-
-
-async def test_postgres_new_metadata_refreshes_the_table_list(harness, monkeypatch):
-    state = MagicMock()
-    conn = state.engine.begin.return_value.__aenter__.return_value
-    conn.execute.side_effect = [[("first",)], None, None, [("first",), ("second",)], None]
-    monkeypatch.setattr(harness, "USING_POSTGRES", True)
-    monkeypatch.setattr(harness, "init_db", lambda _url: state)
-    monkeypatch.setattr(harness, "register_listeners", lambda _state: None)
-    first, second = MetaData(), MetaData()
-    await harness.make_db_state(first)
-    harness.arm_reset()
-    await harness.make_db_state(first)
-    harness.arm_reset()
-    await harness.make_db_state(first, second)
-    statements = [str(call.args[0]) for call in conn.execute.call_args_list]
-    assert sum("pg_tables" in sql for sql in statements) == 2
-    assert statements[-1] == 'TRUNCATE "first", "second" RESTART IDENTITY CASCADE'

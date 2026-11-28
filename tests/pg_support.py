@@ -126,7 +126,6 @@ question in the repo."""
 #: catalogue round trip per table per test, and the answer cannot change
 #: mid-session.
 _schema_ready: set[int] = set()
-_truncate_sql: str | None = None
 
 # Only bytes survive a test's event loop; every clone has its own connection.
 _sqlite_templates: dict[tuple[MetaData, ...], bytes] = {}
@@ -165,18 +164,16 @@ async def _truncate_all(conn: Any) -> None:
     ``CASCADE`` because these schemas are full of foreign keys; truncating in
     dependency order would be the same thing spelled less clearly.
     """
-    global _truncate_sql
-    if _truncate_sql is None:
-        rows = await conn.execute(
-            text(
-                "SELECT tablename FROM pg_tables "
-                "WHERE schemaname = current_schema() AND tablename <> 'alembic_version'"
-            )
+    rows = await conn.execute(
+        text(
+            "SELECT tablename FROM pg_tables "
+            "WHERE schemaname = current_schema() AND tablename <> 'alembic_version'"
         )
-        names = [f'"{row[0]}"' for row in rows]
-        _truncate_sql = f"TRUNCATE {', '.join(names)} RESTART IDENTITY CASCADE" if names else ""
-    if _truncate_sql:
-        await conn.execute(text(_truncate_sql))
+    )
+    names = [f'"{row[0]}"' for row in rows]
+    if not names:
+        return
+    await conn.execute(text(f"TRUNCATE {', '.join(names)} RESTART IDENTITY CASCADE"))
 
 
 async def _memory_schema(state: Any, metadatas: tuple[MetaData, ...]) -> None:
@@ -226,7 +223,7 @@ async def make_db_state(*metadatas: MetaData, file: Path | None = None) -> Any:
                 await conn.run_sync(metadata.create_all)
         return state
 
-    global _reset_pending, _truncate_sql
+    global _reset_pending
     state = init_db(TEST_URL)
     register_listeners(state)
     async with state.engine.begin() as conn:
@@ -234,7 +231,6 @@ async def make_db_state(*metadatas: MetaData, file: Path | None = None) -> Any:
             if id(metadata) not in _schema_ready:
                 await conn.run_sync(metadata.create_all)
                 _schema_ready.add(id(metadata))
-                _truncate_sql = None
         if _reset_pending:
             await _truncate_all(conn)
             _reset_pending = False
