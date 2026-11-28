@@ -13,15 +13,16 @@ and the decoded cookies must be equal. Only Date and Server-Timing are ignored.
 
 from __future__ import annotations
 
-import asyncio
 import importlib
 import json
+import shutil
 import sys
 import uuid
 from pathlib import Path
 
 import httpx
 import pytest
+import pytest_asyncio
 from shape_compare import session_payload
 from shape_compare import shape as _shape
 
@@ -41,20 +42,26 @@ NEGOTIATIONS = {
 }
 
 
-@pytest.fixture
-def host(migrated_db, monkeypatch):
-    url = f"sqlite+aiosqlite:///{migrated_db}"
-    monkeypatch.setenv("SM_DATABASE_URL", url)
-    monkeypatch.setenv("SM_USERS_BOOTSTRAP_EMAIL", ADMIN[0])
-    monkeypatch.setenv("SM_USERS_BOOTSTRAP_PASSWORD", ADMIN[1])
-    monkeypatch.setenv("SM_USERS_BOOTSTRAP_USER_EMAIL", VIEWER[0])
-    monkeypatch.setenv("SM_USERS_BOOTSTRAP_USER_PASSWORD", VIEWER[1])
-    monkeypatch.setenv("SM_RATE_LIMIT_PUBLIC", "100000/minute")
-    sys.modules.pop("main", None)
-    try:
-        yield importlib.import_module("main").app
-    finally:
+@pytest_asyncio.fixture(scope="module", loop_scope="module")
+async def host(migrated_sqlite_template, tmp_path_factory):
+    path = tmp_path_factory.mktemp("images-error-shape") / "host.db"
+    shutil.copy2(migrated_sqlite_template, path)
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setenv("SM_DATABASE_URL", f"sqlite+aiosqlite:///{path}")
+        monkeypatch.setenv("SM_USERS_BOOTSTRAP_EMAIL", ADMIN[0])
+        monkeypatch.setenv("SM_USERS_BOOTSTRAP_PASSWORD", ADMIN[1])
+        monkeypatch.setenv("SM_USERS_BOOTSTRAP_USER_EMAIL", VIEWER[0])
+        monkeypatch.setenv("SM_USERS_BOOTSTRAP_USER_PASSWORD", VIEWER[1])
+        monkeypatch.setenv("SM_RATE_LIMIT_PUBLIC", "100000/minute")
         sys.modules.pop("main", None)
+        try:
+            app = importlib.import_module("main").app
+            async with app.router.lifespan_context(app):
+                # A control collection lets sign-in render a page and mint CSRF once.
+                jar = await _sign_in(app, await _seed(app))
+                yield app, jar
+        finally:
+            sys.modules.pop("main", None)
 
 
 async def _seed(app):
@@ -67,7 +74,6 @@ async def _seed(app):
     with tenant_scope(DEFAULT_TENANT):
         async with factory() as s:
             admin = (await s.execute(select(User).where(User.email == ADMIN[0]))).scalar_one()
-            viewer = (await s.execute(select(User).where(User.email == VIEWER[0]))).scalar_one()
             coll = Collection(
                 slug=f"c-{uuid.uuid4().hex[:6]}",
                 name="c",
@@ -90,10 +96,6 @@ async def _seed(app):
             )
             s.add(img)
             await s.commit()
-            from permissions.models import UserPermission
-
-            s.add(UserPermission(user_id=viewer.id, permission_key="images.view"))
-            await s.commit()
             return {"slug": coll.slug, "cid": coll.id, "iid": img.id, "gid": group.id}
 
 
@@ -108,7 +110,7 @@ async def _delete(app, ids, what):
             if what == "image":
                 await s.execute(delete(Image).where(Image.id == ids["iid"]))
             else:
-                await s.execute(update(Image).values(group_id=None))
+                await s.execute(update(Image).where(Image.id == ids["iid"]).values(group_id=None))
                 await s.execute(delete(Group).where(Group.id == ids["gid"]))
             await s.commit()
 
@@ -174,6 +176,14 @@ async def _sign_in(app, ids) -> httpx.Cookies:
     """Sign the viewer in once and return the cookie jar. The session carries a
     CSRF token that is embedded in every page, so both states must start
     from this one session: each gets a fresh client holding an identical copy."""
+    from permissions.models import UserPermission
+    from sqlalchemy import select
+    from users.models import User
+
+    async with app.state.sm.db.session_factory() as s:
+        viewer = (await s.execute(select(User).where(User.email == VIEWER[0]))).scalar_one()
+        s.add(UserPermission(user_id=viewer.id, permission_key="images.view"))
+        await s.commit()
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as http:
         signed = await http.post(
@@ -216,11 +226,10 @@ async def _answers(app, jar, negotiation, method, url, body=None):
     return first, second
 
 
-async def _run(app, negotiation, method, route, what):
+async def _run(app, jar, negotiation, method, route, what):
     ids = await _seed(app)
     secret = app.state.sm.settings.secret_key
     url = route.format(i=ids["iid"], g=ids["gid"], s=ids["slug"])
-    jar = await _sign_in(app, ids)
     body = BODIES.get((method, route))
     withheld = await _answers(app, jar, negotiation, method, url, body)
     await _delete(app, ids, what)
@@ -233,11 +242,8 @@ async def _run(app, negotiation, method, route, what):
 
 @pytest.mark.parametrize("negotiation", sorted(NEGOTIATIONS))
 @pytest.mark.parametrize(("method", "route"), ROUTES)
-def test_withheld_and_absent_look_the_same(host, method, route, negotiation):
+@pytest.mark.asyncio(loop_scope="module")
+async def test_withheld_and_absent_look_the_same(host, method, route, negotiation):
     what = "group" if "/groups/" in route else "image"
-
-    async def go():
-        async with host.router.lifespan_context(host):
-            await _run(host, negotiation, method, route, what)
-
-    asyncio.run(go())
+    app, jar = host
+    await _run(app, jar, negotiation, method, route, what)
