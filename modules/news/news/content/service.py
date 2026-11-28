@@ -21,10 +21,9 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from news.content import card, query_filters
-from news.content.slugify import slugify
 from news.content.taxonomy import tag_service
 from news.contracts.schemas import ArticleRead, CategoryCount
-from news.core.constants import DEFAULT_LIMIT, MAX_CATEGORY_LEN, MAX_LIMIT
+from news.core.constants import DEFAULT_LIMIT, MAX_LIMIT
 from news.models import (
     NOT_TRASHED,
     NewsArticle,
@@ -181,7 +180,7 @@ async def list_categories(
     return [
         CategoryCount(
             category=name,
-            slug=slug or slugify(name, max_length=MAX_CATEGORY_LEN),
+            slug=slug,
             count=int(count),
         )
         for name, count, _, slug in rows

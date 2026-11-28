@@ -22,7 +22,7 @@ TagName = Annotated[str, _trimmed(MAX_TAG_LEN)]
 
 class CategoryCount(BaseModel):
     category: str
-    slug: str
+    slug: str | None = None
     count: int
 
 
@@ -50,10 +50,10 @@ class CategoryRead(BaseModel):
 class CategoryAdminListResponse(BaseModel):
     """The management screen's view.
 
-    Distinct from ``CategoryListResponse``, which stays exactly as it was: that
-    one backs the anonymous ``/api/news/categories`` the public feed block
-    calls, and widening it would change a published contract for the sake of a
-    screen only editors see.
+    Distinct from ``CategoryListResponse`` (``{category, slug, count}``): that
+    one backs the anonymous ``/api/news/categories`` the public feed block and
+    filter pills call, whereas this carries management fields (``id``,
+    ``position``, ``is_system``) and empty categories only editors see.
     """
 
     items: list[CategoryRead]

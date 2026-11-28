@@ -124,7 +124,7 @@ export interface ArticleListResponse {
 
 export interface CategoryCount {
   category: string;
-  slug: string;
+  slug: string | null;
   count: number;
 }
 
