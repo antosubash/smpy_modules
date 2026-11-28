@@ -17,10 +17,13 @@ import struct
 import zlib
 from typing import Any
 
+from branding.assets.images import ALLOWED_IMAGE_TYPES, normalize_content_type
+from branding.core.tenant_branding import ResolvedBranding
 from branding.core.tenant_branding import resolve as resolve_branding
 from branding.web.endpoints import assets as branding_assets
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import RedirectResponse, StreamingResponse
+from fastapi.responses import RedirectResponse
+from file_storage.files.service import StoredFileNotFoundError, StreamDownload
 from file_storage.web.deps import get_file_storage_service
 from simple_module_core.app_state import get_public_routes
 
@@ -97,23 +100,51 @@ def _default_response(request: Request) -> Response:
 
 
 async def _head_custom_favicon(request: Request, storage: Any) -> Response | None:
-    """Serve ``HEAD /favicon.ico`` directly when custom branding is configured.
+    """Serve ``HEAD /favicon.ico`` directly with local metadata headers.
 
-    ``/api/branding/favicon`` only accepts ``GET``, so redirecting a ``HEAD``
-    request there would answer 405 when the client follows the redirect.
+    ``/api/branding/favicon`` only accepts ``GET``, and S3 ``RedirectDownload``
+    presigned URLs are signed for ``GET`` (a ``HEAD`` fails signature validation
+    with 403), so ``HEAD`` always answers locally for both storage backends.
     """
+    if getattr(request.app.state, "branding", None) is None:
+        return None
+    resolved = await resolve_branding(request)
     try:
-        asset_resp = await branding_assets._serve(request, storage, "favicon_file_id")
+        file_id = branding_assets._configured_file_id(resolved, "favicon_file_id")
     except HTTPException:
         return None
-    if isinstance(asset_resp, StreamingResponse):
-        aclose = getattr(asset_resp.body_iterator, "aclose", None)
+    owner = resolved.owner_of("favicon_file_id")
+    try:
+        download = await branding_assets._download(storage, file_id, owner)
+    except StoredFileNotFoundError:
+        if owner is None:
+            return None
+        try:
+            fallback_id = branding_assets._configured_file_id(
+                ResolvedBranding(request.app.state.branding.settings), "favicon_file_id"
+            )
+            download = await branding_assets._download(storage, fallback_id, None)
+        except (HTTPException, StoredFileNotFoundError):
+            return None
+    if isinstance(download, StreamDownload):
+        aclose = getattr(download.body, "aclose", None)
         if callable(aclose):
             await aclose()
-        headers = dict(asset_resp.headers)
-        headers["Cache-Control"] = "no-cache"
-        return Response(content=b"", status_code=200, headers=headers)
-    return asset_resp
+    row = download.file
+    if normalize_content_type(row.content_type) not in ALLOWED_IMAGE_TYPES:
+        return None
+    cache = "private, no-cache" if resolved.tenant_id is not None else "no-cache"
+    return Response(
+        content=b"",
+        status_code=200,
+        media_type=row.content_type,
+        headers={
+            "Cache-Control": cache,
+            "Content-Length": str(row.size_bytes),
+            "ETag": f'"{row.checksum_sha256}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 def register(app: FastAPI) -> None:

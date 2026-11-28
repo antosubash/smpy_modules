@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 from branding.core.settings import BrandingSettings
 from branding.core.tenant_branding import ResolvedBranding
-from file_storage.files.service import StoredFileNotFoundError, StreamDownload
+from file_storage.files.service import RedirectDownload, StoredFileNotFoundError, StreamDownload
 from httpx import ASGITransport, AsyncClient
 
 REPO = Path(__file__).resolve().parents[2]
@@ -51,22 +51,29 @@ def host_app(tmp_path, monkeypatch):
 
 
 class _StubStorage:
-    def __init__(self, files: dict[uuid.UUID, bytes]) -> None:
+    def __init__(self, files: dict[uuid.UUID, bytes], *, redirect: bool = False) -> None:
         self._files = files
+        self.redirect = redirect
 
-    async def download(self, file_id: uuid.UUID, *, platform: bool = False) -> StreamDownload:
+    async def download(
+        self, file_id: uuid.UUID, *, platform: bool = False
+    ) -> StreamDownload | RedirectDownload:
         data = self._files.get(file_id)
         if data is None:
             raise StoredFileNotFoundError(str(file_id))
-
-        async def _body():
-            yield data
-
         meta = SimpleNamespace(
             content_type="image/x-icon",
             size_bytes=len(data),
             checksum_sha256="deadbeef",
         )
+        if self.redirect:
+            return RedirectDownload(
+                file=meta, url="https://bucket.example/icon?X-Amz-Signature=GET"
+            )
+
+        async def _body():
+            yield data
+
         return StreamDownload(file=meta, body=_body())
 
 
@@ -145,9 +152,11 @@ def test_favicon_transition_and_head_with_custom_branding(host_app, monkeypatch)
             redirect = await http.get("/favicon.ico")
             followed_get = await follow_http.get("/favicon.ico")
             followed_head = await follow_http.head("/favicon.ico")
-            return before, redirect, followed_get, followed_head
+            stub.redirect = True
+            s3_head = await http.head("/favicon.ico")
+            return before, redirect, followed_get, followed_head, s3_head
 
-    before, redirect, followed_get, followed_head = asyncio.run(exercise())
+    before, redirect, followed_get, followed_head, s3_head = asyncio.run(exercise())
     assert before.status_code == 200
     assert before.headers["cache-control"] == "no-cache"
 
@@ -161,6 +170,12 @@ def test_favicon_transition_and_head_with_custom_branding(host_app, monkeypatch)
     assert followed_head.status_code == 200
     assert followed_head.content == b""
     assert int(followed_head.headers["content-length"]) == len(custom_bytes)
+
+    # S3 RedirectDownload: HEAD answers 200 locally instead of redirecting to a GET-signed URL.
+    assert s3_head.status_code == 200
+    assert s3_head.content == b""
+    assert int(s3_head.headers["content-length"]) == len(custom_bytes)
+    assert s3_head.headers["etag"] == '"deadbeef"'
 
 
 def test_favicon_resolves_tenant_only_and_inherited_branding(host_app, monkeypatch):
