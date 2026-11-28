@@ -81,8 +81,10 @@ multi-tenant host).
 
 ### `GET /api/news/categories`
 
-`{"items": [{"category": "Council", "count": 4}]}` — counts of published
-articles per category (drafts included for editors).
+`{"items": [{"category": "Council", "slug": "council", "count": 4}]}` — counts of
+published articles per category (drafts included for editors), with each managed
+category's stored slug (`null` for unformalised free-text categories that have
+no managed row).
 
 ### `GET /api/news/articles/{id}/tags`
 
