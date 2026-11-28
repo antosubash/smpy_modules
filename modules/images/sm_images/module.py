@@ -125,18 +125,21 @@ class ImagesModule(ModuleBase):
         carry their own rate (#458) so a gallery page does not spend the host's
         ``rate_limit_public`` budget.
         """
+        from sm_images.web.endpoints import public
+
         methods = set(constants.PUBLIC_METHODS)
         for prefix in constants.PUBLIC_PREFIXES:
             registry.add_prefix(prefix, methods=methods)
         registry.add_regex(
-            constants.PUBLIC_BYTES_PATTERN,
+            public.PUBLIC_BYTES_PATTERN,
             methods=methods,
-            rate=constants.PUBLIC_BYTES_RATE,
+            rate=public.PUBLIC_BYTES_RATE,
         )
 
     def register_rate_limits(self, registry: RateLimitRegistry) -> None:
         """Per-route limits: the share dialog's user picker per signed-in user
         (#357) and the public image byte routes per IP (#458)."""
+        from sm_images.web.endpoints import public
         from sm_images.web.endpoints.api import shares
 
         registry.add_regex(
@@ -144,9 +147,9 @@ class ImagesModule(ModuleBase):
             RateLimitRule(shares.RATE, key="user", methods=frozenset({"GET"})),
         )
         registry.add_regex(
-            constants.PUBLIC_BYTES_PATTERN,
+            public.PUBLIC_BYTES_PATTERN,
             RateLimitRule(
-                constants.PUBLIC_BYTES_RATE,
+                public.PUBLIC_BYTES_RATE,
                 key="ip",
                 methods=constants.PUBLIC_METHODS,
             ),

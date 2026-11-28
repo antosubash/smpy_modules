@@ -10,6 +10,7 @@ from simple_module_core.public_routes import PublicRouteRegistry
 from sm_images.core import constants
 from sm_images.core.settings import ImagesSettings
 from sm_images.module import ImagesModule
+from sm_images.web.endpoints.public import PUBLIC_BYTES_RATE
 
 EXPECTED_PERMISSIONS = {
     "images.view",
@@ -85,11 +86,11 @@ def test_public_image_bytes_have_dedicated_rate():
     for path in byte_paths:
         for method in ("GET", "HEAD"):
             pub_rule = public.match(method, path)
-            assert pub_rule is not None and pub_rule.rate == constants.PUBLIC_BYTES_RATE
+            assert pub_rule is not None and pub_rule.rate == PUBLIC_BYTES_RATE
             rate_rule = rates.match(method, path)
             assert rate_rule is not None
             assert (rate_rule.rate, rate_rule.key, rate_rule.methods) == (
-                constants.PUBLIC_BYTES_RATE,
+                PUBLIC_BYTES_RATE,
                 "ip",
                 constants.PUBLIC_METHODS,
             )
