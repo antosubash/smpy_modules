@@ -42,12 +42,15 @@ uses `--app-dir host`, so the root `.env` is the one source of settings.
 
 Tests: `make test-py`, `make test-js`, `make e2e-bundle` (serial) or
 `make e2e-parallel` (three local shards). CI (`.github/workflows/ci.yml`):
-`Lint (ruff)` (ruff + basedpyright), `Lint (biome)`, `Python tests (pytest, 3.12)`
-and `(pytest, 3.14)`, `Postgres (migrations + module suites)`,
+`Changed files` gates heavy jobs on documentation-only PRs; repository checks
+always run. `Lint (ruff)` (ruff + basedpyright), `Lint (biome)`,
+`Host tests (pytest, <version>)` (3.12, 3.14),
+`Postgres (<version>, <bucket>)` (3.12/3.14 × records, events,
+images-newsletter, core; core on 3.12 also runs migrations and records perf smoke),
 `Frontend build (tsc + vite)`, `Frontend unit tests (vitest)`,
 `Docker image (build + boot)`, `Background tasks (Redis + Celery worker)`,
 `Repo checks (metadata, readmes, strings, file size)` (the lint scripts plus
-`pytest scripts/tests`), three `E2E shard` jobs merged into `E2E (Playwright)`,
+`pytest scripts/tests`), four `E2E shard` jobs merged into `E2E (Playwright)`,
 and the opt-in `E2E (multi-tenant)`, `E2E (billing per user)` and
 `E2E (newsletter)`. Also: `framework-latest.yml` (nightly, every module against
 the newest framework in range; red means the next bump needs work),
@@ -68,8 +71,8 @@ file stays under Antigravity CLI's 24 KB rule limit (`CLAUDE.md` imports
 ## Local setup
 
 - **Install**: `make install` syncs `--all-extras --no-extra anonymize`, like the
-  CI Python, lint, repo-checks, e2e and release jobs and `framework-latest`;
-  the Postgres, frontend and background-tasks jobs sync no extras. CI apt-installs `tippecanoe`.
+  CI host-tests, Postgres, lint, repo-checks, e2e and release jobs and `framework-latest`;
+  the frontend and background-tasks jobs sync no extras. CI apt-installs `tippecanoe`.
 - **Database**: SQLite (`host/app.db`) by default; Postgres with
   `SM_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/smpy_modules`.
   Prefer the shared `dev-services` stack (PostGIS, Redis, MinIO, Adminer on
