@@ -114,7 +114,8 @@ async def test_reusing_a_renamed_events_slug_expires_its_token(reg_site):
 
 
 async def test_regional_locale_casing_loads_and_submits(reg_site):
-    """Events preserves BCP-47 casing (e.g. ``pt-BR``); load and submit keep it too."""
+    """Events preserves BCP-47 casing (e.g. ``pt-BR``); load and submit keep it
+    and snapshot the exact consent text the visitor saw."""
     event = reg_site.event
     with tenant_scope("default"):
         async with reg_site.db_state.session_factory() as db:
@@ -127,15 +128,35 @@ async def test_regional_locale_casing_loads_and_submits(reg_site):
                 .values(locale="pt-BR", title="Dia aberto", slug="dia-aberto")
             )
             await db.commit()
+    from tests.support.app_harness import ADMIN, roles
+    from tests.support.registration_http import TYPE, reg_config
+
+    patched = await reg_site.put(
+        f"/api/records/types/{TYPE}",
+        json={
+            "expected_version": 1,
+            "public_submissions": reg_config(
+                consent={
+                    "required": True,
+                    "text": {"en": "I agree (EN)", "pt-br": "Concordo (PT-BR)"},
+                }
+            )
+        },
+        headers=roles(ADMIN),
+    )
+    assert patched.status_code == 200, patched.text
     pt_event = {**event, "event_slug": "dia-aberto"}
     panel = await load_registration(reg_site, pt_event, locale="pt-BR")
     assert panel.status_code == 200
     body = panel.json()
     assert body["event"]["title"] == "Dia aberto"
     assert body["definition"] is not None
+    assert body["definition"]["consent"]["text"] == "Concordo (PT-BR)"
     no_event_id(panel, event)
     token = body["definition"]["token"]
-    response = await register(reg_site, token=token, locale="pt-BR")
+    response = await register(reg_site, token=token, locale="pt-BR", consent=True)
     assert response.status_code == 202
     rows = await regs(reg_site)
-    assert len(rows) == 1 and rows[0]["data"]["sm_locale"] == "pt-BR"
+    assert len(rows) == 1
+    assert rows[0]["data"]["sm_locale"] == "pt-BR"
+    assert rows[0]["data"]["sm_consent_text"] == "Concordo (PT-BR)"

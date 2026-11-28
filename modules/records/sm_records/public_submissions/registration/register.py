@@ -104,7 +104,11 @@ def _fresh(
         "sm_status": PENDING if double else REGISTERED,
         "sm_locale": locale,
         "sm_source_page": abuse.source_page(request),
-        "sm_consent_text": consent_text(config, settings, locale) if required else None,
+        "sm_consent_text": (
+            consent_text(config, settings, locale.lower() if locale else None)
+            if required
+            else None
+        ),
         "sm_consent_at": now,
         "sm_confirmed_at": None if double else now,
         "sm_cancelled_at": None,
