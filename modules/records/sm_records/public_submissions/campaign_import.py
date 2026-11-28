@@ -27,7 +27,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import Field, SQLModel
 
-from sm_records.contracts.public_submissions import KIND_SUBSCRIPTION
 from sm_records.core import events
 from sm_records.core.settings import RecordsSettings
 from sm_records.models import Record, RecordType, tables_for
@@ -39,6 +38,7 @@ from sm_records.public_submissions.subscribe import UNSUBSCRIBED, normalise
 from sm_records.records.index._predicates import QueryError
 from sm_records.records.index.query import Filter, FilterOp, build_query
 from sm_records.records.services._lock import lock_type
+from sm_records.web.schemas.public_submissions import KIND_SUBSCRIPTION
 
 __all__ = [
     "CONSENT_TEMPLATE",

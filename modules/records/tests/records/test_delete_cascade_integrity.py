@@ -49,7 +49,7 @@ async def test_cascade_into_a_restricted_type_is_refused_for_a_caller_without_it
     assert refused.status_code == 409
     # Counted, never named: the blocker lives in a type this caller may not
     # read, and the referrers panel refuses to name it for the same reason
-    # (``contracts.relations``). The count is what has to stay honest.
+    # (``web.schemas.relations``). The count is what has to stay honest.
     body = refused.json()
     assert body["referrers"] == []
     assert body["hidden"] == 1

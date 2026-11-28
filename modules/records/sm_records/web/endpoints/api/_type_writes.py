@@ -8,8 +8,6 @@ from typing import Any
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_records.contracts.io import TypeImportRequest
-from sm_records.contracts.schemas import TypeCreate, TypeRead, TypeUpdate, type_read
 from sm_records.core import events
 from sm_records.core.settings import RecordsSettings
 from sm_records.models import RecordType
@@ -19,6 +17,8 @@ from sm_records.records.services import types as type_service
 from sm_records.records.services.schema_changes import _orphaned
 from sm_records.web.deps import check_type_roles
 from sm_records.web.menu import affects_menu, mark_dirty
+from sm_records.web.schemas.io import TypeImportRequest
+from sm_records.web.schemas.schemas import TypeCreate, TypeRead, TypeUpdate, type_read
 
 
 def _defer_reindex(request: Request, rtype: RecordType, settings: RecordsSettings) -> None:

@@ -6,12 +6,12 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
-from sm_records.contracts.public_submissions import (
+from sm_records.models import RecordType
+from sm_records.web.schemas.public_submissions import (
     DEFAULT_PENDING_HOLD_HOURS,
     KIND_FORM,
     KIND_REGISTRATION,
 )
-from sm_records.models import RecordType
 
 __all__ = ["PENDING", "days_for", "still_due", "window_for"]
 

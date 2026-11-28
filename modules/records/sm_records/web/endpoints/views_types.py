@@ -19,7 +19,6 @@ from simple_module_hosting.inertia_deps import InertiaDep
 from simple_module_inertia import InertiaResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_records.contracts.schemas import type_read
 from sm_records.core import constants, locales, tenancy
 from sm_records.core.settings import RecordsSettings
 from sm_records.models import RecordType
@@ -33,6 +32,7 @@ from sm_records.web.deps import (
 )
 from sm_records.web.endpoints.api._errors import RecordsViewErrorRoute
 from sm_records.web.endpoints.api.types import visible_types
+from sm_records.web.schemas.schemas import type_read
 
 router = APIRouter(route_class=RecordsViewErrorRoute)
 

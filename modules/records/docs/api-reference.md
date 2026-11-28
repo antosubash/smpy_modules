@@ -1906,7 +1906,7 @@ generated schema and a hand-maintained table are two descriptions of one
 contract, and two descriptions drift. `GET /openapi.json` builds each
 operation's `responses` from it, so every route documents the statuses its
 kind of route can produce, with the body schema
-(`sm_records/contracts/errors.py`) a generated client needs to parse them.
+(`sm_records/web/schemas/errors.py`) a generated client needs to parse them.
 
 | Status | When | Body |
 |---|---|---|

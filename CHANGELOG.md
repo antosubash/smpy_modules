@@ -324,6 +324,10 @@ name the module they affect.
 
 ### Changed
 
+- **records: move HTTP DTOs to `sm_records.web.schemas`** (#376), keeping
+  `sm_records.contracts` for cross-module contracts with explicit exports.
+  Deprecated aliases preserve the moved `sm_records.contracts.*` paths until 0.0.17.
+
 - Mark ai, analytics, billing, events and newsletter catalogues as admin audience
   (#417): anonymous Inertia i18n JSON loses 136,045 bytes in English and 154,295
   in German (uncompressed); events keeps its bundled public translations and

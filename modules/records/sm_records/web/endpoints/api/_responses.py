@@ -1,7 +1,7 @@
 """Which statuses each kind of route can produce, and the ``responses=`` for it.
 
 The occasions themselves are :mod:`sm_records.web.endpoints.api._error_table`; the
-shapes are :mod:`sm_records.contracts.errors`. What is here is the join: a
+shapes are :mod:`sm_records.web.schemas.errors`. What is here is the join: a
 handful of bundles named for what a route *is* rather than for the codes it
 returns, so adding a route means choosing a noun, and the description under
 each status is assembled from the table rather than written a second time.
@@ -14,14 +14,14 @@ from __future__ import annotations
 
 from typing import Any, Final
 
-from sm_records.contracts.errors import (
+from sm_records.web.endpoints.api._error_table import ERROR_TABLE
+from sm_records.web.schemas.errors import (
     ConflictBody,
     ErrorDetail,
     ForbiddenBody,
     QueryErrorBody,
     ValidationErrorBody,
 )
-from sm_records.web.endpoints.api._error_table import ERROR_TABLE
 
 __all__ = [
     "ADMIN_READ",

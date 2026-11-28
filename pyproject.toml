@@ -72,6 +72,7 @@ include = [
     "modules/news/news/contracts",
     "modules/pagebuilder/pagebuilder/contracts",
     "modules/records/sm_records/contracts",
+    "modules/records/sm_records/web/schemas",
     # Their callers in other modules.
     "modules/ai/sm_ai/core/constants.py",
     "modules/ai/sm_ai/metering/requests.py",

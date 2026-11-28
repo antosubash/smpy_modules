@@ -17,16 +17,6 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_records.contracts.public_submissions import (
-    KIND_FORM,
-    KIND_REGISTRATION,
-    KIND_SUBSCRIPTION,
-)
-from sm_records.contracts.public_submissions_api import (
-    SubmissionConsent,
-    SubmissionDefinition,
-    SubmissionField,
-)
 from sm_records.core import locales
 from sm_records.core.constants import LOCALE_PATTERN
 from sm_records.core.settings import RecordsSettings
@@ -39,6 +29,16 @@ from sm_records.records.services._payload import field_defs
 from sm_records.records.services.errors import NotFound
 from sm_records.records.services.public import NOT_FOUND
 from sm_records.records.services.types import get_type
+from sm_records.web.schemas.public_submissions import (
+    KIND_FORM,
+    KIND_REGISTRATION,
+    KIND_SUBSCRIPTION,
+)
+from sm_records.web.schemas.public_submissions_api import (
+    SubmissionConsent,
+    SubmissionDefinition,
+    SubmissionField,
+)
 
 __all__ = [
     "EMAIL_KEY",

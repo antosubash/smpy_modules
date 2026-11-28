@@ -18,7 +18,6 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_records.contracts.bulk import BulkRequest, BulkResult, TrashEmptied
 from sm_records.core.settings import RecordsSettings
 from sm_records.models import RecordType
 from sm_records.records.index.query import Filter
@@ -36,6 +35,7 @@ from sm_records.web.deps import (
 )
 from sm_records.web.endpoints.api._errors import RecordsErrorRoute
 from sm_records.web.endpoints.api._responses import WRITE, responses
+from sm_records.web.schemas.bulk import BulkRequest, BulkResult, TrashEmptied
 
 router = APIRouter(
     prefix="/types/{key}",
@@ -62,7 +62,7 @@ async def bulk_records(
     the rest — and what keeps a half-applied ``purge`` from existing at all.
 
     ``expected_versions`` is optional and partial; see
-    :class:`~sm_records.contracts.bulk.BulkRequest`.
+    :class:`~sm_records.web.schemas.bulk.BulkRequest`.
     """
     check_type_roles(request, rtype)
     if len(body.uuids) > settings.max_bulk_records:

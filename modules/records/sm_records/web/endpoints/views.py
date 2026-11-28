@@ -14,11 +14,6 @@ from simple_module_hosting.inertia_deps import InertiaDep
 from simple_module_inertia import InertiaResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_records.contracts.schemas import (
-    record_list_read,
-    record_read,
-    type_read,
-)
 from sm_records.core import constants, locales, tenancy
 from sm_records.core.settings import RecordsSettings
 from sm_records.models import RecordType
@@ -43,6 +38,11 @@ from sm_records.web.endpoints.api._errors import RecordsViewErrorRoute
 from sm_records.web.endpoints.api.referrers import record_or_trash
 from sm_records.web.endpoints.api.translations import translations_of
 from sm_records.web.media import media_props
+from sm_records.web.schemas.schemas import (
+    record_list_read,
+    record_read,
+    type_read,
+)
 
 # ``bind_admin`` first, for the reason ``endpoints.api``'s router gives; it
 # covers ``views_types`` too, which is included below. The token the API's
@@ -214,7 +214,7 @@ async def record_list(
     )
     records_page = _list_view.RecordListViewPage(
         # One lenient read per row and no per-row validation — see
-        # ``contracts.schemas.record_list_read``.
+        # ``web.schemas.schemas.record_list_read``.
         items=record_list_read(rtype, items, expanded=expanded),
         total=total,
         total_capped=capped,

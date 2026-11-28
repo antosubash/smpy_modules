@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { keys, useT } from '../../utils/i18n';
 import { type PublicSubmissionsConfig, parseRecipients } from '../../utils/public-submissions';
 
-/** `contracts.public_submissions.MAX_NOTIFY_TO`. */
+/** `web.schemas.public_submissions.MAX_NOTIFY_TO`. */
 const MAX_NOTIFY_TO = 10;
 
 function NumberField({

@@ -36,7 +36,7 @@ function siblingSubtitle(t: Translate, sibling: TranslationRead): string {
  *
  * A translation is a whole sibling record: its own uuid, its own slug in its
  * own locale, its own status. `translations` already includes the current
- * record (`contracts/i18n.py::TranslationRead`'s own header explains why: one
+ * record (`web/schemas/i18n.py::TranslationRead`'s own header explains why: one
  * list rather than the record plus its siblings), so this panel never needs
  * a fetch of its own — the editor's page load already paid for it.
  */
