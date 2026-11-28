@@ -12,7 +12,7 @@ dependencies = [
     # uninstallable in any host running a newer framework build.
     "simple_module_core>=0.0.50,<0.1",  # floor: framework area imports first shipped in 0.0.50
     "simple_module_db>=0.0.50,<0.1",  # floor: framework area imports first shipped in 0.0.50
-    "simple_module_hosting>=0.0.50,<0.1",  # floor: framework area imports first shipped in 0.0.50
+    "simple_module_hosting>=0.0.50,<0.1",  # floor: token gates, token-aware CSRF, API equivalents
     "simple_module_inertia>=0.0.36,<0.1",
     # This module's settings live in the DB-backed settings store, which
     # the settings plugin hydrates and edits.

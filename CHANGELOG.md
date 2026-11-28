@@ -7,6 +7,11 @@ name the module they affect.
 
 ### Added
 
+- **pagebuilder: API-token access for admin reads and writes** (#478). Admin
+  reads accept tokens scoped to edit, publish or approve (`x-sm-token: true` in
+  OpenAPI); writes retain their own permission checks and rely on framework
+  0.0.50's token-aware CSRF handling, with `view_route_offenders` verified clean.
+
 - **news: include `slug` on public `GET /api/news/categories` items** (#486).
   Each item now returns `{category, slug, count}` using the stored category slug
   (`null` for unformalised free-text categories without a managed row), so hosts

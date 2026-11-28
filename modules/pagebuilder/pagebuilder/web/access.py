@@ -16,6 +16,7 @@ from typing import Any
 
 from fastapi import Depends, HTTPException, Request
 from simple_module_hosting.auth.permissions import PermissionDenied, ensure_resolved_permissions
+from simple_module_hosting.auth.token_guard import GATE_PERMISSION, mark_token_gate
 
 from pagebuilder.core.permissions import PERM_EDIT, may_read
 from pagebuilder.web.csrf import verify_csrf_if_configured
@@ -64,8 +65,7 @@ async def require_reader(request: Request) -> None:
     which has already answered 401 when ``requires_auth`` is on. With it off
     (an authenticating proxy in front) an anonymous request reads as before.
 
-    Deliberately not marked as a token permission gate: API tokens could not
-    reach these reads before, and this does not open them.
+    Token scopes cap the resolved permissions just as they do on write gates.
     """
     if getattr(request.state, "user", None) is None:
         return
@@ -73,6 +73,9 @@ async def require_reader(request: Request) -> None:
     if not may_read(held):
         # Named after the least of the three, the one an editor role grants.
         raise PermissionDenied(PERM_EDIT)
+
+
+mark_token_gate(require_reader, GATE_PERMISSION)
 
 
 def build_admin_dependencies() -> list[Any]:
