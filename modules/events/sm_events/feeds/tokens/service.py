@@ -100,7 +100,7 @@ async def create_token(
     own = await offline_principal(
         request.app, db, user_id=user_id, tenant_id=tenant, request=request
     )
-    if own is None:
+    if own is None or not own.has(constants.PERM_VIEW):
         raise PrivateFeedsUnavailable
     chosen = _locale(request, locale)
     active = (

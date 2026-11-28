@@ -84,8 +84,6 @@ async def offline_accounts(
     accounts: dict[str, OfflineAccount] = {}
     for user_id in sorted(await _members(app, db, sorted(live), tenant_id, request)):
         record = live[user_id]
-        if record.roles is None:
-            continue
         principal = await principal_for(db, user_id, tenant_id)
         if principal is not None:
             accounts[user_id] = OfflineAccount(

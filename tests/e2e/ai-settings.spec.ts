@@ -118,9 +118,9 @@ test.describe('AI settings', () => {
     page,
   }) => {
     await page.goto('/admin/settings/');
-    await page.getByRole('button', { name: /sm_ai/ }).click();
+    await page.getByRole('button', { name: /^Sm ai\b/ }).click();
     await expect(page.getByText('Managed on its own page')).toBeVisible();
-    await page.getByRole('link', { name: /Open Ai settings/ }).click();
+    await page.getByRole('link', { name: /Open Sm ai settings/ }).click();
     await expect(page).toHaveURL(/\/ai\/$/);
   });
 });
