@@ -23,6 +23,7 @@
     "sm_records.cli_reindex": "sm_records.records.cli.cli_reindex",
     "sm_records.cli_verify": "sm_records.records.cli.cli_verify",
     "sm_records.constants": "sm_records.core.constants",
+    "sm_records.contracts._types": "sm_records.web.schemas._types",
     "sm_records.contracts.aggregate": "sm_records.web.schemas.aggregate",
     "sm_records.contracts.bulk": "sm_records.web.schemas.bulk",
     "sm_records.contracts.errors": "sm_records.web.schemas.errors",

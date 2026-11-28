@@ -48,7 +48,6 @@ def test_contracts_contains_only_cross_module_contracts():
         "_newsletter_access.py",
         "_newsletter_args.py",
         "_newsletter_settings.py",
-        "_types.py",
     }
 
 

@@ -23,17 +23,17 @@ from typing import Any
 from sqlmodel import Field as SQLField
 from sqlmodel import SQLModel
 
-from sm_records.contracts._types import (
+from sm_records.models import Record, RecordType
+from sm_records.records.services._payload import field_defs
+from sm_records.records.services.records import read_view
+from sm_records.schema.fields import FieldDefinition
+from sm_records.web.schemas._types import (
     TypeCreate,
     TypeListResponse,
     TypeRead,
     TypeUpdate,
     type_read,
 )
-from sm_records.models import Record, RecordType
-from sm_records.records.services._payload import field_defs
-from sm_records.records.services.records import read_view
-from sm_records.schema.fields import FieldDefinition
 from sm_records.web.schemas.i18n import TranslationRead
 from sm_records.web.schemas.relations import ExpandedRef
 from sm_records.web.schemas.revisions import (
