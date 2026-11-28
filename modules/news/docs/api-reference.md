@@ -149,7 +149,15 @@ display date, `pinned` and `show_in_feed`. `slug` defaults to the source's own
 `rejection_note`, `publish_at`, `unpublish_at`.
 
 **`PUT /body`** autosaves the block document into `draft_data` only: it cannot
-change the slug, the status or the published snapshot.
+change the slug, the status or the published snapshot. The server validates
+every link and embed/media URL in `draft_data` (`news.content.links`), returning
+**422** naming the offending block and field on failure: any prop named `href`
+or ending in `Href`, every Markdown `[label](target)` link in string props, and
+every `Sources` block URL cell must have no control characters and use `http`,
+`https`, `mailto`, `tel` or a scheme-less relative reference; `Embed`, `Video`
+and `Audio` block `url` fields are restricted to `http`, `https` or a
+scheme-less relative reference. Bundle validation applies the same rules
+(allowing the bundle's `asset:` sentinel).
 
 **`RevisionRead`** — `{"id", "article_id", "title", "event", "note",
 "created_at", "created_by"}`; `event` is `publish`, `unpublish`, `submit`,

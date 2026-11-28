@@ -64,6 +64,14 @@ in `ImagesModule.register_rate_limits`; `429` with `Retry-After` beyond it). On 
 by, these two are what keep a user who may create a collection from paging
 through every account's name and address.
 
+**It is not an email oracle (#407).** Matches are filtered before the limit: a
+user is returned only when `q` (trimmed, case- and NFC-folded) matches part of
+their display name or equals their full email address — partial email substrings
+never match, and users whose display label itself carries an address (`@`) are
+matched only by their full address. Returned email addresses (and labels
+carrying one) are masked as `a***@domain` unless `q` equals the user's exact
+full email address.
+
 **Purging a collection removes its share rows.** When the janitor deletes a
 whole collection it also calls the framework's
 `sharing.contracts.forget_resource` for it (`images.collection`, the id's

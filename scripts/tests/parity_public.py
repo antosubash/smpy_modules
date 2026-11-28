@@ -74,19 +74,28 @@ PUBLIC_FAMILIES: tuple[Family, ...] = (
         shared=("_find",),
     ),
     Family(
-        "block label localiser (TypeScript, #423)",
-        (
-            Copy(f"{PB}/ui/components/localizeConfig.ts"),
-            Copy(f"{EVENTS}/ui/blocks/localizeFields.ts"),
-        ),
-        shared=("LabelledOption", "LabelledField", "mapValues", "localizeField"),
-    ),
-    Family(
         "page content locale hook (TypeScript, #423)",
         (
             Copy(f"{NEWS}/ui/hooks/useContentLocale.ts"),
             Copy(f"{EVENTS}/ui/blocks/useContentLocale.ts"),
         ),
         shared=("LocaleCarryingProps", "useContentLocale"),
+    ),
+    Family(
+        "client link and frame URL safety (TypeScript, #364)",
+        (
+            Copy(f"{PB}/ui/utils/markdown-links.ts"),
+            Copy(f"{NEWS}/ui/utils/safeLinks.ts"),
+        ),
+        shared=("CONTROL_CHAR", "hasAllowedScheme", "isSafeHref", "safeHref", "safeFrameSrc"),
+        differ={
+            "hasAllowedScheme": "News extracts SCHEME_PREFIX as a module constant and types "
+            "schemes as readonly string[]; pagebuilder inlines the regex.",
+            "safeHref": "Pagebuilder defaults unsafe/empty hrefs to a '#' fallback so anchor "
+            "elements stay rendered; news returns '' (no link), trims, and rejects "
+            "protocol-relative //, /\\ and \\ prefixes.",
+            "safeFrameSrc": "News trims, rejects protocol-relative prefixes, and calls "
+            "hasAllowedScheme directly; pagebuilder delegates to isSafeImageSrc.",
+        },
     ),
 )
