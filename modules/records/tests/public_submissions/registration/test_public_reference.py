@@ -1,0 +1,84 @@
+"""Public registration references reveal no event UUID and expire when their slugs go away."""
+
+from __future__ import annotations
+
+import uuid
+
+import pytest
+from sm_events.core.tenancy import tenant_scope
+from sm_events.models import Calendar, Event, EventText
+from sqlalchemy import update
+
+from tests.support.registration_http import (
+    load_registration,
+    reg_links,
+    register,
+    regs,
+    seat_counts,
+)
+from tests.support.submissions_http import SUBMISSIONS
+
+pytestmark = pytest.mark.usefixtures("reg_site")
+
+
+def no_event_id(response, event):
+    assert event["event_id"] not in response.text
+    assert uuid.UUID(event["event_id"]).hex not in response.text
+
+
+async def test_panel_submit_and_link_pages_have_no_event_uuid(reg_site):
+    event = reg_site.event
+    panel = await load_registration(reg_site, event, locale="en")
+    assert panel.status_code == 200
+    no_event_id(panel, event)
+    query = str(panel.request.url)
+    assert event["event_id"] not in query
+    assert f"calendar={event['calendar_slug']}" in query
+    assert f"event={event['event_slug']}" in query
+    submitted = await register(reg_site, locale="en")
+    assert submitted.status_code == 202
+    no_event_id(submitted, event)
+    links = reg_links(reg_site.outbox.sent[0])
+    for action, params in links.items():
+        page = "confirm-registration" if action == "confirm" else action
+        for headers in ({}, {"X-Inertia": "true", "X-Inertia-Version": "1.0"}):
+            response = await reg_site.get(
+                f"/records/submissions/{page}", params=params, headers=headers
+            )
+            assert response.status_code == 200
+            no_event_id(response, event)
+        response = await reg_site.post(f"{SUBMISSIONS}/{action}", json={"t": params["t"]})
+        assert response.status_code == 200
+        no_event_id(response, event)
+    assert (await regs(reg_site))[0]["data"]["sm_event_id"] == event["event_id"]
+
+
+@pytest.mark.parametrize("change", ["event_slug", "calendar_slug", "unpublish", "private", "trash"])
+async def test_reference_is_resolved_again_at_submit(reg_site, change):
+    event = reg_site.event
+    token = (await load_registration(reg_site, event, locale="en")).json()["definition"]["token"]
+    with tenant_scope("default"):
+        async with reg_site.db_state.session_factory() as db:
+            eid = uuid.UUID(event["event_id"])
+            cid = uuid.UUID(event["calendar_id"])
+            if change == "event_slug":
+                await db.execute(
+                    update(EventText).where(EventText.event_id == eid).values(slug="renamed")
+                )
+            elif change == "calendar_slug":
+                await db.execute(update(Calendar).where(Calendar.id == cid).values(slug="renamed"))
+            elif change == "unpublish":
+                await db.execute(update(Event).where(Event.id == eid).values(status="draft"))
+            elif change == "private":
+                await db.execute(
+                    update(Calendar).where(Calendar.id == cid).values(visibility="private")
+                )
+            else:
+                await db.execute(update(Event).where(Event.id == eid).values(is_deleted=True))
+            await db.commit()
+    assert (await load_registration(reg_site, event, locale="en")).status_code == 404
+    response = await register(reg_site, token=token, locale="en")
+    assert response.status_code == 400 and response.json()["code"] == "form_expired"
+    no_event_id(response, event)
+    assert await regs(reg_site) == []
+    assert await seat_counts(reg_site) == (0, 0)

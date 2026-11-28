@@ -92,13 +92,16 @@ async def get_registration(
     request: Request,
     db: AsyncSession = Depends(request_db),
     settings: RecordsSettings = Depends(get_settings),
+    calendar: str = Query(default="", max_length=80),
     event: str = Query(default="", max_length=200),
     occurrence: str = Query(default="", max_length=200),
     locale: str | None = Query(default=None, max_length=16),
 ) -> RegistrationView:
     """One occurrence's availability and, while it is open, the form with a token bound to that
     event and occurrence. Anything not public, or not this type's, is the shared 404."""
-    return await registration_view(request.app, db, type_key, event, occurrence, locale, settings)
+    return await registration_view(
+        request.app, db, type_key, calendar, event, occurrence, locale, settings
+    )
 
 
 @router.post(

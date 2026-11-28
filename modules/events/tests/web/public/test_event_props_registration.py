@@ -11,8 +11,18 @@ from sqlalchemy import update
 
 from tests.support.providers import KNOWN_TARGET, PROVIDER_ID, install_provider, provider
 from tests.support.public import INERTIA, seed_public
+from tests.web.public.leaks import assert_no_event_ids
 
-KEYS = {"mode", "url", "provider", "target", "occurrence_key", "upcoming"}
+KEYS = {
+    "mode",
+    "url",
+    "provider",
+    "target",
+    "calendar_slug",
+    "event_slug",
+    "occurrence",
+    "upcoming",
+}
 FORBIDDEN = ("capacity", "taken", "seats", "email", "name", "address")
 
 
@@ -44,6 +54,7 @@ BUILTIN = {
 async def page(client, fx, event, query=""):
     got = await client.get(f"/events/{fx.slug(event)}{query}", headers=INERTIA)
     assert got.status_code == 200, got.text[:200]
+    assert_no_event_ids(got.text, fx)
     return got, got.json()["props"]["registration"]
 
 
@@ -54,7 +65,9 @@ async def test_none_by_default(public_locales_client, fx):
         "url": None,
         "provider": None,
         "target": None,
-        "occurrence_key": None,
+        "calendar_slug": None,
+        "event_slug": None,
+        "occurrence": None,
         "upcoming": [],
     }
 
@@ -68,7 +81,7 @@ async def test_external_is_the_link(public_locales_client, fx):
     )
     _, reg = await page(public_locales_client, fx, fx.one_off)
     assert (reg["mode"], reg["url"]) == ("external", "https://register.example/x")
-    assert reg["provider"] is None and reg["target"] is None and reg["occurrence_key"] is None
+    assert reg["provider"] is None and reg["target"] is None and reg["occurrence"] is None
 
 
 async def test_props_cache_safe(public_locales_client, fx):
@@ -76,9 +89,10 @@ async def test_props_cache_safe(public_locales_client, fx):
     when a seat is taken between two requests."""
     await put(public_locales_client, fx.one_off, **BUILTIN, registration_capacity=5)
     first, reg = await page(public_locales_client, fx, fx.one_off)
+    assert_no_event_ids(first.text, fx)
     assert set(reg) == KEYS
     assert (reg["mode"], reg["provider"], reg["target"]) == ("builtin", PROVIDER_ID, KNOWN_TARGET)
-    assert reg["occurrence_key"] == str(fx.one_off.id) and reg["upcoming"] == []
+    assert reg["occurrence"] == "" and reg["upcoming"] == []
     assert not any(word in str(first.json()["props"]["registration"]) for word in FORBIDDEN)
     from sm_events.contracts import registration as contract
     from sm_events.core.tenancy import tenant_scope
@@ -106,7 +120,7 @@ async def test_series_without_date(public_locales_client, fx):
     """The bare page of a series has no occurrence of its own: a few upcoming dates to choose."""
     await put(public_locales_client, fx.series, **BUILTIN)
     _, reg = await page(public_locales_client, fx, fx.series)
-    assert reg["occurrence_key"] is None
+    assert reg["occurrence"] is None
     assert 1 <= len(reg["upcoming"]) <= 5
     for item in reg["upcoming"]:
         assert item["url"].startswith(f"/events/{fx.slug(fx.series)}?date=")
@@ -117,16 +131,16 @@ async def test_series_without_date(public_locales_client, fx):
 async def test_series_with_a_date_names_that_occurrence(public_locales_client, fx):
     await put(public_locales_client, fx.series, **BUILTIN)
     _, reg = await page(public_locales_client, fx, fx.series, "?date=2026-03-16")
-    assert reg["occurrence_key"] == f"{fx.series.id}:20260316T090000Z" or reg[
-        "occurrence_key"
-    ].startswith(f"{fx.series.id}:20260316T")
+    assert reg["occurrence"] == "20260316T090000Z" or reg["occurrence"].startswith("20260316T")
     assert reg["upcoming"] == []
+    assert reg["calendar_slug"] == fx.pub.slug
+    assert reg["event_slug"] == fx.slug(fx.series)
 
 
 async def test_cancelled_no_panel(public_locales_client, fx):
     await put(public_locales_client, fx.one_off, **BUILTIN, cancelled=True)
     _, reg = await page(public_locales_client, fx, fx.one_off)
-    assert reg["mode"] == "none" and reg["target"] is None and reg["occurrence_key"] is None
+    assert reg["mode"] == "none" and reg["target"] is None and reg["occurrence"] is None
 
 
 async def test_a_provider_that_is_gone_shows_no_panel(public_locales_client, fx, monkeypatch):

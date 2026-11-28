@@ -2,8 +2,8 @@
 
 A registration type is a records type of kind `registration`. Records owns the people (the record is
 the registration); the events module owns the seats. A form is attached to an event in the event
-editor; the event and the occurrence come only from the signed, event-bound token the availability
-route issues (`GET /api/records/submissions/{type}/registration`).
+editor; the calendar slug, event slug, original occurrence stamp and locale come from the signed
+token the availability route issues (`GET /api/records/submissions/{type}/registration`).
 
 ## When a seat is taken
 
@@ -91,12 +91,11 @@ goes only to that address, so the form is no oracle for who is registered.
   registration answers 202 at that moment. That is the one difference by address, it needs events to
   be failing under contention, and it is pinned by `test_uniform_answer.py`. A full event answers
   `registration_full` for everyone alike, before anything about the address is read.
-- **The event's internal id is in the registration token and the panel.** The token (and the panel's
-  route and props) carry the event's internal id and occurrence key: signed, so they cannot be
-  forged or pointed at another event, but not secret. This leaks nothing today: an event that is
-  hidden, a draft, private or unknown answers the same 404 as any other, and the id alone gives no
-  access (every read re-checks the public gate). Public surfaces naming events by slug instead is a
-  tracked follow-up.
+
+The panel props, query and signed form token use public slugs and an optional original UTC
+occurrence stamp, never the event UUID. Every load and submit resolves that reference through
+events’ public gate; renaming either slug, unpublishing or changing privacy expires an open form.
+Stored registration data and seat counters keep their internal event ids and occurrence keys.
 
 ## When an event is trashed or deleted
 

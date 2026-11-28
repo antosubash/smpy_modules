@@ -112,8 +112,10 @@ export type PublicRegistration = {
   url: string | null;
   provider: string | null;
   target: string | null;
-  /** `null` on a series' page with no date chosen. */
-  occurrence_key: string | null;
+  calendar_slug: string | null;
+  event_slug: string | null;
+  /** Original UTC stamp, empty for a one-off; `null` on a series without a chosen date. */
+  occurrence: string | null;
   upcoming: NextOccurrence[];
 };
 

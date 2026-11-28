@@ -26,6 +26,7 @@ __all__ = [
     "format_instant",
     "release",
     "release_target",
+    "resolve_public",
     "seat_holders",
     "summaries",
 ]
@@ -37,6 +38,7 @@ EVENT_UNAVAILABLE = seats.EVENT_UNAVAILABLE
 SeatsBusy = seats.SeatsBusy
 SEAT_RELEASE_MAX = seats.SEAT_RELEASE_MAX
 format_instant = seats.format_instant
+resolve_public = seats.resolve_public
 
 
 async def describe(

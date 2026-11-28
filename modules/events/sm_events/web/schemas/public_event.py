@@ -64,7 +64,9 @@ class PublicRegistrationOut(BaseModel):
     provider: str | None
     target: str | None
     """``builtin`` only: the provider's own name for the form."""
-    occurrence_key: str | None
+    calendar_slug: str | None
+    event_slug: str | None
+    occurrence: str | None
     """The occurrence this page registers for; ``None`` on a series' page with no date chosen."""
     upcoming: list[NextOccurrence]
     """That bare page's next dates to choose from (at most five, none cancelled)."""

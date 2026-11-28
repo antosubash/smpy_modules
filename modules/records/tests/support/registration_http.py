@@ -70,16 +70,18 @@ async def seed_event(db_state: Any, *, tenant: str = "default", **fields: Any) -
             event = Event(calendar_id=cal.id, **values)
             db.add(event)
             await db.flush()
-            db.add(
-                EventText(
-                    event_id=event.id,
-                    locale="en",
-                    slug=f"open-day-{event.id.hex[:8]}",
-                    title="Open day",
-                )
-            )
+            slug = f"open-day-{event.id.hex[:8]}"
+            for locale in ("en", "de"):
+                db.add(EventText(event_id=event.id, locale=locale, slug=slug, title="Open day"))
             await db.commit()
-            return {"event_id": str(event.id), "key": str(event.id), "calendar_id": str(cal.id)}
+            return {
+                "event_id": str(event.id),
+                "key": str(event.id),
+                "calendar_id": str(cal.id),
+                "calendar_slug": cal.slug,
+                "event_slug": slug,
+                "occurrence": "",
+            }
 
 
 @pytest_asyncio.fixture
@@ -98,7 +100,12 @@ async def reg_site(site):
 
 
 async def load_registration(client: AsyncClient, event: dict, key: str = TYPE, **query: str):
-    params = {"event": event["event_id"], "occurrence": event["key"], **query}
+    params = {
+        "calendar": event.get("calendar_slug", "pub"),
+        "event": event.get("event_slug", event.get("event_id", "")),
+        "occurrence": event.get("occurrence", event.get("key", "")),
+        **query,
+    }
     return await client.get(f"{SUBMISSIONS}/{key}/registration", params=params)
 
 

@@ -246,7 +246,7 @@ async def test_forged_tokens_share_one_invalid_bucket(reg_site):
     cap = 2 * ATTEMPTS_MULTIPLE
     codes = []
     for n in range(cap + 3):
-        forged = f"a.{n}.b.{event['event_id']}.{event['key']}.c"
+        forged = f"a.{n}.b.{event['calendar_slug']}.{event['event_slug']}..en.c"
         got = await register(reg_site, f"x{n}@example.org", event=event, token=forged)
         codes.append(got.status_code)
     assert codes == [400] * cap + [429] * 3

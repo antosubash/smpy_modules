@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sm_records.core import constants, locales, tenancy
 from sm_records.core.settings import RecordsSettings
 from sm_records.models import RecordType
+from sm_records.public_submissions.registration.list_titles import refresh_titles
 from sm_records.records.index.query import Filter, Sort
 from sm_records.records.services import _relations
 from sm_records.records.services import expand as expand_service
@@ -212,10 +213,12 @@ async def record_list(
     expanded = await expand_service.expand(
         db, rtype, items, expand_service.relation_field_keys(rtype), roles=caller_roles(request)
     )
+    rows = record_list_read(rtype, items, expanded=expanded)
+    await refresh_titles(db, rtype, rows)
     records_page = _list_view.RecordListViewPage(
         # One lenient read per row and no per-row validation — see
         # ``web.schemas.schemas.record_list_read``.
-        items=record_list_read(rtype, items, expanded=expanded),
+        items=rows,
         total=total,
         total_capped=capped,
         next_cursor=next_cursor,

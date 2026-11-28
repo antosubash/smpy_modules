@@ -187,7 +187,17 @@ async def test_cross_tenant_and_form_tokens_are_expired(reg_site, mails):
 
     secret = "submissions-test-secret"
     ev = reg_site.event
-    foreign = sign_registration(secret, "a", TYPE, "abc", ev["event_id"], ev["key"], now=1)
+    foreign = sign_registration(
+        secret,
+        "a",
+        TYPE,
+        "abc",
+        ev["calendar_slug"],
+        ev["event_slug"],
+        ev["occurrence"],
+        "en",
+        now=1,
+    )
     form = tokens.sign_form(secret, "default", TYPE, "abc", now=1)
     for token in (foreign, form, "x.y", ""):
         resp = await register(reg_site, token=token)

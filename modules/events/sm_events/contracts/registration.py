@@ -44,6 +44,7 @@ from sm_events.registration import seat_reads as _reads
 from sm_events.registration import seats as _seats
 from sm_events.registration import summaries as _summaries
 from sm_events.registration.availability import Availability, RegistrationEvent
+from sm_events.registration.public_ref import resolve_public
 from sm_events.registration.seat_reads import SeatRef
 from sm_events.registration.seats import Admission
 from sm_events.reminders import formatting as _formatting
@@ -63,6 +64,7 @@ __all__ = [
     "format_instant",
     "release",
     "release_target",
+    "resolve_public",
     "seat_holders",
     "summaries",
 ]

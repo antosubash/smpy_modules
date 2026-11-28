@@ -29,7 +29,7 @@ async def test_route_open(reg_site):
     assert body["event"]["title"] == "Open day" and "2099" in body["event"]["when_text"]
     definition = body["definition"]
     assert definition["kind"] == "registration" and definition["double_opt_in"] is True
-    assert len(definition["token"].split(".")) == 6
+    assert len(definition["token"].split(".")) == 8
     assert [f["key"] for f in definition["fields"]] == ["sm_name", "sm_email", "diet"]
     assert definition["consent"] is None and "holder" not in resp.text
 

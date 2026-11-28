@@ -28,7 +28,7 @@ __all__ = [
     "SubmitBody",
 ]
 
-MAX_TOKEN_LEN = 200
+MAX_TOKEN_LEN = 512
 
 
 class SubmissionField(SQLModel):

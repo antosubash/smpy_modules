@@ -203,7 +203,13 @@ def build_props(
         sub_events=_sub_items(ctx, base),
         registration_url=None if cancelled else web_url(event.registration_url),
         registration=registration_prop(
-            event, shown=shown, series=series, cancelled=cancelled, upcoming=next_items
+            event,
+            calendar_slug=ctx.calendar.slug,
+            event_slug=text.slug,
+            shown=shown,
+            series=series,
+            cancelled=cancelled,
+            upcoming=next_items,
         ),
         ics_url=_urls.event_ics_path(text.slug, locale),
         canonical_url=canonical,

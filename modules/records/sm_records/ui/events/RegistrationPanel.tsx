@@ -46,8 +46,9 @@ function when(iso: string | null, locale: string): string {
 
 function RegistrationPanelInner({
   typeKey,
-  eventId,
-  occurrenceKey,
+  calendarSlug,
+  eventSlug,
+  occurrence,
   locale,
 }: RegistrationPanelProps) {
   const { t } = useT();
@@ -56,14 +57,21 @@ function RegistrationPanelInner({
   const [gone, setGone] = useState<keyof typeof GONE_TEXT | null>(null);
   const load = useCallback(
     async (signal?: AbortSignal) => {
-      const result = await fetchRegistration(typeKey, eventId, occurrenceKey, locale, signal);
+      const result = await fetchRegistration(
+        typeKey,
+        calendarSlug,
+        eventSlug,
+        occurrence,
+        locale,
+        signal,
+      );
       if (result.status !== 'ready') return result;
       setView(result.view);
       return result.view.definition
         ? { status: 'ready' as const, definition: result.view.definition }
         : { status: 'unavailable' as const };
     },
-    [typeKey, eventId, occurrenceKey, locale],
+    [typeKey, calendarSlug, eventSlug, occurrence, locale],
   );
   const onFocus = useCallback(
     (target: FocusTarget) => {

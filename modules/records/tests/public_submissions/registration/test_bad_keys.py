@@ -13,7 +13,6 @@ SUBSCRIPTION = (
     "5c0a3d52-0b5e-4b8e-9c1f-7d2e6a1b3c44"  # fixed: parametrize ids must match across xdist workers
 )
 BAD_KEYS = [
-    "",
     "x",
     "subscriptions:42",  # an external item's key
     "42",

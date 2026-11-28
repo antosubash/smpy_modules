@@ -207,8 +207,9 @@ def registration_definition(
     secret: str,
     tenant: str,
     locale: str | None,
-    event_id: str,
-    occurrence_key: str,
+    calendar_slug: str,
+    event_slug: str,
+    occurrence: str,
     issued: float | None = None,
 ) -> SubmissionDefinition:
     """The form for one occurrence, with a token that binds it (PR 9)."""
@@ -222,7 +223,15 @@ def registration_definition(
         fields=fields,
         consent=consent,
         token=sign_registration(
-            secret, tenant, rtype.key, digest, event_id, occurrence_key, now=issued
+            secret,
+            tenant,
+            rtype.key,
+            digest,
+            calendar_slug,
+            event_slug,
+            occurrence,
+            page_locale(locale) or locales.default(settings),
+            now=issued,
         ),
         captcha=public_config(settings),
         min_fill_seconds=settings.public_submissions_min_fill_seconds,
