@@ -98,6 +98,11 @@ PUBLIC_API_PREFIX: Final = f"{ROUTE_PREFIX_API}/public/"
 mount (renditions, ``points``, PMTiles). Terminated with ``/`` so it can never
 match ``/api/images`` itself."""
 PUBLIC_PREFIXES: Final = (PUBLIC_COLLECTION_PREFIX, PUBLIC_API_PREFIX)
+PUBLIC_BYTES_PATTERN: Final = (
+    rf"^{PUBLIC_API_PREFIX}c/[^/]+/images/[^/]+/(?:r/[^/]+|display|original)$"
+)
+PUBLIC_BYTES_RATE: Final = "600/minute"
+"""Per-IP rate for public rendition, display and original bytes (#458)."""
 PUBLIC_API_ROUTER_PREFIX: Final = PUBLIC_API_PREFIX.removeprefix(ROUTE_PREFIX_API).rstrip("/")
 """``/public``: the anonymous router's prefix inside the module's API router."""
 

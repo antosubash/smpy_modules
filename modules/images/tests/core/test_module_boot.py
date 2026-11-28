@@ -67,6 +67,85 @@ def test_public_routes_get_only():
         assert not registry.matches("GET", path)
 
 
+def test_public_image_bytes_have_dedicated_rate():
+    """#458: public rendition, display and original routes carry their own
+    per-IP rate (600/minute) so gallery thumbnails do not spend the host's
+    ``rate_limit_public``, while collection pages and JSON APIs keep it."""
+    from simple_module_core.rate_limit import RateLimitRegistry
+
+    public, rates = PublicRouteRegistry(), RateLimitRegistry()
+    ImagesModule().register_public_routes(public)
+    ImagesModule().register_rate_limits(rates)
+
+    byte_paths = (
+        "/api/images/public/c/demo/images/1234/r/small",
+        "/api/images/public/c/demo/images/1234/display",
+        "/api/images/public/c/demo/images/1234/original",
+    )
+    for path in byte_paths:
+        for method in ("GET", "HEAD"):
+            pub_rule = public.match(method, path)
+            assert pub_rule is not None and pub_rule.rate == constants.PUBLIC_BYTES_RATE
+            rate_rule = rates.match(method, path)
+            assert rate_rule is not None
+            assert (rate_rule.rate, rate_rule.key, rate_rule.methods) == (
+                constants.PUBLIC_BYTES_RATE,
+                "ip",
+                constants.PUBLIC_METHODS,
+            )
+        assert not public.matches("POST", path)
+        assert rates.match("POST", path) is None
+
+    # Collection pages, JSON APIs and PMTiles keep the host's rate_limit_public.
+    host_rate_paths = (
+        "/images/c/demo",
+        "/api/images/public/c/demo/images",
+        "/api/images/public/c/demo/points",
+        "/api/images/public/c/demo/map.pmtiles",
+        "/api/images/public/stats",
+    )
+    for path in host_rate_paths:
+        pub_rule = public.match("GET", path)
+        assert pub_rule is not None and pub_rule.rate is None
+        assert rates.match("GET", path) is None
+
+
+async def test_public_image_bytes_do_not_spend_rate_limit_public():
+    """Through the real RateLimitMiddleware, bursting public byte routes uses
+    their dedicated 600/minute bucket and leaves ``rate_limit_public`` intact
+    for collection pages and JSON APIs."""
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+    from simple_module_core.rate_limit import RateLimitRegistry
+    from simple_module_hosting._rate_limit import RateLimitMiddleware
+
+    app = FastAPI()
+    public, rates = PublicRouteRegistry(), RateLimitRegistry()
+    ImagesModule().register_public_routes(public)
+    ImagesModule().register_rate_limits(rates)
+    app.state.public_routes = public
+    app.state.rate_limit_rules = rates
+    app.add_middleware(RateLimitMiddleware, public_rate="2/minute")
+
+    @app.get("/api/images/public/c/{slug}/images/{image_id}/r/{size}")
+    @app.get("/api/images/public/c/{slug}/images/{image_id}/display")
+    @app.get("/api/images/public/c/{slug}/images/{image_id}/original")
+    @app.get("/api/images/public/c/{slug}/images")
+    async def _ok():
+        return {"ok": True}
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as http:
+        for i in range(4):
+            r = await http.get(f"/api/images/public/c/demo/images/{i}/r/small")
+            assert r.status_code == 200
+        assert (await http.get("/api/images/public/c/demo/images/1/display")).status_code == 200
+        assert (await http.get("/api/images/public/c/demo/images/1/original")).status_code == 200
+        # Host public rate (2/minute) was untouched by the 6 byte reads above.
+        assert (await http.get("/api/images/public/c/demo/images")).status_code == 200
+        assert (await http.get("/api/images/public/c/demo/images")).status_code == 200
+        assert (await http.get("/api/images/public/c/demo/images")).status_code == 429
+
+
 def test_body_limits_follow_the_upload_setting():
     registry = BodyLimitRegistry()
     ImagesModule().register_body_limits(registry)

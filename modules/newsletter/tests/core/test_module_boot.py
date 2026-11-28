@@ -84,7 +84,55 @@ def test_unsubscribe_rate_rules_per_method():
     assert (get.rate, get.key, get.methods) == ("60/minute", "ip", frozenset({"GET"}))
     assert (post.rate, post.key, post.methods) == ("300/minute", "ip", frozenset({"POST"}))
     assert registry.match("PUT", url) is None
-    assert registry.match("GET", "/newsletter/brand/logo") is None
+
+
+def test_brand_logo_is_public_for_get_with_its_own_rate():
+    """#458: the system brand logo uses its own 600/minute per-IP rate, not the
+    host's ``rate_limit_public``; ``GET`` only."""
+    from simple_module_core.public_routes import PublicRouteRegistry
+    from simple_module_core.rate_limit import RateLimitRegistry
+
+    public, rates = PublicRouteRegistry(), RateLimitRegistry()
+    NewsletterModule().register_public_routes(public)
+    NewsletterModule().register_rate_limits(rates)
+    assert public.matches("GET", constants.BRAND_LOGO_PATH)
+    assert not public.matches("POST", constants.BRAND_LOGO_PATH)
+    assert public.match("GET", constants.BRAND_LOGO_PATH).rate == "600/minute"
+    rule = rates.match("GET", constants.BRAND_LOGO_PATH)
+    assert (rule.rate, rule.key, rule.methods) == ("600/minute", "ip", frozenset({"GET"}))
+    assert rates.match("POST", constants.BRAND_LOGO_PATH) is None
+
+
+async def test_brand_logo_does_not_spend_rate_limit_public():
+    """Through the real RateLimitMiddleware, bursting ``/newsletter/brand/logo``
+    uses its own 600/minute bucket and leaves ``rate_limit_public`` intact."""
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+    from simple_module_core.public_routes import PublicRouteRegistry
+    from simple_module_core.rate_limit import RateLimitRegistry
+    from simple_module_hosting._rate_limit import RateLimitMiddleware
+
+    app = FastAPI()
+    public, rates = PublicRouteRegistry(), RateLimitRegistry()
+    NewsletterModule().register_public_routes(public)
+    NewsletterModule().register_rate_limits(rates)
+    public.add_exact("/public-page", methods={"GET"})
+    app.state.public_routes = public
+    app.state.rate_limit_rules = rates
+    app.add_middleware(RateLimitMiddleware, public_rate="2/minute")
+
+    @app.get(constants.BRAND_LOGO_PATH)
+    @app.get("/public-page")
+    async def _ok():
+        return {"ok": True}
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as http:
+        for _ in range(5):
+            assert (await http.get(constants.BRAND_LOGO_PATH)).status_code == 200
+        # Host public rate (2/minute) was untouched by the 5 logo reads above.
+        assert (await http.get("/public-page")).status_code == 200
+        assert (await http.get("/public-page")).status_code == 200
+        assert (await http.get("/public-page")).status_code == 429
 
 
 def test_tracking_prefixes_are_public_for_get_with_their_own_rates():

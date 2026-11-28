@@ -117,9 +117,10 @@ unsubscribe page speak the host's language.
 Branding is the **system** theme (`app_name`, `primary_color`, `logo_file_id` from
 the framework's branding module), never a tenant's override: the sender identity
 is install-wide, and the worker has no request. Without branding the name is
-`from_name` (or "Newsletter") and the accent is `#2563eb`. The logo is
-`<public_base_url>/newsletter/brand/logo?v=<logo_file_id>`, an anonymous route
-that serves the system-scope logo explicitly (404 when there is none).
+`from_name` (or "Newsletter") and the accent is `#2563eb`. The logo is `<public_base_url>/newsletter/brand/logo?v=<logo_file_id>`, an
+anonymous `GET` route that serves the system-scope logo explicitly (404 when
+there is none), with its own 600/minute per-IP rate limit (matching the open
+pixel so email image proxies do not spend `rate_limit_public`).
 
 ## Cards
 
