@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from simple_module_hosting import Settings, app_builder, create_app
+from simple_module_hosting import Settings, create_app
 from sm_images.core import constants
 from sm_images.core.settings import ImagesSettings
 
@@ -31,7 +31,7 @@ def host_app():
     computed at import (the working directory then). Run from ``modules/images/``
     (CI, the Makefile) that is the wrong directory, so it is pointed at the repo."""
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(app_builder, "_PROJECT_ROOT", REPO)
+        mp.setenv("SM_PROJECT_ROOT", str(REPO))
         yield create_app(Settings())
 
 

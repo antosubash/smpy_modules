@@ -30,9 +30,7 @@ PREFIX = "/api/ai-metering-test"
 @pytest.fixture(autouse=True)
 def _project_root(monkeypatch):
     """The Inertia templates live under the repo root, not this suite's cwd."""
-    from simple_module_hosting import app_builder
-
-    monkeypatch.setattr(app_builder, "_PROJECT_ROOT", REPO_ROOT)
+    monkeypatch.setenv("SM_PROJECT_ROOT", str(REPO_ROOT))
 
 
 @pytest.fixture

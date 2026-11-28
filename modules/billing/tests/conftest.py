@@ -31,12 +31,9 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 
 @pytest.fixture(autouse=True)
 def _project_root(monkeypatch):
-    """``create_app`` finds the Inertia host templates under the project root,
-    resolved once at import from the cwd. CI runs this suite from
-    ``modules/billing``, so point it at the repo root (``host/templates``)."""
-    from simple_module_hosting import app_builder
-
-    monkeypatch.setattr(app_builder, "_PROJECT_ROOT", REPO_ROOT)
+    """``create_app`` finds the Inertia host templates under the project root.
+    CI runs this suite from ``modules/billing``, so point it at the repo root."""
+    monkeypatch.setenv("SM_PROJECT_ROOT", str(REPO_ROOT))
 
 
 @pytest.fixture
