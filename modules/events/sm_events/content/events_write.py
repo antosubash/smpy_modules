@@ -19,7 +19,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from simple_module_core.resources import ResourcePrincipal
+from simple_module_core.access.resources import ResourcePrincipal
 
 from sm_events.content._core import apply_patch, create_core
 from sm_events.content.guard import Unchanged

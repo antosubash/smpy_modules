@@ -252,6 +252,10 @@ FAMILIES: tuple[Family, ...] = (
                 ),
             ),
         ),
+        differ={
+            "worker_session_factory": "events binds live account principals for imports and "
+            "reminders (#430); newsletter workers do not resolve account access",
+        },
     ),
     Family(
         "share picker email masking",

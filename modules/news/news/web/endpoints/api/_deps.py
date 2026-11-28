@@ -8,7 +8,7 @@ would drift.
 from __future__ import annotations
 
 from fastapi import Depends, HTTPException, Request, Response
-from simple_module_hosting.permissions import (
+from simple_module_hosting.auth.permissions import (
     WILDCARD,
     RequiresPermission,
     resolve_permissions,

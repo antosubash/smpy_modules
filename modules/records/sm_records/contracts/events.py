@@ -1,6 +1,6 @@
 """Domain events other modules can subscribe to.
 
-The framework's bus is :mod:`simple_module_core.events`: :class:`Event` is a
+The framework's bus is :mod:`simple_module_core.eventing.events`: :class:`Event` is a
 plain dataclass base, a module subscribes in ``register_event_handlers(bus,
 app=...)``, and the bus itself lives at ``request.app.state.sm.event_bus``.
 These are dataclasses and not SQLModel DTOs for that reason alone — the base
@@ -38,7 +38,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from simple_module_core.events import Event
+from simple_module_core.eventing.events import Event
 
 __all__ = [
     "FormSubmitted",

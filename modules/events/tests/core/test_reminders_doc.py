@@ -43,7 +43,7 @@ def test_the_doc_states_the_limits_that_matter_in_words():
     text = DOC.read_text(encoding="utf-8")
     for phrase in (
         "at most once",
-        "#1005",
+        "principal_for",
         "is not retried",
         "cannot be detected",
         "public_base_url",

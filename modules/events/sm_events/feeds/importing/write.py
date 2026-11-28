@@ -30,7 +30,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import ValidationError
-from simple_module_core.resources import ResourcePrincipal
+from simple_module_core.access.resources import ResourcePrincipal
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 

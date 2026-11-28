@@ -12,9 +12,9 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Body, Depends, Request, Response
 from simple_module_db import finalize_session
-from simple_module_db.deps import get_db
-from simple_module_db.listeners import current_user_id
-from simple_module_hosting.permissions import RequiresPermission
+from simple_module_db.engine.deps import get_db
+from simple_module_db.models.listeners import current_user_id
+from simple_module_hosting.auth.permissions import RequiresPermission
 from sm_records.contracts.newsletter import caller_roles
 from sm_records.contracts.newsletter_import import ImportTargets
 from sqlalchemy.ext.asyncio import AsyncSession

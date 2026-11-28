@@ -21,7 +21,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
-from simple_module_core.resources import ACTION_VIEW, ResourcePrincipal
+from simple_module_core.access.resources import ACTION_VIEW, ResourcePrincipal
 from sqlmodel import col, or_, select
 
 from sm_events.core import constants

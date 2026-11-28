@@ -11,7 +11,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from simple_module_db.mixins import MultiTenantMixin
+from simple_module_db.models.mixins import MultiTenantMixin
 from sqlalchemy import Index, UniqueConstraint
 from sqlmodel import Field
 

@@ -13,7 +13,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI
-from simple_module_core.settings_hydrate import hydrate_settings
+from simple_module_core.settings.settings_hydrate import hydrate_settings
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 

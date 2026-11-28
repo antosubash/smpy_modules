@@ -24,7 +24,7 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
-from simple_module_core.permissions import DEFAULT_ROLE_PERMISSIONS, WILDCARD
+from simple_module_core.access.permissions import DEFAULT_ROLE_PERMISSIONS, WILDCARD
 
 from sm_records.core import constants
 

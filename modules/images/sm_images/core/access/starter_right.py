@@ -25,7 +25,7 @@ import uuid
 from typing import Any, Final
 
 from sharing.core.policy import share_exists_for
-from simple_module_core.resources import ACTION_EDIT, ResourcePrincipal
+from simple_module_core.access.resources import ACTION_EDIT, ResourcePrincipal
 from simple_module_db import finalize_session
 from sqlalchemy import select
 

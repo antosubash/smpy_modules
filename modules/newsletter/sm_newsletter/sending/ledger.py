@@ -18,9 +18,9 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
-from simple_module_core.datetimes import aware
+from simple_module_core.runtime.datetimes import aware
 from simple_module_db import finalize_session
-from simple_module_db.tenancy import all_tenants
+from simple_module_db.scoping.tenancy import all_tenants
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 

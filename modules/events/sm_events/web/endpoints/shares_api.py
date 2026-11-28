@@ -28,7 +28,7 @@ from __future__ import annotations
 from typing import Final
 
 from fastapi import APIRouter, Depends, Query, Request
-from simple_module_db.deps import get_db
+from simple_module_db.engine.deps import get_db
 
 from sm_events.core import constants
 from sm_events.core.access import CalendarOwner

@@ -10,9 +10,9 @@ from __future__ import annotations
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Query, Request
-from simple_module_db.deps import get_db
-from simple_module_hosting.csrf import RequiresCsrf
-from simple_module_hosting.permissions import RequiresPermission
+from simple_module_db.engine.deps import get_db
+from simple_module_hosting.auth.csrf import RequiresCsrf
+from simple_module_hosting.auth.permissions import RequiresPermission
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_billing.contracts.metering import MeterKind

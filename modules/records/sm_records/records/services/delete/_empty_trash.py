@@ -62,7 +62,7 @@ async def _purge_ids(db: AsyncSession, rtype: RecordType, ids: list[int]) -> Non
     By core statement: ``session.delete()`` cannot do this, because the
     framework's ``before_flush`` listener intercepts the delete of any
     ``SoftDeleteMixin`` row, expunges it and re-adds it with
-    ``is_deleted = True`` (``simple_module_db.listeners``). That is the right
+    ``is_deleted = True`` (``simple_module_db.models.listeners``). That is the right
     default and it makes a hard delete unexpressible through the ORM — so the
     session is marked written by hand, because core DML does not fire
     ``after_flush``, and a caller holding an instance expunges it itself.

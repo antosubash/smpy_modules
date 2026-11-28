@@ -19,7 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from simple_module_core.mail import mail_transport_installed, resolve_mail_sender
+from simple_module_core.mailer.mail import mail_transport_installed, resolve_mail_sender
 
 from sm_events.core import constants
 from sm_events.core.host_settings import public_base_url

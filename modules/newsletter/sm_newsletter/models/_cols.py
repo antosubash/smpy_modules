@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from simple_module_db.types import AwareDateTime
+from simple_module_db.models.types import AwareDateTime
 from sqlalchemy import JSON, BigInteger, Column, ForeignKey, Integer, text
 from sqlmodel import Field
 

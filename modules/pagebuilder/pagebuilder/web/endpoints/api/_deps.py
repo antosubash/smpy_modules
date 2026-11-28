@@ -8,7 +8,7 @@ publish rights.
 from __future__ import annotations
 
 from fastapi import Depends, HTTPException, Request
-from simple_module_hosting.permissions import PermissionDenied, ensure_resolved_permissions
+from simple_module_hosting.auth.permissions import PermissionDenied, ensure_resolved_permissions
 
 from pagebuilder.content.snapshots.access import SectionAccess
 from pagebuilder.contracts.schemas import SnapshotCapabilities

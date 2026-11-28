@@ -18,7 +18,7 @@ import asyncio
 import logging
 from typing import Any
 
-from simple_module_core.durable_events import in_delivery
+from simple_module_core.eventing.durable_events import in_delivery
 
 from sm_images.pipeline.runtime import Runtime
 

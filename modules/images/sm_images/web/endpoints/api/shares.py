@@ -27,9 +27,9 @@ from __future__ import annotations
 from typing import Final
 
 from fastapi import APIRouter, Depends, Query, Request
-from simple_module_core.tenancy import tenant_member_ids
-from simple_module_core.user_directory import NullUserDirectory, get_user_directory
-from simple_module_db.deps import get_db
+from simple_module_core.access.tenancy import tenant_member_ids
+from simple_module_core.access.user_directory import NullUserDirectory, get_user_directory
+from simple_module_db.engine.deps import get_db
 
 from sm_images.core import constants
 from sm_images.core.access import CollectionOwner

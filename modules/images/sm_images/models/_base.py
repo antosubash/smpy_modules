@@ -7,7 +7,7 @@ themselves arrive with the models task.
 
 from __future__ import annotations
 
-from simple_module_db.base import create_module_base
+from simple_module_db.models.base import create_module_base
 
 from sm_images.core import constants
 

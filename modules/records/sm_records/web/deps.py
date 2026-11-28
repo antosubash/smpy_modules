@@ -18,7 +18,7 @@ from typing import Final
 
 from fastapi import Depends, HTTPException, Query, Request
 from simple_module_db import get_db
-from simple_module_hosting.permissions import RequiresPermission, resolved_permissions_for
+from simple_module_hosting.auth.permissions import RequiresPermission, resolved_permissions_for
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_records.core import constants, events
@@ -165,7 +165,7 @@ def actor(request: Request) -> str | None:
     """The value every ``created_by``/``updated_by`` in this module carries.
 
     ``UserContext.id`` — the same value ``auth.web.middleware`` hands to
-    ``current_user_id.set(user_ctx.id)`` (``simple_module_db.listeners``),
+    ``current_user_id.set(user_ctx.id)`` (``simple_module_db.models.listeners``),
     which is what stamps ``AuditMixin`` columns automatically. Passed
     explicitly here because ``RecordRevision`` and ``RecordTypeRevision`` are
     plain columns, not ``AuditMixin`` rows the listener would stamp on its

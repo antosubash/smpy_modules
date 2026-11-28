@@ -6,7 +6,7 @@ import asyncio
 from headless_settings import headless_settings
 from settings.core.service import SettingService
 from settings.module_settings.store import SettingsStore
-from simple_module_core.settings_hydrate import hydrate_settings
+from simple_module_core.settings.settings_hydrate import hydrate_settings
 from simple_module_hosting import create_app
 from sm_analytics.core.settings import AnalyticsSettings
 

@@ -17,7 +17,7 @@ from __future__ import annotations
 from typing import Any, Final, Literal
 
 from pydantic import Field
-from simple_module_core.settings_base import DbBackedSettings
+from simple_module_core.settings.settings_base import DbBackedSettings
 
 from sm_billing.core import constants as c
 from sm_billing.core.sealed_secret import SealedSecret

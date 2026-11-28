@@ -2,7 +2,7 @@
 
 Pagebuilder shipped the first CSRF design in this repo, its own token under its
 own session key, mirrored to a ``pagebuilder_csrf`` cookie by a middleware. The
-framework later took that design over as ``simple_module_hosting.csrf``, and
+framework later took that design over as ``simple_module_hosting.auth.csrf``, and
 billing, news and records use it. Pagebuilder now uses it too: one session key,
 one header (``X-CSRF-Token``), one prop name. A fix to the check lands in one
 place for every module.
@@ -25,7 +25,7 @@ built before the host hydrates settings from the database.
 from __future__ import annotations
 
 from fastapi import Request
-from simple_module_hosting.csrf import RequiresCsrf
+from simple_module_hosting.auth.csrf import RequiresCsrf
 
 #: The framework's shared-prop name for the token (``CSRF_SHARED_PROP``).
 CSRF_PROP = "csrfToken"

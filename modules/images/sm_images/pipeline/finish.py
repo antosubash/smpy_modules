@@ -28,7 +28,7 @@ from functools import partial
 from typing import Any
 
 from simple_module_db import finalize_session, independent_session
-from simple_module_db.callbacks import register_on_commit
+from simple_module_db.engine.callbacks import register_on_commit
 from sqlalchemy import delete
 
 from sm_images.core.errors import StorageQuotaExceeded

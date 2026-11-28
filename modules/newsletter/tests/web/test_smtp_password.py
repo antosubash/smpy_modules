@@ -90,9 +90,9 @@ async def test_settings_edit_without_manage_is_403(client, built):
 
 
 def test_settings_edit_constant_matches_the_framework():
-    from settings.core.constants import PERM_EDIT
+    from settings.core.constants import Permissions
 
-    assert constants.PERM_SETTINGS_EDIT == PERM_EDIT
+    assert constants.PERM_SETTINGS_EDIT == Permissions.EDIT
 
 
 @pytest.mark.parametrize(
@@ -131,7 +131,7 @@ async def test_generic_settings_screen_refuses_writes(client, built):
     res = await client.put(
         f"/api/settings/modules/{constants.PACKAGE}",
         json={"smtp_password": "plain"},
-        headers={"x-perms": "settings.edit"},
+        headers={"x-perms": "settings.view,settings.edit"},
     )
     assert res.status_code == 409, res.text
     assert await _stored(state) is None

@@ -27,6 +27,7 @@ from fastapi.templating import Jinja2Templates
 from httpx import ASGITransport, AsyncClient
 from sharing.web.endpoints.api import router as sharing_router
 from simple_module_core.events import EventBus
+from simple_module_core.localization.i18n import I18nRegistry
 from simple_module_core.module_settings import ModuleSettingsRegistry
 from simple_module_core.permissions import PermissionRegistry
 from simple_module_core.public_routes import PublicRouteRegistry
@@ -44,6 +45,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from tests.pg_support import make_db_state
 from tests.support.directory import ROLE_MAP, Directory  # noqa: F401 - re-exported for the suites
+from tests.support.principals import bind_principals
 
 TEMPLATES = Path(__file__).parent / "templates"
 USER_HEADER = "X-Test-User"
@@ -71,6 +73,8 @@ class _Auth(BaseHTTPMiddleware):
         tenant = request.headers.get(TENANT_HEADER)
         if tenant:
             request.state.tenant_id = tenant
+            if user_id is not None:
+                request.state.tenant_role = "member"
             if (source := request.headers.get(TENANT_SOURCE_HEADER)) is not None:
                 # What ``TenantMiddleware`` records: where the tenant came from (``subdomain``
                 # and ``fixed`` are the host's; anything else is the visitor's).
@@ -100,9 +104,15 @@ async def build_app(
     app.state.sm = SimpleNamespace(
         db=state,
         event_bus=EventBus(),
+        i18n_registry=I18nRegistry("en", ["en"]),
         permissions=permissions,
-        settings=SimpleNamespace(secret_key="events-test-secret"),
+        settings=SimpleNamespace(
+            secret_key="events-test-secret",
+            i18n_default_locale="en",
+            i18n_supported_locales=["en"],
+        ),
     )
+    app.state.principals = bind_principals(app, state, multi=multi)
     module.register_settings(app)
     module.register_exception_handlers(app)
     api = APIRouter(prefix=module.meta.route_prefix)

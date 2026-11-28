@@ -20,8 +20,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from simple_module_core.menu import MenuItem, MenuRegistry, MenuSection
-from simple_module_hosting.permissions import ensure_resolved_permissions
+from simple_module_core.web.menu import MenuItem, MenuRegistry, MenuSection
+from simple_module_hosting.auth.permissions import ensure_resolved_permissions
 from starlette.requests import Request
 
 from pagebuilder.core.permissions import may_read, may_use_import_export

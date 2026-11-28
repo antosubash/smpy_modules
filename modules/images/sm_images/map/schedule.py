@@ -34,7 +34,7 @@ from functools import partial
 from typing import Any, Final
 
 from simple_module_db import tenant_context
-from simple_module_db.callbacks import register_on_commit
+from simple_module_db.engine.callbacks import register_on_commit
 from sqlalchemy import or_, select, update
 
 from sm_images.core.clock import utcnow as now

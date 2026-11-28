@@ -13,7 +13,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
-from simple_module_db.listeners import current_user_id
+from simple_module_db.models.listeners import current_user_id
 from starlette.background import BackgroundTask
 
 from pagebuilder.content.snapshots.service import SnapshotService

@@ -23,7 +23,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import icalendar
-from simple_module_core.resources import ResourcePrincipal
+from simple_module_core.access.resources import ResourcePrincipal
 
 from sm_events.calendar.occurrence import Occurrence, OccurrenceFilters
 from sm_events.calendar.plugins.extension_types import SourceViewer

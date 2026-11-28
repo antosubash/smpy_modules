@@ -22,7 +22,7 @@ from typing import Any
 from urllib.parse import quote
 
 from fastapi import Request
-from simple_module_core.environments import NON_PROD_ENVIRONMENTS
+from simple_module_core.settings.environments import NON_PROD_ENVIRONMENTS
 
 from sm_events.core import constants, host_settings, locales
 from sm_events.core.tenancy import TenancyMode, mode_of

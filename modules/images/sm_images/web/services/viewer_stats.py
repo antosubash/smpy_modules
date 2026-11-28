@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from simple_module_core.resources import ACTION_EDIT, ResourcePrincipal
+from simple_module_core.access.resources import ACTION_EDIT, ResourcePrincipal
 from sqlalchemy import func, select
 
 from sm_images.contracts.schemas import collection_fields

@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
-from simple_module_core.permissions import grants
-from simple_module_db.deps import get_db
-from simple_module_hosting.csrf import RequiresCsrf
-from simple_module_hosting.permissions import RequiresPermission, resolved_permissions_for
+from simple_module_core.access.permissions import grants
+from simple_module_db.engine.deps import get_db
+from simple_module_hosting.auth.csrf import RequiresCsrf
+from simple_module_hosting.auth.permissions import RequiresPermission, resolved_permissions_for
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_billing.core import constants as c

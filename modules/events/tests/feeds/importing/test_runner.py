@@ -193,11 +193,14 @@ async def test_slice_binds_import_tenant(events_app):
     assert events_a == []
 
 
-async def test_lost_lease_writes_nothing(tmp_path, monkeypatch):
+async def test_lost_lease_writes_nothing(tmp_path, monkeypatch, events_app):
+    # One connection per session: the thief's commit must not commit the batch's work too.
+    from simple_module_db.queries.principals import bind_principal_registry
+
     from tests.pg_support import make_db_state
 
-    # One connection per session: the thief's commit must not commit the batch's work too.
     state = await make_db_state(file=tmp_path / "lease.db")
+    bind_principal_registry(state.session_factory, events_app[0].state.principals)
     _cal, import_id = await stage(state, corpus.simple(2))
     await run(state, import_id)
     await queue(state, import_id)

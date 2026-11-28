@@ -22,7 +22,7 @@ from typing import Any, Final
 from urllib.parse import urlsplit
 
 from fastapi import Request
-from simple_module_core.rate_limit import InProcessWindowStore, WindowStore, parse_rate
+from simple_module_core.web.rate_limit import InProcessWindowStore, WindowStore, parse_rate
 
 from sm_records.public_submissions.errors import SubmissionRefused
 from sm_records.public_submissions.tokens import public_base_url

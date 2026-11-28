@@ -6,6 +6,7 @@ import logging
 from types import SimpleNamespace
 
 import pytest
+from permissions.grants.principal import role_overlays
 from permissions.models import RolePermission
 from sm_events.core.host_settings import public_base_url
 from sm_events.reminders import worker_app
@@ -28,6 +29,7 @@ class Clock:
 async def host(monkeypatch):
     """The module's test app plays the host the worker would build."""
     app, state = await build_app()
+    app.state.principals.role_overlays = role_overlays
     app.state.user_directory = Directory(dict(USERS), dict(ROLES))
     app.state.sm.settings.public_base_url = "https://events.example.org"
     clock, built = Clock(), []
@@ -148,7 +150,7 @@ async def test_db_is_wired_when_the_app_has_none(host):
 
 async def test_role_overlay_removal_denies(host):
     """A permission an admin gives a role on the permissions screen is honoured on the next
-    tick, and withdrawing it denies on the next tick after that (the overlay is replayed)."""
+    tick, and withdrawing it denies on the next tick after that (via ``principal_for``)."""
     cals = await world(host.db)
     event = await published(host.db, cals["P"], title="Private")
     await host.db.commit()
@@ -175,13 +177,24 @@ async def test_role_overlay_removal_denies(host):
 
 
 async def test_an_overlay_that_cannot_be_read_denies(host, monkeypatch):
-    async def broken(self):
+    """When the session-bound role_overlays provider fails, eligibility fails closed."""
+    cals = await world(host.db)
+    event = await published(host.db, cals["P"], title="Private")
+    await host.db.commit()
+
+    async def broken(db, role_names):
         raise RuntimeError("database says no")
 
-    monkeypatch.setattr("permissions.core.service.PermissionService.load_all_into_registry", broken)
-    assert await worker_app.worker_runtime(host.db) is None
+    monkeypatch.setattr(host.app.state.principals, "role_overlays", broken)
+    runtime = await worker_app.worker_runtime(host.db)
+    from sm_events.reminders import recipients
+
+    got = await recipients.eligible(
+        host.db, runtime, tenant_id="default", wanted={"v": {event.id}}
+    )
+    assert got.allowed == {}
 
 
-async def test_a_host_without_the_permissions_module_skips_the_overlay(host, monkeypatch):
-    monkeypatch.setattr(worker_app, "_replay_overlay", None)
+async def test_a_host_without_role_overlays_still_builds_runtime(host, monkeypatch):
+    monkeypatch.setattr(host.app.state.principals, "role_overlays", None)
     assert await worker_app.worker_runtime(host.db) is not None

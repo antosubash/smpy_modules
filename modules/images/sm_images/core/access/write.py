@@ -18,11 +18,11 @@ from collections.abc import Awaitable, Callable
 from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, Request
-from simple_module_core.permission_denied import PermissionDenied
-from simple_module_core.resources import ACTION_DELETE, ACTION_EDIT
-from simple_module_db.deps import get_db
-from simple_module_db.resource_policy import load_authorized
-from simple_module_hosting.resource_deps import RESOURCE_PERMISSION_PREFIX, resource_principal
+from simple_module_core.access.permission_denied import PermissionDenied
+from simple_module_core.access.resources import ACTION_DELETE, ACTION_EDIT
+from simple_module_db.engine.deps import get_db
+from simple_module_db.queries.resource_policy import load_authorized
+from simple_module_hosting.auth.resource_deps import RESOURCE_PERMISSION_PREFIX, resource_principal
 
 from sm_images.core.access import POLICY, can_edit, group_collection_stmt, image_collection_stmt
 from sm_images.models import Collection

@@ -6,7 +6,7 @@ import secrets
 from typing import Any
 
 from sharing.core.policy import share_exists_for
-from simple_module_core.resources import ACTION_VIEW, ResourcePrincipal
+from simple_module_core.access.resources import ACTION_VIEW, ResourcePrincipal
 from sqlalchemy import false, func, select
 from sqlalchemy.exc import IntegrityError
 

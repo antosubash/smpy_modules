@@ -7,7 +7,7 @@ which reads the caller's own verified address and nothing else.
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
-from simple_module_hosting.inertia_deps import InertiaDep
+from simple_module_hosting.frontend.inertia_deps import InertiaDep
 from simple_module_inertia import InertiaResponse
 
 from sm_records.core import constants, tenancy

@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from simple_module_core.events import EventBus
-from simple_module_core.rate_limit import RateLimitRegistry, RateLimitRule
+from simple_module_core.eventing.events import EventBus
+from simple_module_core.web.rate_limit import RateLimitRegistry, RateLimitRule
 
 from sm_records.core import constants
 

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import logging
 
-from simple_module_hosting._observability import RequestLoggingMiddleware
-from simple_module_hosting._rate_limit import RateLimitMiddleware
+from simple_module_hosting.observability._observability import RequestLoggingMiddleware
+from simple_module_hosting.rate_limit._rate_limit import RateLimitMiddleware
 from sm_events.core import constants
 from sm_events.feeds.tokens import log_redact
 from sm_events.feeds.tokens.codec import hash_token

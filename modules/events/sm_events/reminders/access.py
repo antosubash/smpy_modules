@@ -1,12 +1,8 @@
-"""Would a reminder reach this user? Asked in the *request*, where everything is known.
+"""Run the send-time access check when a follow is read or written.
 
-A worker works out access with the offline principal, which can hold less than the request
-principal the user is acting as (the membership role has no public read, upstream #1005). The
-follow is still stored, but the user must not wait for mail that will never come. So when a
-follow is read or written the same send-time check
-(:func:`~sm_events.reminders.recipients.eligible`, through the live app) is run for that
-user, and the answer rides in the response (``deliverable`` and the code
-``reminders_no_access``); the Reminders page shows it per row.
+The response carries ``deliverable`` and ``reminders_no_access`` for an actual loss of access;
+the stored follow can resume after access is restored. Tenant roles resolve through the same
+framework principal as the worker.
 """
 
 from __future__ import annotations
@@ -15,7 +11,7 @@ import uuid
 from collections.abc import Collection
 from typing import Any
 
-from simple_module_core.resources import ResourcePrincipal
+from simple_module_core.access.resources import ResourcePrincipal
 
 from sm_events.core.tenancy import bound_tenant
 from sm_events.reminders.recipients import eligible

@@ -6,7 +6,7 @@ import enum
 import uuid
 from typing import Any
 
-from simple_module_db.types import AwareDateTime
+from simple_module_db.models.types import AwareDateTime
 from sqlalchemy import JSON, Column, ForeignKey, Uuid
 from sqlalchemy import Enum as SAEnum
 from sqlmodel import Field

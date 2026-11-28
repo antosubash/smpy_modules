@@ -44,7 +44,7 @@ from collections.abc import AsyncIterator
 from uuid import uuid4
 
 from fastapi import Depends, Request
-from simple_module_db.deps import get_db
+from simple_module_db.engine.deps import get_db
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_billing.contracts.metering import Allowed, Exceeded, QuotaExceededError

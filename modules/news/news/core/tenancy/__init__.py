@@ -41,7 +41,7 @@ from typing import Any, Final
 
 from fastapi import HTTPException, Request
 from simple_module_db import current_tenant_id, is_valid_tenant_id, tenant_context
-from simple_module_hosting.tenancy import tenant_vary as recorded_vary
+from simple_module_hosting.pipeline.tenancy import tenant_vary as recorded_vary
 
 from news.core.tenancy._configure import configure
 from news.core.tenancy._mode import (  # noqa: F401 - tests read the private names here

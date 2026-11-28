@@ -31,11 +31,11 @@ from pathlib import Path
 
 from fastapi import APIRouter, FastAPI
 from simple_module_core import ModuleBase, ModuleMeta
-from simple_module_core.csp import CspSourceRegistry
-from simple_module_core.events import EventBus
-from simple_module_core.menu import MenuRegistry
-from simple_module_core.permissions import PermissionRegistry
-from simple_module_core.public_routes import PublicRouteRegistry
+from simple_module_core.access.permissions import PermissionRegistry
+from simple_module_core.eventing.events import EventBus
+from simple_module_core.web.csp import CspSourceRegistry
+from simple_module_core.web.menu import MenuRegistry
+from simple_module_core.web.public_routes import PublicRouteRegistry
 
 from news.core import boot, constants, locales
 from news.core import settings as news_settings
@@ -93,7 +93,7 @@ class NewsModule(ModuleBase):
         creates, which is why every later read goes through ``app.state.news``
         rather than a captured local.
         """
-        from simple_module_core.module_settings import register_module_settings
+        from simple_module_core.settings.module_settings import register_module_settings
 
         register_module_settings(
             app,

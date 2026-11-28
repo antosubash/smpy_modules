@@ -114,7 +114,7 @@ def _correlation(request: Request) -> str:
     if cid:
         return str(cid)
     try:
-        from simple_module_hosting.logging import correlation_id
+        from simple_module_hosting.observability.logging import correlation_id
 
         return correlation_id.get("")
     except Exception:  # pragma: no cover - a framework without the context var

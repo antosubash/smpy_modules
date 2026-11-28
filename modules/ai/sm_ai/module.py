@@ -16,9 +16,9 @@ import weakref
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI
-from simple_module_core.menu import MenuItem, MenuRegistry, MenuSection
-from simple_module_core.module import ModuleBase, ModuleMeta
-from simple_module_core.permissions import PermissionRegistry
+from simple_module_core.access.permissions import PermissionRegistry
+from simple_module_core.modules.module import ModuleBase, ModuleMeta
+from simple_module_core.web.menu import MenuItem, MenuRegistry, MenuSection
 
 from sm_ai.core import constants
 
@@ -40,7 +40,7 @@ class AiModule(ModuleBase):
     )
 
     def register_settings(self, app: FastAPI) -> None:
-        from simple_module_core.module_settings import register_module_settings
+        from simple_module_core.settings.module_settings import register_module_settings
 
         from sm_ai.core import crypto, services
         from sm_ai.core.settings import AiSettings
@@ -120,7 +120,7 @@ class AiModule(ModuleBase):
         )
 
     def register_routes(self, api_router: APIRouter, view_router: APIRouter) -> None:
-        from simple_module_hosting.csrf import RequiresCsrf
+        from simple_module_hosting.auth.csrf import RequiresCsrf
 
         from sm_ai.web.endpoints.api import router as api
         from sm_ai.web.endpoints.views import router as views

@@ -28,10 +28,10 @@ import uuid
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
-from simple_module_core.resources import ResourcePrincipal
+from simple_module_core.access.resources import ResourcePrincipal
 from simple_module_db import finalize_session
-from simple_module_db.deps import get_db
-from simple_module_hosting.resource_deps import resource_principal
+from simple_module_db.engine.deps import get_db
+from simple_module_hosting.auth.resource_deps import resource_principal
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import defer
 

@@ -35,8 +35,8 @@ import reencrypt_support as rs
 import sqlalchemy as sa
 from headless_settings import headless_settings
 from simple_module_db import all_tenants, mark_written
-from simple_module_db.stored_settings import settings_table_clause, settings_table_exists
-from simple_module_hosting.app_builder import create_app
+from simple_module_db.queries.stored_settings import settings_table_clause, settings_table_exists
+from simple_module_hosting.boot.app_builder import create_app
 from sqlalchemy import and_, or_, select
 
 

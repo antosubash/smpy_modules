@@ -1,6 +1,6 @@
 """The events console's sidebar entries."""
 
-from simple_module_core.menu import MenuItem
+from simple_module_core.web.menu import MenuItem
 
 from sm_events.core import constants as c
 

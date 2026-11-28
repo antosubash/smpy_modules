@@ -23,8 +23,8 @@ def reconcile_command(
     tenant: str | None = typer.Option(None, "--tenant", help="Only this tenant id."),
 ) -> None:
     """Re-fetch provider subscriptions and push drifted seat quantities."""
-    from simple_module_hosting.app_builder import create_app
-    from simple_module_hosting.settings import Settings
+    from simple_module_hosting.boot.app_builder import create_app
+    from simple_module_hosting.config.settings import Settings
 
     from sm_billing.subscriptions.reconcile import reconcile
 

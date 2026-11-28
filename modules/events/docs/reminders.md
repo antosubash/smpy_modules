@@ -27,8 +27,7 @@ public pages carry none, so they stay cacheable and show nothing about who is si
 - The control is not offered on an event with nothing left to remind of (every occurrence is past
   or cancelled): the page says so in one line. Following a series stays possible while an
   occurrence is coming. Someone already following can always stop.
-- The SMTP backend adds no `Date` or `Message-ID` header to any mail the framework sends
-  (upstream simple_module_python #1053); most relays add them.
+- The framework's SMTP backend supplies `Date` and `Message-ID` headers.
 
 ## Who can be reminded, and who cannot
 
@@ -36,18 +35,14 @@ At send time the worker re-checks, for every recipient, that the account is acti
 tenant, has a usable address (one line; not marked unverified by the directory), holds `events.view`
 and can see the event. Any doubt is a refusal, counted by reason, never retried.
 
-**The limit, stated plainly.** A Celery worker builds no app, so it has no user directory, no
-membership store and no permission registry, and the framework offers no way to ask what a user holds
-outside a request (upstream simple_module_python **#1005**). The worker therefore builds the host app
-headless (below) and resolves access with the same code the private feeds use. That principal **never
-grants more than a request principal would** (a test walks users, calendars and event states), and it
-can grant **less**: the membership role (`tenant:<role>`) a live request carries has no public read.
-A user whose only right to see events comes from that role gets **no reminder**.
+The framework's `simple_module_db.principal_for` resolves the live account through the
+worker's database session, including tenant membership roles (`tenant:<role>`), database role
+overlays and direct grants. A user whose access comes from a tenant role receives reminders
+just as in a request. Losing that membership or permission stops subsequent reminders.
 
-That is never silent. When someone follows or opens an event, the same send-time check runs in the
-request, and if it would refuse them the response says so (`deliverable: false`, code
-`reminders_no_access`): the control and the Reminders page show *Reminders cannot be sent for this
-event with your current access.* The follow is kept; a re-grant or the upstream fix resumes it.
+When someone follows or opens an event, the same send-time check runs in the request. A real
+loss of access still returns `deliverable: false` with `reminders_no_access`; the follow is kept
+so restoring access can resume reminders.
 
 ## Guarantees and their cost
 
@@ -132,17 +127,16 @@ that reminders are unavailable. While unavailable, adding or changing a follow i
 always works.
 
 **What the page cannot know.** The web process answers `availability`, and it cannot see whether a
-beat is running or whether the worker's headless app can be built (a missing secret key, a failed
-build or role overlay). In those cases follows are accepted and nothing is mailed; the beat logs the
+beat is running or whether the worker's headless app can be built (a missing secret key or a failed
+build/settings hydration). In those cases follows are accepted and nothing is mailed; the beat logs the
 reason by exception class and its pass reports `unavailable`. Check the worker log, not the page.
 
-**How fresh the access check is.** Whether someone may still be reminded is decided at send time,
-from the worker's own view, which is not instant. A **direct** `events.*` grant revoked in the web
-process can still allow a reminder for **up to 30 s** (the framework's direct-grant source caches
-per user for `GRANTS_TTL_SECONDS` and the worker has no invalidation); a **role** change is replayed
-from the permissions module once per pass, so it applies within **one tick**. An account that is
-deactivated, a lost membership and an unpublished, cancelled, moved or trashed event are read fresh
-at claim time. A test pins the 30 s so a framework change is noticed.
+**How fresh the access check is.** Account state, membership roles, database role overlays and
+direct grants are read fresh through `principal_for` once per tenant batch at the start of each
+tick (without the request's 30-second direct-grant cache), and that resolved principal is reused
+across the reminders sent in that batch. Unpublished, cancelled, moved or trashed events are
+re-checked when rendering and claiming each reminder. Custom grant sources should supply the
+framework's session-owned lookup; a source that fails contributes no permissions.
 
 ## The headless worker app
 
@@ -152,10 +146,10 @@ and the mail settings among them, are read from the database again on every pass
 from the host's project root, as `make worker` does (the framework finds the host's templates there),
 imports no host package, and **never provisions a secret key**: with none in the environment or the
 database it refuses to build, because building would otherwise create the deployment's session key.
-A failed build (or an unreadable role overlay) makes the worker unavailable for a minute, is logged once
+A failed build or settings read makes the worker unavailable for a minute, is logged once
 by exception class and is not retried inside that window. Web and worker images must be installed
-identically (the same modules). The permission screen's role edits are replayed from the permissions
-module's own service once per pass.
+identically (the same modules). Role overlays and direct grants are read directly by
+`principal_for` from the worker's bound session.
 
 ## Privacy
 

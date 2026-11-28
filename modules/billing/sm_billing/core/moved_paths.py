@@ -34,7 +34,7 @@ import sys
 import types
 from pathlib import Path
 
-from simple_module_core.deprecation import Deprecation
+from simple_module_core.runtime.deprecation import Deprecation
 
 _TABLE = Path(__file__).with_name("moved_paths.json")
 

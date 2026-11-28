@@ -25,7 +25,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from file_storage.files.service import StoredFileNotFoundError, StreamDownload
 from file_storage.web.deps import get_file_storage_service
-from simple_module_core.app_state import get_public_routes
+from simple_module_core.modules.app_state import get_public_routes
 
 FAVICON_PATH = "/favicon.ico"
 _BRANDING_FAVICON_URL = "/api/branding/favicon"

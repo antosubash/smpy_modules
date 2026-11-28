@@ -26,7 +26,7 @@ from collections import Counter
 from datetime import datetime
 from typing import Any, Literal
 
-from simple_module_core.resources import ResourcePrincipal
+from simple_module_core.access.resources import ResourcePrincipal
 from sqlalchemy import func, select
 
 from sm_events.core import constants, timezones

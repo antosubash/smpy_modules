@@ -24,7 +24,7 @@ from functools import cache
 from typing import Any
 
 from jinja2 import Environment, PackageLoader, select_autoescape
-from simple_module_core.mail import MailMessage
+from simple_module_core.mailer.mail import MailMessage
 
 from sm_events.core.constants.reminders_limits import REMINDER_LEADS, REMINDER_SUBJECT_MAX
 from sm_events.core.text_safety import strip_unsafe

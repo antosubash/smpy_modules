@@ -8,7 +8,7 @@ single home in ``_deps``.
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends
-from simple_module_hosting.csrf import RequiresCsrf
+from simple_module_hosting.auth.csrf import RequiresCsrf
 
 from news.core.tenancy import bind_admin
 from news.web.endpoints.api.article_tags import router as article_tags_router

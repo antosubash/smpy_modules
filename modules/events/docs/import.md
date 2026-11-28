@@ -90,14 +90,15 @@ daylight-saving gap) skips the item as `invalid_local_time`, like the editor.
 
 ## Rights are re-checked
 
-On a host that runs tasks inline (eager), every slice asks the user directory who the importer is
-now (`launch.importer_check`, the offline principal): a deactivated or removed importer ends the
-import as `importer_gone`, and lost permissions narrow what the remaining items may do. A real
-Celery worker (`events.run_import`) has no app, so it cannot ask. It relies on the rights captured
-when the import was applied, which are valid for one hour (`IMPORT_GRANTS_TTL`; stored as
-`rights_until`): a slice that starts later writes nothing and ends the import `rights_expired`
-(upload again). Within the hour it also checks, per item, the calendar's share and owner, trash and
-the published lock. A framework gap (no way to resolve a user's permissions outside a request) is why
-the worker cannot do more. One hour is above the slowest measured run: about 0.2 s an item on
-SQLite, so 5,000 items take about 17 minutes.
+Every apply slice, both inline and in Celery, resolves the importer's current account through
+`simple_module_db.principal_for`. It includes tenant membership roles, database role overlays
+and direct grants without building an app. A deactivated, deleted or non-member importer ends
+the import as `importer_gone`; lost permissions narrow what the remaining items may do.
+
+Rights captured when apply was requested remain a ceiling and expire after one hour
+(`IMPORT_GRANTS_TTL`, stored as `rights_until`). Newly granted permissions cannot widen a
+queued import. A slice starting after that deadline writes nothing and ends `rights_expired`
+(upload again). Per-item calendar sharing, ownership, trash and published-lock checks still
+apply. One hour exceeds the slowest measured run: about 0.2 s an item on SQLite, so 5,000 items
+take about 17 minutes.
 Only the person who uploaded an import can see, apply or discard it.

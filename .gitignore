@@ -19,6 +19,9 @@ host/client_app/modules.manifest.json
 host/client_app/modules.generated.ts
 host/client_app/modules.generated.css
 host/client_app/modules.assets.json
+host/client_app/.module-tsconfig/
+host/client_app/i18n/
+modules/*/*/pages/i18n.generated.ts
 
 # Local databases. `make migrate` resolves alembic's script_location relative
 # to the repo root, so running it the documented way leaves ./app.db here —

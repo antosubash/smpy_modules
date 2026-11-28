@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from fastapi import Request
-from simple_module_core.resources import ResourcePrincipal
+from simple_module_core.access.resources import ResourcePrincipal
 
 from sm_events.calendar.plugins.extension_types import SourceViewer
 

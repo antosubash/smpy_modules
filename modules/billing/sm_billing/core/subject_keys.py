@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 from typing import Any, Literal
 
-from simple_module_db.tenancy import DEFAULT_TENANT_ID
+from simple_module_db.scoping.tenancy import DEFAULT_TENANT_ID
 
 from sm_billing.core import constants as c
 

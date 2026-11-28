@@ -5,7 +5,7 @@ check, ``reindex``/``verify`` without ``--type``, ``records tenants``, and the
 reindex runner finding which tenant a type id belongs to.
 :func:`sm_records.core.tenancy.all_tenants` is not enough for them on its own. It
 only gets a statement past the guard. When a tenant **is** bound, the
-framework's filter still applies, because ``simple_module_db.listeners``
+framework's filter still applies, because ``simple_module_db.models.listeners``
 attaches the tenant criteria whenever ``current_tenant_id`` is set and has no
 bypass option. That is not hypothetical: on a multi-tenant host
 ``/health/ready`` runs inside ``TenantMiddleware``, which binds whatever tenant

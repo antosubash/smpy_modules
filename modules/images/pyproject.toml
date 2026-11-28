@@ -10,9 +10,9 @@ keywords = ["simple-module", "images", "gallery", "exif", "geo"]
 # Ranges, never `==`: an exact framework pin makes a published module
 # uninstallable in any host running a newer framework build.
 dependencies = [
-    "simple_module_core>=0.0.42,<0.1",  # floor: public durable_events.in_delivery first shipped in 0.0.42
-    "simple_module_db>=0.0.41,<0.1",
-    "simple_module_hosting>=0.0.42,<0.1",  # floor: public render_error_page first shipped in 0.0.42
+    "simple_module_core>=0.0.50,<0.1",  # floor: framework area imports first shipped in 0.0.50
+    "simple_module_db>=0.0.50,<0.1",  # floor: framework area imports first shipped in 0.0.50
+    "simple_module_hosting>=0.0.50,<0.1",  # floor: framework area imports first shipped in 0.0.50
     "simple_module_inertia>=0.0.41,<0.1",
     "simple_module_settings>=0.0.41,<0.1",
     # depends_on: shares (the access policy), the storage backend, the workers.

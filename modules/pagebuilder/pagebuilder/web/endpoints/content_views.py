@@ -13,7 +13,7 @@ still registers one view router and the URLs are unchanged.
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends
-from simple_module_hosting.inertia_deps import InertiaDep
+from simple_module_hosting.frontend.inertia_deps import InertiaDep
 from simple_module_inertia import InertiaResponse
 
 from pagebuilder.content.snapshots.service import SnapshotService

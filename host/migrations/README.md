@@ -91,3 +91,10 @@ Ported revisions keep upstream's ids unchanged. Host-only additions are
   change converge without editing a shipped revision.
 - **Not ported**: upstream's `b8d4f2a6c901` (audit_log) and `c9d2e4f6a810`
   (oidc). Neither module is installed here, so their tables do not exist.
+
+- **0.0.48–0.0.50**: `f999a1b2c3d4` (file ownership), `a1054e9c7b62`
+  (OAuth token TEXT), and `b1153e9c7b62` (unique OAuth identities),
+  chained after `d1847b1d68bb`. Bodies match the framework's `v0.0.50` tag;
+  only parents and revision docstrings change. Duplicate OAuth links refuse
+  migration and must be resolved through the previous app's Linked sign-ins UI.
+  The audit-log revisions are not ported: this host does not install audit_log.

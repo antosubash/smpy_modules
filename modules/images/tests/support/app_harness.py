@@ -22,9 +22,12 @@ from fastapi import APIRouter, FastAPI
 from fastapi.templating import Jinja2Templates
 from file_storage.backends.filesystem import FilesystemBackend
 from httpx import ASGITransport, AsyncClient
+from simple_module_core.access.principals import PrincipalRegistry
 from simple_module_core.events import EventBus
+from simple_module_core.localization.i18n import I18nRegistry
 from simple_module_core.module_settings import ModuleSettingsRegistry
 from simple_module_core.permissions import PermissionRegistry
+from simple_module_db.queries.principals import bind_principal_registry
 from simple_module_hosting.middleware import TENANT_HEADER, TenantMiddleware
 from simple_module_inertia import InertiaConfig, inertia_dependency_factory
 from sm_images.core.settings import ImagesSettings
@@ -84,7 +87,20 @@ async def build_app(
         db=db_state,
         permissions=registry,
         event_bus=EventBus(),
-        settings=SimpleNamespace(secret_key="images-test-secret"),
+        i18n_registry=I18nRegistry("en", ["en"]),
+        settings=SimpleNamespace(
+            secret_key="images-test-secret",
+            i18n_default_locale="en",
+            i18n_supported_locales=["en"],
+        ),
+    )
+    bind_principal_registry(
+        db_state.session_factory,
+        PrincipalRegistry(
+            permissions=registry,
+            multi_tenant=tenancy == "multi",
+            default_tenant="default",
+        ),
     )
 
     templates_dir = tmp_path / "templates"

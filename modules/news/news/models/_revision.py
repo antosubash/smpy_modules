@@ -10,7 +10,7 @@ from __future__ import annotations
 import enum
 from typing import Any
 
-from simple_module_db.mixins import AuditMixin, MultiTenantMixin
+from simple_module_db.models.mixins import AuditMixin, MultiTenantMixin
 from sqlalchemy import JSON, Column
 from sqlalchemy import Enum as SAEnum
 from sqlmodel import Field

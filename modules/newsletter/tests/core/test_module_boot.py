@@ -110,7 +110,7 @@ async def test_brand_logo_does_not_spend_rate_limit_public():
     from httpx import ASGITransport, AsyncClient
     from simple_module_core.public_routes import PublicRouteRegistry
     from simple_module_core.rate_limit import RateLimitRegistry
-    from simple_module_hosting._rate_limit import RateLimitMiddleware
+    from simple_module_hosting.rate_limit._rate_limit import RateLimitMiddleware
 
     app = FastAPI()
     public, rates = PublicRouteRegistry(), RateLimitRegistry()

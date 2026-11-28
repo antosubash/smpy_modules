@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from simple_module_core.resources import ResourcePrincipal
+from simple_module_core.access.resources import ResourcePrincipal
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
@@ -100,7 +100,7 @@ async def create_token(
     own = await offline_principal(
         request.app, db, user_id=user_id, tenant_id=tenant, request=request
     )
-    if own is None:
+    if own is None or not own.has(constants.PERM_VIEW):
         raise PrivateFeedsUnavailable
     chosen = _locale(request, locale)
     active = (

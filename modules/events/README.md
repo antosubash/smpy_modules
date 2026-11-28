@@ -55,9 +55,7 @@ projection for its Event card. See [blocks and cards](docs/blocks.md).
 A signed-in user follows a published event ("Remind me") with one or more lead times (15 minutes, 1
 hour, 1 day, 1 week) and gets one email per occurrence and lead, at most once, from the `events.reminders`
 beat. It needs a worker and beat serving the `events` queue, a mail transport that delivers and the host's
-`public_base_url`; the control says why in words when reminders cannot be delivered. The worker grants no
-more access than a request would, so a user whose only right is the tenant membership role is told no mail
-will come (upstream #1005). See [Reminders](docs/reminders.md).
+`public_base_url`; the control says why in words when reminders cannot be delivered. The worker resolves current access through the framework, including tenant membership roles. See [Reminders](docs/reminders.md).
 
 ## Usage
 

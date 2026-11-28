@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from simple_module_db.tenancy import DEFAULT_TENANT_ID
+from simple_module_db.scoping.tenancy import DEFAULT_TENANT_ID
 from sqlalchemy import func, select
 
 from sm_billing.contracts.metering import LIVE_HOLD_STATUSES, MeterKind

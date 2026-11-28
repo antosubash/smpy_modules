@@ -12,7 +12,7 @@ import demo_meters
 import favicon
 import records_collections  # noqa: F401
 from simple_module_hosting import create_app, merge_host_settings
-from simple_module_hosting.logging import setup_logging
+from simple_module_hosting.observability.logging import setup_logging
 
 # The settings the framework would build itself when ``create_app`` gets none:
 # the environment (``.env`` included), then the host settings stored in the

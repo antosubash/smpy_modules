@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from typing import Any, Final
 
 from simple_module_db import current_tenant_id, is_valid_tenant_id, tenant_context
-from simple_module_db.listeners import TenantIsolationError
+from simple_module_db.models.listeners import TenantIsolationError
 
 __all__ = [
     "ALL_TENANTS",

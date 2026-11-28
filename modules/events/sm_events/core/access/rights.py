@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from simple_module_core.resources import (
+from simple_module_core.access.resources import (
     ACTION_DELETE,
     ACTION_EDIT,
     ACTION_VIEW,

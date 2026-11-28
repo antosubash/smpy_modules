@@ -3,10 +3,10 @@
 import uuid
 
 from fastapi import APIRouter, Depends, Request
-from simple_module_core.permissions import grants
-from simple_module_db.deps import get_db
-from simple_module_hosting.inertia_deps import InertiaDep
-from simple_module_hosting.permissions import ensure_resolved_permissions
+from simple_module_core.access.permissions import grants
+from simple_module_db.engine.deps import get_db
+from simple_module_hosting.auth.permissions import ensure_resolved_permissions
+from simple_module_hosting.frontend.inertia_deps import InertiaDep
 from simple_module_inertia import InertiaResponse
 from sqlmodel import select
 

@@ -23,7 +23,7 @@ import unicodedata
 from datetime import datetime
 
 from simple_module_db import mark_written
-from simple_module_db.listeners import current_user_id
+from simple_module_db.models.listeners import current_user_id
 from sm_records.contracts.newsletter import (
     SubscriberFilterError,
     SubscriberHit,

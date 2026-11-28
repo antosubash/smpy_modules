@@ -13,7 +13,7 @@ the *web* app encrypts under. That is ``SM_SECRET_KEY`` from env or the
 project ``.env`` (located by ``BootstrapSettings``, so ``SM_PROJECT_ROOT``
 anchors it for a worker started elsewhere) when set explicitly, otherwise
 the key the host generated and stored as ``host.secret_key``
-(``simple_module_hosting._secret_key``) — so this installs a secret provider
+(``simple_module_hosting.config._secret_key``) — so this installs a secret provider
 resolving exactly that, read-only: a worker never generates a key.
 
 Framework 0.0.35 has no cross-process settings signal — ``SettingsReloaded``
@@ -147,7 +147,7 @@ def _hydrate() -> tuple[AiSettings, str, bool]:
     config read does the same.
     """
     global _warned
-    from simple_module_hosting.bootstrap_settings import BootstrapSettings
+    from simple_module_hosting.config.bootstrap_settings import BootstrapSettings
 
     # Deliberately outside the try: a placeholder SM_SECRET_KEY in production
     # makes BootstrapSettings raise, and the web host refuses to boot on it too.
@@ -198,7 +198,7 @@ async def _bounded_read(database_url: str) -> tuple[AiSettings, str]:
 async def _read(database_url: str) -> tuple[AiSettings, str]:
     from settings.core.service import SettingService
     from settings.module_settings.store import SettingsStore
-    from simple_module_core.settings_hydrate import hydrate_settings
+    from simple_module_core.settings.settings_hydrate import hydrate_settings
     from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
     from sqlalchemy.pool import NullPool
 

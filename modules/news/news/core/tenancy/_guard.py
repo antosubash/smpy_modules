@@ -27,8 +27,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from simple_module_db.listeners import current_tenant_id
-from simple_module_db.mixins import MultiTenantMixin
+from simple_module_db.models.listeners import current_tenant_id
+from simple_module_db.models.mixins import MultiTenantMixin
 from sqlalchemy import event
 from sqlalchemy.orm import ORMExecuteState, Session
 

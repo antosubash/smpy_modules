@@ -15,7 +15,7 @@ from datetime import datetime
 from typing import Any
 from uuid import uuid4
 
-from simple_module_db.mixins import AuditMixin, MultiTenantMixin, SoftDeleteMixin
+from simple_module_db.models.mixins import AuditMixin, MultiTenantMixin, SoftDeleteMixin
 from sqlalchemy import JSON, Column, DateTime, ForeignKey, Index, Integer
 from sqlalchemy import Enum as SAEnum
 from sqlmodel import Field
@@ -77,7 +77,7 @@ its type — the module's ``ContentItemIndex``.
 ``SoftDeleteMixin`` because content deletion should be recoverable, and the
 framework's query filters already hide ``is_deleted`` rows — including on a
 **collection's** table, because that filter is attached per mapper by
-``issubclass(cls, SoftDeleteMixin)`` (``simple_module_db.listeners``) and a
+``issubclass(cls, SoftDeleteMixin)`` (``simple_module_db.models.listeners``) and a
 generated class inherits the mixin like any other, with nothing to register.
 
 ``MultiTenantMixin`` for the same reason, and by the same mechanism (tenancy

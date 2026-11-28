@@ -24,8 +24,8 @@ from functools import partial
 from typing import Any, Final
 
 from simple_module_db import finalize_session, mark_written
-from simple_module_db.callbacks import discard_on_commit_callbacks, register_on_commit
-from simple_module_db.listeners import current_tenant_id
+from simple_module_db.engine.callbacks import discard_on_commit_callbacks, register_on_commit
+from simple_module_db.models.listeners import current_tenant_id
 
 from sm_events.core.tenancy import tenant_scope
 

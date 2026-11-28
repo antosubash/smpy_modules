@@ -15,7 +15,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from simple_module_db.mixins import MultiTenantMixin, SoftDeleteMixin
+from simple_module_db.models.mixins import MultiTenantMixin, SoftDeleteMixin
 from sqlalchemy import Column, Index, Text
 from sqlmodel import Field
 

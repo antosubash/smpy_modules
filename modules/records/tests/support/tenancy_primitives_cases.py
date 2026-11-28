@@ -28,9 +28,9 @@ def _real_app(monkeypatch, *, multi: bool):
     directory then), so that is pointed at this repo's root."""
     if not (_REPO / "host" / "templates").is_dir():  # pragma: no cover - module-only checkout
         pytest.skip("no host checkout to build a real app from")
-    from simple_module_hosting import Settings, app_builder, create_app
+    from simple_module_hosting import Settings, create_app
 
-    monkeypatch.setattr(app_builder, "_PROJECT_ROOT", _REPO)
+    monkeypatch.setenv("SM_PROJECT_ROOT", str(_REPO))
     return create_app(
         Settings(
             environment="testing",

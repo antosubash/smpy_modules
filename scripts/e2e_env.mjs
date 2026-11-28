@@ -26,13 +26,9 @@ export function serverEnv({
     SM_DATABASE_URL: databaseUrl,
     SM_USERS_BOOTSTRAP_EMAIL: TEST_ADMIN_EMAIL,
     SM_USERS_BOOTSTRAP_PASSWORD: TEST_ADMIN_PASSWORD,
-    // Production refuses to boot on the users module's placeholder token
-    // secrets, and CI has no .env for `make env` to have filled them in.
     ...(bundle
       ? {
           E2E_BUNDLE: '1',
-          SM_USERS_RESET_PASSWORD_TOKEN_SECRET: 'e2e-reset-secret-not-for-production-use',
-          SM_USERS_VERIFICATION_TOKEN_SECRET: 'e2e-verify-secret-not-for-production-use',
         }
       : { SM_VITE_DEV_URL: `http://localhost:${uiPort}` }),
     SM_PROJECT_ROOT: repoRoot,

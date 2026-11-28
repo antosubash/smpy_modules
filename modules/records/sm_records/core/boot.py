@@ -143,7 +143,7 @@ def register_settings(module: Any, app: FastAPI) -> None:
     ``scripts/reencrypt_secrets.py`` build the app without starting it, and the
     settings' sealed dump needs the key.
     """
-    from simple_module_core.module_settings import register_module_settings
+    from simple_module_core.settings.module_settings import register_module_settings
 
     from sm_records.core.services import RecordsServices
     from sm_records.models._tables import seal

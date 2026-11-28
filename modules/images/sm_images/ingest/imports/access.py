@@ -24,7 +24,7 @@ import logging
 import uuid
 from typing import Any, Final
 
-from simple_module_core.resources import ResourcePrincipal
+from simple_module_core.access.resources import ResourcePrincipal
 from simple_module_db import finalize_session
 from sqlalchemy import select
 

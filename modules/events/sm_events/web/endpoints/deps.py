@@ -10,10 +10,10 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import Depends, Request
-from simple_module_core.resources import ResourcePrincipal
-from simple_module_db.deps import get_db
-from simple_module_hosting.permissions import RequiresPermission
-from simple_module_hosting.resource_deps import resource_principal
+from simple_module_core.access.resources import ResourcePrincipal
+from simple_module_db.engine.deps import get_db
+from simple_module_hosting.auth.permissions import RequiresPermission
+from simple_module_hosting.auth.resource_deps import resource_principal
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_events.content import bus

@@ -45,7 +45,21 @@ from packaging.utils import canonicalize_name
 from packaging.version import Version
 
 ROOT = Path(__file__).resolve().parents[1]
-PAGES_ALLOWLIST: frozenset[str] = frozenset()
+# Framework 0.0.50 emits portable key types here; only .tsx files register as pages.
+PAGES_ALLOWLIST: frozenset[str] = frozenset(
+    f"modules/{module}/{package}/pages/i18n.generated.ts"
+    for module, package in (
+        ("ai", "sm_ai"),
+        ("analytics", "sm_analytics"),
+        ("billing", "sm_billing"),
+        ("events", "sm_events"),
+        ("images", "sm_images"),
+        ("news", "news"),
+        ("newsletter", "sm_newsletter"),
+        ("pagebuilder", "pagebuilder"),
+        ("records", "sm_records"),
+    )
+)
 FRAMEWORK_PREFIX = "simple-module-"  # canonical form of simple_module_* / Simple.Module-*
 NPM_SCOPE = "@simple-module-py/"
 NPM_DEP_KEYS = ("dependencies", "peerDependencies", "devDependencies", "optionalDependencies")

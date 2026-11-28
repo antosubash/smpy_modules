@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from simple_module_core.events import EventBus
+from simple_module_core.eventing.events import EventBus
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pagebuilder.models import Page

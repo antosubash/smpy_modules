@@ -29,7 +29,7 @@ from typing import Any
 
 from fastapi import Request, Response
 from simple_module_db import is_valid_tenant_id, tenant_context
-from simple_module_hosting.inertia_deps import InertiaDep
+from simple_module_hosting.frontend.inertia_deps import InertiaDep
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pagebuilder.core.settings import PagebuilderSettings

@@ -12,7 +12,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
-from simple_module_db.deps import get_db
+from simple_module_db.engine.deps import get_db
 
 from sm_images.core.access import CollectionOwner
 from sm_images.web.endpoints.deps import require_view

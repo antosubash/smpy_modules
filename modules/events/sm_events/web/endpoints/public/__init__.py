@@ -39,8 +39,8 @@ Nothing here takes a viewer from the request: the anonymous gate
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request, Response
-from simple_module_db.deps import get_db
-from simple_module_hosting.inertia_deps import InertiaDep
+from simple_module_db.engine.deps import get_db
+from simple_module_hosting.frontend.inertia_deps import InertiaDep
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_events.core import constants, locales

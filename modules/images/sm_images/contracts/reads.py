@@ -24,7 +24,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
-from simple_module_core.resources import ACTION_VIEW, ResourcePrincipal
+from simple_module_core.access.resources import ACTION_VIEW, ResourcePrincipal
 
 from sm_images.contracts.schemas import CollectionPageRead, CollectionRead
 from sm_images.core import constants

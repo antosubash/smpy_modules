@@ -16,7 +16,7 @@ unless ``--app`` names the host whose bus to use (:mod:`sm_records.records.cli.c
 GH #157) — and it says so on stderr when it writes without one.
 
 **After the commit, never inside it.** :func:`emit` queues on the framework's
-``on_commit`` (``simple_module_db.callbacks``), which runs only once
+``on_commit`` (``simple_module_db.engine.callbacks``), which runs only once
 ``finalize_session`` has committed, and is discarded on rollback. That is why
 nothing in this module may finish a write with a bare ``session.commit()``:
 it neither runs nor clears the queue — :func:`commit` and :func:`rollback` are
@@ -51,8 +51,8 @@ from functools import partial
 from typing import Any, Final
 
 from simple_module_db import finalize_session
-from simple_module_db.callbacks import discard_on_commit_callbacks, register_on_commit
-from simple_module_db.listeners import current_tenant_id
+from simple_module_db.engine.callbacks import discard_on_commit_callbacks, register_on_commit
+from simple_module_db.models.listeners import current_tenant_id
 
 from sm_records.core.event_payloads import (
     created,

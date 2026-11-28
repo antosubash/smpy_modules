@@ -26,7 +26,7 @@ from enum import StrEnum
 from typing import Any, Final
 
 from simple_module_db import current_tenant_id, is_valid_tenant_id
-from simple_module_hosting.tenancy import single_tenant_id, tenancy_mode
+from simple_module_hosting.pipeline.tenancy import single_tenant_id, tenancy_mode
 
 _log = logging.getLogger("simple_module.news")
 
@@ -63,7 +63,7 @@ def _tenant_middleware(app: Any) -> Any:
     no entry would read as ``SINGLE``, and ``SINGLE`` reads are unfiltered. A
     test double without a stack is simply single-tenant.
     """
-    from simple_module_hosting.middleware import TenantMiddleware
+    from simple_module_hosting.pipeline.middleware import TenantMiddleware
     from starlette.applications import Starlette
 
     entries = getattr(app, "user_middleware", None)
@@ -101,7 +101,7 @@ def _fixed_tenant(entry: Any) -> str | None:
 
 
 def _framework_mode(app: Any) -> TenancyMode | None:
-    """The framework's own public answer (``simple_module_hosting.tenancy``),
+    """The framework's own public answer (``simple_module_hosting.pipeline.tenancy``),
     or ``None`` without one.
 
     ``tenancy_mode`` says ``SINGLE`` for any app built outside ``create_app``,

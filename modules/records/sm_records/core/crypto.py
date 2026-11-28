@@ -128,7 +128,7 @@ def previous_secrets() -> tuple[str, ...]:
 
 @lru_cache(maxsize=1)
 def _dotenv_previous() -> str:
-    from simple_module_core.dotenv import find_env_file, parse_dotenv
+    from simple_module_core.settings.dotenv import find_env_file, parse_dotenv
 
     return parse_dotenv(find_env_file()).get(PREVIOUS_ENV, "")
 

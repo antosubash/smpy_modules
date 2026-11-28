@@ -45,7 +45,7 @@ from typing import Any, Final
 
 from fastapi import HTTPException, Request
 from simple_module_db import tenant_context
-from simple_module_db.listeners import TenantIsolationError, current_tenant_id
+from simple_module_db.models.listeners import TenantIsolationError, current_tenant_id
 
 from sm_records.core.tenancy._mode import (
     DEFAULT_TENANT,

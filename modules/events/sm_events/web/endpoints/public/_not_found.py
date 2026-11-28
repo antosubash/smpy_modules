@@ -18,7 +18,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import Request, Response
-from simple_module_hosting.inertia_deps import InertiaDep
+from simple_module_hosting.frontend.inertia_deps import InertiaDep
 
 from sm_events.core import clock, constants, locales
 from sm_events.integrations import pagebuilder

@@ -13,15 +13,20 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fastapi import APIRouter
-from simple_module_core.body_limits import BodyLimitRegistry
-from simple_module_core.csp import CspSourceRegistry
-from simple_module_core.health import HealthCheck, HealthCheckResult, HealthRegistry, HealthStatus
-from simple_module_core.menu import MenuRegistry
-from simple_module_core.module import ModuleBase, ModuleMeta
-from simple_module_core.permissions import PermissionRegistry
-from simple_module_core.public_routes import PublicRouteRegistry
-from simple_module_core.rate_limit import RateLimitRegistry, RateLimitRule
-from simple_module_core.resources import ResourceTypeRegistry
+from simple_module_core.access.permissions import PermissionRegistry
+from simple_module_core.access.resources import ResourceTypeRegistry
+from simple_module_core.modules.module import ModuleBase, ModuleMeta
+from simple_module_core.web.body_limits import BodyLimitRegistry
+from simple_module_core.web.csp import CspSourceRegistry
+from simple_module_core.web.health import (
+    HealthCheck,
+    HealthCheckResult,
+    HealthRegistry,
+    HealthStatus,
+)
+from simple_module_core.web.menu import MenuRegistry
+from simple_module_core.web.public_routes import PublicRouteRegistry
+from simple_module_core.web.rate_limit import RateLimitRegistry, RateLimitRule
 
 from sm_images.core import constants
 
@@ -62,7 +67,7 @@ class ImagesModule(ModuleBase):
         container this creates, which is why every later read goes through
         ``app.state.sm_images`` rather than a captured local.
         """
-        from simple_module_core.module_settings import register_module_settings
+        from simple_module_core.settings.module_settings import register_module_settings
 
         from sm_images.core.settings import ImagesSettings
         from sm_images.web.services import ImagesServices
@@ -256,7 +261,7 @@ class ImagesModule(ModuleBase):
 
     @staticmethod
     def _use_runtime(app: FastAPI, factory: object) -> None:
-        from simple_module_hosting.tenancy import TenancyMode, tenancy_mode
+        from simple_module_hosting.pipeline.tenancy import TenancyMode, tenancy_mode
 
         from sm_images.core.billing.subject import app_mode
         from sm_images.core.storage import store_for

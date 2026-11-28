@@ -9,11 +9,11 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from simple_module_core.permissions import grants
-from simple_module_db.deps import get_db
-from simple_module_hosting.csrf import get_csrf_token
-from simple_module_hosting.inertia_deps import InertiaDep
-from simple_module_hosting.permissions import resolved_permissions_for
+from simple_module_core.access.permissions import grants
+from simple_module_db.engine.deps import get_db
+from simple_module_hosting.auth.csrf import get_csrf_token
+from simple_module_hosting.auth.permissions import resolved_permissions_for
+from simple_module_hosting.frontend.inertia_deps import InertiaDep
 from simple_module_inertia import InertiaResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 

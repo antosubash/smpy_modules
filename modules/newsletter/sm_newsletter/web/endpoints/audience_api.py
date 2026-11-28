@@ -5,8 +5,8 @@ or segment also needs ``records.view``)."""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
-from simple_module_db.deps import get_db
-from simple_module_hosting.permissions import RequiresPermission
+from simple_module_db.engine.deps import get_db
+from simple_module_hosting.auth.permissions import RequiresPermission
 from sm_records.contracts.newsletter import SubscriberFilterError, caller_roles
 from sqlalchemy.ext.asyncio import AsyncSession
 

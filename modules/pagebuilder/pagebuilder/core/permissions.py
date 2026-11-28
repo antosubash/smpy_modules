@@ -15,8 +15,8 @@ from __future__ import annotations
 
 from collections.abc import Collection
 
-from simple_module_core.permissions import grants
-from simple_module_hosting.permissions import RequiresPermission
+from simple_module_core.access.permissions import grants
+from simple_module_hosting.auth.permissions import RequiresPermission
 
 __all__ = [
     "ALL_PERMISSIONS",

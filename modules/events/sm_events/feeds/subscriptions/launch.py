@@ -14,7 +14,7 @@ import uuid
 from typing import Any
 
 from background_tasks import enqueue_after_commit
-from simple_module_db.callbacks import register_on_commit
+from simple_module_db.engine.callbacks import register_on_commit
 
 from sm_events.core import constants
 from sm_events.core.clock import utcnow

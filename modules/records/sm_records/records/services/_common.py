@@ -6,7 +6,7 @@ Design §5.1/§8.6 want the update expressed as
 ``UPDATE … SET version = version + 1 WHERE id = :id AND version = :expected``,
 which is a *core* statement — and the framework decides whether to commit the
 request's session from an ``after_flush`` listener that core DML never fires
-(``simple_module_db.listeners``). A service whose only write was that one
+(``simple_module_db.models.listeners``). A service whose only write was that one
 statement would therefore be rolled back at the end of the request. So the
 core statement does the guard and the version bump, and the caller then
 assigns the new column values onto the ORM object it already holds: that flush
@@ -30,7 +30,7 @@ from sm_records.records.index.providers import TypeIndex
 from sm_records.records.services.errors import Conflict
 
 try:  # pragma: no cover - the constant is the framework's, the fallback is ours
-    from simple_module_db.listeners import SESSION_HAS_WRITES_KEY
+    from simple_module_db.models.listeners import SESSION_HAS_WRITES_KEY
 except ImportError:  # pragma: no cover
     SESSION_HAS_WRITES_KEY = "has_writes"
 

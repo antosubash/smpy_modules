@@ -16,7 +16,7 @@ from __future__ import annotations
 from copy import deepcopy
 
 from fastapi import HTTPException
-from simple_module_core.events import EventBus
+from simple_module_core.eventing.events import EventBus
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession

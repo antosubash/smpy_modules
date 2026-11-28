@@ -7,7 +7,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from fastapi import Request
-from simple_module_core.user_directory import NullUserDirectory, get_user_directory
+from simple_module_core.access.user_directory import NullUserDirectory, get_user_directory
 
 from sm_events.web.services.masking import label_carries_address
 from sm_events.web.services.members import members_only

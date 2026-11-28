@@ -166,7 +166,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     tenants_parser.add_argument("--database-url", dest="database_url", default=None)
     args = parser.parse_args(argv)
 
-    from simple_module_hosting.settings import Settings
+    from simple_module_hosting.config.settings import Settings
 
     # The two writing commands take ``--app`` (GH #157): the host's app, whose
     # lifespan runs around the write so its subscribers hear it.

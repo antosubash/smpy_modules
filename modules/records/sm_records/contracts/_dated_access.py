@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
 
-from simple_module_core.permissions import grants  # pyright: ignore[reportPrivateImportUsage] - the public name (re-exported at runtime)
+from simple_module_core.access.permissions import grants  # pyright: ignore[reportPrivateImportUsage] - the public name (re-exported at runtime)
 
 from sm_records.core import constants
 from sm_records.records.services._access import caller_access, role_blocked

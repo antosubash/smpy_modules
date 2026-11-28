@@ -13,10 +13,10 @@ import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
-from simple_module_core.resources import ACTION_DELETE, ResourcePrincipal
-from simple_module_db.deps import get_db
-from simple_module_hosting.inertia_deps import InertiaDep
-from simple_module_hosting.resource_deps import resource_principal
+from simple_module_core.access.resources import ACTION_DELETE, ResourcePrincipal
+from simple_module_db.engine.deps import get_db
+from simple_module_hosting.auth.resource_deps import resource_principal
+from simple_module_hosting.frontend.inertia_deps import InertiaDep
 from simple_module_inertia import InertiaResponse
 
 from sm_images.core import constants

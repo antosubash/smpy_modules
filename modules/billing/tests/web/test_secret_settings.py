@@ -55,10 +55,22 @@ async def test_generic_settings_can_clear_a_secret(app, admin, field, empty):
     assert getattr(app.state.sm_billing.settings, field) == ""
 
 
-async def test_live_missing_key_refuses_storage(app, admin):
-    app.state.sm.settings.secret_key = ""
-    with pytest.raises(Exception, match="secret_key"):
-        await admin.put(URL, json={FIELDS[0]: "must-not-be-stored"})
+async def test_live_missing_key_refuses_storage(app, monkeypatch):
+    """Fail closed: an attached app whose secret_key is empty refuses to store plaintext."""
+    from settings.module_settings.reload import apply_changes_and_reload
+
+    monkeypatch.setattr(app.state.sm.settings, "secret_key", "")
+    async with app.state.sm.db.session_factory() as session:
+        store = SettingsStore(SettingService(session))
+        with pytest.raises(Exception, match="secret_key"):
+            await apply_changes_and_reload(
+                app,
+                app.state.sm.event_bus,
+                store,
+                package="sm_billing",
+                changes={FIELDS[0]: "must-not-be-stored"},
+            )
+        await session.rollback()
     assert await stored_row(app, FIELDS[0]) is None
 
 

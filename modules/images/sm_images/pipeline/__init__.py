@@ -27,8 +27,8 @@ import uuid
 from functools import partial
 from typing import Any
 
-from simple_module_db.callbacks import register_on_commit
-from simple_module_db.listeners import current_tenant_id
+from simple_module_db.engine.callbacks import register_on_commit
+from simple_module_db.models.listeners import current_tenant_id
 
 __all__ = ["dispatch", "enabled_steps", "queue_auto_run"]
 

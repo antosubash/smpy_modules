@@ -35,7 +35,7 @@ from typing import Any, Final
 from urllib.parse import urlsplit
 
 from fastapi import Request
-from simple_module_core.mail import MailMessage, MailSender
+from simple_module_core.mailer.mail import MailMessage, MailSender
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_records.core.settings import RecordsSettings

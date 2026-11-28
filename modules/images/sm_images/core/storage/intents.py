@@ -21,7 +21,7 @@ from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from typing import Any
 
-from simple_module_db.independent import independent_session
+from simple_module_db.engine.independent import independent_session
 from sqlalchemy import delete
 
 from sm_images.models.object_intent import ObjectIntent

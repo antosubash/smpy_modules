@@ -16,7 +16,7 @@ beside it, at a fixed prefix.
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends
-from simple_module_hosting.csrf import RequiresCsrf
+from simple_module_hosting.auth.csrf import RequiresCsrf
 
 from sm_records.core.tenancy import bind_admin
 from sm_records.web.endpoints.api import (

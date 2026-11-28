@@ -38,8 +38,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from simple_module_core.tenancy import tenant_member_ids
-from simple_module_core.user_directory import NullUserDirectory, get_user_directory
+from simple_module_core.access.tenancy import tenant_member_ids
+from simple_module_core.access.user_directory import NullUserDirectory, get_user_directory
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_newsletter.core.settings import NewsletterSettings

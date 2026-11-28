@@ -62,7 +62,7 @@ async def test_everyone_who_may_see_it(single):
     [
         ("unknown", "not_resolvable"),
         ("inactive", "not_resolvable"),
-        ("roles_unknown", "not_resolvable"),
+        ("roles_unknown", "no_view"),
         ("no_email", "no_email"),
         ("email_with_a_newline", "no_email"),
         ("unverified", "unverified_email"),
@@ -183,14 +183,14 @@ async def test_resolver_raises_denies_tenant(single, caplog):
     assert "RuntimeError" in text and "leak.example" not in text and "v@example.com" not in text
 
 
-async def test_batch_one_directory_call(single):
+async def test_batch_details_and_live_principals(single):
     app, db = single
     _, ev = await _cast(db)
     users = {f"u{i}": (f"u{i}@example.com", f"U{i}", True) for i in range(50)}
     app.state.user_directory = Directory(users, dict.fromkeys(users, ("viewer",)))
     found = await _ask(app, db, {u: {ev["U"].id} for u in users})
     assert len(found.allowed) == 50
-    assert app.state.user_directory.get_many_calls == 1
+    assert app.state.user_directory.get_many_calls == 1 + len(users)
 
 
 async def test_the_log_names_no_one(single, caplog):
@@ -249,3 +249,23 @@ async def test_multi_membership_of_another_tenant_is_not_this_one(multi):
     install_members(app, {"elsewhere": {"v"}})
     found = await _multi_ask(app, state, {"v": {ids["U"]}})
     assert found.allowed == {}
+
+
+@pytest.mark.unbound_tenant
+async def test_tenant_role_access_gets_reminders_and_membership_revocation_stops_them():
+    app, state = await build_app(multi=True)
+    app.state.user_directory = Directory(dict(USERS), dict(ROLES))
+    app.state.sm.permissions.map_role("tenant:member", ["events.view"])
+    members = {TENANT: {"a"}}
+    install_members(app, members)
+    try:
+        with tenant_scope(TENANT):
+            async with state.session_factory() as db:
+                _, events = await _cast(db)
+                wanted = {"a": {events["U"].id}}
+                assert _ids(await _ask(app, db, wanted, TENANT), "a") == wanted["a"]
+                members[TENANT].clear()
+                found = await _ask(app, db, wanted, TENANT)
+                assert found.allowed == {} and found.denied == {"not_resolvable": 1}
+    finally:
+        await state.engine.dispose()
