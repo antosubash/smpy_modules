@@ -9,6 +9,7 @@ via entry_points; add them to this host's pyproject.toml to install them.
 # have to be on ``Base.metadata`` before anything reads the metadata or builds
 # the app. See the module. ``demo_meters`` is used after ``create_app``.
 import demo_meters
+import favicon
 import records_collections  # noqa: F401
 from simple_module_hosting import create_app, merge_host_settings
 from simple_module_hosting.logging import setup_logging
@@ -33,6 +34,7 @@ app = create_app(settings)
 # The demo usage meters (see the module): after ``create_app``, which is when
 # billing's meter registry exists.
 demo_meters.register(app)
+favicon.register(app)
 
 if __name__ == "__main__":
     import uvicorn

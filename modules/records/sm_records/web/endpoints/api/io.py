@@ -28,12 +28,6 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_records.contracts.io import (
-    ImportFormat,
-    ImportMode,
-    ImportReport,
-    OnError,
-)
 from sm_records.core.settings import RecordsSettings
 from sm_records.models import RecordType
 from sm_records.records.index.query import Filter, Sort, build_query
@@ -63,6 +57,12 @@ from sm_records.web.endpoints.api._io_upload import (
     text_option,
 )
 from sm_records.web.endpoints.api._responses import IMPORT, responses
+from sm_records.web.schemas.io import (
+    ImportFormat,
+    ImportMode,
+    ImportReport,
+    OnError,
+)
 
 router = APIRouter(route_class=RecordsErrorRoute, responses=responses(*IMPORT))
 

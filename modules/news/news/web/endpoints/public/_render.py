@@ -25,15 +25,16 @@ from simple_module_hosting.inertia_deps import InertiaDep
 from news.content.authors import slug_for as author_slug
 from news.core import constants
 from news.core.safe_url import image_or_none
-from news.core.settings import NewsSettings, public_author_path
+from news.core.settings import NewsSettings, public_author_path, public_feed_path
 from news.models import ArticleStatus, NewsArticle
-from news.web.endpoints.public import _head
+from news.web.endpoints.public import _head, _head_pages
 from news.web.endpoints.public._lang import set_html_lang
 
 
 async def render_article(
     inertia: InertiaDep,
     *,
+    base: str,
     article: NewsArticle,
     data: dict[str, Any],
     locale: str,
@@ -42,6 +43,7 @@ async def render_article(
     alternates: list[dict[str, str]] | None = None,
     index_in_search: bool = True,
     preview: dict[str, Any] | None = None,
+    layout: dict[str, Any] | None = None,
 ) -> Response:
     """Render ``data`` as this article, through the reader's own screen.
 
@@ -60,9 +62,7 @@ async def render_article(
     for the same reason — the preview forces it False regardless of what the
     article says, which is what puts ``noindex`` in both heads.
     """
-    published_at = (
-        article.published_at.isoformat() if article.published_at is not None else None
-    )
+    published_at = article.published_at.isoformat() if article.published_at is not None else None
     # The byline's archive, where it has one. It was a dead end before: rendered
     # on the page and emitted as ``article:author``, with nowhere for a reader
     # who liked the writer to go, while a category and a tag each had a page.
@@ -83,16 +83,37 @@ async def render_article(
     # working link from that other article.
     listed = article.status == ArticleStatus.PUBLISHED and article.show_in_feed
     byline_slug = author_slug(article.author) if listed else ""
+    image = image_or_none(article.og_image)
+    if image and image.startswith("/"):
+        image = f"{base}{image}"
+    head = {
+        "title": article.title,
+        "description": article.meta_description or None,
+        "canonical": canonical,
+        "image": image,
+        "site_name": settings.site_name or None,
+        "twitter_handle": settings.twitter_handle or None,
+        "published_at": published_at,
+        "author": article.author or None,
+        "section": article.category or None,
+        "index_in_search": index_in_search,
+        "json_ld": article.json_ld or None,
+        "locale": locale,
+        "alternates": alternates,
+        "feed_url": f"{base}{public_feed_path(locale)}" if preview is None else None,
+    }
     props: dict[str, Any] = {
+        "head": head,
         "title": article.title,
         # Which article this is, for the blocks in its own body that need to
         # know. `Related` is the one: a "read next" list that includes the
         # article you are reading is visibly broken, and the slug is the only
         # thing that identifies it inside the block document.
         "slug": article.slug,
+        "translation_group": article.translation_group,
         "data": data,
         "meta_description": article.meta_description,
-        "og_image": image_or_none(article.og_image),
+        "og_image": image,
         "canonical_url": canonical,
         "og_url": canonical,
         "index_in_search": index_in_search,
@@ -105,6 +126,7 @@ async def render_article(
         "published_at": published_at,
         "locale": locale,
         "alternates": alternates or [],
+        **(layout or {}),
     }
     if preview is not None:
         # Absent entirely on the public route rather than sent as null: this
@@ -118,19 +140,5 @@ async def render_article(
     # into the document server-side — see `_head` for why both are needed.
     return _head.inject(
         set_html_lang(rendered, locale),
-        _head.article_head(
-            title=article.title,
-            description=article.meta_description or None,
-            canonical=canonical,
-            image=image_or_none(article.og_image),
-            site_name=settings.site_name or None,
-            twitter_handle=settings.twitter_handle or None,
-            published_at=published_at,
-            author=article.author or None,
-            section=article.category or None,
-            index_in_search=index_in_search,
-            json_ld=article.json_ld,
-            locale=locale,
-            alternates=alternates,
-        ),
+        _head_pages.article_head(**head),
     )

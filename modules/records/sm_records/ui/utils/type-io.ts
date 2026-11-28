@@ -4,7 +4,7 @@
  * `GET /types/{key}/export` and `POST /types/import` have been in the API
  * (and under test) since Phase 5 with no frontend at all, which made moving
  * a schema between installs browser-impossible. The wire shapes here mirror
- * `contracts/io.py`'s `TypeExport`/`TypeImportRequest` exactly — this file
+ * `web/schemas/io.py`'s `TypeExport`/`TypeImportRequest` exactly — this file
  * is the whole of what the browser needs to know about them.
  *
  * Export is a plain `<a href>`, not a `fetch`: the endpoint answers JSON the
@@ -19,7 +19,7 @@
 import { request } from './api';
 import type { FieldDef, TypeRead } from './types';
 
-/** `contracts/io.py::TypeExport`. Deliberately `TypeCreate`-shaped:
+/** `web/schemas/io.py::TypeExport`. Deliberately `TypeCreate`-shaped:
  *  `record_count`, `version`, `schema_version` and `reindex_pending` are
  *  facts about one install's copy and do not travel. */
 export type TypeDefinition = {
@@ -37,7 +37,7 @@ export type TypeDefinition = {
   allowed_roles?: string[];
 };
 
-/** `contracts/io.py::TypeImportRequest` — the definition plus the knobs the
+/** `web/schemas/io.py::TypeImportRequest` — the definition plus the knobs the
  *  §8 pipeline needs. `force`/`orphaned` are what `useSchemaApply` merges on
  *  when a refused update is retried. */
 export type TypeImportBody = TypeDefinition & {

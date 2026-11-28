@@ -13,7 +13,7 @@ every records operation with only ``200``/``201``/``204`` and FastAPI's own
 because the comparison is character for character. Which *routes* can produce
 which statuses is the other half and lives next door in
 :mod:`sm_records.web.endpoints.api._responses`; the wire shapes live in
-:mod:`sm_records.contracts.errors`.
+:mod:`sm_records.web.schemas.errors`.
 """
 
 from __future__ import annotations

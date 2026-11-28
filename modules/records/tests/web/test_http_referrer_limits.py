@@ -1,7 +1,7 @@
 """MINOR 2 / NOTE 1: what a ``restrict`` refusal says, and what a page costs.
 
 The referrers panel counts a referrer whose type the caller may not read and
-refuses to name it (``contracts.relations``); the delete refusal used to hand
+refuses to name it (``web.schemas.relations``); the delete refusal used to hand
 back its uuid in a list whose length was that same count. And both the panel
 and the editor's badge loaded every referring record to show one of them —
 a graph that ``POST …/records/import`` can build a hundred thousand rows deep.
@@ -29,7 +29,7 @@ _API = "/api/records/types"
 
 async def test_a_restrict_refusal_counts_hidden_blockers_and_names_visible_ones(client):
     """A blocker in a type the caller may not read is counted, never named —
-    the rule ``contracts.relations`` states for the panel. A blocker they
+    the rule ``web.schemas.relations`` states for the panel. A blocker they
     *can* read is named, in the same body, so the refusal stays actionable.
     """
     await api_type(client, "author", [text_field("name")], display_field="name")

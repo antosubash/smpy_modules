@@ -31,15 +31,17 @@ Pinning does not reorder this list: it only breaks a tie between two articles
 with the same display date (readers' archives put pinned articles first). Twenty load at a time; **Load more** fetches the next batch.
 
 Each row shows its status: **Published · {date}**, **Published · no date**,
-**Pending review**, **Draft · dated {date}** or **Draft · undated**. A live
-article whose draft has moved on since it was published is also marked
+**Pending review**, **Draft · scheduled for {date and time}**,
+**Draft · dated {date}** or **Draft · undated**. The scheduled status uses
+the **Go live** time, not the display date. A live article whose draft has
+moved on since it was published is also marked
 **Unpublished edits** — readers are still served the older version.
 
 Click the category/date value to edit both inline (**Save** / **Cancel**).
 **Edit** opens the article screen; the **···** menu offers **Publish now**
-(drafts), **View on the site** (published), **Edit the body**, **Edit category
-and date**, and either **Move to trash** or, if you hold `news.publish`,
-**Delete** (permanent).
+(drafts, with `news.publish`), **View on the site** (published), **Edit the body**,
+**Edit category and date**, and **Move to trash**. Trashed articles can be restored from
+**News → Trash**.
 
 ### Creating an article
 
@@ -60,7 +62,8 @@ the language:
 
 Everything about an article except its body, saved with one **Save** button.
 The header links **Preview** (the draft rendered exactly as readers will see
-it, marked **Preview**), **View live** when published, and **Publish now**.
+it, marked **Preview**), **View live** when published, and **Publish now**
+for drafts when you have `news.publish`.
 A card, **The body has its own canvas**, links to **Edit the body**.
 
 | Field | What it means |
@@ -77,6 +80,10 @@ A card, **The body has its own canvas**, links to **Edit the body**.
 If someone else saved the article since you loaded it, saving is refused with
 "This article was changed somewhere else. Reload to get the latest version,
 then make your change again."
+Search settings, schedule and workflow saves update the form's version without
+clearing unsaved inspector edits. Restoring history also replaces the headline
+with the restored one. A rejected save keeps the last successful version; fix
+the invalid fields and save again.
 
 ### Review
 
@@ -115,7 +122,9 @@ stays a draft and both times are cleared.
 | **Canonical URL** | Only for an article republished from elsewhere. Blank uses the article's own address. |
 | **Allow search engines to index it** | Off sends `noindex,nofollow` and drops it from the sitemap; the article stays readable by link. |
 
-**Save search settings** stores them.
+When PageBuilder is installed and you can read its media library, **Choose from
+media library** selects a share/cover image. You can always paste an external
+image URL instead. **Save search settings** stores them.
 
 ### Languages
 
@@ -135,8 +144,9 @@ into the draft. It does not publish.
 
 ### Deleting
 
-At the bottom: **Move article to trash** if you hold `news.edit` only, or
-**Delete article** (permanent) instead if you also hold `news.publish`.
+At the bottom, **Move article to trash** takes the article off the public site
+and moves it to **News → Trash**, where it can be restored. This is the same
+recoverable action for authors and publishers.
 
 ## The body canvas (`/admin/news/articles/{id}/body`)
 
@@ -159,8 +169,11 @@ The palette, by group:
 List-like blocks take one item per line (e.g. Key figures: `21 | sensors
 installed`). **Callout** has a **Correction** kind. **Read next** lists live
 articles (optionally one category), excluding the one you are in. **Contents**
-lists the article's Heading blocks. Images take a URL — there is no media
-picker.
+lists the article's Heading blocks. The **Image** block offers **Choose from media
+library** when PageBuilder is installed and you can read its media. Selecting an
+image fills an empty alt text from the library; your own alt text is kept. URL
+entry is always available, including when PageBuilder is absent. Gallery and
+Before / after images still take URLs.
 
 ## Categories (`/admin/news/categories`)
 
@@ -169,7 +182,9 @@ be **Rename**d (name and slug; renaming carries its articles with it) and
 dragged to set the order of the public filter. **Delete** asks **Move its
 articles to** another category or **Uncategorised**; no article is deleted.
 **Uncategorised** is a system row that cannot be renamed or deleted. A
-category typed on an article but never added here shows with **Add to list**.
+category typed on an article but never added here shows **Manage category**.
+Click it to enable Rename, Delete and ordering for that category; its articles
+are kept. Article counts do not hide these controls on a managed category.
 
 **Tags** on the same screen: **Find or create a tag**, or select two chips and
 **Merge** (the second one selected is folded into the first and removed).
@@ -180,7 +195,10 @@ Renaming and deleting a tag are API-only (see the API reference).
 Binned articles are off the public site and out of every list, but keep their
 URL claimed so nothing else can take it. **Restore** puts one back exactly as
 it was, status included. **Delete for good** (`news.publish` only) removes the
-article, its body, tags and redirects permanently and frees its URL.
+article, its body, tags and redirects permanently and frees its URL. This cannot
+be undone. While an article is trashed the scheduler skips it. Restore clears
+schedule times that have elapsed and retains future times; restoring a
+previously published article makes it public again.
 
 ## Search everything (`/admin/search`)
 

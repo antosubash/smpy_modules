@@ -12,11 +12,6 @@ from typing import Any
 
 from sqlalchemy import select
 
-from sm_records.contracts.public_submissions import (
-    KIND_FORM,
-    KIND_REGISTRATION,
-    KIND_SUBSCRIPTION,
-)
 from sm_records.core.tenancy import bound_tenant
 from sm_records.models import RecordType, tables_for
 from sm_records.public_submissions.registration import start
@@ -24,6 +19,11 @@ from sm_records.public_submissions.retention_rules import PENDING, still_due, wi
 from sm_records.records.index.query import Filter, FilterOp, filtered
 from sm_records.records.services._lock import lock_type
 from sm_records.records.services.records import hard_delete_record, soft_delete_record
+from sm_records.web.schemas.public_submissions import (
+    KIND_FORM,
+    KIND_REGISTRATION,
+    KIND_SUBSCRIPTION,
+)
 
 __all__ = ["_due", "_purge_one"]
 

@@ -1,6 +1,6 @@
 """Revision DTOs — the record-history half of the read contract.
 
-Split out of ``contracts/schemas.py`` for the 300-line cap; that module
+Split out of ``web/schemas/schemas.py`` for the 300-line cap; that module
 re-exports every name here so existing imports keep working. The seam is the
 same one the endpoints already draw: ``schemas.py`` is "what does a row look
 like on the wire", this is "what does one snapshot of it look like".

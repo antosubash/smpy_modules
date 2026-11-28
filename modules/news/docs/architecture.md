@@ -13,10 +13,10 @@ neighbour reached through exactly two files:
 
 | Seam | Used for |
 |---|---|
-| `integrations/pagebuilder.py` | `available()`; Pages and Media search sections; "see all" links into `/pagebuilder/…` |
+| `integrations/pagebuilder.py` | `available()`; Pages and Media search; links into `/pagebuilder/…`; public site layout and 404 |
 | `integrations/locales.py` | borrowing pagebuilder's `content_locales` / `default_content_locale` |
-| `integrations/bundle/` (via `register_bundle_section`) | news' section of pagebuilder's content bundle (#80): capture, validate, plan, apply through `pagebuilder.contracts.bundle`, in the restore's own session and bound tenant; labels are news' own `bundle.*` catalogue keys, rendered by pagebuilder |
-| `pagebuilder-blocks.ts` + `components/NewsFeed.tsx` (frontend) | registering the **News feed** block in pagebuilder's palette |
+| `integrations/bundle/` (via `register_bundle_section`, once per registry even across lifespan restarts) | news' section of pagebuilder's content bundle (#80): capture, validate, plan, apply through `pagebuilder.contracts.bundle`, in the restore's own session and bound tenant; labels are news' own `bundle.*` catalogue keys, rendered by pagebuilder |
+| `pagebuilder-blocks.ts` + `ui/components/NewsFeed.tsx` (frontend) | registering news blocks and the optional public layout renderer |
 
 Every Python import of `pagebuilder` is deferred into a function and guarded,
 so importing news (or its migrations) never imports it — `test_module.py`
@@ -150,9 +150,23 @@ each from auth (prefix with trailing slash, plus the bare path exactly).
 Inside one router, fixed paths (`feed.xml`, `sitemap.xml`, `/`,
 `/category/…`, `/tag/…`, `/author/…`) are registered before the `/{slug}`
 catch-all — the order is load-bearing. The sitemap hangs off the default
-locale only and lists every language. `_head.py` writes title, meta, OG,
-Twitter, canonical, `hreflang`, `robots` and JSON-LD into the server-rendered
-shell, and `_lang.py` rewrites `<html lang>`, because the host has no SSR.
+locale only and lists every language. `_head_pages.py` builds title, meta, OG,
+Twitter, canonical, `hreflang`, `robots` and JSON-LD markup; `_head.py` supplies
+escaping and injects it into the server-rendered shell. `_lang.py` rewrites
+`<html lang>`, because the host has no SSR.
+Each endpoint resolves one `head` prop for both server markup and
+`ArticleHead` / `ArchiveHead` (host replacements should pass `head` unchanged).
+Every meta tag, canonical, `hreflang` alternate, RSS feed link and JSON-LD script
+has a matching Inertia key; the title uses Inertia's special title handling.
+Hydration keeps those values, and client visits replace or remove every tag as
+the current page requires (#462). `og:locale:alternate` names other published
+languages, excluding the current language and `x-default`. The head stays outside
+the optional site-layout language boundary so loading a catalogue cannot remove it.
+Before Inertia resolves its shared props,
+`use_content_locale` overrides the request's reader locale with the content
+locale's available catalogue (exact tag, then primary subtag), so news' public
+strings agree with the address and pagebuilder's frame. If neither catalogue
+is loaded, the reader's locale stays in place.
 The article body itself is rendered client-side.
 
 ## Settings

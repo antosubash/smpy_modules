@@ -1,6 +1,6 @@
 [project]
 name = "simple_module_pagebuilder"
-version = "0.0.15"
+version = "0.0.16"
 description = "Drag-and-drop visual page builder for simple_module apps"
 readme = "README.md"
 license = "MIT"
@@ -48,6 +48,7 @@ exclude = [
     "**/__tests__/**",
     "**/test-dom.tsx",
     "**/*-test-support.ts",
+    "**/*-test-support.tsx",
 ]
 # The built frontend bundle is gitignored, so hatchling's VCS-aware file
 # selection skips it. `artifacts` is the supported way to pull ignored build
@@ -59,8 +60,9 @@ artifacts = ["pagebuilder/static/dist/**"]
 # package.json lives at the module root so npm workspaces see it; copying it
 # into the package lets a wheel-installed host discover the module's JS deps
 # through importlib.resources.
-[tool.hatch.build.targets.wheel.force-include]
-"package.json" = "pagebuilder/package.json"
+[tool.hatch.build.targets.wheel.hooks.custom]
+path = "hatch_build.py"
+package = "pagebuilder"
 
 [tool.hatch.build.targets.sdist]
 artifacts = ["pagebuilder/static/dist/**"]

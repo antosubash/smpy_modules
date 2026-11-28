@@ -10,7 +10,6 @@ from __future__ import annotations
 import ast
 import asyncio
 import importlib
-import os
 import re
 import subprocess
 import sys
@@ -32,7 +31,7 @@ sys.path.insert(0, str(REPO / "host"))
 import records_collections  # noqa: E402, F401
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def app():
     return create_app(Settings())
 
@@ -109,28 +108,15 @@ def _repo_module_names() -> set[str]:
 REPO_MODULES = _repo_module_names()
 
 
-def _migrate(url: str) -> None:
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "-c", "host/alembic.ini", "upgrade", "heads"],
-        cwd=REPO,
-        env={**os.environ, "SM_DATABASE_URL": url},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, result.stderr[-2000:]
-
-
 @pytest.fixture
-def booted_host(tmp_path, monkeypatch):
+def booted_host(migrated_db, monkeypatch):
     """The demo host's own ``main:app``, against a migrated database of its own.
 
     Imported fresh with ``SM_DATABASE_URL`` pointing at ``tmp_path``, and
     taken back out of ``sys.modules`` afterwards, so neither the developer's
     ``host/app.db`` nor another test's import is involved.
     """
-    url = f"sqlite+aiosqlite:///{tmp_path / 'host.db'}"
-    _migrate(url)
+    url = f"sqlite+aiosqlite:///{migrated_db}"
     monkeypatch.setenv("SM_DATABASE_URL", url)
     sys.modules.pop("main", None)
     try:

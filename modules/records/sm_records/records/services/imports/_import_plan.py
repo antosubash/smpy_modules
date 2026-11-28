@@ -17,7 +17,6 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_records.contracts.io import ImportMode, ImportRowError, OnError
 from sm_records.core import locales
 from sm_records.core.settings import RecordsSettings
 from sm_records.models import Record, RecordType
@@ -36,6 +35,7 @@ from sm_records.records.services.imports._import_rows import (
     version_required,
 )
 from sm_records.schema.fields import FieldDefinition
+from sm_records.web.schemas.io import ImportMode, ImportRowError, OnError
 
 __all__ = ["ImportOptions", "Plan", "plan_rows", "validate_rows"]
 

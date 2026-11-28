@@ -2,7 +2,7 @@
 
 ``GET /api/records/submissions/{type_key}`` answers a
 :class:`SubmissionDefinition` — what a form renders — and ``POST …/submit``
-takes a :class:`SubmitBody`. Plain ``SQLModel`` DTOs, per the contracts rule.
+takes a :class:`SubmitBody`. Plain ``SQLModel`` DTOs.
 Nothing in a definition is trusted back: the server re-reads the type on
 submit, and only ``data``, ``consent`` and the hints below come from the
 visitor.
@@ -28,7 +28,7 @@ __all__ = [
     "SubmitBody",
 ]
 
-MAX_TOKEN_LEN = 200
+MAX_TOKEN_LEN = 512
 
 
 class SubmissionField(SQLModel):

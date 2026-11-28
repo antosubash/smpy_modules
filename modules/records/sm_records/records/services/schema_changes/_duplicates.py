@@ -239,7 +239,7 @@ async def conflicts_for(db: AsyncSession, rtype: RecordType, record: Any) -> lis
     is what a write of the same record already costs
     (:func:`sm_records.records.services.claims._claims.ensure_unique`). It is asked on the
     single-record read only — a list turns the badge off wholesale
-    (``contracts.schemas.record_list_read``), which is also what keeps this
+    (``web.schemas.schemas.record_list_read``), which is also what keeps this
     off the page-sized path.
     """
     defs = field_defs(rtype)

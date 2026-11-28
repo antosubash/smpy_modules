@@ -22,7 +22,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import SQLModel
 
-from sm_records.contracts.public_submissions import KIND_REGISTRATION
 from sm_records.core.settings import RecordsSettings
 from sm_records.core.tenancy import bound_tenant
 from sm_records.models import Record, RecordType, tables_for
@@ -38,6 +37,7 @@ from sm_records.records.services.errors import NotFound
 from sm_records.web.deps import get_settings, request_db
 from sm_records.web.endpoints.api._errors import RecordsErrorRoute
 from sm_records.web.endpoints.api._responses import TYPE_WRITE, responses
+from sm_records.web.schemas.public_submissions import KIND_REGISTRATION
 
 __all__ = ["router"]
 

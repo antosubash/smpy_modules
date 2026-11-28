@@ -20,7 +20,6 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_records.contracts.relations import ReferrersResponse, referrer_read
 from sm_records.core.settings import RecordsSettings
 from sm_records.models import RecordType
 from sm_records.records.services import _relations
@@ -37,6 +36,7 @@ from sm_records.web.deps import (
 )
 from sm_records.web.endpoints.api._errors import RecordsErrorRoute
 from sm_records.web.endpoints.api._responses import LISTING, responses
+from sm_records.web.schemas.relations import ReferrersResponse, referrer_read
 
 router = APIRouter(
     prefix="/types/{key}",

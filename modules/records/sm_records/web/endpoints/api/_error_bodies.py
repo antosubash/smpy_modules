@@ -25,8 +25,6 @@ from typing import Any
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from sm_records.contracts.schema_change import dry_run_report_read
-from sm_records.contracts.schemas import record_read, type_read
 from sm_records.models import RecordType, table_sets
 from sm_records.records.index.query import QueryError
 from sm_records.records.services.errors import (
@@ -41,6 +39,8 @@ from sm_records.records.services.errors import (
     ValidationFailed,
 )
 from sm_records.records.services.types import get_type_by_id, record_counts
+from sm_records.web.schemas.schema_change import dry_run_report_read
+from sm_records.web.schemas.schemas import record_read, type_read
 
 __all__ = ["response_for"]
 

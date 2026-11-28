@@ -7,6 +7,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field, StringConstraints
 
 from news.contracts.schemas._guards import NoNul
+from news.contracts.schemas._writes import ArticleWriteVersion
 from news.core.constants import MAX_CATEGORY_LEN, MAX_TAG_LEN
 
 
@@ -21,6 +22,7 @@ TagName = Annotated[str, _trimmed(MAX_TAG_LEN)]
 
 class CategoryCount(BaseModel):
     category: str
+    slug: str | None = None
     count: int
 
 
@@ -48,10 +50,10 @@ class CategoryRead(BaseModel):
 class CategoryAdminListResponse(BaseModel):
     """The management screen's view.
 
-    Distinct from ``CategoryListResponse``, which stays exactly as it was: that
-    one backs the anonymous ``/api/news/categories`` the public feed block
-    calls, and widening it would change a published contract for the sake of a
-    screen only editors see.
+    Distinct from ``CategoryListResponse`` (``{category, slug, count}``): that
+    one backs the anonymous ``/api/news/categories`` the public feed block and
+    filter pills call, whereas this carries management fields (``id``,
+    ``position``, ``is_system``) and empty categories only editors see.
     """
 
     items: list[CategoryRead]
@@ -107,7 +109,7 @@ class TagMergeResult(BaseModel):
     moved: int
 
 
-class ArticleTagsUpdate(NoNul):
+class ArticleTagsUpdate(ArticleWriteVersion):
     """Full replacement set — a tag the writer removed has to disappear."""
 
     tags: list[str] = Field(default_factory=list)

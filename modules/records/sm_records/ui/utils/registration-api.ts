@@ -34,12 +34,13 @@ export type RegistrationResult =
 
 export async function fetchRegistration(
   typeKey: string,
-  eventId: string,
-  occurrenceKey: string,
+  calendarSlug: string,
+  eventSlug: string,
+  occurrence: string,
   locale: string | undefined,
   signal?: AbortSignal,
 ): Promise<RegistrationResult> {
-  const query = new URLSearchParams({ event: eventId, occurrence: occurrenceKey });
+  const query = new URLSearchParams({ calendar: calendarSlug, event: eventSlug, occurrence });
   if (locale) query.set('locale', locale);
   try {
     const response = await fetch(

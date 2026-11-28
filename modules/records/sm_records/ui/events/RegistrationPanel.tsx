@@ -11,6 +11,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { FormBody } from '../components/public_submissions/form/RecordFormFields';
 import { type FocusTarget, useSubmissionForm } from '../hooks/useSubmissionForm';
 import { keys, useT } from '../utils/i18n';
+import { PageLocale } from '../utils/PageLocale';
 import { fetchRegistration, type RegistrationView } from '../utils/registration-api';
 
 const copy = keys.records.public_submissions.registration.panel;
@@ -43,10 +44,11 @@ function when(iso: string | null, locale: string): string {
     : new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'short' }).format(date);
 }
 
-export default function RegistrationPanel({
+function RegistrationPanelInner({
   typeKey,
-  eventId,
-  occurrenceKey,
+  calendarSlug,
+  eventSlug,
+  occurrence,
   locale,
 }: RegistrationPanelProps) {
   const { t } = useT();
@@ -55,14 +57,21 @@ export default function RegistrationPanel({
   const [gone, setGone] = useState<keyof typeof GONE_TEXT | null>(null);
   const load = useCallback(
     async (signal?: AbortSignal) => {
-      const result = await fetchRegistration(typeKey, eventId, occurrenceKey, locale, signal);
+      const result = await fetchRegistration(
+        typeKey,
+        calendarSlug,
+        eventSlug,
+        occurrence,
+        locale,
+        signal,
+      );
       if (result.status !== 'ready') return result;
       setView(result.view);
       return result.view.definition
         ? { status: 'ready' as const, definition: result.view.definition }
         : { status: 'unavailable' as const };
     },
-    [typeKey, eventId, occurrenceKey, locale],
+    [typeKey, calendarSlug, eventSlug, occurrence, locale],
   );
   const onFocus = useCallback(
     (target: FocusTarget) => {
@@ -173,5 +182,13 @@ export default function RegistrationPanel({
       {header}
       {body}
     </section>
+  );
+}
+
+export default function RegistrationPanel(props: RegistrationPanelProps) {
+  return (
+    <PageLocale locale={props.locale}>
+      <RegistrationPanelInner {...props} />
+    </PageLocale>
   );
 }

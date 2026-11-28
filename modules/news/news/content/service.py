@@ -129,7 +129,7 @@ async def list_articles(
     if include_drafts:
         # After the count, and only for a caller who may see drafts. Both
         # halves are load-bearing — see ``card.HAS_UNPUBLISHED_CHANGES``.
-        stmt = stmt.add_columns(card.HAS_UNPUBLISHED_CHANGES)
+        stmt = stmt.add_columns(*card.EDITORIAL_COLUMNS)
 
     stmt = (
         query_filters.ordered(stmt, undated_first=undated_first)
@@ -168,16 +168,23 @@ async def list_categories(
     every ordered one, rather than vanishing from the filter bar.
     """
     stmt = (
-        select(NewsArticle.category, func.count(), NewsCategory.position)
+        select(NewsArticle.category, func.count(), NewsCategory.position, NewsCategory.slug)
         .select_from(NewsArticle)
         .outerjoin(NewsCategory, NewsCategory.name == NewsArticle.category)
         .where(NOT_TRASHED, NewsArticle.category != "")
-        .group_by(NewsArticle.category, NewsCategory.position)
+        .group_by(NewsArticle.category, NewsCategory.position, NewsCategory.slug)
         .order_by(NewsCategory.position.nullslast(), NewsArticle.category)
     )
     stmt = query_filters.visible(stmt, include_drafts=include_drafts)
     rows = (await db.execute(stmt)).all()
-    return [CategoryCount(category=name, count=int(count)) for name, count, _ in rows]
+    return [
+        CategoryCount(
+            category=name,
+            slug=slug,
+            count=int(count),
+        )
+        for name, count, _, slug in rows
+    ]
 
 
 async def get_read(
@@ -193,7 +200,7 @@ async def get_read(
     """
     stmt = card.base(include_drafts, None).where(NewsArticle.id == article_id)
     if include_drafts:
-        stmt = stmt.add_columns(card.HAS_UNPUBLISHED_CHANGES)
+        stmt = stmt.add_columns(*card.EDITORIAL_COLUMNS)
     row = (await db.execute(stmt)).first()
     return card.to_read(row, editorial=include_drafts) if row is not None else None
 

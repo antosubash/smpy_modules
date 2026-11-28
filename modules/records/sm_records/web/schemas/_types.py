@@ -1,10 +1,10 @@
 """HTTP-facing DTOs for a Record **Type** — the schema half of the contract.
 
-Split from :mod:`sm_records.contracts.schemas` for the 300-line cap, along the
+Split from :mod:`sm_records.web.schemas.schemas` for the 300-line cap, along the
 seam the JSON API already has between ``endpoints/api/types.py`` and
 ``endpoints/api/records.py``: this module is "what does a schema look like on
 the wire", that one is "what does a document stored against it look like".
-Re-exported from ``contracts.schemas``, so every endpoint still imports one
+Re-exported from ``web.schemas.schemas``, so every endpoint still imports one
 module.
 """
 
@@ -49,7 +49,7 @@ class TypeRead(SQLModel):
     allowed_roles: list[str]
     public_submissions: dict[str, Any] | None
     """Whether this type accepts submissions from the website, and how — the
-    stored ``contracts.public_submissions.PublicSubmissionsConfig``, read back
+    stored ``web.schemas.public_submissions.PublicSubmissionsConfig``, read back
     as a plain object so a row that predates a bound still reads."""
     record_count: int
     """Live records only — the number a list screen shows."""

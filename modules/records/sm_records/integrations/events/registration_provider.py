@@ -26,7 +26,6 @@ from sm_events.contracts.extensions import (
 )
 from sqlalchemy import select
 
-from sm_records.contracts.public_submissions import KIND_REGISTRATION
 from sm_records.core import constants
 from sm_records.core.tenancy import bound_tenant, tenant_scope
 from sm_records.models import tables_for
@@ -34,6 +33,7 @@ from sm_records.public_submissions.registration.access import can_use, can_view
 from sm_records.public_submissions.registration.status import SEATED
 from sm_records.records.services.errors import NotFound
 from sm_records.records.services.types import get_type, list_types
+from sm_records.web.schemas.public_submissions import KIND_REGISTRATION
 
 __all__ = ["LABEL_KEY", "PROVIDER_ID", "provider"]
 

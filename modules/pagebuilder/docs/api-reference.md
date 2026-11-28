@@ -23,7 +23,7 @@ router-level dependencies, in this order:
    `/pagebuilder/` (the draft preview included) run the same gate.
 
 "Permission" below is the extra `RequiresPermission` check on top; **read** means
-any one of the three pagebuilder permissions (step 4) and nothing more. Errors are `{"detail": "<message>"}`; the table is at the end.
+any one of the three pagebuilder permissions (step 4) and nothing more. Errors are `{"detail": "<message>"}`; editor writes also carry `"code": "page_conflict"` for stale versions or `"code": "page_not_found"` for missing pages; layout writes carry `"code": "layout_conflict"` for stale versions. The table is at the end.
 
 ## Pages
 
@@ -120,6 +120,40 @@ Partial update: any of `title`, `slug`, `meta_title`, `meta_description`,
 no `locale`: a page's language cannot change. A slug change records a redirect
 from the old slug (same locale). Returns `PageDetail`.
 
+**Optimistic concurrency** (#448): send `expected_updated_at` with the exact
+`updated_at` returned when you loaded the page or last wrote it. Use `null` if
+that loaded page has never been updated (`updated_at: null`). An explicit
+`null` checks for that untouched version; omitting the field skips the check.
+A stale token returns HTTP 409 with
+`{"detail": "This page was changed elsewhere", "code": "page_conflict"}` and
+changes nothing. Instants are compared in UTC, including equivalent offsets.
+
+The editor serializes draft saves (autosave included) and workflow writes,
+using each successful response's `updated_at` for the next write. Publish,
+unpublish, submit, approve, reject, schedule and revision restore accept the
+same optional `expected_updated_at` in their JSON body. Settings/SEO and
+save-as-template use `PUT /pages/{id}` and follow the same rule. Revisions are
+publish/workflow snapshots, so their ids cannot version ordinary draft saves.
+
+**Compatibility:** API consumers and bundles that omit the token keep the
+existing last-write-wins behaviour. The editor only omits it after the user
+chooses **Overwrite**. On conflict, draft and workflow writes pause until
+**Reload** loads the server's page and discards local edits, or **Overwrite**
+saves the current local draft deliberately. The overwrite response supplies
+the version for subsequent guarded saves.
+
+If the page was trashed or deleted, these editor-write endpoints instead return
+HTTP 404 with `{"detail": "Page not found", "code": "page_not_found"}`, including
+an Overwrite without a version token. The editor replaces the conflict banner
+with a deletion notice and stops autosave and queued writes, including Overwrite,
+until Reload or navigation to another page. A missing revision remains an ordinary
+404 `Revision not found` and does not mark the page missing. HTML page navigation
+keeps the host's usual not-found response.
+
+Schedule inputs keep unsaved dates after a refused save; the header's schedule
+badge changes only when the server accepts the schedule. A refused Publish shows
+the conflict inside its dialog and removes its submit action until resolved.
+
 ### `POST /api/pagebuilder/pages/{id}/translations` — `pagebuilder.edit` → 201
 
 ```json
@@ -190,10 +224,24 @@ A revision that belongs to another page is 404.
 | Route | Permission | Body / returns |
 |---|---|---|
 | `GET /layout` | read | `LayoutDetail` (`id`, `header_data`, `footer_data`, timestamps); created empty on first read |
-| `PUT /layout` | `pagebuilder.edit` | `{"header_data"?, "footer_data"?, "note"?}`; `null`/absent leaves a slot alone. An unchanged save writes no revision. |
+| `PUT /layout` | `pagebuilder.edit` | `{"header_data"?, "footer_data"?, "note"?, "expected_updated_at"?}`; `null`/absent leaves a slot alone. An unchanged save writes no revision. |
 | `GET /layout/revisions` | read | `{"items": [{"id", "layout_id", "note", "created_at", "created_by"}]}` |
 | `GET /layout/revisions/{id}` | read | revision + `header_data`, `footer_data` |
-| `POST /layout/revisions/{id}/restore` | `pagebuilder.edit` | `LayoutDetail` |
+| `POST /layout/revisions/{id}/restore` | `pagebuilder.edit` | Optional `{"expected_updated_at"?}` body; returns `LayoutDetail` |
+
+**Optimistic concurrency** (#466) follows the [page editor's rule](#put-apipagebuilderpagesid--pagebuilderedit):
+send the loaded layout's `updated_at` as `expected_updated_at` on saves and
+revision restores, including `null` for an untouched layout. A stale token
+returns HTTP 409 with
+`{"detail": "This layout was changed elsewhere", "code": "layout_conflict"}`;
+neither slot nor revision history changes. Both slots, including their
+navigation links, share one tenant-scoped version; the layout has no per-locale
+variant. Each successful response supplies the token for the next write.
+Omitting the field (or the restore body) preserves existing API callers and
+allows deliberate Overwrite. The screen pauses writes after a conflict and
+reuses the page editor's Reload (discard all local edits) and Overwrite (save
+both local slots) actions.
+
 
 ## Media
 
@@ -346,6 +394,15 @@ is not mounted on the app. `tenant_id` must be the tenant the framework
 resolved for the request, never client input: when `request.state.tenant_id`
 names a different one the call raises `TenantMismatchError` instead of rendering
 another tenant's frame. News' article and archive pages are the consumer.
+
+**`pagebuilder.contracts.public.layout_props(request, db, *, locale, tenant_id)`**
+(#443, 0.0.16) supplies `layout_header`, `layout_footer`, `site_nav` and the
+localized frame `copy` used by `/p/*`. It binds the named tenant itself,
+refuses a resolved-tenant mismatch, and never commits. An unmounted site or
+`tenant_id=None` returns `{}` without querying. Sibling public pages can render
+these props with `PublicSiteLayout` (and `PublicSiteLayoutProps`) from
+`@simple-module-py/pagebuilder`; its renderer loads lazily so the shared layout
+palette stays out of the package-root entry chunk.
 
 **`PageDeleted(page_id, slug)`** (`pagebuilder.contracts.events`) is published
 on the event bus when a page is *purged* — not when it is trashed, since a

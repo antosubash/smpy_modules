@@ -13,23 +13,26 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_records.contracts.public_submissions import KIND_REGISTRATION
-from sm_records.contracts.public_submissions_api import (
-    RegistrationAvailability,
-    RegistrationEventInfo,
-    RegistrationView,
-)
 from sm_records.core import locales
 from sm_records.core.settings import RecordsSettings
 from sm_records.core.tenancy import bound_tenant
 from sm_records.models import RecordType
-from sm_records.public_submissions.definition import page_locale, registration_definition
+from sm_records.public_submissions.definition import registration_definition
 from sm_records.public_submissions.registration import seats
-from sm_records.public_submissions.registration.tokens import canonical_event_id, canonical_key
+from sm_records.public_submissions.registration.tokens import (
+    canonical_reference,
+    registration_locale,
+)
 from sm_records.public_submissions.tokens import host_secret
 from sm_records.records.services.errors import NotFound
 from sm_records.records.services.public import NOT_FOUND
 from sm_records.records.services.types import get_type
+from sm_records.web.schemas.public_submissions import KIND_REGISTRATION
+from sm_records.web.schemas.public_submissions_api import (
+    RegistrationAvailability,
+    RegistrationEventInfo,
+    RegistrationView,
+)
 
 __all__ = ["registration_view"]
 
@@ -52,18 +55,29 @@ async def registration_view(
     app: Any,
     db: AsyncSession,
     type_key: str,
+    calendar: str,
     event: str,
     occurrence: str,
     locale: str | None,
     settings: RecordsSettings,
 ) -> RegistrationView:
     rtype = await _type(db, type_key)
+    lang = registration_locale(locale, locales.default(settings))
     try:
-        event_id = canonical_event_id(event)
-        key = canonical_key(event_id, occurrence)
+        canonical_reference(calendar, event, occurrence, lang)
     except ValueError:
         raise NotFound(NOT_FOUND) from None
-    lang = page_locale(locale) or locales.default(settings)
+    ref = await seats.integration().resolve_public(
+        db,
+        tenant_id=bound_tenant(),
+        calendar_slug=calendar,
+        event_slug=event,
+        occurrence=occurrence,
+        locale=lang,
+    )
+    if ref is None:
+        raise NotFound(NOT_FOUND)
+    event_id, key = ref
     found = await seats.integration().describe(
         db,
         tenant_id=bound_tenant(),
@@ -86,6 +100,9 @@ async def registration_view(
             secret=host_secret(app),
             tenant=bound_tenant(),
             locale=lang,
+            calendar_slug=calendar,
+            event_slug=event,
+            occurrence=occurrence,
             event_id=event_id,
             occurrence_key=key,
         )

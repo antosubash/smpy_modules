@@ -7,21 +7,27 @@ import { mount } from '../page-tests/test-dom';
 import { RegistrationSlot } from './RegistrationSlot';
 import type { PublicRegistration } from './types';
 
-const EID = '3f1c2a52-0000-4000-8000-000000000001';
+const SLUG = 'open-day';
 const reg = (over: Partial<PublicRegistration> = {}): PublicRegistration => ({
   mode: 'builtin',
   url: null,
   provider: 'acme:forms',
   target: 'form_a',
-  occurrence_key: EID,
+  calendar_slug: 'public',
+  event_slug: SLUG,
+  occurrence: '',
   upcoming: [],
   ...over,
 });
 const panel = () =>
   Promise.resolve({
-    default: (p: { typeKey: string; eventId: string; occurrenceKey: string; locale: string }) => (
-      <p data-testid="panel">{JSON.stringify(p)}</p>
-    ),
+    default: (p: {
+      typeKey: string;
+      calendarSlug: string;
+      eventSlug: string;
+      occurrence: string;
+      locale: string;
+    }) => <p data-testid="panel">{JSON.stringify(p)}</p>,
   });
 
 beforeEach(() => clearExtensions());
@@ -47,18 +53,24 @@ it('built-in renders the registered panel lazily with exactly the documented pro
   const view = await mount(<RegistrationSlot registration={reg()} locale="de" />);
   await flush();
   const props = JSON.parse(view.find('[data-testid=panel]')?.textContent ?? '{}');
-  expect(props).toEqual({ typeKey: 'form_a', eventId: EID, occurrenceKey: EID, locale: 'de' });
+  expect(props).toEqual({
+    typeKey: 'form_a',
+    calendarSlug: 'public',
+    eventSlug: SLUG,
+    occurrence: '',
+    locale: 'de',
+  });
 });
 
-it('a series occurrence keeps its whole key and names the event by its id', async () => {
+it('a series occurrence passes its stamp and public slugs', async () => {
   registerRegistration({ id: 'acme:forms', PublicPanel: panel });
-  const key = `${EID}:20260706T080000Z`;
+  const key = '20260706T080000Z';
   const view = await mount(
-    <RegistrationSlot registration={reg({ occurrence_key: key })} locale="en" />,
+    <RegistrationSlot registration={reg({ occurrence: key })} locale="en" />,
   );
   await flush();
   const props = JSON.parse(view.find('[data-testid=panel]')?.textContent ?? '{}');
-  expect([props.eventId, props.occurrenceKey]).toEqual([EID, key]);
+  expect([props.calendarSlug, props.eventSlug, props.occurrence]).toEqual(['public', SLUG, key]);
 });
 
 it('built-in with no panel registered renders nothing', async () => {
@@ -82,7 +94,7 @@ it('a series page without a date lists the dates to choose from instead of a pan
     },
   ];
   const view = await mount(
-    <RegistrationSlot registration={reg({ occurrence_key: null, upcoming })} locale="en" />,
+    <RegistrationSlot registration={reg({ occurrence: null, upcoming })} locale="en" />,
   );
   await flush();
   expect(view.find('[data-testid=panel]')).toBeNull();

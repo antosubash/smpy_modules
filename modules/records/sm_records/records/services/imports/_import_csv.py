@@ -22,7 +22,6 @@ import io
 import json
 from typing import Any
 
-from sm_records.contracts.io import ImportRowError
 from sm_records.core._text import has_nul
 from sm_records.records.services._export_cells import _JSON_CELL_TYPES, APOSTROPHE, ENVELOPE_COLUMNS
 from sm_records.records.services.errors import ImportParseFailed
@@ -34,6 +33,7 @@ from sm_records.records.services.imports._import_parse import (
 )
 from sm_records.schema.fields import FieldDefinition
 from sm_records.schema.types import FieldType
+from sm_records.web.schemas.io import ImportRowError
 
 __all__ = ["parse_csv"]
 

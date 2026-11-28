@@ -5,9 +5,12 @@ import { Label } from '@simple-module-py/ui/components/ui/label';
 import { Textarea } from '@simple-module-py/ui/components/ui/textarea';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-
+import type { ArticleWrite } from '../../hooks/useArticleEditor';
+import { useMountedRef } from '../../hooks/useMountedRef';
 import { getArticleDetail, updateArticle } from '../../utils/api';
 import { keys, useT } from '../../utils/i18n';
+
+import { MediaPickerButton } from '../media/MediaPicker';
 
 const DESC_ID = 'article-meta-description';
 const IMAGE_ID = 'article-og-image';
@@ -26,8 +29,17 @@ const INDEX_ID = 'article-index-in-search';
  * fields into the inspector's draft would mean the main form fetching a second
  * document just to render a panel most edits never touch.
  */
-export function SeoCard({ articleId }: { articleId: number }) {
+export function SeoCard({
+  articleId,
+  writeArticle,
+  mediaPicker = false,
+}: {
+  articleId: number;
+  writeArticle: ArticleWrite;
+  mediaPicker?: boolean;
+}) {
   const { t } = useT();
+  const mounted = useMountedRef();
   const copy = keys.news.seo;
   const [description, setDescription] = useState('');
   const [image, setImage] = useState('');
@@ -40,6 +52,7 @@ export function SeoCard({ articleId }: { articleId: number }) {
     const controller = new AbortController();
     void getArticleDetail(articleId, controller.signal)
       .then((detail) => {
+        if (controller.signal.aborted) return;
         setDescription(detail.meta_description ?? '');
         setImage(detail.og_image ?? '');
         setCanonical(detail.canonical_url ?? '');
@@ -52,18 +65,22 @@ export function SeoCard({ articleId }: { articleId: number }) {
   const save = async () => {
     setBusy(true);
     try {
-      await updateArticle(articleId, {
-        meta_description: description,
-        og_image: image,
-        canonical_url: canonical,
-        index_in_search: indexed,
-      });
+      const ok = await writeArticle((version) =>
+        updateArticle(articleId, {
+          expected_updated_at: version,
+          meta_description: description,
+          og_image: image,
+          canonical_url: canonical,
+          index_in_search: indexed,
+        }),
+      );
+      if (!ok) return;
       setSaved(true);
       toast.success(t(copy.saved_toast));
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   };
 
@@ -96,6 +113,11 @@ export function SeoCard({ articleId }: { articleId: number }) {
           disabled={busy}
           placeholder={t(copy.image_placeholder)}
           onChange={(e) => setImage(e.target.value)}
+        />
+        <MediaPickerButton
+          enabled={mediaPicker}
+          disabled={busy}
+          onSelect={(item) => setImage(item.url)}
         />
         <p className="text-xs text-muted-foreground">{t(copy.image_help)}</p>
       </div>

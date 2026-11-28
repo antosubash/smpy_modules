@@ -1,7 +1,7 @@
 /**
  * The wire shape of a type's `public_submissions` config (#101) and the pure
  * helpers the type editor builds on it. Mirrors
- * `sm_records/contracts/public_submissions.py` and
+ * `sm_records/web/schemas/public_submissions.py` and
  * `sm_records/public_submissions/spec.py`.
  */
 

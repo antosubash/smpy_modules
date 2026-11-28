@@ -437,7 +437,7 @@ value renders as a link; an id the library answers `404`/`422` for is shown as
 A record type can accept submissions from the website (#101): a contact form
 (`kind: "form"`) or a newsletter list (`kind: "subscription"`). The
 configuration is one nullable JSON column, `records_type.public_submissions`
-(`contracts/public_submissions.py`). Null means an ordinary type, which is
+(`web/schemas/public_submissions.py`). Null means an ordinary type, which is
 every type that has not opted in. **The type is the trust anchor**: which
 fields a visitor may fill (`public_fields`), the consent text and the
 recipients all live on it, never in a page block's props.
@@ -562,15 +562,18 @@ whose record is verifiably gone, looked up at prune time by tenant and uuid
 in every record table at once (one statement, the trash included), never
 from a list of types read earlier. Each prune batch renews the lease first.
 
-## The wire contracts
+## The wire schemas and contracts
 
-`contracts/` is the only thing endpoints serialize, split by subject: `schemas`
-(types and records), `relations`, `revisions`, `schema_change`, `io`,
-`aggregate`, `public`, `i18n`, `_types`. They are SQLModel classes — plain
-`SQLModel` for DTOs, `table=True` only for real tables; never Pydantic
-`BaseModel`, never SQLAlchemy `DeclarativeBase`.
+`web/schemas/` is the only thing endpoints serialize, split by subject: `schemas`
+(types and records), `relations`, `revisions`, `schema_change`, `io`, `bulk`,
+`errors`, `aggregate`, `public`, `public_submissions`, `public_submissions_api`,
+`i18n`, `_types`. They are SQLModel classes — plain `SQLModel` for DTOs,
+`table=True` only for real tables; never Pydantic `BaseModel`, never SQLAlchemy
+`DeclarativeBase`. `contracts/` holds only the cross-module API that sibling
+modules import (`dated`, `events`, `newsletter`, `newsletter_admin`,
+`newsletter_import`).
 
-`contracts/public.py` is deliberately a *separate* shape rather than a filtered
+`web/schemas/public.py` is deliberately a *separate* shape rather than a filtered
 `RecordRead`: the fields an anonymous caller must not see are removed from the
 shape, and `PUBLIC_FIXED_COLUMNS` is derived from `FIXED_COLUMNS` so a column
 renamed out of the record row cannot survive in the public grammar.
@@ -639,7 +642,8 @@ sm_records/
 ├── services/        the domain; raises RecordsError, never commits
 ├── public_submissions/  website forms (#101): system fields, config rules, the
 │                    submit pipeline, mail, newsletter links, CAPTCHA, retention
-├── contracts/       wire DTOs
+├── contracts/       cross-module contracts called by siblings (dated, events, newsletter*)
+├── web/schemas/     HTTP wire DTOs serialized by endpoints
 ├── endpoints/       api/* (JSON), views*.py (Inertia) + _list_view.py (the list screen's offset/keyset query)
 ├── seed/            the demo dataset
 ├── pages/*.tsx      auto-discovered Inertia pages — nothing else goes here

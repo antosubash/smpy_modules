@@ -7,8 +7,9 @@ signed-in page carries the token as the framework's `csrfToken` Inertia prop,
 and the console's own client sends it from there. Reads need no token, so the feed block on public pages is
 unaffected. The session cookie's `SameSite=Lax` alone is not enough: on a
 multi-tenant host every organisation's public site is same-site with the
-console. Errors are `{"detail": "<message>"}`
-(validation errors use FastAPI's 422 list). Every route is bound to a tenant
+console. Errors normally carry `{"detail": "<message>"}`; stale article writes
+add `"code": "article_conflict"` (see `expected_updated_at` below). Validation
+errors use FastAPI's 422 list. Every route is bound to a tenant
 first — see [Tenancy](#tenancy).
 
 ## Permissions
@@ -57,7 +58,7 @@ tie-break only), then id. Response:
     "tags": ["finance"], "pinned": false, "show_in_feed": true,
     "author": "A. Subash", "published_at": "2026-02-01T00:00:00Z",
     "locale": "en", "translation_group": "3f2c…", "updated_at": "…",
-    "status": "published", "has_unpublished_changes": false,
+    "status": "published", "has_unpublished_changes": false, "scheduled_at": null,
     "url": "/news/budget", "edit_url": "/admin/news/articles/7/body"
   }],
   "total": 1,
@@ -68,8 +69,11 @@ tie-break only), then id. Response:
 `excerpt` is the article's `meta_description` and `cover_image_url` its
 `og_image`. `url` carries the language prefix (`/de/news/…`) for non-default
 languages. `status` is `draft`, `submitted_for_review` or `published`.
-`has_unpublished_changes` is only ever true for an editor. `counts` is scoped
-by `q` and `category` but not by `status`.
+`has_unpublished_changes` is only ever true for an editor. `scheduled_at` is
+the draft's go-live instant in UTC, set through the schedule endpoint; it is
+`null` for an unscheduled draft, a published article or a caller without
+`news.edit`. It is independent of the display date (`published_at`). `counts`
+is scoped by `q` and `category` but not by `status`.
 
 Anonymous responses carry `Cache-Control: public, max-age=60`; an editor's
 `private, no-store`. Both `Vary: Cookie` (plus the tenant header on a
@@ -77,8 +81,10 @@ multi-tenant host).
 
 ### `GET /api/news/categories`
 
-`{"items": [{"category": "Council", "count": 4}]}` — counts of published
-articles per category (drafts included for editors).
+`{"items": [{"category": "Council", "slug": "council", "count": 4}]}` — counts of
+published articles per category (drafts included for editors), with each managed
+category's stored slug (`null` for unformalised free-text categories that have
+no managed row).
 
 ### `GET /api/news/articles/{id}/tags`
 
@@ -91,13 +97,13 @@ article is a 404 to a non-editor.
 |---|---|---|
 | `POST /articles` | `ArticleCreate` | `ArticleRead`, 201 |
 | `PUT /articles/{id}` | `ArticleUpdate` (partial) | `ArticleRead` |
-| `PUT /articles/{id}/tags` | `{"tags": ["a", "b"]}` (full replacement) | the tag names |
+| `PUT /articles/{id}/tags` | `{"tags": ["a", "b"], "expected_updated_at"?}` (full replacement) | the tag names |
 | `POST /articles/{id}/translations` | `ArticleTranslationCreate` | `ArticleRead`, 201 |
 | `GET /articles/{id}/detail` | — | `ArticleDetail` |
 | `PUT /articles/{id}/body` | `{"draft_data": {…}, "expected_updated_at"?}` | `ArticleDetail` |
 | `GET /articles/{id}/revisions` | — | `RevisionRead[]`, newest first |
-| `POST /articles/{id}/revisions/{rev}/restore` | — | `ArticleDetail` |
-| `POST /articles/{id}/submit` | — | `ArticleRead` |
+| `POST /articles/{id}/revisions/{rev}/restore` | `{"expected_updated_at"?}` | `ArticleDetail` |
+| `POST /articles/{id}/submit` | `{"expected_updated_at"?}` | `ArticleRead` |
 | `POST /articles/{id}/trash` | — | 204 |
 | `POST /articles/{id}/restore` | — | `ArticleRead` |
 
@@ -121,8 +127,17 @@ article's language. There is no `locale` field: a language is fixed.
 midnight UTC (`2026-02-01T23:00:00-06:00` records the 1st).
 
 **`expected_updated_at`** — send the `updated_at` you loaded; if the stored
-one differs the write is refused with 409 "This article was changed somewhere
-else…". Omitted, the write goes through.
+one differs the write is refused with HTTP 409 and the JSON envelope
+`{"detail": "This article was changed somewhere else. Reload to get the latest version, then make your change again.", "code": "article_conflict"}`.
+Use `code == "article_conflict"` to identify a stale write; other 409s, such as
+`{"detail": "Slug already in use"}`, carry their own detail and no `code` field.
+The comparison and write hold the same transaction's article lock.
+This optional field is accepted by metadata, body, tag replacement, schedule,
+publish, unpublish, submit, approve, reject and revision restore. Omitted or
+null, the write goes through as before; workflow and revision restore still
+accept no request body. The article edit screen sends its current form version
+on every one of these writes and adopts only successful responses. Trash has
+no version input and keeps its existing behaviour.
 
 **`ArticleTranslationCreate`** — `{"locale", "slug"?, "title"?}`. Creates a
 draft sibling in the same `translation_group`, copying category, author,
@@ -134,25 +149,39 @@ display date, `pinned` and `show_in_feed`. `slug` defaults to the source's own
 `rejection_note`, `publish_at`, `unpublish_at`.
 
 **`PUT /body`** autosaves the block document into `draft_data` only: it cannot
-change the slug, the status or the published snapshot.
+change the slug, the status or the published snapshot. The server validates
+every link and embed/media URL in `draft_data` (`news.content.links`), returning
+**422** naming the offending block and field on failure: any prop named `href`
+or ending in `Href`, every Markdown `[label](target)` link in string props, and
+every `Sources` block URL cell must have no control characters and use `http`,
+`https`, `mailto`, `tel` or a scheme-less relative reference; `Embed`, `Video`
+and `Audio` block `url` fields are restricted to `http`, `https` or a
+scheme-less relative reference. Bundle validation applies the same rules
+(allowing the bundle's `asset:` sentinel).
 
 **`RevisionRead`** — `{"id", "article_id", "title", "event", "note",
 "created_at", "created_by"}`; `event` is `publish`, `unpublish`, `submit`,
 `approve` or `reject`. Restoring copies the revision's body, title, summary
 and image into the draft and does not publish.
 
-**Trash** keeps the slug claimed. **Restore** leaves the status as it was and
-clears any schedule time that elapsed while trashed.
+**Trash** (`POST /articles/{id}/trash`, `news.edit`) is the admin list and
+editor's removal action. It hides the article immediately, keeps the slug
+claimed and preserves redirects. The scheduler skips trashed articles.
+**Restore** leaves the status as it was (a previously published article is live
+again), clears elapsed schedule times and keeps future times. **Delete for good**
+on the Trash screen uses `DELETE /articles/{id}/purge` with both permissions.
+The existing `DELETE /articles/{id}` remains a permanent delete for API clients;
+its meaning and permissions are unchanged.
 
 ## Publishing — `news.edit` + `news.publish`
 
 | Method & path | Body | Effect |
 |---|---|---|
-| `POST /articles/{id}/publish` | — | copies `draft_data` to the published snapshot; status `published` |
-| `POST /articles/{id}/unpublish` | — | status `draft`; clears both schedule times |
-| `POST /articles/{id}/approve` | — | `submitted_for_review` → `published` in one step |
-| `POST /articles/{id}/reject` | `{"note"?}` (≤ 2000) | `submitted_for_review` → `draft`, stores the note |
-| `POST /articles/{id}/schedule` | `{"publish_at"?, "unpublish_at"?}` | sets/clears the times |
+| `POST /articles/{id}/publish` | `{"expected_updated_at"?}` | copies `draft_data` to the published snapshot; status `published` |
+| `POST /articles/{id}/unpublish` | `{"expected_updated_at"?}` | status `draft`; clears both schedule times |
+| `POST /articles/{id}/approve` | `{"expected_updated_at"?}` | `submitted_for_review` → `published` in one step |
+| `POST /articles/{id}/reject` | `{"note"?, "expected_updated_at"?}` (note ≤ 2000) | `submitted_for_review` → `draft`, stores the note |
+| `POST /articles/{id}/schedule` | `{"publish_at"?, "unpublish_at"?, "expected_updated_at"?}` | sets/clears the times |
 | `DELETE /articles/{id}` | — | 204; deletes the article outright |
 | `DELETE /articles/{id}/purge` | — | 204; deletes a **trashed** article with its tags and redirects |
 
@@ -237,6 +266,19 @@ article page sends an `ETag`, `Cache-Control` from the settings,
 on a 304), with `<title>`, description, `og:*`, `twitter:*`, canonical, `hreflang`,
 `robots` and JSON-LD written into the server-rendered `<head>`.
 
+The article and every archive variant include a `head` prop containing the exact
+values written into the server HTML. `ArticleHead` and `ArchiveHead` render from
+that prop with matching `data-inertia` / `head-key` values, including `og:locale`,
+`og:locale:alternate`, `hreflang` and RSS feed discovery. Hydration keeps one of
+each, and client-side visits replace or remove the previous page's tags (#462).
+The title uses Inertia's special title handling rather than a key. Search
+archives advertise no alternate languages and keep `noindex,follow`.
+
+The module's public strings use the address's content locale when a matching
+console catalogue is loaded; a regional tag such as `de-at` falls back to
+`de`. Otherwise they keep the visitor's UI language (cookie, then browser
+preference). This does not change the console language cookie.
+
 ## Article contract
 
 `news.contracts.articles` is how another module (the newsletter's article picker) finds and snapshots articles: `search_articles(session, *, tenant_id, pattern, limit=20, locale=None)` and `get_article_card(session, *, tenant_id, article_id)`, both returning `ArticleCard` (`id`, `title`, `excerpt`, `image_url`, `path`, `locale`, `published_at`). Only published, not trashed articles are found. The caller names the tenant and the contract pins it itself, as a `WHERE` and a `tenant_scope` binding: naming a different tenant than the one bound raises `TenantIsolationError`, and an invalid id raises `ValueError`: `get_article_card` raises `ValueError` when `article_id` is not an `int` (a `bool` counts as not one), and returns `None` for a non-positive or out-of-range (past INTEGER, 2**31 - 1, the type of `NewsArticle.id`) id, as for an unknown, draft, trashed or other-tenant one. `path` is site-relative and locale-prefixed except for the default language, and `image_url` may be site-relative too; the caller makes both absolute (prefixing `public_base_url`) before they go into an email. Results are newest `published_at` first, undated last. `pattern` is a `LIKE` pattern with `\` as the escape character, and `limit` is 1 to 50.
@@ -258,7 +300,7 @@ on a 304), with `<title>`, description, `og:*`, `twitter:*`, canonical, `hreflan
 | 404 | `No such page` | an archive page past the end |
 | 409 | `Slug already in use` | create, update, translation |
 | 409 | `Could not derive a free URL from '…'. Set one explicitly.` | create without slug |
-| 409 | `This article was changed somewhere else. Reload…` | stale `expected_updated_at` |
+| 409 | `This article was changed somewhere else. Reload…` | stale `expected_updated_at`; `code: "article_conflict"` |
 | 409 | `This article already has a {locale} translation (check the trash).` | translations |
 | 409 | `Only a draft can be submitted for review.` | submit |
 | 409 | `Only a submitted article can be approved.` / `…rejected.` | approve, reject |
@@ -274,3 +316,68 @@ on a 304), with `<title>`, description, `og:*`, `twitter:*`, canonical, `hreflan
 | 400 | `Cannot merge a tag into itself.` | tag merge |
 | 409 | `A tag named '…' already exists.` | tag rename |
 | 404 | `Revision not found` / `Category not found.` / `Tag not found.` | |
+
+## Replacing the public pages
+
+A host's Inertia resolver may replace `News/PublicArticle` and
+`News/PublicIndex`. Both receive the same flat site-frame props as pagebuilder's
+`/p/*` pages when pagebuilder is installed **and mounted**: `layout_header`,
+`layout_footer` (Puck documents, or `null` for an empty slot), `site_nav`
+(`header` / `footer` lists of `{label, href}`), and `copy` (frame strings in the
+content locale). They are omitted entirely on standalone news hosts.
+
+`PublicLayout` and `PublicLayoutProps` are exported from
+`@simple-module-py/news`. Pass those props and the page's `locale` to it to keep
+the site's header, nav, footer, design pack, branding and skip link around your
+content. Pagebuilder's own public shell is registered through news' optional
+`pagebuilder-blocks.ts` entry, which pagebuilder loads automatically; do not
+import that entry on a host without pagebuilder. The shared layout palette
+loads on demand rather than entering every page's initial chunk. Without a
+site frame, `PublicLayout` keeps news' original branded reading column.
+
+Frame queries bind the request's resolved tenant through
+`pagebuilder.contracts.public.layout_props` (0.0.16). They do not change the
+response's tenant/cache policy; article ETags include the layout and nav so
+editing either invalidates a cached article. Related stories stay in the
+article's content locale and exclude its slug and translation group.
+
+The same package root exports the stock metadata components and their types:
+
+| Export | Props / behavior |
+|---|---|
+| `ArticleHead`, `ArticleHeadProps` | Pass the endpoint's `head` unchanged to keep all server tags, including language and feed links. The original props remain supported: `title`, nullable `meta_description` and `og_image`; optional `canonical_url`, `og_url`, `site_name`, `twitter_handle`, `published_at`, `author`, `category`, `index_in_search` (defaults to `true`), and `json_ld`. |
+| `ArchiveHead`, `ArchiveHeadProps` | `heading`, optional `query` (defaults to `''`) and `head`. Pass `head` unchanged to keep all archive metadata. Without it, retains the original title and search `noindex,follow` behavior. |
+| `PublicHeadValues` | The type of the server-resolved `head` prop, shared by both components. |
+| `safeJsonLd(document)` | Serializes a JSON object and escapes every `<` as `\u003c`, preventing script termination while preserving the original JSON values. `ArticleHead` already uses it. |
+
+For example, a replacement for `News/PublicArticle` keeps its head and frame
+while drawing its own reading column:
+
+```tsx
+import {
+  ArticleHead, type ArticleHeadProps,
+  PublicLayout, type PublicLayoutProps,
+} from '@simple-module-py/news';
+
+type Props = ArticleHeadProps & PublicLayoutProps;
+
+export default function BrandedArticle(props: Props) {
+  return (
+    <>
+      <ArticleHead {...props} />
+      <PublicLayout {...props}>
+        <article className="my-reading-column">
+          <h1>{props.title}</h1>
+          {/* Render the server's `data` with your host's article body here. */}
+        </article>
+      </PublicLayout>
+    </>
+  );
+}
+```
+
+A replaced index can likewise render `<ArchiveHead head={head} heading={heading}
+query={query} />` before `<PublicLayout {...props}>`. Keep the head outside the
+layout so loading its language catalogue cannot suspend it and remove the tags.
+The stock pages use these same components; replacing a page no longer requires
+copying its metadata implementation. The server's HTML head remains complete.

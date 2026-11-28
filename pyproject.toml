@@ -1,6 +1,6 @@
 [project]
 name = "simple-module-python-modules"
-version = "0.0.15"
+version = "0.0.16"
 description = "Distributable modules for simple_module_python applications"
 requires-python = ">=3.12"
 dependencies = []
@@ -21,8 +21,8 @@ dev = [
     "ruff>=0.8",
     "packaging>=24",
     "tomlkit>=0.13",
-    # The newsletter tests run a local SMTP server; the Postgres job syncs
-    # no extras, so a module's `dev` extra alone does not reach it.
+    # The newsletter tests run a local SMTP server, including background-tasks
+    # CI, which syncs no module extras.
     "aiosmtpd>=1.4.6",
     "basedpyright>=1.40.2",
 ]
@@ -72,6 +72,7 @@ include = [
     "modules/news/news/contracts",
     "modules/pagebuilder/pagebuilder/contracts",
     "modules/records/sm_records/contracts",
+    "modules/records/sm_records/web/schemas",
     # Their callers in other modules.
     "modules/ai/sm_ai/core/constants.py",
     "modules/ai/sm_ai/metering/requests.py",

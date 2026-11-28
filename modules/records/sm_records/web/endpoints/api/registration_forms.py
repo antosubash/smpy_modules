@@ -16,7 +16,6 @@ from simple_module_hosting.permissions import resolved_permissions_for
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import SQLModel
 
-from sm_records.contracts.public_submissions import KIND_REGISTRATION
 from sm_records.core import constants
 from sm_records.core.settings import RecordsSettings
 from sm_records.public_submissions.registration.access import can_view
@@ -32,6 +31,7 @@ from sm_records.web.deps import (
 from sm_records.web.endpoints.api._errors import RecordsErrorRoute
 from sm_records.web.endpoints.api._responses import TYPE_WRITE, responses
 from sm_records.web.menu import mark_dirty
+from sm_records.web.schemas.public_submissions import KIND_REGISTRATION
 
 __all__ = ["router"]
 

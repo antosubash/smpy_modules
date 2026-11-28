@@ -89,6 +89,7 @@ export interface LayoutRevisionRead {
 }
 
 export interface LayoutUpdate {
+  expected_updated_at?: string | null;
   header_data?: Record<string, unknown> | null;
   footer_data?: Record<string, unknown> | null;
   note?: string | null;
@@ -198,6 +199,7 @@ export interface PageTranslationPayload {
 }
 
 export interface PageWritePayload {
+  expected_updated_at?: string | null;
   title?: string;
   slug?: string;
   meta_description?: string | null;
@@ -227,6 +229,7 @@ export interface PageWritePayload {
  * without touching ``unpublish_at``.
  */
 export interface ScheduleRequest {
+  expected_updated_at?: string | null;
   publish_at?: string | null;
   unpublish_at?: string | null;
 }

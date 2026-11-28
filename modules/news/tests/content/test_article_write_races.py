@@ -128,7 +128,9 @@ async def test_a_stored_hostless_url_is_not_rendered(editor_public_client, bad: 
     page = await editor_public_client.get("/news/legacy-hostless")
     assert page.status_code == 200
     assert bad not in page.text
-    assert 'rel="canonical" href="http://test/news/legacy-hostless"' in page.text
+    assert (
+        'rel="canonical" data-inertia="canonical" href="http://test/news/legacy-hostless"'
+    ) in page.text
     assert 'property="og:image"' not in page.text
 
 
@@ -228,12 +230,14 @@ async def test_a_stale_expected_updated_at_is_a_409(editor_client) -> None:
     )
     assert stale.status_code == 409
     assert stale.json()["detail"] == STALE_DETAIL
+    assert stale.json()["code"] == "article_conflict"
 
     stale_body = await editor_client.put(
         f"{ARTICLES}/{article_id}/body",
         json={"draft_data": {"content": []}, "expected_updated_at": stamp},
     )
     assert stale_body.status_code == 409
+    assert stale_body.json()["code"] == "article_conflict"
 
     ok_body = await editor_client.put(
         f"{ARTICLES}/{article_id}/body",

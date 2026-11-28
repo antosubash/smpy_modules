@@ -73,8 +73,9 @@ export type RegistrationEditorProps = Readonly<{
  *  the occurrence (never a request header or a viewer), and the page's language. */
 export type RegistrationPanelProps = Readonly<{
   typeKey: string;
-  eventId: string;
-  occurrenceKey: string;
+  calendarSlug: string;
+  eventSlug: string;
+  occurrence: string;
   locale: string;
 }>;
 export type RegistrationRegistration = {

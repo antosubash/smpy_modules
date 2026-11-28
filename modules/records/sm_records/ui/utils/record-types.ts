@@ -17,7 +17,7 @@ export type RecordStatus = 'draft' | 'published';
 
 /** One sibling in a record's translation group, as `GET
  *  .../records/{uuid}/translations` lists it and as `RecordRead.translations`
- *  embeds it (design §4.4). Mirrors `contracts/i18n.py::TranslationRead`. */
+ *  embeds it (design §4.4). Mirrors `web/schemas/i18n.py::TranslationRead`. */
 export type TranslationRead = {
   locale: string;
   uuid: string;
@@ -64,7 +64,7 @@ export function withCurrentPatched(
 }
 
 /** One stored relation reference, resolved under `?expand=` (design §9).
- *  Mirrors `contracts/relations.py::ExpandedRef` — exactly one of the three
+ *  Mirrors `web/schemas/relations.py::ExpandedRef` — exactly one of the three
  *  states holds: resolved (`display_title` set), `dangling` (target trashed
  *  or gone) or `restricted` (target's type narrows `allowed_roles` past the
  *  caller). */
@@ -83,7 +83,7 @@ export type ExpandedRef = {
 };
 
 /** One record pointing at the record being read, and what deleting the
- *  target would do to it — mirrors `contracts/relations.py::ReferrerRead`. */
+ *  target would do to it — mirrors `web/schemas/relations.py::ReferrerRead`. */
 export type ReferrerRead = {
   type_key: string;
   type_label: string;

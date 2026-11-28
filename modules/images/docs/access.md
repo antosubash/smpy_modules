@@ -64,6 +64,14 @@ in `ImagesModule.register_rate_limits`; `429` with `Retry-After` beyond it). On 
 by, these two are what keep a user who may create a collection from paging
 through every account's name and address.
 
+**It is not an email oracle (#407).** Matches are filtered before the limit: a
+user is returned only when `q` (trimmed, case- and NFC-folded) matches part of
+their display name or equals their full email address — partial email substrings
+never match, and users whose display label itself carries an address (`@`) are
+matched only by their full address. Returned email addresses (and labels
+carrying one) are masked as `a***@domain` unless `q` equals the user's exact
+full email address.
+
 **Purging a collection removes its share rows.** When the janitor deletes a
 whole collection it also calls the framework's
 `sharing.contracts.forget_resource` for it (`images.collection`, the id's
@@ -82,6 +90,12 @@ it, and an edit share does not either. A refused request is a 403.
 
 The public twin answers as the anonymous surface for everyone, so a protected
 original is a 403 there even for its owner.
+
+Public image byte routes (`/api/images/public/c/{slug}/images/{id}/r/{size}`,
+`…/display`, `…/original`) carry their own per-IP rate limit (600/minute,
+`GET`/`HEAD`) so loading a gallery page of thumbnails does not exhaust the
+host's `rate_limit_public` budget. Collection pages and JSON APIs keep the host
+rate.
 
 ### Withheld images
 

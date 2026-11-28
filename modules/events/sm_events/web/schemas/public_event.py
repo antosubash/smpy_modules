@@ -13,6 +13,7 @@ from sm_events.content.richtext_tree import Node
 from sm_events.web.schemas.public import (
     AlternateOut,
     CategoryRef,
+    HeadOut,
     PublicCalendarRef,
     PublicListItem,
 )
@@ -63,7 +64,9 @@ class PublicRegistrationOut(BaseModel):
     provider: str | None
     target: str | None
     """``builtin`` only: the provider's own name for the form."""
-    occurrence_key: str | None
+    calendar_slug: str | None
+    event_slug: str | None
+    occurrence: str | None
     """The occurrence this page registers for; ``None`` on a series' page with no date chosen."""
     upcoming: list[NextOccurrence]
     """That bare page's next dates to choose from (at most five, none cancelled)."""
@@ -125,3 +128,5 @@ class PublicEventProps(BaseModel):
     alternates: list[AlternateOut]
     json_ld: Any
     index_in_search: bool
+    head: HeadOut | None = None
+    """Set by the endpoint, which resolves it with the values it writes into the head."""

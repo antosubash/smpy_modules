@@ -121,20 +121,38 @@ class ImagesModule(ModuleBase):
 
         Fixed prefixes (unlike records', which a setting moves), so they are
         exempted here. Terminated with ``/`` so a prefix never matches the
-        admin API or console.
+        admin API or console. Public byte routes (renditions, display, original)
+        carry their own rate (#458) so a gallery page does not spend the host's
+        ``rate_limit_public`` budget.
         """
+        from sm_images.web.endpoints import public
+
+        methods = set(constants.PUBLIC_METHODS)
         for prefix in constants.PUBLIC_PREFIXES:
-            registry.add_prefix(prefix, methods=set(constants.PUBLIC_METHODS))
+            registry.add_prefix(prefix, methods=methods)
+        registry.add_regex(
+            public.PUBLIC_BYTES_PATTERN,
+            methods=methods,
+            rate=public.PUBLIC_BYTES_RATE,
+        )
 
     def register_rate_limits(self, registry: RateLimitRegistry) -> None:
-        """The share dialog's user picker, per signed-in user (#357): it is a
-        search of the user directory, so it gets a budget of its own rather
-        than the host's general ``rate_limit_authenticated``."""
+        """Per-route limits: the share dialog's user picker per signed-in user
+        (#357) and the public image byte routes per IP (#458)."""
+        from sm_images.web.endpoints import public
         from sm_images.web.endpoints.api import shares
 
         registry.add_regex(
             shares.PATH_PATTERN,
             RateLimitRule(shares.RATE, key="user", methods=frozenset({"GET"})),
+        )
+        registry.add_regex(
+            public.PUBLIC_BYTES_PATTERN,
+            RateLimitRule(
+                public.PUBLIC_BYTES_RATE,
+                key="ip",
+                methods=constants.PUBLIC_METHODS,
+            ),
         )
 
     def register_body_limits(self, registry: BodyLimitRegistry) -> None:

@@ -26,7 +26,6 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_records.contracts.aggregate import AggregateResponse
 from sm_records.core import constants
 from sm_records.core.settings import RecordsSettings
 from sm_records.models import RecordType
@@ -42,6 +41,7 @@ from sm_records.web.deps import (
 )
 from sm_records.web.endpoints.api._errors import RecordsErrorRoute
 from sm_records.web.endpoints.api._responses import LISTING, responses
+from sm_records.web.schemas.aggregate import AggregateResponse
 
 router = APIRouter(
     prefix="/types/{key}",

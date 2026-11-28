@@ -12,8 +12,6 @@ never signs anyone in.
 from __future__ import annotations
 
 import importlib
-import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -30,17 +28,8 @@ ARTICLES = "/api/news/articles"
 
 
 @pytest.fixture
-def host(tmp_path, monkeypatch):
-    url = f"sqlite+aiosqlite:///{tmp_path / 'host.db'}"
-    done = subprocess.run(
-        [sys.executable, "-m", "alembic", "-c", "host/alembic.ini", "upgrade", "heads"],
-        cwd=REPO,
-        env={**os.environ, "SM_DATABASE_URL": url},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert done.returncode == 0, done.stderr[-2000:]
+def host(migrated_db, monkeypatch):
+    url = f"sqlite+aiosqlite:///{migrated_db}"
     monkeypatch.setenv("SM_DATABASE_URL", url)
     monkeypatch.setenv("SM_USERS_BOOTSTRAP_EMAIL", ADMIN[0])
     monkeypatch.setenv("SM_USERS_BOOTSTRAP_PASSWORD", ADMIN[1])

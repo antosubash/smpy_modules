@@ -49,16 +49,15 @@ def _run(args: list[str], url: str) -> None:
 
 
 @pytest.fixture(scope="module")
-def _template_db(tmp_path_factory):
+def _template_db(migrated_sqlite_template, tmp_path_factory):
     """A migrated database holding ``host.rate_limit_public = 2/minute``.
 
-    Built once: the two alembic runs dominate the module's time, and each test
-    boots its own app against a private copy, so what one writes stays out of
-    the other.
+    Set once on a copy of the shared migration template; each test boots its
+    own app against a private copy, so its writes stay out of the other.
     """
     path = tmp_path_factory.mktemp("host-settings") / "template.db"
+    shutil.copy2(migrated_sqlite_template, path)
     url = f"sqlite+aiosqlite:///{path}"
-    _run(["-m", "alembic", "-c", "host/alembic.ini", "upgrade", "heads"], url)
     _run(["scripts/set_setting.py", "host", "rate_limit_public", "2/minute"], url)
     return path
 
@@ -67,7 +66,7 @@ def _template_db(tmp_path_factory):
 def stored_limit(_template_db, tmp_path, monkeypatch):
     """A private copy of the template database, selected through the environment."""
     copy = tmp_path / "host.db"
-    shutil.copyfile(_template_db, copy)
+    shutil.copy2(_template_db, copy)
     url = f"sqlite+aiosqlite:///{copy}"
     monkeypatch.setenv("SM_DATABASE_URL", url)
     monkeypatch.delenv("SM_RATE_LIMIT_PUBLIC", raising=False)

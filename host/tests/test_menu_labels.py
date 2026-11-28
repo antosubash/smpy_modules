@@ -113,3 +113,17 @@ async def test_english_sidebar_is_unchanged(app):
     """The en catalogue's values are the literals the items already carried."""
     shipped = {(e["url"], e["label"], e["group"]) for e in await _menu(app, "en")}
     assert {(i.url, i.label, i.group) for i in await _ours(app)} <= shipped
+
+
+async def test_my_registrations_is_absent_on_a_host_without_events(monkeypatch):
+    import sys
+
+    from sm_records.core import constants
+
+    monkeypatch.setitem(sys.modules, "sm_events", None)
+    for name in [n for n in sys.modules if n.startswith("sm_events.")]:
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.delitem(sys.modules, "sm_records.integrations.events.registration", raising=False)
+    host = create_app(Settings(modules_enabled=["settings", "records"], _env_file=None))
+    assert all(type(m).__module__.split(".")[0] != "sm_events" for m in host.state.sm.modules)
+    assert constants.MENU_MINE_URL not in {item.url for item in await _ours(host)}

@@ -56,7 +56,7 @@ async def test_type_export_is_importable_shaped(client):
         "public_submissions",
     }
     # Facts about *this* install's copy, deliberately absent — see
-    # ``contracts/io.py``.
+    # ``web/schemas/io.py``.
     for absent in ("record_count", "version", "schema_version", "reindex_pending"):
         assert absent not in body
     assert [f["key"] for f in body["fields"]] == [f["key"] for f in product_fields()]

@@ -21,12 +21,9 @@ interface Props {
   busy: boolean;
   /** id of a <datalist> of existing category names, offered while typing. */
   suggestionsId?: string;
-  /** Whether the viewer holds `news.publish`. Hard delete needs it — the
-   *  same pair the backend requires for `purge` — so a `news.edit`-only
-   *  author gets the recoverable `onTrash` instead of a button that 403s. */
-  canPublish: boolean;
+  /** `news.publish`: without it "Publish now" would only answer 403. */
+  canPublish?: boolean;
   onSave: (id: number, category: string, publishedAt: string | null) => void;
-  onDelete: (id: number) => Promise<unknown>;
   onTrash: (id: number) => Promise<unknown>;
   onPublish: (article: ArticleRead) => Promise<unknown>;
 }
@@ -42,9 +39,8 @@ export function ArticleRow({
   article,
   busy,
   suggestionsId,
-  canPublish,
+  canPublish = false,
   onSave,
-  onDelete,
   onTrash,
   onPublish,
 }: Props) {
@@ -167,7 +163,7 @@ export function ArticleRow({
         )}
 
         <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span>{statusLine(article, t)}</span>
+          <span>{statusLine(article, t, locale)}</span>
           {/* A state, not a fault. Publishing snapshots the body, so an author
               who keeps writing leaves the row saying "Published" about a
               document readers have never seen — truthfully, and about the
@@ -204,7 +200,7 @@ export function ArticleRow({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {isDraft && (
+            {isDraft && canPublish && (
               <DropdownMenuItem onSelect={() => void onPublish(article).catch(() => {})}>
                 {t(row.publish_now)}
               </DropdownMenuItem>
@@ -225,13 +221,7 @@ export function ArticleRow({
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <ArticleRowDelete
-          article={article}
-          busy={busy}
-          canPublish={canPublish}
-          onDelete={onDelete}
-          onTrash={onTrash}
-        />
+        <ArticleRowDelete article={article} busy={busy} onTrash={onTrash} />
       </div>
     </li>
   );

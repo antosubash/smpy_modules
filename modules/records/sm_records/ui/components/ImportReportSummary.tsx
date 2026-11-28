@@ -53,7 +53,7 @@ export function ImportReportSummary({ report }: { report: ImportReport }) {
       <p data-testid="records-import-counts">{summaryText(t, report)}</p>
       {report.total > 0 && (
         // R21: the report has no per-record titles to show for any bucket —
-        // `ImportReport` (`contracts/io.py`) carries counts plus, for a
+        // `ImportReport` (`web/schemas/io.py`) carries counts plus, for a
         // failed row only, its row number and message, never a uuid the
         // list resolved to a display title. Said here rather than left
         // silent, since "first 5 affected titles" is what was asked for.

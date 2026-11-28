@@ -81,4 +81,21 @@ PUBLIC_FAMILIES: tuple[Family, ...] = (
         ),
         shared=("LocaleCarryingProps", "useContentLocale"),
     ),
+    Family(
+        "client link and frame URL safety (TypeScript, #364)",
+        (
+            Copy(f"{PB}/ui/utils/markdown-links.ts"),
+            Copy(f"{NEWS}/ui/utils/safeLinks.ts"),
+        ),
+        shared=("CONTROL_CHAR", "hasAllowedScheme", "isSafeHref", "safeHref", "safeFrameSrc"),
+        differ={
+            "hasAllowedScheme": "News extracts SCHEME_PREFIX as a module constant and types "
+            "schemes as readonly string[]; pagebuilder inlines the regex.",
+            "safeHref": "Pagebuilder defaults unsafe/empty hrefs to a '#' fallback so anchor "
+            "elements stay rendered; news returns '' (no link), trims, and rejects "
+            "protocol-relative //, /\\ and \\ prefixes.",
+            "safeFrameSrc": "News trims, rejects protocol-relative prefixes, and calls "
+            "hasAllowedScheme directly; pagebuilder delegates to isSafeImageSrc.",
+        },
+    ),
 )

@@ -91,7 +91,7 @@ class RecordType(Base, AuditMixin, MultiTenantMixin, table=True):  # ty: ignore[
         default=None, sa_column=Column(JSON, nullable=True)
     )
     """Whether, and how, this type accepts submissions from the website (#101):
-    the stored form of ``contracts.public_submissions.PublicSubmissionsConfig``,
+    the stored form of ``web.schemas.public_submissions.PublicSubmissionsConfig``,
     or ``None`` for an ordinary type. Its ``kind`` is set once and decides the
     ``sm_*`` system fields injected into ``fields``
     (``sm_records.public_submissions.spec``).

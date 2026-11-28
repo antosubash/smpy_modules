@@ -58,7 +58,11 @@ async def acme_registration(tmp_path) -> AsyncIterator[tuple[AsyncClient, dict, 
         event = await seed_event(db_state, tenant=ACME)
         loaded = await client.get(
             f"{SUBMISSIONS}/{TYPE}/registration",
-            params={"event": event["event_id"], "occurrence": event["key"]},
+            params={
+                "calendar": event["calendar_slug"],
+                "event": event["event_slug"],
+                "occurrence": event["occurrence"],
+            },
             headers=reader(ACME),
         )
         assert loaded.status_code == 200, loaded.text
@@ -80,8 +84,15 @@ async def acme_registration(tmp_path) -> AsyncIterator[tuple[AsyncClient, dict, 
 @covers("GET /api/records/submissions/{type_key}/registration")
 async def test_acmes_registration_is_unknown_on_globexs_host(acme_registration):
     client, event, _ = acme_registration
-    template = SUBMISSIONS + "/{key}/registration?event={event}&occurrence={occurrence}"
-    probes = {"event": event["event_id"], "occurrence": event["key"]}
+    template = (
+        SUBMISSIONS
+        + "/{key}/registration?calendar={calendar}&event={event}&occurrence={occurrence}"
+    )
+    probes = {
+        "calendar": event["calendar_slug"],
+        "event": event["event_slug"],
+        "occurrence": event["occurrence"],
+    }
     await same_as_unknown(
         client,
         "GET",

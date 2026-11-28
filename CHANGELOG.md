@@ -7,6 +7,24 @@ name the module they affect.
 
 ### Added
 
+- **news: include `slug` on public `GET /api/news/categories` items** (#486).
+  Each item now returns `{category, slug, count}` using the stored category slug
+  (`null` for unformalised free-text categories without a managed row), so hosts
+  can link directly to `/<prefix>/category/<slug>` even when a category has a
+  custom or renamed slug.
+
+- **news: reusable public metadata** (#446). `ArticleHead`, `ArchiveHead`, their
+  prop types and `safeJsonLd` are exported from `@simple-module-py/news` so host
+  page replacements keep the stock metadata and JSON-LD escaping.
+
+- **pagebuilder: reusable public layout** (#443). A tenant-bound
+  `contracts.public.layout_props` and lazy `PublicSiteLayout` package-root export
+  let sibling reader pages reuse the site's header, navigation and footer.
+
+- **news: media-library image picker** (#441). With PageBuilder and media read
+  access, choose an article's share/cover image or body Image from its library;
+  an empty Image alt text is filled from the asset. URL entry remains available.
+
 - **events: external calendar subscriptions** (PR 10 of the events module, the last). A calendar
   shows an external `.ics` feed read-only (marked External, plain text, never re-published or
   reminded), added in a Subscriptions dialog. The address is stored encrypted (`enc:v2:`, a fifth
@@ -306,6 +324,15 @@ name the module they affect.
 
 ### Changed
 
+- **records: move HTTP DTOs to `sm_records.web.schemas`** (#376), keeping
+  `sm_records.contracts` for cross-module contracts with explicit exports.
+  Deprecated aliases preserve the moved `sm_records.contracts.*` paths until 0.0.17.
+
+- Mark ai, analytics, billing, events and newsletter catalogues as admin audience
+  (#417): anonymous Inertia i18n JSON loses 136,045 bytes in English and 154,295
+  in German (uncompressed); events keeps its bundled public translations and
+  newsletter its server-rendered copy. Modules with shared public strings stay public.
+
 - **The demo host runs framework 0.0.47** (was 0.0.44). The host ports the
   one new framework revision, `e480d7dd348f` (`users_oauth_account` profile
   columns), and adds `c7a41e9d2b60` of its own, which retypes
@@ -427,6 +454,150 @@ name the module they affect.
 
 ### Fixed
 
+- **events/records: public registration references use calendar and event slugs** (#427).
+  Panel props, queries and signed form tokens no longer reveal internal event UUIDs. Every load
+  and submit resolves the current public reference; renamed slugs or changes to publication or
+  privacy expire an open form. An opaque HMAC binding also expires a form when its slug is reused
+  by another event. Stored registrations and seat counters are unchanged.
+  The admin registrants list resolves current event titles in batches for each signup's language,
+  preserving stored snapshots. Records' events extra requires events 0.0.17 for `resolve_public`.
+
+- **host: serve `/favicon.ico` instead of 404** (#474). The demo host now serves
+  a built-in ICO icon anonymously at `/favicon.ico` (`GET`/`HEAD`, unthrottled)
+  and redirects to `/api/branding/favicon` when branding has a custom favicon
+  configured.
+- **images, newsletter: public image byte routes use their own per-IP rate limit** (#458). Public image renditions, display copies, and originals (`/api/images/public/c/{slug}/images/{id}/r/{size}`, `…/display`, `…/original`) and the newsletter brand logo (`/newsletter/brand/logo`) now carry a dedicated `600/minute` per-IP rate instead of spending the host's `rate_limit_public` budget, while collection pages and JSON APIs keep the host rate.
+- **events: German public pages no longer log a React `use()` error** (#489). `PageLocale` keeps a stable `<Suspense>`/`use()` path across cold and cached renders and starts preloading the document's language chunk earlier at module load.
+- **records, events: public registration and website submission forms speak the page's language** (#488). `RegistrationPanel` and `RecordFormRender` wrap their public form tree in records' `<PageLocale>` provider so form labels, validation errors, and confirmation text follow the page's content locale instead of the visitor's console language cookie.
+- **analytics: reuse host configuration and support skipped pages** (#483, #477).
+  The adapter caches configuration per origin and tenant for three minutes,
+  shares in-flight requests and backs off for 30 seconds after failures. Its
+  optional `shouldTrack` callback also applies to the initial page, so hosts can
+  exclude error components.
+- **analytics: clearer property setup and reliable admin reports** (#475, #477).
+  Setup copy is host-neutral, activity rows say Pageview and the empty state
+  names its five-minute window. Property validation appears beside its fields
+  with specific route errors; expired sessions return to sign-in. Source tabs
+  wrap within the panel, and the initial Inertia event no longer repeats the
+  first report request.
+- **analytics: the framework doctor no longer reports SM003 for the dashboard
+  page** (#482). The page was rendered correctly; the doctor could not see its
+  name through `constants`, so the name now sits beside the `render` call.
+- **analytics, events, images, news, newsletter, pagebuilder: the package root
+  resolves from an installed wheel** (#472, #473). A wheel carries the module's
+  `package.json` inside the package, but its `exports` (pagebuilder: `main` and
+  `types`) still named the source-tree path, `./<package>/index.ts`, which does
+  not exist there. A host that installed from PyPI got `TS2307` from `tsc` and
+  `UNLOADABLE_DEPENDENCY` from `vite build` for
+  `import … from '@simple-module-py/analytics'`. The wheel's copy now says
+  `./index.ts`. Hosts that worked around it with
+  `@simple-module-py/<module>/index` keep working.
+- **pagebuilder: a leftover `SM_PAGEBUILDER_*` environment variable is reported at
+  boot** (#459). Settings are database-backed since 0.0.15, so such a variable does
+  nothing; a deployment that still set `SM_PAGEBUILDER_MEDIA_ROOT` booted, served
+  no images and wrote uploads to the default directory with no hint why. Each
+  variable now gets one warning naming it and the setting to store instead, and
+  the "media row(s) have no file" warning names `SM_PAGEBUILDER_MEDIA_ROOT` when
+  it is set. Values are never logged; the boot does not fail.
+- **news: public head tags follow client-side visits** (#462). Archive and article
+  pages share the server-resolved head values with Inertia, keeping canonical,
+  social, language, feed and structured-data tags current without duplicates or
+  stale tags after navigation.
+- **pagebuilder: warn before overwriting another editor's site layout** (#466).
+  Header/footer saves and revision restores send `expected_updated_at`; a stale
+  write returns 409 `layout_conflict` without changing the layout or its history.
+  The screen offers Reload (discard local changes) or Overwrite (repeat the refused
+  save or restore deliberately), reusing the page editor's write queue and each response's version. API callers
+  that omit the token keep the existing behaviour.
+
+- **pagebuilder: lazy media gallery** (#455). Image fields, the MediaPicker block
+  field and the stats widget now share the lazy gallery used by news, keeping
+  its dialog and list out of public entry chunks. Package-root exports and
+  picker callbacks are unchanged; the gallery loads when first opened.
+
+- **pagebuilder: warn before overwriting another editor's draft** (#448).
+  Draft saves and autosave send `expected_updated_at`; a stale write returns
+  409 `page_conflict`. The editor pauses saves and offers Reload (discard local
+  changes) or Overwrite (save deliberately). Draft and workflow writes share a
+  queue and advance the version from their responses. API consumers and bundles
+  that omit the token retain the existing behaviour. A trashed or deleted page
+  answers editor writes with 404 `page_not_found`; the editor shows a deletion
+  notice and stops all queued saves and Overwrite until Reload or navigation.
+  Refused schedules leave the stored badge unchanged. Publish conflicts are
+  explained inside the dialog with its submit action removed; the banner has
+  spaced, wrapping actions and replaces duplicate toolbar conflict messages.
+- **news: small defects on the article screens** (#449). Unpublish refused with the
+  stale-write conflict now shows that message in its dialog instead of a generic
+  one. An empty or invalid URL says why Save is disabled. The German tag input's
+  placeholder is no longer clipped. An article that is not found says so in the
+  header and the tab title instead of "Loading…". A draft with a go-live time is
+  listed as "Draft · scheduled for …" (the list API gains an editorial-only
+  `scheduled_at`). "Publish now" is hidden, on the list and the edit screen,
+  from a user without `news.publish`.
+- **news: public pages use the language of their address** (#450). On
+  `/de/news/` the module's own strings (search box, pager, "Subscribe by RSS")
+  now come from the German catalogue for a visitor whose browser asks for
+  English, as pagebuilder's chrome beside them already did; the default
+  language's address stays English whatever the browser asks for. A content
+  language the console has no catalogue for keeps the reader's language.
+- **news: article head tags no longer double after hydration** (#451). The
+  canonical link, `og:*`, `article:*`, `twitter:*` and JSON-LD the server writes
+  into a public article carry Inertia's `data-inertia` key, and `ArticleHead` and
+  `ArchiveHead` render the same keys, so the browser keeps one of each instead of
+  two.
+- **events: public head tags no longer double after hydration** (#461). The
+  canonical link, `hreflang` alternates, calendar feed link, `og:*`, `twitter:*`,
+  `robots` and JSON-LD the server writes into a public event or listing page carry
+  Inertia's `data-inertia` key. Corresponding `PublicHead` tags use the same keys
+  (it now also renders `twitter:card` and `twitter:image` on an event page), so
+  matching tags share one copy after hydration. The page receives the values the
+  server wrote (`head` prop: title, description, canonical, image, robots, feed
+  link) and `PublicHead` renders only those, so a tag cannot change or vanish when
+  the script runs.
+- **pagebuilder: a page's images no longer count against the visitor's request
+  budget by default** (#442). The media prefix is registered with `rate="off"`,
+  matching the host limiter's built-in exemption for `/static/`. If a host has set
+  `media_url_prefix` so that another public route lies inside it, media keeps the
+  host rate and a warning is logged, so that route is not unlimited too. Before,
+  each image request counted against the host's `rate_limit_public` (120 a minute
+  per address by default), so a visitor who opened a few image-heavy pages got
+  `429` in place of images.
+- **news: Reload after a stale-write conflict resets the whole edit screen** (#444).
+  Main fields, search settings, schedule, review notes and history show the
+  server's current state; rejected values are discarded before another save.
+  Successful card saves still preserve unsaved edits elsewhere on the screen.
+- **news: Delete moves an article to Trash** (#445). The Delete action on the
+  article list and the edit screen moves the article to Trash, where it can be
+  restored; permanent deletion is on the Trash screen only. The Categories screen
+  says how to manage a category that was entered on an article, and names the
+  system category in the console language. The article list drops a filter whose
+  option has gone, and refreshes after acting on an article that is already gone.
+- **news: saving after another save on the article screen** (#444). The edit
+  screen keeps the article's version current after every write it makes (search
+  settings, schedule, publish and review actions, revision restore, tags), and
+  sends its writes one at a time, so a second Save is no longer refused with
+  "changed somewhere else". A change made by someone else is still refused, on
+  every one of those writes, with the message in the console language; the
+  screen then asks for a reload before it saves again. The API accepts an
+  optional `expected_updated_at` on those writes and marks the refusal with the
+  code `article_conflict`. A write on an article that was trashed or deleted
+  meanwhile says so and stops offering Save; the API answers it with a JSON 404
+  carrying the code `article_not_found`.
+- **news: starting the same app twice** (#447). News registers its
+  content-bundle section once per registry, so a second lifespan start of the
+  same app no longer fails; a different section under the name `news` is still
+  refused.
+- **news: public site layout** (#443). Articles and every archive, including
+  search results and localized routes, reuse pagebuilder's header, navigation
+  and footer where mounted. Standalone rendering is unchanged. Related stories
+  exclude the current article and its translations and stay in its language.
+- **news: draft preview layout** (#443). Draft previews reuse the site's frame
+  in the article's language and the admin request's tenant, with the preview
+  banner above sticky site headers.
+
+- **news: gallery share images work in social previews** (#441). Public article
+  metadata now makes relative image paths absolute using the configured public
+  base URL (or request origin), while stored media references stay relative.
 - **news validates and sanitises article body links and embed sources** (#364).
   `PUT /api/news/articles/{id}/body` and uploaded `news/` bundle sections now check body documents
   using the same link rules as pagebuilder (`news.content.links`, parity-checked against

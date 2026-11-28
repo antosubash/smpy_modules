@@ -54,6 +54,13 @@ Drag blocks from the palette onto the canvas and edit their fields on the right.
 Changes autosave as a draft (the toolbar shows **Saving…**, **Saved at …** or
 **Save failed**); **Save draft** saves now. Saving never changes the live page.
 
+If someone else saves the same page first, the editor says **This page was
+changed elsewhere** and pauses autosave. You can keep editing locally, but
+nothing saves until you choose **Reload** or **Overwrite**. **Reload** discards
+all local changes and loads the latest page, including its settings and SEO.
+**Overwrite** deliberately saves your current draft over the server version;
+autosave then resumes. Check with the other editor before overwriting their work.
+
 The toolbar's buttons follow the page's status:
 
 | Status | Buttons |
@@ -221,6 +228,14 @@ footer, plus headings, text, image, button, logo cloud, spacer and divider).
 **Save layout** records a revision (a save with no change records none);
 **History (n)** lists them and **Restore** puts one back. A layout change reaches
 every page at once.
+
+If another editor changed the layout after you opened it, Save or Restore is
+refused with **This layout was changed elsewhere** (#466). Your local header,
+footer and navigation edits stay on screen. **Reload** discards them and loads
+the latest layout; **Overwrite** deliberately repeats what was refused over the
+server version: a Save writes both local slots, a Restore puts that revision
+back. Later saves use the new version automatically, just as in the
+page editor.
 
 ### Navigation flags
 

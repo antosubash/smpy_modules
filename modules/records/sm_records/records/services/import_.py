@@ -45,12 +45,6 @@ from time import perf_counter
 from sqlalchemy import inspect
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_records.contracts.io import (
-    ImportFormat,
-    ImportReport,
-    ImportRowError,
-    OnError,
-)
 from sm_records.core import events
 from sm_records.core.settings import RecordsSettings
 from sm_records.models import Record, RecordType
@@ -69,6 +63,12 @@ from sm_records.records.services.imports._import_plan import (
 from sm_records.records.services.imports._import_report import Tally, refuse, report
 from sm_records.records.services.imports._import_rows import write_row
 from sm_records.schema._text_checks import checked
+from sm_records.web.schemas.io import (
+    ImportFormat,
+    ImportReport,
+    ImportRowError,
+    OnError,
+)
 
 __all__ = ["ImportOptions", "import_records"]
 

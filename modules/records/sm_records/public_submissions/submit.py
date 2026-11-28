@@ -33,8 +33,6 @@ from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_records.contracts.events import FormSubmitted
-from sm_records.contracts.public_submissions import KIND_SUBSCRIPTION
-from sm_records.contracts.public_submissions_api import SubmitBody
 from sm_records.core import events
 from sm_records.core.settings import RecordsSettings
 from sm_records.core.tenancy import bound_tenant
@@ -60,6 +58,8 @@ from sm_records.records.services._payload import field_defs
 from sm_records.records.services.errors import Conflict, ValidationFailed
 from sm_records.schema._text_checks import checked
 from sm_records.schema.types import FieldType
+from sm_records.web.schemas.public_submissions import KIND_SUBSCRIPTION
+from sm_records.web.schemas.public_submissions_api import SubmitBody
 
 __all__ = ["submit", "visitor_data"]
 
@@ -188,10 +188,10 @@ async def submit(
             "records.public_submissions.honeypot_dropped", extra={"type_key": type_key[:100]}
         )
         return
-    reg_token = None
+    reg_ref = None
     if registration_check.is_registration_token(body.token):
         try:
-            rtype, reg_token = await registration_check.check_token(
+            rtype, reg_ref = await registration_check.check_token(
                 request, db, type_key, body, settings
             )
         except SubmissionRefused as refused:
@@ -215,26 +215,24 @@ async def submit(
     # pattern worker without bound: a higher attempts bucket first (before the provider call),
     # the strict total right after the captcha passes. With no captcha there is nothing that
     # proves a human, so it is charged first, exactly as for any other form.
-    guarded = reg_token is not None and captcha.enforced(settings)
+    guarded = reg_ref is not None and captcha.enforced(settings)
     if guarded:
         await abuse.hit(
             request,
-            abuse.rate_key(tenant, f"type-attempts={rtype.key}:event={reg_token.event_id}"),
+            abuse.rate_key(tenant, f"type-attempts={rtype.key}:event={reg_ref[0]}"),
             abuse.scaled(settings.public_submissions_type_rate, abuse.ATTEMPTS_MULTIPLE),
         )
     else:
-        await _charge_type(
-            request, tenant, rtype, settings, reg_token.event_id if reg_token else None
-        )
+        await _charge_type(request, tenant, rtype, settings, reg_ref[0] if reg_ref else None)
     # After the token, so only a form this host signed costs a call to the
     # provider; before anything is read into a record or written.
     await captcha.verify(settings, body.captcha_response, ip)
-    if guarded and reg_token is not None:
-        await _charge_type(request, tenant, rtype, settings, reg_token.event_id)
+    if guarded and reg_ref is not None:
+        await _charge_type(request, tenant, rtype, settings, reg_ref[0])
     sent = dict(body.data)
     newsletter = rtype.public_submissions.get("kind") == KIND_SUBSCRIPTION
-    address = sent.pop(EMAIL_KEY, None) if newsletter or reg_token is not None else None
-    name = sent.pop(NAME_KEY, None) if reg_token is not None else None
+    address = sent.pop(EMAIL_KEY, None) if newsletter or reg_ref is not None else None
+    name = sent.pop(NAME_KEY, None) if reg_ref is not None else None
     data = visitor_data(rtype, sent)
     if (rtype.public_submissions.get("consent") or {}).get("required") and not body.consent:
         raise SubmissionRefused(
@@ -245,8 +243,8 @@ async def submit(
     # Off the event loop, under one deadline for the whole submission; the
     # write below validates with these verdicts instead of matching again.
     verdicts = await check_patterns(rtype, data)
-    if reg_token is not None:
-        await register(request, db, rtype, data, address, name, reg_token, body, settings, verdicts)
+    if reg_ref is not None:
+        await register(request, db, rtype, data, address, name, reg_ref, body, settings, verdicts)
         return
     if newsletter:
         await subscribe.signup(request, db, rtype, data, address, body, settings, verdicts)

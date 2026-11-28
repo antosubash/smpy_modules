@@ -87,7 +87,7 @@ PUBLIC_FIXED_COLUMNS: frozenset[str] = FIXED_COLUMNS & frozenset(
 """The fixed columns the **anonymous** read API may be asked about (§10).
 
 Exactly the ones its response shape carries
-(:class:`~sm_records.contracts.public.PublicRecordRead`), and derived from
+(:class:`~sm_records.web.schemas.public.PublicRecordRead`), and derived from
 :data:`FIXED_COLUMNS` so a column renamed out of the record row cannot
 survive here. The rest of the projection — ``status``, ``position``,
 ``created_at``, ``updated_at`` — is removed from the public *shape* on

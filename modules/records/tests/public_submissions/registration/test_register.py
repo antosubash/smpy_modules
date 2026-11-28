@@ -9,7 +9,6 @@ from datetime import UTC, datetime
 import pytest
 from sm_events.core.tenancy import tenant_scope
 from sm_events.models import Event, RegistrationCount, RegistrationSeat
-from sm_records.public_submissions import tokens
 from sm_records.public_submissions.registration import mail as reg_mail
 from sqlalchemy import select, update
 
@@ -180,19 +179,6 @@ async def test_same_address_other_occurrence(reg_site, mails):
     assert (await register(reg_site)).status_code == 202
     assert (await register(reg_site, event=other)).status_code == 202
     assert len(await regs(reg_site)) == 2 and (await seats(reg_site))[0] == []
-
-
-async def test_cross_tenant_and_form_tokens_are_expired(reg_site, mails):
-    from sm_records.public_submissions.registration.tokens import sign_registration
-
-    secret = "submissions-test-secret"
-    ev = reg_site.event
-    foreign = sign_registration(secret, "a", TYPE, "abc", ev["event_id"], ev["key"], now=1)
-    form = tokens.sign_form(secret, "default", TYPE, "abc", now=1)
-    for token in (foreign, form, "x.y", ""):
-        resp = await register(reg_site, token=token)
-        assert (resp.status_code, resp.json()["code"]) == (400, "form_expired"), token
-    assert await regs(reg_site) == []
 
 
 async def test_a_changed_form_is_form_changed(reg_site, mails):

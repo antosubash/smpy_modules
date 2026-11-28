@@ -18,7 +18,6 @@ from __future__ import annotations
 import json
 
 import pytest
-from sm_records.contracts.io import ImportFormat
 from sm_records.core.settings import RecordsSettings
 from sm_records.core.tenancy import tenant_scope
 from sm_records.models import Record, RecordType
@@ -27,6 +26,7 @@ from sm_records.records.services import types as type_service
 from sm_records.records.services.claims._claims import flush_write
 from sm_records.records.services.errors import Conflict
 from sm_records.records.services.import_ import ImportOptions, import_records
+from sm_records.web.schemas.io import ImportFormat
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 

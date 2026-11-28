@@ -12,6 +12,7 @@ from pagebuilder.contracts.schemas._fields import (
     OptionalNote,
     RequiredNote,
     UtcInstant,
+    VersionRequest,
 )
 from pagebuilder.core.locales import MAX_LOCALE_LEN
 from pagebuilder.models import PageStatus
@@ -70,7 +71,11 @@ class PageCreate(BaseModel):
     """
 
 
-class PageUpdate(BaseModel):
+class PageVersionRequest(VersionRequest):
+    """Version guard for page draft and workflow writes."""
+
+
+class PageUpdate(PageVersionRequest):
     title: str | None = Field(default=None, min_length=1, max_length=300)
     slug: str | None = Field(
         default=None, min_length=1, max_length=200, pattern=r"^[a-z0-9][a-z0-9-]*$"
@@ -88,7 +93,7 @@ class PageUpdate(BaseModel):
     is_template: bool | None = None
 
 
-class PageScheduleRequest(BaseModel):
+class PageScheduleRequest(PageVersionRequest):
     """Schedule a future flip into / out of ``published``.
 
     Both fields are optional and independent — set ``publish_at`` to flip
@@ -219,7 +224,7 @@ class PageListResponse(BaseModel):
     total: int = 0
 
 
-class PageRejectRequest(BaseModel):
+class PageRejectRequest(PageVersionRequest):
     """Approver-supplied reason for sending a submission back to draft.
 
     Required and non-empty so the editor history panel always has
@@ -229,7 +234,7 @@ class PageRejectRequest(BaseModel):
     note: RequiredNote
 
 
-class PageNoteRequest(BaseModel):
+class PageNoteRequest(PageVersionRequest):
     """Optional author note attached to a publish / approve / unpublish.
 
     Body is always required by FastAPI when the endpoint declares this

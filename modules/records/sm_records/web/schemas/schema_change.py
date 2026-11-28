@@ -1,6 +1,6 @@
 """HTTP-facing DTOs for design §8's schema-change pipeline.
 
-Split from ``contracts/schemas.py`` for the 300-line cap — the seam is real:
+Split from ``web/schemas/schemas.py`` for the 300-line cap — the seam is real:
 that module is "what does one row look like on the wire", this one is "what
 does a proposed change to one look like", mirroring
 :mod:`sm_records.schema.changes` field for field.
@@ -187,8 +187,8 @@ def schema_preview_read(diff: SchemaDiff, report: DryRunReport) -> SchemaPreview
 def schema_preview_job_read(job: Any) -> SchemaPreviewJobRead:
     """A :class:`~sm_records.records.services.preview_jobs.PreviewJob` on the wire.
 
-    ``Any`` rather than the dataclass: the contracts layer is the module's
-    public surface and an in-process registry entry is not part of it —
+    ``Any`` rather than the dataclass: an in-process registry entry is not
+    part of the HTTP surface —
     importing the type here would make a request-shape module depend on a
     services one for nothing but an annotation.
     """

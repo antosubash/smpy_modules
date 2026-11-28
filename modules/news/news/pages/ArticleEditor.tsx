@@ -32,6 +32,7 @@ export default function ArticleEditor() {
     props: { article_id: number; preview_url: string; locales?: string[] };
   }>().props as unknown as {
     article_id: number;
+    media_picker?: boolean;
     /** Where this article renders through the reader's own screen, over the
      *  draft body. Served rather than assembled here, the same way `edit_url`
      *  is on the listing DTO. */
@@ -53,14 +54,15 @@ export default function ArticleEditor() {
     valid,
     error,
     conflict,
+    reloadKey,
     gone,
     setError,
+    writeArticle,
     saved,
     load,
     patch,
     save,
     publish,
-    remove,
     trash,
   } = useArticleEditor(article_id);
 
@@ -71,10 +73,14 @@ export default function ArticleEditor() {
   }, [load]);
 
   if (!article || !draft) {
+    // A load that failed is not a load in progress: "Loading…" above "Article
+    // not found" said both, and the tab kept the generic title.
+    const failed = error !== null;
+    const heading = gone ? t(copy.not_found_title) : t(copy.fallback_title);
     return (
-      <PageShell title={t(copy.fallback_title)} description={t(copy.loading)}>
-        <Head title={t(copy.fallback_title)} />
-        {error ? (
+      <PageShell title={heading} description={failed ? undefined : t(copy.loading)}>
+        <Head title={heading} />
+        {failed ? (
           <p className="text-sm text-destructive">{error}</p>
         ) : (
           <div role="status" aria-label={t(copy.loading_article)} className="space-y-2">
@@ -125,7 +131,7 @@ export default function ArticleEditor() {
               </a>
             </Button>
           )}
-          {isDraft && (
+          {isDraft && canPublish && (
             <Button disabled={busy} onClick={() => void publish()}>
               {t(copy.publish_now)}
             </Button>
@@ -145,7 +151,10 @@ export default function ArticleEditor() {
         </div>
       )}
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div
+        key={`${article_id}:${reloadKey}`}
+        className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]"
+      >
         <section className="space-y-3">
           <div className="rounded-lg border border-dashed p-8 text-center">
             <p className="font-medium">{t(copy.body_card_title)}</p>
@@ -161,14 +170,8 @@ export default function ArticleEditor() {
             title={article.title}
             isPublished={isPublished}
             busy={busy}
-            canPublish={canPublish}
-            onDelete={async () => {
-              await remove();
-              router.visit('/admin/news/');
-            }}
             onTrash={async () => {
-              await trash();
-              router.visit('/admin/news/');
+              if (await trash()) router.visit('/admin/news/');
             }}
           />
         </section>
@@ -202,7 +205,12 @@ export default function ArticleEditor() {
             </Button>
           )}
 
-          <ReviewCard article={article} canPublish={canPublish} onChanged={load} />
+          <ReviewCard
+            article={article}
+            canPublish={canPublish}
+            writeArticle={writeArticle}
+            conflict={conflict}
+          />
 
           {/* Only on a multilingual site: a panel listing one language is a
               panel that answers a question nobody asked. */}
@@ -213,10 +221,14 @@ export default function ArticleEditor() {
           {/* Only for someone who may actually publish. The route is behind
               `news.publish`, so showing it to an author who may write but not
               publish would be offering a control that answers 403. */}
-          {canPublish && <ScheduleCard articleId={article_id} />}
+          {canPublish && <ScheduleCard articleId={article_id} writeArticle={writeArticle} />}
 
-          <SeoCard articleId={article_id} />
-          <HistoryCard articleId={article_id} />
+          <SeoCard
+            articleId={article_id}
+            writeArticle={writeArticle}
+            mediaPicker={props.media_picker}
+          />
+          <HistoryCard articleId={article_id} writeArticle={writeArticle} />
         </aside>
       </div>
     </PageShell>
