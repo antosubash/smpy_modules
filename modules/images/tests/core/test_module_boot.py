@@ -118,7 +118,7 @@ async def test_public_image_bytes_do_not_spend_rate_limit_public():
     from fastapi import FastAPI
     from httpx import ASGITransport, AsyncClient
     from simple_module_core.rate_limit import RateLimitRegistry
-    from simple_module_hosting._rate_limit import RateLimitMiddleware
+    from simple_module_hosting.rate_limit._rate_limit import RateLimitMiddleware
 
     app = FastAPI()
     public, rates = PublicRouteRegistry(), RateLimitRegistry()

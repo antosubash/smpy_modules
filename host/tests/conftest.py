@@ -12,6 +12,11 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
+_TESTS_DIR = str(Path(__file__).resolve().parent)
+if _TESTS_DIR not in sys.path:
+    # simple_module_test 0.0.50 defaults to --import-mode=importlib, which does
+    # not add host/tests to sys.path for sibling helpers (shape_compare, etc.).
+    sys.path.insert(0, _TESTS_DIR)
 
 
 @pytest.fixture(scope="session")

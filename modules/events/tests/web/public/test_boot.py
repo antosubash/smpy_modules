@@ -8,8 +8,8 @@ from types import SimpleNamespace
 import pytest
 from fastapi import FastAPI
 from fastapi.routing import iter_route_contexts
-from simple_module_hosting._rate_limit import RateLimitMiddleware
 from simple_module_hosting.public_access import is_public
+from simple_module_hosting.rate_limit._rate_limit import RateLimitMiddleware
 from sm_events.core import boot, constants
 
 from tests.support.app import build_public_app, public_http
