@@ -148,7 +148,7 @@ def test_age_window():
 def test_one_off_and_longest_public_reference():
     token = sign(calendar_slug="a" * 80, event_slug="b" * 200, occurrence="")
     assert verify(token).occurrence == ""
-    from sm_records.contracts.public_submissions_api import SubmitBody
+    from sm_records.web.schemas.public_submissions_api import SubmitBody
 
     assert SubmitBody(token=token, data={}).token == token
 

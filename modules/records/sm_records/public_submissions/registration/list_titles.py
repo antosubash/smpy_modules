@@ -6,9 +6,9 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_records.contracts.schemas import RecordRead
 from sm_records.models import RecordType
 from sm_records.public_submissions.registration import seats
+from sm_records.web.schemas.schemas import RecordRead
 
 
 async def refresh_titles(db: AsyncSession, rtype: RecordType, rows: list[RecordRead]) -> None:
