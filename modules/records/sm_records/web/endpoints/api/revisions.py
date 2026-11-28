@@ -20,21 +20,6 @@ from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_records.contracts.schema_change import (
-    TypeRestoreRequest,
-    TypeRevisionListResponse,
-    type_revision_read,
-)
-from sm_records.contracts.schemas import (
-    RecordRead,
-    RecordRevisionDetailRead,
-    RecordRevisionRestoreRequest,
-    RevisionListResponse,
-    TypeRead,
-    record_read,
-    record_revision_detail_read,
-    revision_read,
-)
 from sm_records.core.settings import RecordsSettings
 from sm_records.models import RecordType, tables_of
 from sm_records.records.services import records as record_service
@@ -62,6 +47,21 @@ from sm_records.web.endpoints.api._responses import WRITE, responses
 # reindex, fresh read). Imported rather than copied, because a second opinion
 # about either is a permission hole or a stuck rebuild.
 from sm_records.web.endpoints.api._type_writes import _check_roles_for_discard, type_written
+from sm_records.web.schemas.schema_change import (
+    TypeRestoreRequest,
+    TypeRevisionListResponse,
+    type_revision_read,
+)
+from sm_records.web.schemas.schemas import (
+    RecordRead,
+    RecordRevisionDetailRead,
+    RecordRevisionRestoreRequest,
+    RevisionListResponse,
+    TypeRead,
+    record_read,
+    record_revision_detail_read,
+    revision_read,
+)
 
 router = APIRouter(
     prefix="/types/{key}",

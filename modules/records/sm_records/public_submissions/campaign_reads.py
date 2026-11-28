@@ -18,7 +18,6 @@ from simple_module_db import is_valid_tenant_id
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_records.contracts.public_submissions import KIND_SUBSCRIPTION
 from sm_records.core.settings import RecordsSettings
 from sm_records.core.tenancy._cross_tenant import read_all
 from sm_records.models import Record, RecordType, tables_for
@@ -26,6 +25,7 @@ from sm_records.public_submissions.subscribe import CONFIRMED, UNSUBSCRIBED
 from sm_records.records._grammar import FilterTermError, parse_term
 from sm_records.records.index._predicates import QueryError
 from sm_records.records.index.query import Filter, FilterOp, build_query, count_query
+from sm_records.web.schemas.public_submissions import KIND_SUBSCRIPTION
 
 __all__ = [
     "WALKABLE",

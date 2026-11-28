@@ -14,7 +14,6 @@ import time
 from types import SimpleNamespace
 from typing import Any
 
-from sm_records.contracts.public_submissions_api import SubmitBody
 from sm_records.core import events
 from sm_records.core.settings import RecordsSettings
 from sm_records.core.tenancy import tenant_scope
@@ -22,6 +21,7 @@ from sm_records.public_submissions import links, opt_in, subscribe
 from sm_records.records.services import records as record_service
 from sm_records.records.services import types as type_service
 from sm_records.records.services._common import utcnow
+from sm_records.web.schemas.public_submissions_api import SubmitBody
 from starlette.requests import Request
 
 LIST = "news"

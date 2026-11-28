@@ -28,13 +28,6 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_records.contracts.schema_change import (
-    SchemaPreviewJobRead,
-    SchemaPreviewRead,
-    SchemaPreviewRequest,
-    schema_preview_job_read,
-    schema_preview_read,
-)
 from sm_records.core.settings import RecordsSettings
 from sm_records.models import RecordType
 from sm_records.records.deferred import defer
@@ -50,6 +43,13 @@ from sm_records.web.deps import (
 )
 from sm_records.web.endpoints.api._errors import RecordsErrorRoute
 from sm_records.web.endpoints.api._responses import TYPE_WRITE, responses
+from sm_records.web.schemas.schema_change import (
+    SchemaPreviewJobRead,
+    SchemaPreviewRead,
+    SchemaPreviewRequest,
+    schema_preview_job_read,
+    schema_preview_read,
+)
 
 router = APIRouter(route_class=RecordsErrorRoute, responses=responses(*TYPE_WRITE))
 

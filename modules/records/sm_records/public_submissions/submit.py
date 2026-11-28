@@ -33,8 +33,6 @@ from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_records.contracts.events import FormSubmitted
-from sm_records.contracts.public_submissions import KIND_SUBSCRIPTION
-from sm_records.contracts.public_submissions_api import SubmitBody
 from sm_records.core import events
 from sm_records.core.settings import RecordsSettings
 from sm_records.core.tenancy import bound_tenant
@@ -60,6 +58,8 @@ from sm_records.records.services._payload import field_defs
 from sm_records.records.services.errors import Conflict, ValidationFailed
 from sm_records.schema._text_checks import checked
 from sm_records.schema.types import FieldType
+from sm_records.web.schemas.public_submissions import KIND_SUBSCRIPTION
+from sm_records.web.schemas.public_submissions_api import SubmitBody
 
 __all__ = ["submit", "visitor_data"]
 

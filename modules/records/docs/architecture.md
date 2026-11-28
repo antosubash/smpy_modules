@@ -437,7 +437,7 @@ value renders as a link; an id the library answers `404`/`422` for is shown as
 A record type can accept submissions from the website (#101): a contact form
 (`kind: "form"`) or a newsletter list (`kind: "subscription"`). The
 configuration is one nullable JSON column, `records_type.public_submissions`
-(`contracts/public_submissions.py`). Null means an ordinary type, which is
+(`web/schemas/public_submissions.py`). Null means an ordinary type, which is
 every type that has not opted in. **The type is the trust anchor**: which
 fields a visitor may fill (`public_fields`), the consent text and the
 recipients all live on it, never in a page block's props.
@@ -570,7 +570,7 @@ from a list of types read earlier. Each prune batch renews the lease first.
 `SQLModel` for DTOs, `table=True` only for real tables; never Pydantic
 `BaseModel`, never SQLAlchemy `DeclarativeBase`.
 
-`contracts/public.py` is deliberately a *separate* shape rather than a filtered
+`web/schemas/public.py` is deliberately a *separate* shape rather than a filtered
 `RecordRead`: the fields an anonymous caller must not see are removed from the
 shape, and `PUBLIC_FIXED_COLUMNS` is derived from `FIXED_COLUMNS` so a column
 renamed out of the record row cannot survive in the public grammar.

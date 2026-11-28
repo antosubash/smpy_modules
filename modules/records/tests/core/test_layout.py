@@ -22,9 +22,34 @@ def test_root_contains_only_discovery_paths():
         "seed.py",
         "events_extensions.py",  # the optional events plugin: events finds it by this name
     }
-    for area in ("core", "web", "records"):
+    for area in ("core", "web", "web/schemas", "records"):
         tree = ast.parse((root / area / "__init__.py").read_text())
         assert len(tree.body) == 1 and isinstance(tree.body[0], ast.Expr)
+
+
+def test_contracts_contains_only_cross_module_contracts():
+    contracts = importlib.import_module("sm_records.contracts")
+    assert contracts.__all__ == [
+        "dated",
+        "events",
+        "newsletter",
+        "newsletter_admin",
+        "newsletter_import",
+    ]
+    assert {p.name for p in Path(contracts.__file__).parent.glob("*.py")} == {
+        "__init__.py",
+        "dated.py",
+        "_dated_access.py",
+        "_dated_args.py",
+        "events.py",
+        "newsletter.py",
+        "newsletter_admin.py",
+        "newsletter_import.py",
+        "_newsletter_access.py",
+        "_newsletter_args.py",
+        "_newsletter_settings.py",
+        "_types.py",
+    }
 
 
 def test_consumers_discover_package_resources():
@@ -48,7 +73,7 @@ def test_consumers_discover_package_resources():
     internal = importlib.import_module("sm_records.records.index")
     assert public.__all__ == internal.__all__
     assert all(getattr(public, name) is getattr(internal, name) for name in public.__all__)
-    assert importlib.import_module("sm_records.contracts.schemas").RecordRead
+    assert importlib.import_module("sm_records.web.schemas.schemas").RecordRead
 
 
 def test_public_extension_lookups_keep_the_same_objects():

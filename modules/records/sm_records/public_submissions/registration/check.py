@@ -8,8 +8,6 @@ import time
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_records.contracts.public_submissions import KIND_REGISTRATION
-from sm_records.contracts.public_submissions_api import SubmitBody
 from sm_records.core.settings import RecordsSettings
 from sm_records.core.tenancy import bound_tenant
 from sm_records.models import RecordType
@@ -24,6 +22,8 @@ from sm_records.public_submissions.tokens import TokenError, host_secret
 from sm_records.records.services.errors import NotFound
 from sm_records.records.services.public import NOT_FOUND
 from sm_records.records.services.types import get_type
+from sm_records.web.schemas.public_submissions import KIND_REGISTRATION
+from sm_records.web.schemas.public_submissions_api import SubmitBody
 
 __all__ = ["check_token", "is_registration_token"]
 

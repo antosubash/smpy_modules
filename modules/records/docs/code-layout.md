@@ -6,7 +6,7 @@ Find a file by its responsibility:
 | Area | Responsibilities |
 | --- | --- |
 | `core/` | Constants, settings and their validation, boot, service container, domain events, content locales, tenant binding/guard, health and permission registration |
-| `web/` | API/view endpoints, request dependencies, CSRF, body limit, document language, menus and media-backend discovery |
+| `web/` | API/view endpoints, HTTP DTOs in `schemas/`, request dependencies, CSRF, body limit, document language, menus and media-backend discovery |
 | `records/` | Collections, record services, schema-change jobs, deferred jobs, index/query/rebuild, demo seeding, CLI implementation and isolated pattern workers |
 | `schema/` | Field definitions, payload model compilation and schema diffs |
 | `public_submissions/` | Website submissions, consent, newsletter links, mail templates, delivery claims and retention; `campaign_reads` and `campaign_writes` back the newsletter contract (`contracts/newsletter.py`) |
@@ -15,6 +15,8 @@ Find a file by its responsibility:
 `module.py`, `models/`, `contracts/`, `pages/`, `locales/` and
 `pagebuilder-blocks.ts` retain the names their consumers discover. JSON catalogues
 remain in `locales/`; Python content-language policy lives in `core/locales.py`.
+`contracts/` exposes only the dated, events and newsletter cross-module contracts
+and their private helpers; HTTP DTOs live in `web/schemas/`.
 The documented `python -m sm_records.cli` command still parses and dispatches at
 the package root; its helpers live in `records/cli/`.
 

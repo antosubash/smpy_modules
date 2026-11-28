@@ -1,7 +1,7 @@
 """The ``records_type.public_submissions`` config — what a record type that
 accepts submissions from the website is configured to accept (#101).
 
-Plain ``SQLModel`` DTOs, per the contracts rule. The column is plain JSON and
+Plain ``SQLModel`` DTOs. The column is plain JSON and
 stores :meth:`PublicSubmissionsConfig.model_dump` of this shape; ``TypeRead``
 reads it back as a plain ``dict`` rather than through this class, so a stored
 row that predates a bound added here still reads (the billing ``PlanOut``

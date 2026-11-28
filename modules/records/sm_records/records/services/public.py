@@ -24,7 +24,7 @@ The filter and sort grammar is the admin one **narrowed to the public shape**.
 Refusing a field the index cannot answer is ``index.query``'s job and this adds
 nothing to it; what this adds is an **allow-list** — the type's declared field
 keys plus ``slug``, ``display_title`` and ``published_at``, i.e. exactly what
-``contracts.public`` publishes (:func:`_check_columns`). Everything else is a
+``web.schemas.public`` publishes (:func:`_check_columns`). Everything else is a
 400 naming the field: the fixed columns the public shape drops (``status``,
 ``position``, ``created_at``, ``updated_at``), which would otherwise let an
 anonymous caller binary-search a timestamp it cannot read, and a **virtual

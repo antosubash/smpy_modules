@@ -25,12 +25,12 @@ from __future__ import annotations
 import copy
 from typing import Any, Final
 
-from sm_records.contracts.public_submissions import (
+from sm_records.schema.types import FieldType
+from sm_records.web.schemas.public_submissions import (
     KIND_FORM,
     KIND_REGISTRATION,
     KIND_SUBSCRIPTION,
 )
-from sm_records.schema.types import FieldType
 
 __all__ = [
     "INTERNAL",

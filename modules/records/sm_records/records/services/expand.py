@@ -21,7 +21,7 @@ Five rules, all of them load-bearing:
   (``_expand_grammar``), so the walk would terminate regardless; the flag is
   what keeps a cycle from padding the response with copies of itself.
 * **A missing target is flagged, never fatal.** Trashed and purged both read
-  back as ``dangling`` (:func:`~sm_records.contracts.relations.expanded_ref`),
+  back as ``dangling`` (:func:`~sm_records.web.schemas.relations.expanded_ref`),
   because §9 says a restorable delete must not break what references it. The
   lookup runs with ``include_deleted`` so a trashed row is *found* and marked
   by this pass — a second query to tell "trashed" from "purged" apart would be
@@ -53,11 +53,11 @@ from collections.abc import Sequence
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_records.contracts.relations import ExpandedRef, expanded_ref
 from sm_records.models import Record, RecordType, tables_for
 from sm_records.records.index.query import QueryError
 from sm_records.records.services.expansion._expand_plan import Hop, plan
 from sm_records.records.services.expansion._expand_refs import _live, _refs, relation_field_keys
+from sm_records.web.schemas.relations import ExpandedRef, expanded_ref
 
 __all__ = ["ExpandedMap", "expand", "relation_field_keys"]
 

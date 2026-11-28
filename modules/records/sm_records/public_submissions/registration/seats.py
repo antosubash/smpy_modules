@@ -24,10 +24,10 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from typing import Any
 
-from sm_records.contracts.public_submissions import KIND_REGISTRATION
 from sm_records.public_submissions.errors import SubmissionRefused
 from sm_records.public_submissions.registration.status import SEATED
 from sm_records.records.services.errors import Conflict
+from sm_records.web.schemas.public_submissions import KIND_REGISTRATION
 
 __all__ = [
     "SeatsBusy",

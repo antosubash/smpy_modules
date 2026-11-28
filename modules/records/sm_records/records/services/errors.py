@@ -92,7 +92,7 @@ class ReferencedByOthers(Conflict):
     ``hidden`` counts blockers whose *type* narrows ``allowed_roles`` past the
     caller, and they are deliberately **not** in ``referrers``: the referrers
     panel counts those and refuses to name them
-    (``contracts.relations.ReferrersResponse``), and a refusal that named them
+    (``web.schemas.relations.ReferrersResponse``), and a refusal that named them
     anyway would hand back exactly the identifier the panel goes out of its
     way to withhold. ``more`` is how many *visible* blockers were left off the
     list, which is capped for the same reason ``ImportReport`` caps its errors
@@ -137,7 +137,7 @@ class SchemaChangeRefused(Conflict):
 class BulkRefused(Conflict):
     """A bulk action at least one of its records would not take.
 
-    Carries the :class:`~sm_records.contracts.bulk.BulkReport` naming every
+    Carries the :class:`~sm_records.web.schemas.bulk.BulkReport` naming every
     one of them, because that is what the caller acts on: bulk is
     all-or-nothing, so the answer to a refusal is to deselect what the report
     lists and send the rest.
@@ -183,7 +183,7 @@ class ImportParseFailed(RecordsError):  # noqa: N818 - HTTP vocabulary, delibera
 class ImportRefused(RecordsError):  # noqa: N818 - HTTP vocabulary, deliberately
     """``on_error=abort`` found a bad row, so the whole import is off.
 
-    Carries the same :class:`~sm_records.contracts.io.ImportReport` a
+    Carries the same :class:`~sm_records.web.schemas.io.ImportReport` a
     successful run returns — a refusal the caller can read row by row and fix,
     rather than a message about the first thing that went wrong. Raised rather
     than returned so ``RecordsErrorRoute`` rolls the request's session back:

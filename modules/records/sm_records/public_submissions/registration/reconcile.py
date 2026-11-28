@@ -27,7 +27,6 @@ from typing import Any, Final
 
 from sqlalchemy import select
 
-from sm_records.contracts.public_submissions import KIND_REGISTRATION
 from sm_records.core import events
 from sm_records.core.tenancy import bound_tenant
 from sm_records.models import tables_for
@@ -35,6 +34,7 @@ from sm_records.public_submissions.registration import seats
 from sm_records.public_submissions.registration.status import SEATED
 from sm_records.records.services._lock import lock_type
 from sm_records.records.services.types import list_types
+from sm_records.web.schemas.public_submissions import KIND_REGISTRATION
 
 __all__ = ["MAX_PAGES", "PAGE", "page_released", "reconcile"]
 

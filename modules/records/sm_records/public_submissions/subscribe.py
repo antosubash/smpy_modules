@@ -45,7 +45,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_records.contracts.events import SubscriptionChanged
-from sm_records.contracts.public_submissions_api import SubmitBody
 from sm_records.core import events
 from sm_records.core.settings import RecordsSettings
 from sm_records.core.tenancy import bound_tenant
@@ -62,6 +61,7 @@ from sm_records.records.services._common import SESSION_HAS_WRITES_KEY, utcnow
 from sm_records.records.services._payload import carry_system, field_defs, validate
 from sm_records.records.services.errors import Conflict, NotFound, ValidationFailed
 from sm_records.schema._text_checks import checked
+from sm_records.web.schemas.public_submissions_api import SubmitBody
 
 __all__ = ["CONFIRMED", "PENDING", "UNSUBSCRIBED", "changed", "find", "normalise", "signup"]
 

@@ -1,6 +1,6 @@
 """``?expand=`` — depth-one relation resolution (design §9).
 
-The three states of :class:`~sm_records.contracts.relations.ExpandedRef` are
+The three states of :class:`~sm_records.web.schemas.relations.ExpandedRef` are
 what this file exists for, and two of them are easy to get subtly wrong:
 *dangling* has to cover a trashed target **and** a purged one (a restorable
 delete must not break what references it), and *restricted* has to mean the

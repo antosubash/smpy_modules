@@ -32,7 +32,6 @@ from fastapi import Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_records.contracts.public_submissions_api import SubmitBody
 from sm_records.core import events, locales
 from sm_records.core.settings import RecordsSettings
 from sm_records.core.tenancy import bound_tenant
@@ -57,6 +56,7 @@ from sm_records.records.services._lock import lock_type
 from sm_records.records.services._payload import carry_system, field_defs, validate
 from sm_records.records.services.errors import Conflict, ValidationFailed
 from sm_records.schema._text_checks import checked
+from sm_records.web.schemas.public_submissions_api import SubmitBody
 
 __all__ = ["register"]
 

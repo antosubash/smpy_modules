@@ -9,7 +9,7 @@ one serialisation of a row rather than two that can drift.
 
 The schema-change half of the contract — the dry-run report, a preview's
 response, and the two revision-listing shapes — lives in
-``contracts/schema_change.py``, split out for the 300-line cap. The seam is
+``web/schemas/schema_change.py``, split out for the 300-line cap. The seam is
 real: everything here is "what does one row look like on the wire", and that
 module is "what does a proposed change to one look like".
 """
@@ -30,9 +30,13 @@ from sm_records.contracts._types import (
     TypeUpdate,
     type_read,
 )
-from sm_records.contracts.i18n import TranslationRead
-from sm_records.contracts.relations import ExpandedRef
-from sm_records.contracts.revisions import (
+from sm_records.models import Record, RecordType
+from sm_records.records.services._payload import field_defs
+from sm_records.records.services.records import read_view
+from sm_records.schema.fields import FieldDefinition
+from sm_records.web.schemas.i18n import TranslationRead
+from sm_records.web.schemas.relations import ExpandedRef
+from sm_records.web.schemas.revisions import (
     RecordRevisionDetailRead,
     RecordRevisionRestoreRequest,
     RevisionListResponse,
@@ -40,10 +44,6 @@ from sm_records.contracts.revisions import (
     record_revision_detail_read,
     revision_read,
 )
-from sm_records.models import Record, RecordType
-from sm_records.records.services._payload import field_defs
-from sm_records.records.services.records import read_view
-from sm_records.schema.fields import FieldDefinition
 
 __all__ = [
     "RecordCreate",
@@ -195,7 +195,7 @@ def record_read(
     ``data`` still carries the reserved ``_orphaned`` sub-key when the row has
     one: these screens are the admin's, and the raw editor shows a deleted
     field's content on purpose (§8.2 — that is what makes the deletion
-    undoable). The public read API strips it — see ``contracts/public.py``.
+    undoable). The public read API strips it — see ``web/schemas/public.py``.
 
     ``expanded`` and ``translations`` are passed through untouched: resolving
     either is the service's job (``services/expand.py``,

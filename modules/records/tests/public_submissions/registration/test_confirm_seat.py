@@ -114,8 +114,8 @@ async def test_pending_records_have_no_seat_to_release(reg_site):
 def test_one_pending_ttl_for_every_reader():
     from datetime import timedelta
 
-    from sm_records.contracts.public_submissions import DEFAULT_PENDING_HOLD_HOURS
     from sm_records.public_submissions.retention_rules import window_for
+    from sm_records.web.schemas.public_submissions import DEFAULT_PENDING_HOLD_HOURS
 
     assert window_for({"kind": "registration", "retention_days": 0}) == timedelta(
         hours=DEFAULT_PENDING_HOLD_HOURS

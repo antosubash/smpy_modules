@@ -64,7 +64,7 @@ def require(settings: RecordsSettings, value: str | None, *, field: str = "local
     """:func:`resolve`, or a 422 naming the locale and listing the real ones.
 
     ``None`` means "the caller did not choose" and gets the default — the rule
-    :class:`~sm_records.contracts.schemas.RecordCreate` documents. An explicit
+    :class:`~sm_records.web.schemas.schemas.RecordCreate` documents. An explicit
     value that is not configured is refused rather than silently defaulted,
     because defaulting it is how a record meant for the German site is written
     into the English one.

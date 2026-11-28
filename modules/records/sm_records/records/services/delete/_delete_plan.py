@@ -35,7 +35,7 @@ __all__ = ["BLOCKER_CAP", "Blockers", "apply_set_null", "plan_delete"]
 
 BLOCKER_CAP: Final = 50
 """How many blocker uuids a refusal lists. The same reasoning as
-``contracts.io.ERROR_CAP``: a type whose records were loaded in bulk can have
+``web.schemas.io.ERROR_CAP``: a type whose records were loaded in bulk can have
 a hundred thousand referrers, and a 409 body of a hundred thousand uuids is a
 response nobody reads and a payload larger than the record it is about. The
 count stays exact — ``Blockers.more`` says how many are not listed."""
@@ -48,7 +48,7 @@ class Blockers:
     ``listed`` names blockers the caller can read for themselves; ``hidden``
     only *counts* the ones whose type narrows ``allowed_roles`` past them,
     because naming those is the leak the referrers panel exists not to be
-    (``contracts.relations``: the count is honest, *which* records they are
+    (``web.schemas.relations``: the count is honest, *which* records they are
     does not travel). ``more`` is visible blockers past :data:`BLOCKER_CAP`.
 
     ``total`` is all three, and it is the number the refusal's ``detail``

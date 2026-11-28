@@ -12,12 +12,12 @@ from __future__ import annotations
 import json
 
 import pytest
-from sm_records.contracts.io import ImportFormat, OnError
 from sm_records.models import RecordType
 from sm_records.records.services import records as record_service
 from sm_records.records.services import types as type_service
 from sm_records.records.services.errors import ImportRefused
 from sm_records.records.services.import_ import ImportOptions, import_records
+from sm_records.web.schemas.io import ImportFormat, OnError
 
 from tests.support.field_builders import text
 

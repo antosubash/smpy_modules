@@ -22,5 +22,5 @@ The routes are ``endpoints/api/public_submissions_public.py`` and ``…_links.py
 (anonymous), ``…_admin.py``, and the landing pages
 ``endpoints/public_submissions_views.py``.
 
-The contract is :mod:`sm_records.contracts.public_submissions`.
+The contract is :mod:`sm_records.web.schemas.public_submissions`.
 """

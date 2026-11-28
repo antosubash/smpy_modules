@@ -28,12 +28,6 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_records.contracts.public_submissions_api import (
-    RegistrationView,
-    SubmissionAccepted,
-    SubmissionDefinition,
-    SubmitBody,
-)
 from sm_records.core.settings import RecordsSettings
 from sm_records.core.tenancy import bind_public, bound_tenant
 from sm_records.public_submissions import abuse
@@ -44,6 +38,12 @@ from sm_records.public_submissions.tokens import host_secret
 from sm_records.web.deps import get_settings, request_db
 from sm_records.web.endpoints.api._errors import PublicErrorRoute
 from sm_records.web.endpoints.api._responses import SUBMISSION, responses
+from sm_records.web.schemas.public_submissions_api import (
+    RegistrationView,
+    SubmissionAccepted,
+    SubmissionDefinition,
+    SubmitBody,
+)
 
 __all__ = ["router"]
 

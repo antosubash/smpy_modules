@@ -11,13 +11,6 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_records.contracts.schemas import (
-    TypeCreate,
-    TypeListResponse,
-    TypeRead,
-    TypeUpdate,
-    type_read,
-)
 from sm_records.core.settings import RecordsSettings
 from sm_records.models import RecordType
 from sm_records.records.services import types as type_service
@@ -43,6 +36,13 @@ from sm_records.web.endpoints.api._type_writes import (
     create_from,
 )
 from sm_records.web.menu import mark_dirty
+from sm_records.web.schemas.schemas import (
+    TypeCreate,
+    TypeListResponse,
+    TypeRead,
+    TypeUpdate,
+    type_read,
+)
 
 router = APIRouter(route_class=RecordsErrorRoute, responses=responses(*TYPE_WRITE))
 
