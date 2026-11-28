@@ -1,19 +1,27 @@
 """Serve ``/favicon.ico`` on the demo host so browsers stop logging 404s (#474).
 
-When the branding module has a custom favicon configured, redirect to its
-anonymous ``/api/branding/favicon`` route; otherwise serve a minimal built-in
-16x16 ICO icon. Registered as an unthrottled exact public route (``GET`` and
-``HEAD``) so anonymous pages do not redirect to sign-in or spend
+When branding resolves a custom favicon for the request (system or active
+tenant), ``GET`` redirects to ``/api/branding/favicon?v=<id>`` and ``HEAD``
+answers directly from the resolved branding asset (since ``/api/branding/favicon``
+is GET-only). Otherwise a minimal built-in 16x16 ICO is served with
+``Cache-Control: no-cache`` + ``ETag`` so configuring branding later takes
+effect immediately. Registered as an unthrottled exact public route (``GET``
+and ``HEAD``) so anonymous pages do not redirect to sign-in or spend
 ``rate_limit_public``.
 """
 
 from __future__ import annotations
 
+import hashlib
 import struct
 import zlib
+from typing import Any
 
-from fastapi import FastAPI, Request, Response
-from fastapi.responses import RedirectResponse
+from branding.core.tenant_branding import resolve as resolve_branding
+from branding.web.endpoints import assets as branding_assets
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.responses import RedirectResponse, StreamingResponse
+from file_storage.web.deps import get_file_storage_service
 from simple_module_core.app_state import get_public_routes
 
 FAVICON_PATH = "/favicon.ico"
@@ -55,13 +63,57 @@ def _build_default_ico() -> bytes:
 
 
 DEFAULT_ICO: bytes = _build_default_ico()
+_DEFAULT_ETAG: str = f'"{hashlib.sha256(DEFAULT_ICO).hexdigest()[:16]}"'
 
 
-def _branding_favicon_id(app: FastAPI) -> str:
-    branding = getattr(app.state, "branding", None)
-    settings = getattr(branding, "settings", None)
-    raw = getattr(settings, "favicon_file_id", "") or ""
-    return raw.strip()
+async def _resolved_favicon_id(request: Request) -> tuple[str, str | None]:
+    """Return ``(favicon_file_id, tenant_id)`` for the request's effective branding."""
+    if getattr(request.app.state, "branding", None) is None:
+        return "", None
+    resolved = await resolve_branding(request)
+    raw = getattr(resolved.settings, "favicon_file_id", "") or ""
+    return raw.strip(), resolved.tenant_id
+
+
+def _if_none_match_hit(request: Request, etag: str) -> bool:
+    header = request.headers.get("if-none-match", "")
+    if not header:
+        return False
+    tokens = [part.strip() for part in header.split(",")]
+    return "*" in tokens or etag in tokens or f"W/{etag}" in tokens
+
+
+def _default_response(request: Request) -> Response:
+    headers = {
+        "Cache-Control": "no-cache",
+        "ETag": _DEFAULT_ETAG,
+        "X-Content-Type-Options": "nosniff",
+    }
+    if _if_none_match_hit(request, _DEFAULT_ETAG):
+        return Response(status_code=304, headers=headers)
+    headers["Content-Length"] = str(len(DEFAULT_ICO))
+    body = b"" if request.method == "HEAD" else DEFAULT_ICO
+    return Response(content=body, media_type=_ICO_MEDIA_TYPE, headers=headers)
+
+
+async def _head_custom_favicon(request: Request, storage: Any) -> Response | None:
+    """Serve ``HEAD /favicon.ico`` directly when custom branding is configured.
+
+    ``/api/branding/favicon`` only accepts ``GET``, so redirecting a ``HEAD``
+    request there would answer 405 when the client follows the redirect.
+    """
+    try:
+        asset_resp = await branding_assets._serve(request, storage, "favicon_file_id")
+    except HTTPException:
+        return None
+    if isinstance(asset_resp, StreamingResponse):
+        aclose = getattr(asset_resp.body_iterator, "aclose", None)
+        if callable(aclose):
+            await aclose()
+        headers = dict(asset_resp.headers)
+        headers["Cache-Control"] = "no-cache"
+        return Response(content=b"", status_code=200, headers=headers)
+    return asset_resp
 
 
 def register(app: FastAPI) -> None:
@@ -71,18 +123,21 @@ def register(app: FastAPI) -> None:
         registry.add_exact(FAVICON_PATH, methods={"GET", "HEAD"}, rate="off")
 
     @app.api_route(FAVICON_PATH, methods=["GET", "HEAD"], include_in_schema=False)
-    async def favicon(request: Request) -> Response:
-        favicon_id = _branding_favicon_id(request.app)
+    async def favicon(
+        request: Request,
+        storage: Any = Depends(get_file_storage_service),
+    ) -> Response:
+        favicon_id, tenant_id = await _resolved_favicon_id(request)
         if favicon_id:
+            if request.method == "HEAD":
+                head_resp = await _head_custom_favicon(request, storage)
+                if head_resp is not None:
+                    return head_resp
+                return _default_response(request)
+            cache = "private, no-cache" if tenant_id is not None else "no-cache"
             return RedirectResponse(
                 url=f"{_BRANDING_FAVICON_URL}?v={favicon_id}",
                 status_code=302,
-                headers={"Cache-Control": "no-cache"},
+                headers={"Cache-Control": cache},
             )
-        headers = {
-            "Cache-Control": "public, max-age=86400",
-            "Content-Length": str(len(DEFAULT_ICO)),
-            "X-Content-Type-Options": "nosniff",
-        }
-        body = b"" if request.method == "HEAD" else DEFAULT_ICO
-        return Response(content=body, media_type=_ICO_MEDIA_TYPE, headers=headers)
+        return _default_response(request)
