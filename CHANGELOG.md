@@ -324,6 +324,14 @@ name the module they affect.
 
 ### Changed
 
+- **Demo host:** upgrade framework PyPI and npm packages from 0.0.47 to 0.0.50;
+  port file ownership and OAuth token/identity migrations, and update typed
+  framework imports and their minimum versions. All add-ons now need framework
+  0.0.50 for these area paths. Removed the obsolete Users token-secret setup.
+- **Events:** use the framework's live `principal_for` for reminders and import
+  slices, including tenant-role access and worker-side account revocation (#430).
+  Captured import permissions remain a one-hour ceiling.
+
 - **records: move HTTP DTOs to `sm_records.web.schemas`** (#376), keeping
   `sm_records.contracts` for cross-module contracts with explicit exports.
   Deprecated aliases preserve the moved `sm_records.contracts.*` paths until 0.0.17.
@@ -333,7 +341,7 @@ name the module they affect.
   in German (uncompressed); events keeps its bundled public translations and
   newsletter its server-rendered copy. Modules with shared public strings stay public.
 
-- **The demo host runs framework 0.0.47** (was 0.0.44). The host ports the
+- **Earlier demo-host upgrade: framework 0.0.44 → 0.0.47.** The host ports the
   one new framework revision, `e480d7dd348f` (`users_oauth_account` profile
   columns), and adds `c7a41e9d2b60` of its own, which retypes
   `users_access_token.expires_at` on SQLite only (Postgres is unaffected), so

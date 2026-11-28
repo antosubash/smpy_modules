@@ -99,7 +99,7 @@ async def _live(events_app):
     return app, state, directory, members
 
 
-@pytest.mark.parametrize("how", ["inactive", "roles_unknown"])
+@pytest.mark.parametrize("how", ["inactive", "deleted"])
 async def test_the_real_offline_resolution_stops_the_import(events_app, how, monkeypatch):
     """Through ``launch``'s own check (the user directory and tenant membership), eager."""
     monkeypatch.setattr(launch_module, "celery_eager", lambda: True)
@@ -117,8 +117,7 @@ async def test_the_real_offline_resolution_stops_the_import(events_app, how, mon
         email, name, _ = directory.users["m"]
         directory.users["m"] = (email, name, False)
     else:
-        # a single-tenant host skips membership; ask as a tenant the host does not run
-        directory.roles["m"] = None
+        directory.users.pop("m")
     assert await run(state, import_id, importer=check, clock=expired) == "done"
     imp, items, _events = await read(state, import_id)
     assert (imp.status, imp.error_code) == ("failed", "importer_gone")
@@ -164,7 +163,7 @@ async def test_an_importer_removed_from_the_tenant_ends_the_import(monkeypatch):
         await state.engine.dispose()
 
 
-@pytest.mark.parametrize("how", ["inactive", "roles_unknown"])
+@pytest.mark.parametrize("how", ["inactive", "deleted"])
 async def test_the_eager_launch_re_checks_the_importer_every_slice(events_app, how, monkeypatch):
     """Through ``launch.launch`` itself (not a hand-passed importer): the first slice writes,
     the importer is then deactivated, and the later slice ends the import ``importer_gone``."""
@@ -186,7 +185,7 @@ async def test_the_eager_launch_re_checks_the_importer_every_slice(events_app, h
                 email, name, _ = directory.users["m"]
                 directory.users["m"] = (email, name, False)
             else:
-                directory.roles["m"] = None
+                directory.users.pop("m")
         return answer
 
     monkeypatch.setattr(launch_module, "run_import_async", slices)
@@ -195,3 +194,18 @@ async def test_the_eager_launch_re_checks_the_importer_every_slice(events_app, h
     imp, items, _events = await read(state, import_id)
     assert (imp.status, imp.error_code) == ("failed", "importer_gone")
     assert [i.outcome for i in items] == ["created", "created", None, None]
+
+
+async def test_worker_rechecks_the_account_without_an_app_callback(events_app, monkeypatch):
+    _app, state, directory, _ = await _live(events_app)
+    monkeypatch.setattr(constants, "IMPORT_APPLY_BATCH", 2)
+    _, import_id = await stage(state, corpus.simple(4))
+    await run(state, import_id)
+    await queue(state, import_id)
+    assert await run(state, import_id, clock=_expired()) == "more"
+    email, name, _ = directory.users["m"]
+    directory.users["m"] = (email, name, False)
+    assert await run(state, import_id, clock=_expired()) == "done"
+    imp, items, _ = await read(state, import_id)
+    assert (imp.status, imp.error_code) == ("failed", "importer_gone")
+    assert [item.outcome for item in items] == ["created", "created", None, None]

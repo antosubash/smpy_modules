@@ -1,38 +1,9 @@
-"""The reminder runtime in a Celery worker: a headless app, until the framework has a principal.
+"""The reminder worker's host settings and directory adapter.
 
-**The gap** (upstream simple_module_python #1005): a worker builds no app, so it has no user
-directory, no membership store and no permission registry, and the framework offers no way to
-ask "what does this user hold, outside a request". Reminders must not be sent to someone who
-lost access, so a worker needs that answer.
-
-**The stopgap.** The worker builds the host's app *without starting its lifespan*, with the
-framework's own ``create_app(merge_host_settings())``, once per process and again after
-`TTL_SECONDS`; every pass reads the stored settings (``public_base_url`` among them) into it, as
-the lifespan would. The app is only a bag of
-the real pieces: the user directory, the membership store, the permission registry and its grant
-sources, the host settings. On top of it the worker's principal is
-:func:`~sm_events.core.access.offline.offline_accounts`, the very code the web process uses for
-private feeds, and the database role overlay (what an admin edits on the permissions screen) is
-replayed from the permissions module's own public service once per call, i.e. once per tick.
-Measured on the demo host: about 16 s and 200 MB for the first build, then nothing; web and
-worker images must be installed identically.
-
-**How fresh.** Direct per-user grants come from the framework's grant source, cached for 30 s
-per user with no invalidation in a worker (up to 30 s after a revocation); the role overlay is
-replayed once per tick. Everything else is read when the reminder is claimed.
-
-**What it may grant.** The principal built this way **never grants more than a request principal
-for the same user** (the parity tests walk users x calendars x event states). It can grant less:
-the membership role (``tenant:<role>``) a live request carries has no public read, so a user
-whose only right comes from it is not reminded (#1005). That limit is reported to that user in
-the request (:mod:`sm_events.reminders.access`), never silently.
-
-**Fail closed.** No provisioned secret key (the worker would have to *create* the deployment's
-session key to build the app; it refuses instead), a failed build, an unreadable overlay: each
-answers ``None``, :func:`worker_runtime_supported` turns false for :data:`RETRY_SECONDS` (the
-tick sends nothing and logs it; the web process cannot see this, so the page never says so), the
-failure is logged once by exception class, and the build is not retried inside that window (no
-crash loop).
+The cached headless app still supplies hydrated host/mail settings and recipient details,
+without running a lifespan or provisioning a secret key. Access itself comes from the
+framework's ``principal_for`` through the worker's configured session, including tenant roles,
+role overlays and direct grants. A failed build or settings read fails closed for a minute.
 """
 
 from __future__ import annotations
@@ -85,7 +56,7 @@ class NoSecretKey(RuntimeError):  # noqa: N818 - a refusal, named for what is mi
 
 
 def _has_key(bootstrap: Any) -> bool:
-    from simple_module_hosting._preapp_config import load_host_overrides
+    from simple_module_hosting.config._preapp_config import load_host_overrides
 
     if "secret_key" in bootstrap.model_fields_set and bootstrap.secret_key:
         return True
@@ -101,7 +72,7 @@ def _merge(bootstrap: Any) -> Any:
 
 def _settings() -> Any:
     """The host's settings, refusing when merging them would have to create a key."""
-    from simple_module_hosting.bootstrap_settings import BootstrapSettings
+    from simple_module_hosting.config.bootstrap_settings import BootstrapSettings
 
     bootstrap = BootstrapSettings()
     if not _has_key(bootstrap):
@@ -135,9 +106,12 @@ async def _hydrate_default(app: Any, db: Any) -> None:
     does in the web process: ``host.public_base_url`` stored only in the database is otherwise
     ``""`` here while the web side says it is set. Env still outranks the database (the
     framework's own precedence)."""
-    from simple_module_core.module_settings import get_module_settings_registry
-    from simple_module_core.settings_hydrate import hydrate_settings
-    from simple_module_db.stored_settings import SessionOverrideSource, settings_table_exists
+    from simple_module_core.settings.module_settings import get_module_settings_registry
+    from simple_module_core.settings.settings_hydrate import hydrate_settings
+    from simple_module_db.queries.stored_settings import (
+        SessionOverrideSource,
+        settings_table_exists,
+    )
 
     registry = get_module_settings_registry(app)
     if registry is None or not await settings_table_exists(db):

@@ -14,7 +14,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Any
 
-from simple_module_core.resources import ResourcePrincipal
+from simple_module_core.access.resources import ResourcePrincipal
 from sqlmodel import and_, col, or_, select
 
 from sm_events.calendar.occurrence import OccurrenceFilters

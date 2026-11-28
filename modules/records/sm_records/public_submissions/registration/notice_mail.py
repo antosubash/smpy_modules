@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
-from simple_module_core.mail import MailMessage, MailSender
+from simple_module_core.mailer.mail import MailMessage, MailSender
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_records.core.settings import RecordsSettings

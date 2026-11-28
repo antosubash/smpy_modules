@@ -17,7 +17,7 @@ import shutil
 from pathlib import Path
 
 from fastapi import HTTPException, status
-from simple_module_core.permission_denied import PermissionDenied
+from simple_module_core.access.permission_denied import PermissionDenied
 from sqlalchemy import delete as sa_delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select

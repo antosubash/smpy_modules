@@ -30,16 +30,16 @@ from typing import Annotated, Any
 
 from fastapi import Depends, Request
 from sharing.core.policy import share_exists_for
-from simple_module_core.permission_denied import PermissionDenied
-from simple_module_core.resources import (
+from simple_module_core.access.permission_denied import PermissionDenied
+from simple_module_core.access.resources import (
     ACTION_DELETE,
     ACTION_EDIT,
     ACTION_VIEW,
     ResourcePrincipal,
 )
-from simple_module_db.deps import get_db
-from simple_module_db.resource_policy import OwnedResourcePolicy
-from simple_module_hosting.resource_deps import RequiresResource
+from simple_module_db.engine.deps import get_db
+from simple_module_db.queries.resource_policy import OwnedResourcePolicy
+from simple_module_hosting.auth.resource_deps import RequiresResource
 from sqlalchemy import or_
 from sqlmodel import select
 

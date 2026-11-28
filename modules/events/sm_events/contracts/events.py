@@ -39,7 +39,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-from simple_module_core.events import Event
+from simple_module_core.eventing.events import Event
 
 __all__ = [
     "EventCancelled",

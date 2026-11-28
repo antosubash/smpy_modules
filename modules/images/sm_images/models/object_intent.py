@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from simple_module_db.types import AwareDateTime
+from simple_module_db.models.types import AwareDateTime
 from sqlmodel import Field
 
 from sm_images.core.clock import utcnow

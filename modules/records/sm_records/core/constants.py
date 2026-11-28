@@ -57,7 +57,7 @@ insertion the tiebreak between them.
 
 It also decides where the "Records" group itself renders: a group's position
 is set by the lowest ``order`` among its items (see ``MenuRegistry`` in
-``simple_module_core.menu``), and nothing else currently sits between the hub's
+``simple_module_core.web.menu``), and nothing else currently sits between the hub's
 ``MENU_ORDER`` and this value, so keeping it one past the hub is what puts the
 "Records" group directly after "Content" in the admin sidebar."""
 

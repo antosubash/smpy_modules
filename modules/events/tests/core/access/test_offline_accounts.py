@@ -1,4 +1,4 @@
-"""``offline_accounts``: many users on one directory read, the same answers one at a time."""
+"""Batch recipient details and live principals agree with individual lookups."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ async def _ask(app, state, user_id):
 
 
 async def test_accounts_in_one_batch(single):
-    """Several users at once: one directory call, the same answers as asking one at a time."""
+    """Batched details plus per-user principals give the same answers as individual lookups."""
     from sm_events.core.access.offline import offline_accounts
 
     app, state = single
@@ -51,8 +51,8 @@ async def test_accounts_in_one_batch(single):
             tenant_id="default",
             request=_request(app),
         )
-    assert len(calls) == 1 and sorted(calls[0]) == sorted(set(calls[0]))
-    assert set(got) == {"viewer", "manager", "nobody"}  # inactive, unknown roles and unknown: out
+    assert len(calls) == 5 and sorted(calls[0]) == sorted(set(calls[0]))
+    assert set(got) == {"viewer", "manager", "nobody", "idp"}  # inactive and unknown accounts: out
     assert got["viewer"].principal.permissions == frozenset({"events.view"})
     assert got["viewer"].user.email == "viewer@example.com"
     assert got["viewer"].roles == ("viewer",)

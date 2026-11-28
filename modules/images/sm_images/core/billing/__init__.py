@@ -34,7 +34,7 @@ from functools import partial
 from importlib.util import find_spec
 from typing import Any
 
-from simple_module_db.callbacks import register_on_commit
+from simple_module_db.engine.callbacks import register_on_commit
 
 from sm_images.core import constants
 from sm_images.core.errors import StorageQuotaExceeded
@@ -191,7 +191,7 @@ def on_commit(db: Any, call: Any, *args: Any) -> None:
 
 def factory_of(db: Any, fallback: Any = None) -> Any:
     """The framework session factory behind ``db`` (or ``fallback``)."""
-    from simple_module_db.session import SESSION_FACTORY_KEY
+    from simple_module_db.engine.session import SESSION_FACTORY_KEY
 
     found = getattr(db, "info", {}).get(SESSION_FACTORY_KEY)
     if found is not None:

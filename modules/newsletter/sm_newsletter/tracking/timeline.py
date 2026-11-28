@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from simple_module_core.datetimes import aware
+from simple_module_core.runtime.datetimes import aware
 
 __all__ = ["HOURLY_WINDOW", "MAX_DAYS", "Bucket", "Point", "bucketize"]
 

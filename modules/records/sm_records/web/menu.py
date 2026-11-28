@@ -36,9 +36,9 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from simple_module_core.menu import MenuItem, MenuSection
-from simple_module_core.permissions import grants
-from simple_module_hosting.permissions import ensure_resolved_permissions
+from simple_module_core.access.permissions import grants
+from simple_module_core.web.menu import MenuItem, MenuSection
+from simple_module_hosting.auth.permissions import ensure_resolved_permissions
 from sqlalchemy import select
 
 from sm_records.core import constants

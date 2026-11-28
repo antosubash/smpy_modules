@@ -10,7 +10,7 @@ would be swallowed by the generic editor route with ``uuid == "new"``.
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query, Request
-from simple_module_hosting.inertia_deps import InertiaDep
+from simple_module_hosting.frontend.inertia_deps import InertiaDep
 from simple_module_inertia import InertiaResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 

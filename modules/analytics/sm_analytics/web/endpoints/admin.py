@@ -4,8 +4,8 @@ from datetime import UTC, date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from simple_module_db import get_db, mark_written
-from simple_module_hosting.csrf import RequiresCsrf
-from simple_module_hosting.permissions import RequiresPermission
+from simple_module_hosting.auth.csrf import RequiresCsrf
+from simple_module_hosting.auth.permissions import RequiresPermission
 from sqlalchemy import delete, select
 from sqlalchemy import update as sql_update
 from sqlalchemy.ext.asyncio import AsyncSession

@@ -43,7 +43,7 @@ from sm_billing.core import constants as c
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
-    from simple_module_core.events import EventBus
+    from simple_module_core.eventing.events import EventBus
 
 logger = logging.getLogger(__name__)
 
@@ -90,7 +90,7 @@ async def _stored(app: FastAPI) -> dict[str, Any]:
     from settings.contracts.schemas import SettingScope
     from settings.core.constants import SYSTEM_SCOPE_ID
     from settings.models import Setting
-    from simple_module_core.settings_hydrate import build_settings
+    from simple_module_core.settings.settings_hydrate import build_settings
     from sqlalchemy import select
 
     keys = {f"{c.PACKAGE}.{field}": field for field in FOLLOWED_FIELDS}

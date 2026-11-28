@@ -28,9 +28,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from simple_module_core.resources import ResourceType, ResourceTypeRegistry
-from simple_module_db.listeners import current_tenant_id
-from simple_module_db.resource_policy import select_by_id
+from simple_module_core.access.resources import ResourceType, ResourceTypeRegistry
+from simple_module_db.models.listeners import current_tenant_id
+from simple_module_db.queries.resource_policy import select_by_id
 
 from sm_events.core.access import CALENDAR_RESOURCE, POLICY
 from sm_events.core.errors import TenantRequired

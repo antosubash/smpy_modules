@@ -24,8 +24,8 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
-from simple_module_db.listeners import register_listeners
-from simple_module_db.session import init_db
+from simple_module_db.engine.session import init_db
+from simple_module_db.models.listeners import register_listeners
 
 from sm_records.core.constants import PACKAGE
 from sm_records.core.settings import RecordsSettings
@@ -82,7 +82,7 @@ async def load_settings(db_state: Any) -> RecordsSettings:
     try:
         from settings.core.service import SettingService
         from settings.module_settings.store import SettingsStore
-        from simple_module_core.settings_hydrate import hydrate_settings
+        from simple_module_core.settings.settings_hydrate import hydrate_settings
 
         async with db_state.session_factory() as session:
             store = SettingsStore(SettingService(session))

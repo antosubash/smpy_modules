@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from simple_module_db.independent import independent_session
+from simple_module_db.engine.independent import independent_session
 from sqlalchemy import and_, or_, select
 
 from sm_images.ingest.upload_session import discard, mark_cleaned, move

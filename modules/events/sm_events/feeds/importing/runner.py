@@ -13,13 +13,10 @@ transaction. When fewer than a batch is left the same transaction completes the 
 tenant (a request, a platform pass) is left first, so the rows written are the import's tenant's
 whatever was bound. An id that is no import of that tenant is ``gone``.
 
-**Rights.** A slice first checks that the grants stored at apply have not passed ``rights_until``
-(``IMPORT_GRANTS_TTL``, one hour): later it writes nothing and ends ``rights_expired``. With an
-``importer`` (an app is present: the eager path, ``launch.launch``) it then asks who the importer
-is now and applies the narrower of that and the stored grants; an importer who is gone ends the
-import ``importer_gone`` with the remaining items untouched. A Celery worker builds no app (no
-user directory; upstream simple_module_python #1005), so it passes none and relies on the stored
-grants within that hour plus the per-item checks (share, ownership, trash, lock).
+**Rights.** Every apply slice checks the one-hour captured-rights window and resolves the
+importer's live account with ``principal_for`` in the slice's session. Both workers and eager
+requests apply only the intersection of captured and current rights; an unusable account ends
+the import ``importer_gone`` with remaining items untouched.
 
 **Failures.** Every write after the claim is fenced; a lost lease rolls back and answers
 ``busy``. A calendar that was trashed meanwhile, or any other exception, is recorded as ``failed``
@@ -36,8 +33,8 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from simple_module_core.resources import ResourcePrincipal
-from simple_module_db import finalize_session, mark_written, no_tenant
+from simple_module_core.access.resources import ResourcePrincipal
+from simple_module_db import finalize_session, mark_written, no_tenant, principal_for
 from sqlalchemy import select
 from sqlalchemy.orm import defer
 
@@ -58,7 +55,7 @@ SliceResult = Literal["done", "more", "busy", "gone"]
 
 Importer = Callable[[str, str], Awaitable[ResourcePrincipal | None]]
 """``(tenant_id, user_id)`` to the user's permissions *now* (``None``: gone, inactive, not a
-member). Needs an app (the user directory), so a worker, which builds none, passes ``None``."""
+member). Optional override; workers use the framework session-owned resolver."""
 
 
 class _Slice:
@@ -69,13 +66,17 @@ class _Slice:
         self.grants: list[str] | None = None
         """The importer's permissions for this slice: the stored ones narrowed by a fresh answer."""
 
-    async def narrow(self, importer: Importer) -> None:
+    async def narrow(self, importer: Importer | None) -> None:
         """Ask who the importer is *now* and keep what both the stored grants and the fresh
         answer allow. ``importer_gone`` ends the import: nobody to write as."""
         async with self.factory() as db:
             imp = await self._load(db)
             stored = ResourcePrincipal(imp.created_by, frozenset(imp.grants or ()))
-            now = await importer(self.tenant_id, imp.created_by)
+            now = (
+                await principal_for(db, imp.created_by, self.tenant_id)
+                if importer is None
+                else await importer(self.tenant_id, imp.created_by)
+            )
             mark_written(db)  # Core DML: mark it, whatever the session class listens for
             await finalize_session(db)
         if now is None:
@@ -228,8 +229,7 @@ async def _work(
         await step.parse()
         return "done"
     await step.check_rights_window()
-    if importer is not None:
-        await step.narrow(importer)
+    await step.narrow(importer)
     deadline = clock() + slice_seconds
     while not await step.batch():
         if clock() >= deadline:

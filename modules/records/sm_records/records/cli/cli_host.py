@@ -100,7 +100,7 @@ def _normalised(raw: str) -> tuple[Any, ...]:
     SQLite path to an absolute one under the project root (the directory that
     holds ``.env``), so ``./host/app.db`` restates ``/repo/host/app.db``.
     """
-    from simple_module_core.dotenv import find_env_file
+    from simple_module_core.settings.dotenv import find_env_file
     from sqlalchemy.engine import make_url
 
     url = make_url(raw)

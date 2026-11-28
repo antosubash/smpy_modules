@@ -39,7 +39,7 @@ import uuid
 from datetime import timedelta
 from typing import Any, Final
 
-from simple_module_db.independent import independent_session
+from simple_module_db.engine.independent import independent_session
 from sqlalchemy import select, update
 
 from sm_images.core import constants

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 from simple_module_core.resources import ResourcePrincipal
-from sm_events.core.access.offline import OfflineUser, offline_principal
+from sm_events.core.access.offline import offline_principal
 from sm_events.core.tenancy import tenant_scope
 from starlette.requests import Request
 
@@ -97,7 +97,7 @@ async def test_a_user_with_no_roles_holds_nothing(single):
     assert not nobody.has("events.view")
 
 
-@pytest.mark.parametrize("who", ["missing", "off", "idp"])
+@pytest.mark.parametrize("who", ["missing", "off"])
 async def test_fail_closed_single(single, who):
     """Unknown, deactivated and roles-unknown each resolve to nobody."""
     app, state = single
@@ -254,8 +254,3 @@ async def test_multi_inactive_member_is_nobody(multi):
     members["a"].add("off")
     with tenant_scope("a"):
         assert await _ask(app, state, "off", tenant_id="a") is None
-
-
-def test_offline_user_is_a_plain_principal():
-    user = OfflineUser(id="u", roles=("viewer",), tenant_id="default")
-    assert user.permissions == () and user.scopes is None and user.required_permission is None

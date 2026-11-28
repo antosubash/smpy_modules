@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime
 from typing import Any, ClassVar
 
-from simple_module_db.mixins import AuditMixin, MultiTenantMixin
+from simple_module_db.models.mixins import AuditMixin, MultiTenantMixin
 from sqlalchemy import Column, Index, UniqueConstraint, Uuid
 from sqlmodel import Field
 

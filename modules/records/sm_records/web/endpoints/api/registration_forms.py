@@ -11,8 +11,8 @@ record list, behind records' own grants: this route shows a key, a label and a l
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
-from simple_module_core.permissions import WILDCARD
-from simple_module_hosting.permissions import resolved_permissions_for
+from simple_module_core.access.permissions import WILDCARD
+from simple_module_hosting.auth.permissions import resolved_permissions_for
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import SQLModel
 

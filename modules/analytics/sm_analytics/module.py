@@ -5,15 +5,15 @@ from importlib import metadata, resources
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI
-from simple_module_core.body_limits import BodyLimitRegistry
-from simple_module_core.menu import MenuItem, MenuRegistry
-from simple_module_core.module import ModuleBase, ModuleMeta
-from simple_module_core.module_settings import register_module_settings
-from simple_module_core.permissions import PermissionRegistry
-from simple_module_core.public_routes import PublicRouteRegistry
-from simple_module_core.rate_limit import RateLimitRegistry, RateLimitRule
-from simple_module_hosting.inertia_deps import InertiaDep
-from simple_module_hosting.permissions import RequiresPermission, resolved_permissions_for
+from simple_module_core.access.permissions import PermissionRegistry
+from simple_module_core.modules.module import ModuleBase, ModuleMeta
+from simple_module_core.settings.module_settings import register_module_settings
+from simple_module_core.web.body_limits import BodyLimitRegistry
+from simple_module_core.web.menu import MenuItem, MenuRegistry
+from simple_module_core.web.public_routes import PublicRouteRegistry
+from simple_module_core.web.rate_limit import RateLimitRegistry, RateLimitRule
+from simple_module_hosting.auth.permissions import RequiresPermission, resolved_permissions_for
+from simple_module_hosting.frontend.inertia_deps import InertiaDep
 from starlette.requests import Request
 
 from sm_analytics.core import constants as c

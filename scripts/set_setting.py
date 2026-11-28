@@ -38,9 +38,9 @@ from headless_settings import headless_settings
 from pydantic import TypeAdapter, ValidationError
 from settings.core.service import SettingService
 from settings.module_settings.store import SettingsStore
-from simple_module_core.secret_fields import conceals_secret
-from simple_module_core.settings_hydrate import value_type_for_field
-from simple_module_hosting.app_builder import create_app
+from simple_module_core.settings.secret_fields import conceals_secret
+from simple_module_core.settings.settings_hydrate import value_type_for_field
+from simple_module_hosting.boot.app_builder import create_app
 
 _USAGE = "usage: set_setting.py <package> <field> <value> [<field> <value> ...]"
 

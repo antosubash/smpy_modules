@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator
 
 from fastapi import HTTPException, Request
 from simple_module_db import current_tenant_id, is_valid_tenant_id, tenant_context
-from simple_module_hosting.tenancy import TenancyMode, tenancy_mode
+from simple_module_hosting.pipeline.tenancy import TenancyMode, tenancy_mode
 
 
 def resolved(request: Request, missing: int) -> str:

@@ -39,15 +39,23 @@ def _config() -> tuple[str, Any, dict[str, int]]:
 def worker_session_factory() -> Any:
     """This process's async session factory on the worker's database."""
     global _engine
+    from background_tasks.worker.principals import principal_revision, worker_principal_registry
     from simple_module_db import init_db
-    from simple_module_db.listeners import attach_session_listeners
-    from simple_module_db.query_filter import bind_engine_policy
+    from simple_module_db.models.listeners import attach_session_listeners
+    from simple_module_db.queries.principals import bind_principal_registry
+    from simple_module_db.scoping.query_filter import bind_engine_policy
     from sqlalchemy.pool import NullPool
 
     from sm_events.core.tenancy import install_guard
 
     url, policy, options = _config()
-    key = (url, policy.tenant_strict, policy.default_tenant_id, tuple(sorted(options.items())))
+    key = (
+        url,
+        policy.tenant_strict,
+        policy.default_tenant_id,
+        tuple(sorted(options.items())),
+        principal_revision(),
+    )
     pid = os.getpid()
     with _lock:
         if _engine is not None and _engine[:2] == (pid, key):
@@ -63,6 +71,7 @@ def worker_session_factory() -> Any:
         attach_session_listeners(state.sync_session_class)
         bind_engine_policy(state.engine.sync_engine, policy)
         install_guard(state.sync_session_class)
+        bind_principal_registry(state.session_factory, worker_principal_registry())
         _engine = (pid, key, state)
         return state.session_factory
 

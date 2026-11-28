@@ -57,8 +57,8 @@ def worker_session_factory() -> Any:
     """This process's async session factory on the worker's database."""
     global _engine
     from simple_module_db import init_db
-    from simple_module_db.listeners import attach_session_listeners
-    from simple_module_db.query_filter import bind_engine_policy
+    from simple_module_db.models.listeners import attach_session_listeners
+    from simple_module_db.scoping.query_filter import bind_engine_policy
     from sqlalchemy.pool import NullPool
 
     from sm_images.core.storage import intents
@@ -141,7 +141,7 @@ def task_tenant() -> str:
     """The tenant a task body runs in: the message's (restored by
     ``task_prerun``), else - single-tenant hosts only - the default."""
     from background_tasks.core import sync_db
-    from simple_module_db.listeners import current_tenant_id
+    from simple_module_db.models.listeners import current_tenant_id
 
     from sm_images.core.tenancy import TenantUnbound
 

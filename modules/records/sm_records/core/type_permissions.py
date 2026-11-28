@@ -46,7 +46,7 @@ from sm_records.models import RecordType
 from sm_records.records.services._access import type_permission
 
 if TYPE_CHECKING:  # pragma: no cover - imports for typing only
-    from simple_module_core.permissions import PermissionRegistry
+    from simple_module_core.access.permissions import PermissionRegistry
 
 __all__ = ["TypePermissions", "label_for", "load_entries", "refresh"]
 

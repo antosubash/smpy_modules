@@ -17,7 +17,7 @@ from typing import Final
 
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
-from simple_module_hosting.inertia_deps import InertiaDep
+from simple_module_hosting.frontend.inertia_deps import InertiaDep
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pagebuilder.core.settings import PagebuilderSettings

@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from simple_module_core.resources import ResourcePrincipal
+from simple_module_core.access.resources import ResourcePrincipal
 from simple_module_db import all_tenants as unscoped
 from simple_module_db import finalize_session, mark_written
 from sqlalchemy import or_, select, update

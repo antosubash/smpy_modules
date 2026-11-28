@@ -39,7 +39,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
-from simple_module_db.listeners import TenantIsolationError, current_tenant_id
+from simple_module_db.models.listeners import TenantIsolationError, current_tenant_id
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_records.contracts._newsletter_access import caller_roles, can_read_list

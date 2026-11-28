@@ -8,7 +8,7 @@ so the write needs the right to change its visibility: the owner's, or ``events.
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
-from simple_module_db.deps import get_db
+from simple_module_db.engine.deps import get_db
 
 from sm_events.calendar.plugins import registry, source_entries
 from sm_events.content.types import type_info

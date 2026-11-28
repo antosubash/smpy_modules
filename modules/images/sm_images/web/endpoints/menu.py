@@ -8,7 +8,7 @@ from an ``admin`` user. The permission gates it instead.
 
 from __future__ import annotations
 
-from simple_module_core.menu import MenuItem, MenuRegistry, MenuSection
+from simple_module_core.web.menu import MenuItem, MenuRegistry, MenuSection
 
 from sm_images.core import constants
 

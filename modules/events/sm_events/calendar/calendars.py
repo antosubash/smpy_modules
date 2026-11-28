@@ -8,7 +8,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from simple_module_core.resources import ACTION_DELETE, ResourcePrincipal
+from simple_module_core.access.resources import ACTION_DELETE, ResourcePrincipal
 from sqlmodel import select
 
 from sm_events.calendar.slugs import (

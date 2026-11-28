@@ -35,7 +35,7 @@ from collections import defaultdict
 from datetime import datetime
 from typing import Any
 
-from simple_module_core.mail import mail_transport_installed, resolve_mail_sender
+from simple_module_core.mailer.mail import mail_transport_installed, resolve_mail_sender
 from simple_module_db import all_tenants as framework_all_tenants
 from simple_module_db import finalize_session
 from sqlalchemy import distinct, select

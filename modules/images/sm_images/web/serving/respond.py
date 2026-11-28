@@ -46,7 +46,7 @@ from typing import Any
 from fastapi import Request, Response
 from fastapi.responses import StreamingResponse
 from file_storage.contracts.service import StorageNotFoundError
-from simple_module_core.resources import ResourcePrincipal
+from simple_module_core.access.resources import ResourcePrincipal
 from sqlalchemy import and_, select
 
 from sm_images.core import constants, errors

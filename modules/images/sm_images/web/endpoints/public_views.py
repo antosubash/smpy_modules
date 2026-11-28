@@ -16,8 +16,8 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request, Response
-from simple_module_db.deps import get_db
-from simple_module_hosting.inertia_deps import InertiaDep
+from simple_module_db.engine.deps import get_db
+from simple_module_hosting.frontend.inertia_deps import InertiaDep
 
 from sm_images.core import constants
 from sm_images.core.access import public_collection

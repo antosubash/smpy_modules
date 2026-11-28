@@ -1,6 +1,6 @@
 """Publishing this module's events: after the commit, never inside it.
 
-:func:`emit` queues on the framework's ``on_commit`` (``simple_module_db.callbacks``),
+:func:`emit` queues on the framework's ``on_commit`` (``simple_module_db.engine.callbacks``),
 which runs only once ``finalize_session`` has committed and is discarded on a
 rollback. The tenant bound when the event is queued is bound again around the
 publish, so a subscriber finds it in ``current_tenant_id``.
@@ -11,8 +11,8 @@ from __future__ import annotations
 from functools import partial
 from typing import Any
 
-from simple_module_db.callbacks import register_on_commit
-from simple_module_db.listeners import current_tenant_id
+from simple_module_db.engine.callbacks import register_on_commit
+from simple_module_db.models.listeners import current_tenant_id
 
 from sm_images.contracts.events import (
     CollectionDeleted,

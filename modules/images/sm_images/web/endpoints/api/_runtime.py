@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from simple_module_db.listeners import current_tenant_id
+from simple_module_db.models.listeners import current_tenant_id
 
 from sm_images.core.errors import ServiceUnavailable
 from sm_images.pipeline.runtime import Runtime, current_runtime

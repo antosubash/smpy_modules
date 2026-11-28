@@ -29,7 +29,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from simple_module_db import finalize_session, mark_written
-from simple_module_db.tenancy import all_tenants
+from simple_module_db.scoping.tenancy import all_tenants
 from sqlalchemy import exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Select

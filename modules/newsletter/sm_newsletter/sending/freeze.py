@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from simple_module_db import finalize_session
-from simple_module_db.listeners import TenantIsolationError, current_tenant_id
+from simple_module_db.models.listeners import TenantIsolationError, current_tenant_id
 from sm_records.contracts.newsletter import iter_subscribers, subscription_lists
 from sqlalchemy import func, select
 

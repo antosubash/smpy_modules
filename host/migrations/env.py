@@ -21,8 +21,8 @@ from logging.config import fileConfig
 
 from alembic import context
 from simple_module_db import build_module_metadata, make_include_object, render_item
-from simple_module_hosting.migrations import ALEMBIC_DATABASE_URL_ATTRIBUTE
-from simple_module_hosting.settings import Settings
+from simple_module_hosting.boot.migrations import ALEMBIC_DATABASE_URL_ATTRIBUTE
+from simple_module_hosting.config.settings import Settings
 from sqlalchemy import engine_from_config, pool
 
 logger = logging.getLogger("alembic.env")

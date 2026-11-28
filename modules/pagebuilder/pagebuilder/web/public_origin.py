@@ -22,7 +22,7 @@ import logging
 from typing import Any
 
 from fastapi import Request, Response
-from simple_module_core.environments import NON_PROD_ENVIRONMENTS
+from simple_module_core.settings.environments import NON_PROD_ENVIRONMENTS
 
 from pagebuilder.core.settings import PagebuilderSettings
 from pagebuilder.core.tenancy import TenancyMode, mode_of

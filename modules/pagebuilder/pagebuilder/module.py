@@ -9,10 +9,10 @@ from pathlib import Path
 
 from fastapi import APIRouter, FastAPI
 from simple_module_core import ModuleBase, ModuleMeta
-from simple_module_core.csp import CspSourceRegistry
-from simple_module_core.menu import MenuRegistry
-from simple_module_core.permissions import PermissionRegistry
-from simple_module_core.public_routes import PublicRouteRegistry
+from simple_module_core.access.permissions import PermissionRegistry
+from simple_module_core.web.csp import CspSourceRegistry
+from simple_module_core.web.menu import MenuRegistry
+from simple_module_core.web.public_routes import PublicRouteRegistry
 
 from pagebuilder.core import boot, dead_env, locales, tenancy
 from pagebuilder.core.settings import PagebuilderSettings
@@ -168,7 +168,7 @@ class PagebuilderModule(ModuleBase):
         The pre-seeded ``self.settings`` wins when present: that is the hook a
         test uses to pin configuration in a process with no settings rows.
         """
-        from simple_module_core.module_settings import register_module_settings
+        from simple_module_core.settings.module_settings import register_module_settings
 
         from pagebuilder.core.errors import install_exception_handlers
         from pagebuilder.core.services import PagebuilderServices

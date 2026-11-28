@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query, Request
 from simple_module_db import get_db
-from simple_module_hosting.permissions import ensure_resolved_permissions
+from simple_module_hosting.auth.permissions import ensure_resolved_permissions
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from news.contracts.schemas import SearchResults

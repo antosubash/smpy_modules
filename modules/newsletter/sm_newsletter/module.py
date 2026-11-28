@@ -8,13 +8,13 @@ import weakref
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI
-from simple_module_core.body_limits import BodyLimitRegistry
-from simple_module_core.events import EventBus
-from simple_module_core.menu import MenuRegistry
-from simple_module_core.module import ModuleBase, ModuleMeta
-from simple_module_core.permissions import PermissionRegistry
-from simple_module_core.public_routes import PublicRouteRegistry
-from simple_module_core.rate_limit import RateLimitRegistry, RateLimitRule
+from simple_module_core.access.permissions import PermissionRegistry
+from simple_module_core.eventing.events import EventBus
+from simple_module_core.modules.module import ModuleBase, ModuleMeta
+from simple_module_core.web.body_limits import BodyLimitRegistry
+from simple_module_core.web.menu import MenuRegistry
+from simple_module_core.web.public_routes import PublicRouteRegistry
+from simple_module_core.web.rate_limit import RateLimitRegistry, RateLimitRule
 
 from sm_newsletter.core import constants
 
@@ -55,7 +55,7 @@ class NewsletterModule(ModuleBase):
         self.settings = None
 
     def register_settings(self, app: FastAPI) -> None:
-        from simple_module_core.module_settings import register_module_settings
+        from simple_module_core.settings.module_settings import register_module_settings
 
         from sm_newsletter.core import crypto
         from sm_newsletter.core.services import NewsletterServices
@@ -92,7 +92,7 @@ class NewsletterModule(ModuleBase):
         install_exception_handlers(app)
 
     def register_routes(self, api_router: APIRouter, view_router: APIRouter) -> None:
-        from simple_module_hosting.csrf import RequiresCsrf
+        from simple_module_hosting.auth.csrf import RequiresCsrf
 
         from sm_newsletter.web.endpoints import build_api_router
         from sm_newsletter.web.endpoints.views import router as views

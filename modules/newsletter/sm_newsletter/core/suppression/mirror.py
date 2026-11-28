@@ -41,7 +41,7 @@ import logging
 from collections.abc import Callable
 from typing import Any, Literal
 
-from simple_module_core.events import EventBus
+from simple_module_core.eventing.events import EventBus
 from simple_module_db import finalize_session
 from sm_records.contracts.events import SubscriptionChanged
 from sm_records.contracts.newsletter import (

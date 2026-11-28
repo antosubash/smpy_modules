@@ -11,8 +11,8 @@ text in another language.
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query, Request, Response
-from simple_module_db.deps import get_db
-from simple_module_hosting.inertia_deps import InertiaDep
+from simple_module_db.engine.deps import get_db
+from simple_module_hosting.frontend.inertia_deps import InertiaDep
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_events.content.public_read import event_by_slug, resolve_event_redirect

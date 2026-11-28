@@ -98,13 +98,13 @@ async def seal_stored(session_factory: Any) -> str | None:
     (no row, empty, already encrypted, or another process changed it first).
     The value is never logged.
     """
-    from simple_module_db.stored_settings import (
+    from simple_module_db.engine.transaction import finalize_session
+    from simple_module_db.queries.stored_settings import (
         SCOPE_SYSTEM,
         SYSTEM_SCOPE_ID,
         settings_table_clause,
         settings_table_exists,
     )
-    from simple_module_db.transaction import finalize_session
 
     table = settings_table_clause()
     where = and_(

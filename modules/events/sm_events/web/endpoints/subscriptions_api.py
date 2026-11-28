@@ -12,7 +12,7 @@ import uuid
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, Request, Response
-from simple_module_db.deps import get_db
+from simple_module_db.engine.deps import get_db
 
 from sm_events.core import constants
 from sm_events.core.clock import utcnow

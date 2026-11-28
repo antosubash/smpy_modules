@@ -17,7 +17,7 @@ from __future__ import annotations
 from typing import Final, NoReturn
 
 from fastapi import HTTPException, Request, Response
-from simple_module_hosting.inertia_deps import InertiaDep
+from simple_module_hosting.frontend.inertia_deps import InertiaDep
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from news.core import tenancy

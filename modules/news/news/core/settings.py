@@ -26,7 +26,7 @@ from urllib.parse import quote
 
 from pydantic import Field
 from pydantic_settings import SettingsConfigDict
-from simple_module_core.settings_base import DbBackedSettings
+from simple_module_core.settings.settings_base import DbBackedSettings
 
 from news.core import locales
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from simple_module_db.listeners import current_user_id
+from simple_module_db.models.listeners import current_user_id
 from sm_records.contracts import newsletter_import as records
 from sqlalchemy.ext.asyncio import AsyncSession
 

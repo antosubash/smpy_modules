@@ -18,8 +18,8 @@ import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request, Response
-from simple_module_core.resources import ResourcePrincipal
-from simple_module_db.deps import get_db
+from simple_module_core.access.resources import ResourcePrincipal
+from simple_module_db.engine.deps import get_db
 
 from sm_events.core import constants
 from sm_events.core.clock import utcnow

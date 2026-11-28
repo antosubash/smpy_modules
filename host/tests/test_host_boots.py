@@ -230,7 +230,7 @@ def test_no_module_imports_the_deprecated_settings_shim():
 
 
 def _deprecated_framework_paths() -> set[str]:
-    """Every module path the installed framework marks ``deprecated_module``."""
+    """Deprecated paths declared by the framework's entry-point modules."""
     declaration = re.compile(r'deprecated_module\(\s*"([\w.]+)"')
     packages = {entry.value.split(".")[0] for entry in entry_points(group="simple_module")}
     paths = set()
@@ -238,6 +238,22 @@ def _deprecated_framework_paths() -> set[str]:
         for path in Path(find_spec(package).origin).parent.rglob("*.py"):
             paths.update(declaration.findall(path.read_text()))
     return paths
+
+
+def test_deprecated_path_scan_detects_a_declared_alias(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    package = tmp_path / "example"
+    package.mkdir()
+    init = package / "__init__.py"
+    init.write_text('deprecated_module("example.legacy", use="example.current")\n')
+    monkeypatch.setattr(
+        sys.modules[__name__],
+        "entry_points",
+        lambda **_: [SimpleNamespace(value="example.module:Module")],
+    )
+    monkeypatch.setattr(sys.modules[__name__], "find_spec", lambda _: SimpleNamespace(origin=init))
+    assert _deprecated_framework_paths() == {"example.legacy"}
 
 
 def test_nothing_imports_a_deprecated_framework_path():
@@ -248,7 +264,7 @@ def test_nothing_imports_a_deprecated_framework_path():
     count too: they go red on the same bump.
     """
     deprecated = _deprecated_framework_paths()
-    assert deprecated  # the scan itself still finds some
+    # Framework 0.0.50 removed the remaining module aliases; an empty set is valid.
     offenders = []
     for path in [
         *REPO.glob("modules/*/*/**/*.py"),

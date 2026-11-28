@@ -37,7 +37,7 @@ from typing import Final, Literal
 
 from fastapi import Request, Response
 from fastapi.responses import RedirectResponse
-from simple_module_hosting.tenancy import tenant_vary as recorded_vary
+from simple_module_hosting.pipeline.tenancy import tenant_vary as recorded_vary
 
 from sm_events.core import constants
 from sm_events.core.settings import EventsSettings

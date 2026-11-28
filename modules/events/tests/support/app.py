@@ -44,6 +44,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from tests.pg_support import make_db_state
 from tests.support.directory import ROLE_MAP, Directory  # noqa: F401 - re-exported for the suites
+from tests.support.principals import bind_principals
 
 TEMPLATES = Path(__file__).parent / "templates"
 USER_HEADER = "X-Test-User"
@@ -103,6 +104,7 @@ async def build_app(
         permissions=permissions,
         settings=SimpleNamespace(secret_key="events-test-secret"),
     )
+    app.state.principals = bind_principals(app, state, multi=multi)
     module.register_settings(app)
     module.register_exception_handlers(app)
     api = APIRouter(prefix=module.meta.route_prefix)

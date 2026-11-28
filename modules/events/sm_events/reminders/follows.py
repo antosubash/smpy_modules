@@ -27,7 +27,7 @@ from datetime import datetime
 from hashlib import sha256
 from typing import Any
 
-from simple_module_core.resources import ResourcePrincipal
+from simple_module_core.access.resources import ResourcePrincipal
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 

@@ -15,8 +15,8 @@ from collections.abc import AsyncIterator, Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
-from simple_module_core.resources import ResourcePrincipal
-from simple_module_db.listeners import current_tenant_id
+from simple_module_core.access.resources import ResourcePrincipal
+from simple_module_db.models.listeners import current_tenant_id
 
 from sm_events.calendar.occurrence import Occurrence, OccurrenceFilters, OccurrencePage
 from sm_events.calendar.plugins import registry

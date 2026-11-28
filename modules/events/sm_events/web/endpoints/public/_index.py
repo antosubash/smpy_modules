@@ -14,8 +14,8 @@ from typing import Any
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Query, Request, Response
-from simple_module_db.deps import get_db
-from simple_module_hosting.inertia_deps import InertiaDep
+from simple_module_db.engine.deps import get_db
+from simple_module_hosting.frontend.inertia_deps import InertiaDep
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 

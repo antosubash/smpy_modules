@@ -20,7 +20,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import Response
-from simple_module_hosting.inertia_deps import InertiaDep
+from simple_module_hosting.frontend.inertia_deps import InertiaDep
 
 from news.content.authors import slug_for as author_slug
 from news.core import constants

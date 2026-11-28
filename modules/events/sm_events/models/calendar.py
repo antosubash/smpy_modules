@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from simple_module_db.mixins import AuditMixin, MultiTenantMixin, SoftDeleteMixin
+from simple_module_db.models.mixins import AuditMixin, MultiTenantMixin, SoftDeleteMixin
 from sqlalchemy import JSON, Column, Index, UniqueConstraint
 from sqlmodel import Field
 

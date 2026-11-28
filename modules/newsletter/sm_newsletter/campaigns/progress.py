@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from simple_module_db import finalize_session
-from simple_module_db.tenancy import all_tenants
+from simple_module_db.scoping.tenancy import all_tenants
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 

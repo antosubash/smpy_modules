@@ -36,7 +36,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from simple_module_core.mail import MailMessage, MailSender
+from simple_module_core.mailer.mail import MailMessage, MailSender
 
 from sm_events.core import constants
 from sm_events.core.constants import reminders_limits as limits

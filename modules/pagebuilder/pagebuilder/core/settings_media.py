@@ -13,7 +13,7 @@ from typing import Any, Final
 
 from pydantic import Field
 from pydantic_settings import SettingsConfigDict
-from simple_module_core.settings_base import DbBackedSettings
+from simple_module_core.settings.settings_base import DbBackedSettings
 
 _RESTART: Final[dict[str, Any]] = {"requires_restart": True}
 """Marks a field the module reads once, while booting. See ``settings``' docstring."""

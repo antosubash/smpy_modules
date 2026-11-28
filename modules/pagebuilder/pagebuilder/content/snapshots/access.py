@@ -33,8 +33,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import Request
-from simple_module_core.permissions import grants
-from simple_module_hosting.permissions import ensure_resolved_permissions
+from simple_module_core.access.permissions import grants
+from simple_module_hosting.auth.permissions import ensure_resolved_permissions
 
 from pagebuilder.content.snapshots.manifest import PAGEBUILDER_SECTION
 from pagebuilder.core.permissions import PERM_APPROVE

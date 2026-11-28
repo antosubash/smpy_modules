@@ -28,8 +28,8 @@ from typing import Annotated, Any, cast
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
-from simple_module_core.resources import ResourcePrincipal
-from simple_module_db.deps import get_db
+from simple_module_core.access.resources import ResourcePrincipal
+from simple_module_db.engine.deps import get_db
 
 from sm_images.core import constants
 from sm_images.core.access import public_collection

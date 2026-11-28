@@ -23,7 +23,7 @@ from sm_billing.subscriptions.lifecycle import tenant_gone, tenant_service
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
-    from simple_module_core.events import EventBus
+    from simple_module_core.eventing.events import EventBus
 
 logger = logging.getLogger(__name__)
 

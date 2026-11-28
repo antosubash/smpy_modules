@@ -19,7 +19,7 @@ from urllib.parse import urlsplit
 
 from pydantic import AfterValidator, Field, PlainSerializer, field_validator
 from pydantic_settings import SettingsConfigDict
-from simple_module_core.rate_limit import RateLimitError, parse_rate
+from simple_module_core.web.rate_limit import RateLimitError, parse_rate
 
 from sm_records.core import crypto
 from sm_records.core.settings.settings_boot import BootSettings

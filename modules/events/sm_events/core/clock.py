@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from simple_module_core.datetimes import utcnow
+from simple_module_core.runtime.datetimes import utcnow
 
 __all__ = ["now", "utcnow"]
 

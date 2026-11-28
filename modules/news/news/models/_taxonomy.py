@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from simple_module_db.mixins import AuditMixin, MultiTenantMixin
+from simple_module_db.models.mixins import AuditMixin, MultiTenantMixin
 from sqlalchemy import Index
 from sqlmodel import Field
 

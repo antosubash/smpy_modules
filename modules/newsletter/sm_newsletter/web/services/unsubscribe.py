@@ -25,7 +25,7 @@ import logging
 from datetime import datetime
 from typing import Any
 
-from simple_module_core.datetimes import aware
+from simple_module_core.runtime.datetimes import aware
 from simple_module_db import finalize_session
 from sm_records.contracts.newsletter import (
     SubscriberFilterError,

@@ -52,7 +52,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Final
 
-from simple_module_core.leases import lease
+from simple_module_core.runtime.leases import lease
 from sqlalchemy import select
 
 from sm_records.core import events

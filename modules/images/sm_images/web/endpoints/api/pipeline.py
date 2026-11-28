@@ -17,9 +17,9 @@ import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends
-from simple_module_core.resources import ACTION_DELETE, ResourcePrincipal
-from simple_module_db.deps import get_db
-from simple_module_hosting.resource_deps import resource_principal
+from simple_module_core.access.resources import ACTION_DELETE, ResourcePrincipal
+from simple_module_db.engine.deps import get_db
+from simple_module_hosting.auth.resource_deps import resource_principal
 
 from sm_images.core.access import POLICY, CollectionEdit, CollectionOwner, redaction
 from sm_images.core.access.starter_right import owner_or_manage_basis

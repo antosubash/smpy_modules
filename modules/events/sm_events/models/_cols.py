@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from simple_module_db.types import AwareDateTime
+from simple_module_db.models.types import AwareDateTime
 from sqlalchemy import JSON, BigInteger, Column, ForeignKey, Integer, Uuid
 from sqlmodel import Field
 

@@ -14,7 +14,7 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import Request, Response
-from simple_module_core.environments import NON_PROD_ENVIRONMENTS
+from simple_module_core.settings.environments import NON_PROD_ENVIRONMENTS
 
 from news.core import tenancy
 from news.core.settings import NewsSettings, public_article_path

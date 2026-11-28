@@ -28,9 +28,9 @@ import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
-from simple_module_core.resources import ACTION_EDIT, ResourcePrincipal
-from simple_module_db.deps import get_db
-from simple_module_hosting.resource_deps import RequiresResource, resource_principal
+from simple_module_core.access.resources import ACTION_EDIT, ResourcePrincipal
+from simple_module_db.engine.deps import get_db
+from simple_module_hosting.auth.resource_deps import RequiresResource, resource_principal
 from sqlalchemy import select
 
 from sm_images.core import billing, constants

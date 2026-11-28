@@ -29,9 +29,14 @@ PAST = datetime(2020, 1, 1, tzinfo=UTC)
 
 
 @pytest.fixture
-def worker_db(tmp_path):
+def worker_db(tmp_path, monkeypatch):
     """A file database the worker reaches only through ``sync_db``'s URL, with one
     due event in tenant ``default``."""
+    from background_tasks.worker import principals
+    from simple_module_core.access.principals import PrincipalRegistry
+
+    registry = PrincipalRegistry()
+    monkeypatch.setattr(principals, "worker_principal_registry", lambda: registry)
     db_file = tmp_path / "worker.db"
 
     async def seed():
@@ -116,3 +121,18 @@ async def test_the_import_task_refuses_a_running_loop():
 def test_the_janitor_task_runs_through_the_worker_runtime(worker_db):
     summary = tasks.janitor()
     assert set(summary) >= {"tenants", "deleted", "relaunched", "tokens"}
+
+
+def test_worker_factory_binds_and_refreshes_the_framework_principal_registry(
+    worker_db, monkeypatch
+):
+    from background_tasks.worker import principals
+    from simple_module_core.access.principals import PRINCIPALS_KEY
+
+    first = worker.worker_session_factory()
+    assert first.kw["info"][PRINCIPALS_KEY] is principals.worker_principal_registry()
+    revision = principals.principal_revision()
+    monkeypatch.setattr(principals, "principal_revision", lambda: revision + 1)
+    second = worker.worker_session_factory()
+    assert second is not first
+    assert second.kw["info"][PRINCIPALS_KEY] is principals.worker_principal_registry()

@@ -11,9 +11,9 @@ import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request, Response
-from simple_module_core.resources import ResourcePrincipal
-from simple_module_db.deps import get_db
-from simple_module_hosting.resource_deps import resource_principal
+from simple_module_core.access.resources import ResourcePrincipal
+from simple_module_db.engine.deps import get_db
+from simple_module_hosting.auth.resource_deps import resource_principal
 
 from sm_events.calendar import calendars as service
 from sm_events.calendar.plugins import source_entries, source_view

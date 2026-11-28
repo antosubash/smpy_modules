@@ -27,7 +27,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from simple_module_db import get_db
-from simple_module_hosting.inertia_deps import InertiaDep
+from simple_module_hosting.frontend.inertia_deps import InertiaDep
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 

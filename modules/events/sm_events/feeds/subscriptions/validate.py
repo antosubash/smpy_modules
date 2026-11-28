@@ -19,7 +19,7 @@ from collections.abc import Collection
 from typing import Any
 from urllib.parse import urlsplit
 
-from simple_module_core.resources import ResourcePrincipal
+from simple_module_core.access.resources import ResourcePrincipal
 from sqlalchemy import select
 
 from sm_events.core import constants

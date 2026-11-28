@@ -21,8 +21,8 @@ import sys
 from pathlib import Path
 
 from headless_settings import headless_settings
-from simple_module_db.tenancy import DEFAULT_TENANT_ID
-from simple_module_hosting.app_builder import create_app
+from simple_module_db.scoping.tenancy import DEFAULT_TENANT_ID
+from simple_module_hosting.boot.app_builder import create_app
 
 HOST_DIR = Path(__file__).resolve().parents[1] / "host"
 COUNTER, GAUGE = "demo.exports", "demo.jobs"

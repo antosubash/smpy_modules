@@ -8,7 +8,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, Request, Response
-from simple_module_db.deps import get_db
+from simple_module_db.engine.deps import get_db
 
 from sm_events.calendar import categories as service
 from sm_events.web.endpoints.deps import get_settings, require_manage, require_view

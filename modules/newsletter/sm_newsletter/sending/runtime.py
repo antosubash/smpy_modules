@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from simple_module_db.tenancy import no_tenant
+from simple_module_db.scoping.tenancy import no_tenant
 
 from sm_newsletter.core import constants, crypto
 from sm_newsletter.core.clock import utcnow

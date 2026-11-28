@@ -18,15 +18,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from simple_module_core import ModuleBase, ModuleMeta
-from simple_module_core.menu import MenuItem, MenuRegistry, MenuSection
+from simple_module_core.web.menu import MenuItem, MenuRegistry, MenuSection
 
 from sm_billing.core import constants as c
 
 if TYPE_CHECKING:
     from fastapi import APIRouter, FastAPI
-    from simple_module_core.events import EventBus
-    from simple_module_core.permissions import PermissionRegistry
-    from simple_module_core.public_routes import PublicRouteRegistry
+    from simple_module_core.access.permissions import PermissionRegistry
+    from simple_module_core.eventing.events import EventBus
+    from simple_module_core.web.public_routes import PublicRouteRegistry
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +59,7 @@ class BillingModule(ModuleBase):
         return {c.LOCALE_NAMESPACE: base}
 
     def register_settings(self, app: FastAPI) -> None:
-        from simple_module_core.module_settings import register_module_settings
+        from simple_module_core.settings.module_settings import register_module_settings
 
         from sm_billing.core import crypto
         from sm_billing.core.services import BillingServices

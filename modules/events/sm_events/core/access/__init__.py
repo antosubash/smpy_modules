@@ -39,15 +39,15 @@ from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, Request
 from sharing.core.policy import share_exists_for
-from simple_module_core.permission_denied import PermissionDenied
-from simple_module_core.resources import (
+from simple_module_core.access.permission_denied import PermissionDenied
+from simple_module_core.access.resources import (
     ACTION_DELETE,
     ACTION_EDIT,
     ACTION_SHARE,
     ACTION_VIEW,
     ResourcePrincipal,
 )
-from simple_module_hosting.resource_deps import RequiresResource
+from simple_module_hosting.auth.resource_deps import RequiresResource
 from sqlalchemy import false, or_
 from sqlmodel import select
 

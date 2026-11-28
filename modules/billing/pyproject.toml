@@ -12,9 +12,9 @@ keywords = ["simple-module", "billing", "saas", "stripe", "subscriptions", "tena
 # first release carrying ``simple_module_tenants`` and its entitlements seam;
 # the floor is 0.0.36 like every other module here (#211).
 dependencies = [
-    "simple_module_core>=0.0.40,<0.1",  # floor: user_events.UserDeleted first shipped in 0.0.40
-    "simple_module_db>=0.0.36,<0.1",
-    "simple_module_hosting>=0.0.36,<0.1",
+    "simple_module_core>=0.0.50,<0.1",  # floor: framework area imports first shipped in 0.0.50
+    "simple_module_db>=0.0.50,<0.1",  # floor: framework area imports first shipped in 0.0.50
+    "simple_module_hosting>=0.0.50,<0.1",  # floor: framework area imports first shipped in 0.0.50
     "simple_module_inertia>=0.0.36,<0.1",
     "simple_module_settings>=0.0.44,<0.1",  # floor: settings.core and settings.module_settings paths first shipped in 0.0.44
     "simple_module_tenants>=0.0.44,<0.1",  # floor: tenants.core, tenants.resolution and tenants.web paths first shipped in 0.0.44

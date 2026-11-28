@@ -14,9 +14,9 @@ import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request, Response
-from simple_module_core.resources import ResourcePrincipal
-from simple_module_db.deps import get_db
-from simple_module_hosting.resource_deps import resource_principal
+from simple_module_core.access.resources import ResourcePrincipal
+from simple_module_db.engine.deps import get_db
+from simple_module_hosting.auth.resource_deps import resource_principal
 
 from sm_images.core.access import ImageCollectionView
 from sm_images.web.endpoints.deps import require_view

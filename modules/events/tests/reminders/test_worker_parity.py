@@ -1,17 +1,15 @@
-"""The gate: the worker's principal never grants more than a request principal would.
-
-Walked over users x calendars x event states. Where the two differ it is the worker that holds
-less, and only for a right a worker cannot read (the membership role, upstream #1005)."""
+"""Worker and request access agree, including tenant-role-only accounts."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 from simple_module_core.resources import ResourcePrincipal
 from simple_module_hosting.permissions import resolve_principal_permissions
 from sm_events.core.access.events import visible_events
-from sm_events.core.access.offline import OfflineUser, offline_accounts
+from sm_events.core.access.offline import offline_accounts
 from sm_events.models import Event
 from sm_events.reminders import worker_app
 from sm_events.reminders.runtime import web_runtime
@@ -31,17 +29,18 @@ USERS_ALL = {
     "off": ("off@example.com", "Off", False),
 }
 ROLES_ALL = {**ROLES, "tr": (), "idp": None, "off": ("viewer",)}
-EQUAL = {"o", "sv", "se", "v", "m", "e", "x"}
-"""Users whose roles already give everything the membership role gives."""
-NARROWER = {"a", "tr"}
-"""Users the request principal holds more for: the right comes only from the membership role."""
 
 
 @pytest.fixture
 async def host(monkeypatch):
-    app, state = await build_app()
+    app, state = await build_app(multi=True)
     app.state.user_directory = Directory(dict(USERS_ALL), dict(ROLES_ALL))
     app.state.sm.permissions.map_role(MEMBER_ROLE, ["events.view"])
+
+    async def members(db, tenant_id, ids):
+        return set(ids) & set(USERS_ALL) if tenant_id == "default" else set()
+
+    app.state.tenant_members = members
     monkeypatch.setattr(worker_app, "_settings", lambda: object())
     monkeypatch.setattr(worker_app, "_create_app", lambda s: app)
     monkeypatch.setattr(worker_app, "_db_factory", lambda: state.session_factory)
@@ -82,7 +81,7 @@ async def _request_principal(app, user_id: str) -> ResourcePrincipal:
     request = Request({"type": "http", "app": app, "headers": [], "method": "GET", "path": "/"})
     held = await resolve_principal_permissions(
         request,
-        OfflineUser(id=user_id, roles=roles, tenant_id="default"),
+        SimpleNamespace(id=user_id, roles=roles, tenant_id="default"),
         app.state.sm.permissions,
     )
     return ResourcePrincipal(user_id=user_id, permissions=frozenset(held))
@@ -105,7 +104,7 @@ async def test_worker_runtime_parity(host):
     for user_id in USERS_ALL:
         account = accounts.get(user_id)
         if account is None:  # nothing established: nothing granted
-            assert user_id in {"idp", "off"}, user_id
+            assert user_id == "off", user_id
             continue
         theirs = await _request_principal(app, user_id)
         worker = account.principal
@@ -115,14 +114,8 @@ async def test_worker_runtime_parity(host):
                 await _seen(db, worker, unpublished=unpublished),
                 await _seen(db, theirs, unpublished=unpublished),
             )
-            assert got <= want, (user_id, unpublished)
-            if user_id in EQUAL:
-                assert got == want, (user_id, unpublished)
-        if user_id in EQUAL:
-            assert worker.permissions == theirs.permissions, user_id
-        if user_id in NARROWER:
-            assert worker.permissions < theirs.permissions, user_id  # the documented limit
-            assert not worker.has("events.view")  # so ``eligible`` says no_view
+            assert got == want, (user_id, unpublished)
+        assert worker.permissions == theirs.permissions, user_id
 
 
 async def test_the_runtime_resolves_the_same_principals(host):
@@ -132,15 +125,16 @@ async def test_the_runtime_resolves_the_same_principals(host):
     web = await web_runtime(app).recipients(db, tenant_id="default", user_ids=list(USERS_ALL))
     headless = await runtime.recipients(db, tenant_id="default", user_ids=list(USERS_ALL))
     assert {u: r.principal for u, r in headless.items()} == {u: r.principal for u, r in web.items()}
-    assert set(headless) == set(USERS_ALL) - {"idp", "off"}
+    assert set(headless) == set(USERS_ALL) - {"off"}
 
 
 async def test_nothing_is_granted_that_cannot_be_established(host):
-    """Unknown roles, an inactive account, an unknown id, a missing registry: all absent."""
+    """Tenant roles resolve even without IdP roles; inactive/unknown accounts stay absent."""
     app, db = host
     runtime = await worker_app.worker_runtime(db)
     got = await runtime.recipients(db, tenant_id="default", user_ids=["idp", "off", "ghost", "tr"])
-    assert set(got) == {"tr"} and "events.view" not in got["tr"].principal.permissions
+    assert set(got) == {"tr", "idp"}
+    assert all(r.principal.has("events.view") for r in got.values())
     app.state.sm.permissions = None
     assert await runtime.recipients(db, tenant_id="default", user_ids=["v"]) == {}
 

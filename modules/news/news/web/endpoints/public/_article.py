@@ -23,7 +23,7 @@ import json
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import RedirectResponse
 from simple_module_db import get_db
-from simple_module_hosting.inertia_deps import InertiaDep
+from simple_module_hosting.frontend.inertia_deps import InertiaDep
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from news.content import redirects, service

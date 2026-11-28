@@ -43,7 +43,7 @@ from sm_events.core.constants import PACKAGE
 from sm_events.core.errors_subscriptions import SecretUnreadable
 
 if TYPE_CHECKING:
-    from simple_module_hosting.bootstrap_settings import BootstrapSettings
+    from simple_module_hosting.config.bootstrap_settings import BootstrapSettings
 
 logger = logging.getLogger(__name__)
 
@@ -93,7 +93,7 @@ def _dotenv_secret() -> str:
     process, CLIs and workers. Its default is a placeholder, so only a value
     actually supplied counts.
     """
-    from simple_module_hosting.bootstrap_settings import BootstrapSettings
+    from simple_module_hosting.config.bootstrap_settings import BootstrapSettings
 
     return explicit_secret(BootstrapSettings())
 
@@ -118,7 +118,7 @@ def previous_secrets() -> tuple[str, ...]:
 
 @lru_cache(maxsize=1)
 def _dotenv_previous() -> str:
-    from simple_module_core.dotenv import find_env_file, parse_dotenv
+    from simple_module_core.settings.dotenv import find_env_file, parse_dotenv
 
     return parse_dotenv(find_env_file()).get(PREVIOUS_ENV, "")
 

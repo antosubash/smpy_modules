@@ -21,7 +21,7 @@ from typing import Any, Final
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import SettingsConfigDict
-from simple_module_core.settings_base import DbBackedSettings
+from simple_module_core.settings.settings_base import DbBackedSettings
 
 from sm_records.core import constants
 from sm_records.core.settings.settings_checks import (

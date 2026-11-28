@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from simple_module_db.types import AwareDateTime
+from simple_module_db.models.types import AwareDateTime
 from sqlalchemy import BigInteger
 from sqlmodel import Field
 

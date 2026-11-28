@@ -49,10 +49,8 @@ def test_private_feed_wired_by_startup(booted_host, monkeypatch):  # noqa: F811
         assert refused.json() == {"detail": "Not found", "code": "not_found"}
         assert refused.headers["cache-control"] == "no-store"
         assert "etag" not in refused.headers
-        # The route sends ``no-referrer`` (its own tests pin that), but the framework's
-        # SecurityHeadersMiddleware replaces ``Referrer-Policy`` on every response, so a real
-        # host answers its own value. Pinned so a framework change either way is noticed.
-        assert refused.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+        # Framework security headers preserve the route's stricter token privacy policy.
+        assert refused.headers["referrer-policy"] == "no-referrer"
     assert got["head"].status_code == 404 and got["head"].content == b""
 
 

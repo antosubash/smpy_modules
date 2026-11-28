@@ -6,7 +6,7 @@ module still registers them, from ``register_menu_items``.
 
 from __future__ import annotations
 
-from simple_module_core.menu import MenuItem
+from simple_module_core.web.menu import MenuItem
 
 from news.core import constants
 

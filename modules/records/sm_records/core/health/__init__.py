@@ -81,7 +81,7 @@ import logging
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from simple_module_core.health import HealthCheck, HealthCheckResult, HealthStatus
+from simple_module_core.web.health import HealthCheck, HealthCheckResult, HealthStatus
 from sqlalchemy import select
 
 from sm_records.core.constants import REINDEX_ALL

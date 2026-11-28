@@ -1,24 +1,34 @@
-"""How fresh a reminder's access check can be: the bound the docs state.
-
-A reminder's recipient is checked at send time through the worker's headless app. The framework's
-direct-grant source caches per user for ``GRANTS_TTL_SECONDS`` and the worker has no invalidation
-(only a request in the web process clears its own app's cache), so a direct ``events.*`` grant
-revoked elsewhere can still allow a reminder for that long. Role changes are replayed from the
-permissions module once per tick. ``docs/reminders.md`` says both; this pins the constant so a
-framework change is noticed and the doc revisited."""
-
-from __future__ import annotations
+"""Worker principals use fresh session grants instead of cached HTTP grant sources."""
 
 from pathlib import Path
 
-from permissions.grants import source
+from sm_events.reminders.runtime import web_runtime
 
-DOC = (Path(__file__).resolve().parents[2] / "docs" / "reminders.md").read_text(encoding="utf-8")
-
-
-def test_the_direct_grant_cache_is_thirty_seconds():
-    assert source.GRANTS_TTL_SECONDS == 30, "the framework changed the bound: update reminders.md"
+from tests.support.tokens import install_directory
 
 
-def test_the_doc_states_the_bound_in_words():
-    assert "up to 30 s" in DOC and "one tick" in DOC
+async def test_session_grants_are_read_on_every_lookup(events_app):
+    app, state = events_app
+    install_directory(app)
+    grants = {"events.view"}
+
+    async def cached_http(request, user):
+        raise AssertionError("a worker must use the session grant source")
+
+    async def live_session(db, user):
+        return grants if user.id == "a" else set()
+
+    app.state.sm.permissions.add_grant_source(cached_http, session_source=live_session)
+    async with state.session_factory() as db:
+        runtime = web_runtime(app)
+        first = await runtime.recipients(db, tenant_id="default", user_ids=["a"])
+        assert first["a"].principal.has("events.view")
+        grants.clear()
+        second = await runtime.recipients(db, tenant_id="default", user_ids=["a"])
+        assert not second["a"].principal.has("events.view")
+
+
+def test_the_doc_states_the_fresh_session_lookup():
+    doc = (Path(__file__).resolve().parents[2] / "docs" / "reminders.md").read_text()
+    assert "read fresh through `principal_for`" in doc
+    assert "without the request's" in doc

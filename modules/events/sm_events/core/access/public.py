@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from simple_module_core.resources import ResourcePrincipal
+from simple_module_core.access.resources import ResourcePrincipal
 
 from sm_events.core.access import visible_calendars
 from sm_events.core.access.events import visible_events

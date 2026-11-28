@@ -11,7 +11,7 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
-from simple_module_core.mail import MailSender
+from simple_module_core.mailer.mail import MailSender
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_records.core.settings import RecordsSettings

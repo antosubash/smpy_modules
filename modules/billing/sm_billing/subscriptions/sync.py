@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from simple_module_db import mark_written
-from simple_module_db.tenancy import DEFAULT_TENANT_ID
+from simple_module_db.scoping.tenancy import DEFAULT_TENANT_ID
 from sqlalchemy import select
 
 from sm_billing.core import subjects

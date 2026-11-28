@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import Depends, HTTPException, Request
-from simple_module_hosting.permissions import PermissionDenied, ensure_resolved_permissions
+from simple_module_hosting.auth.permissions import PermissionDenied, ensure_resolved_permissions
 
 from pagebuilder.core.permissions import PERM_EDIT, may_read
 from pagebuilder.web.csrf import verify_csrf_if_configured

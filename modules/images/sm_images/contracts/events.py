@@ -1,4 +1,4 @@
-"""Domain events other modules can subscribe to (bus: ``simple_module_core.events``).
+"""Domain events other modules can subscribe to (bus: ``simple_module_core.eventing.events``).
 
 Published after the commit (:mod:`sm_images.core.events`), inside the tenant they
 describe, and carrying identifiers only. Every event names its ``tenant_id``
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from simple_module_core.events import Event
+from simple_module_core.eventing.events import Event
 
 __all__ = [
     "CollectionDeleted",

@@ -11,8 +11,12 @@ from collections.abc import Collection
 from typing import Any
 
 from fastapi import Request
-from simple_module_core.tenancy import tenant_member_ids
-from simple_module_core.user_directory import DirectoryUser, NullUserDirectory, get_user_directory
+from simple_module_core.access.tenancy import tenant_member_ids
+from simple_module_core.access.user_directory import (
+    DirectoryUser,
+    NullUserDirectory,
+    get_user_directory,
+)
 
 from sm_events.core import constants
 from sm_events.core.errors import ServiceUnavailable

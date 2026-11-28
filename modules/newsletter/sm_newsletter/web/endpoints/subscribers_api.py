@@ -12,8 +12,8 @@ import re
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Request
-from simple_module_db.deps import get_db
-from simple_module_hosting.permissions import RequiresPermission
+from simple_module_db.engine.deps import get_db
+from simple_module_hosting.auth.permissions import RequiresPermission
 from sm_records.contracts.newsletter import caller_roles
 from sm_records.contracts.newsletter_admin import subscriber_admin_url
 from sqlalchemy.ext.asyncio import AsyncSession

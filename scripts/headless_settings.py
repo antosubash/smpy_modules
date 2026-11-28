@@ -20,8 +20,8 @@ it and writes nothing.
 from __future__ import annotations
 
 from simple_module_hosting import Settings, merge_host_settings
-from simple_module_hosting._preapp_config import load_host_overrides
-from simple_module_hosting.bootstrap_settings import BootstrapSettings
+from simple_module_hosting.config._preapp_config import load_host_overrides
+from simple_module_hosting.config.bootstrap_settings import BootstrapSettings
 
 SECRET_KEY_FIELD = "secret_key"  # noqa: S105 - a settings field name, not a secret
 NO_KEY_MESSAGE = (

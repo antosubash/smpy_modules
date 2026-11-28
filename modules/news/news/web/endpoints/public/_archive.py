@@ -17,7 +17,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from fastapi import Request, Response
-from simple_module_hosting.inertia_deps import InertiaDep
+from simple_module_hosting.frontend.inertia_deps import InertiaDep
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from news.content import service

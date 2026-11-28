@@ -23,7 +23,7 @@ from datetime import datetime
 from itertools import groupby
 
 from simple_module_db import finalize_session
-from simple_module_db.tenancy import all_tenants as framework_all_tenants
+from simple_module_db.scoping.tenancy import all_tenants as framework_all_tenants
 from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 

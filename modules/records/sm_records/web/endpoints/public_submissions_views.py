@@ -25,7 +25,7 @@ from __future__ import annotations
 from typing import Final
 
 from fastapi import APIRouter, Query, Request, Response
-from simple_module_hosting.inertia_deps import InertiaDep
+from simple_module_hosting.frontend.inertia_deps import InertiaDep
 
 from sm_records.core import constants
 from sm_records.public_submissions import links, strings

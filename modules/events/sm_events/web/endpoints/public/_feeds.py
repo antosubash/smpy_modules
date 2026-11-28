@@ -25,8 +25,8 @@ from datetime import UTC, datetime
 
 import icalendar
 from fastapi import APIRouter, Depends, Request, Response
-from simple_module_core.resources import ResourcePrincipal
-from simple_module_db.deps import get_db
+from simple_module_core.access.resources import ResourcePrincipal
+from simple_module_db.engine.deps import get_db
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_events.calendar.plugins.extension_types import SourceViewer

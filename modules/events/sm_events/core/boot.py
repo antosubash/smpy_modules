@@ -25,8 +25,8 @@ import re
 
 from fastapi import FastAPI
 from fastapi.routing import iter_route_contexts
-from simple_module_core.app_state import get_public_routes, get_rate_limit_rules
-from simple_module_core.rate_limit import RateLimitRule
+from simple_module_core.modules.app_state import get_public_routes, get_rate_limit_rules
+from simple_module_core.web.rate_limit import RateLimitRule
 
 from sm_events.core import constants, locales, public_prefix, tenancy
 from sm_events.core.settings import EventsSettings

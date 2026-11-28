@@ -39,14 +39,14 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any, Final
 
-from simple_module_core.events import Event
-from simple_module_core.mail import (
+from simple_module_core.eventing.events import Event
+from simple_module_core.mailer.mail import (
     MailSender,
     mail_transport_installed,
     resolve_mail_sender,
 )
 from simple_module_db import RequestSession
-from simple_module_db.callbacks import register_on_commit
+from simple_module_db.engine.callbacks import register_on_commit
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from sm_records.core import constants, events

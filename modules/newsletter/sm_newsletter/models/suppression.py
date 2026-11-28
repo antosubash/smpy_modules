@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from simple_module_db.mixins import MultiTenantMixin
+from simple_module_db.models.mixins import MultiTenantMixin
 from sqlalchemy import Index, UniqueConstraint
 from sqlmodel import Field
 

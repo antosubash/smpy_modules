@@ -6,7 +6,7 @@ import asyncio
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from simple_module_hosting.permissions import RequiresPermission
+from simple_module_hosting.auth.permissions import RequiresPermission
 
 from sm_ai.contracts.schemas import (
     AiModelsResult,

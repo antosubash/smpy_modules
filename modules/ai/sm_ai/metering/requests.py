@@ -160,7 +160,7 @@ def _own_factory() -> Any:
     """This process's factory on the host database (rebuilt in a forked child)."""
     global _engine
     from simple_module_db import init_db
-    from simple_module_hosting.bootstrap_settings import BootstrapSettings
+    from simple_module_hosting.config.bootstrap_settings import BootstrapSettings
     from sqlalchemy.pool import NullPool
 
     url = BootstrapSettings().database_url
