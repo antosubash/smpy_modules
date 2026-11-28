@@ -13,8 +13,6 @@ from __future__ import annotations
 
 import asyncio
 import importlib
-import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -26,26 +24,9 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "host"))
 
 
-@pytest.fixture(scope="module")
-def migrated_url(tmp_path_factory) -> str:
-    """One migrated database for the module: the upgrade is ~6 s, not a per-test cost."""
-    url = f"sqlite+aiosqlite:///{tmp_path_factory.mktemp('locale') / 'host.db'}"
-    env = {**os.environ, "SM_DATABASE_URL": url}
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "-c", "host/alembic.ini", "upgrade", "heads"],
-        cwd=REPO,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, result.stderr[-2000:]
-    return url
-
-
 @pytest.fixture
-def host_app(migrated_url, monkeypatch):
-    url = migrated_url
+def host_app(migrated_db, monkeypatch):
+    url = f"sqlite+aiosqlite:///{migrated_db}"
     monkeypatch.setenv("SM_DATABASE_URL", url)
     monkeypatch.setenv("SM_I18N_SUPPORTED_LOCALES", '["en","de"]')
     # An admin, so the first-run wizard is complete and SetupMiddleware does
