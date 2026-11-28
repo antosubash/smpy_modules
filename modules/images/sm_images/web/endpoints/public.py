@@ -50,6 +50,14 @@ from sm_images.web.serving import cache, respond
 _NO_STORE = "no-store"
 ANONYMOUS = ResourcePrincipal(user_id=None)
 
+# Public rendition, display and original byte routes (#458): a gallery page
+# loads many thumbnails in one view, so byte reads get their own per-IP budget
+# instead of spending the host's ``rate_limit_public``.
+PUBLIC_BYTES_PATTERN = (
+    rf"^{constants.PUBLIC_API_PREFIX}c/[^/]+/images/[^/]+/(?:r/[^/]+|display|original)$"
+)
+PUBLIC_BYTES_RATE = "600/minute"
+
 
 class PublicRoute(APIRoute):
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:

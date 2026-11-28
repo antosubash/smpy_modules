@@ -450,6 +450,7 @@ name the module they affect.
 
 ### Fixed
 
+- **images, newsletter: public image byte routes use their own per-IP rate limit** (#458). Public image renditions, display copies, and originals (`/api/images/public/c/{slug}/images/{id}/r/{size}`, `…/display`, `…/original`) and the newsletter brand logo (`/newsletter/brand/logo`) now carry a dedicated `600/minute` per-IP rate instead of spending the host's `rate_limit_public` budget, while collection pages and JSON APIs keep the host rate.
 - **events: German public pages no longer log a React `use()` error** (#489). `PageLocale` keeps a stable `<Suspense>`/`use()` path across cold and cached renders and starts preloading the document's language chunk earlier at module load.
 - **records, events: public registration and website submission forms speak the page's language** (#488). `RegistrationPanel` and `RecordFormRender` wrap their public form tree in records' `<PageLocale>` provider so form labels, validation errors, and confirmation text follow the page's content locale instead of the visitor's console language cookie.
 - **analytics: reuse host configuration and support skipped pages** (#483, #477).

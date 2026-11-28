@@ -83,6 +83,12 @@ it, and an edit share does not either. A refused request is a 403.
 The public twin answers as the anonymous surface for everyone, so a protected
 original is a 403 there even for its owner.
 
+Public image byte routes (`/api/images/public/c/{slug}/images/{id}/r/{size}`,
+`…/display`, `…/original`) carry their own per-IP rate limit (600/minute,
+`GET`/`HEAD`) so loading a gallery page of thumbnails does not exhaust the
+host's `rate_limit_public` budget. Collection pages and JSON APIs keep the host
+rate.
+
 ### Withheld images
 
 A display mutator (the `anonymize` step, or a plugin's) must have finished

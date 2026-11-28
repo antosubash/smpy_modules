@@ -28,8 +28,10 @@ _VERSION = importlib.metadata.version(constants.DISTRIBUTION)
 _UNSUBSCRIBE_RATES = {"GET": "60/minute", "POST": "300/minute"}
 # The open pixel and the click redirect, per IP, GET only (T11): image proxies
 # fetch pixels from shared egress IPs right after a send, and a refused click
-# breaks a reader's navigation.
+# breaks a reader's navigation. The system brand logo (#458) is fetched by the
+# same image proxies alongside the pixel.
 _TRACKING_RATES = {constants.OPEN_PREFIX: "600/minute", constants.CLICK_PREFIX: "300/minute"}
+_BRAND_LOGO_RATE = "600/minute"
 
 
 class NewsletterModule(ModuleBase):
@@ -105,19 +107,25 @@ class NewsletterModule(ModuleBase):
         registry.add_many(menu_items())
 
     def register_public_routes(self, registry: PublicRouteRegistry) -> None:
-        """The email logo (C8): anonymous, ``GET`` only, at a fixed path. The
-        unsubscribe links (S9): anonymous ``GET`` and ``POST``, each method with
-        its own anonymous rate, which replaces the host's ``rate_limit_public``
-        (120/minute by default) - that one would cap the POST below its 300.
-        The open pixel and click redirect (T11): anonymous ``GET``, likewise."""
-        registry.add_exact(constants.BRAND_LOGO_PATH, methods={"GET"})
+        """The email logo (C8, #458): anonymous, ``GET`` only, at a fixed path
+        with its own per-IP rate matching the open pixel so email image proxies
+        do not spend ``rate_limit_public``. The unsubscribe links (S9):
+        anonymous ``GET`` and ``POST``, each method with its own anonymous
+        rate, which replaces the host's ``rate_limit_public`` (120/minute by
+        default) - that one would cap the POST below its 300. The open pixel
+        and click redirect (T11): anonymous ``GET``, likewise."""
+        registry.add_exact(constants.BRAND_LOGO_PATH, methods={"GET"}, rate=_BRAND_LOGO_RATE)
         for method, rate in _UNSUBSCRIBE_RATES.items():
             registry.add_prefix(constants.UNSUBSCRIBE_PREFIX, methods={method}, rate=rate)
         for prefix, rate in _TRACKING_RATES.items():
             registry.add_prefix(prefix, methods={"GET"}, rate=rate)
 
     def register_rate_limits(self, registry: RateLimitRegistry) -> None:
-        """The same per-IP rates for every caller, signed in or not (S9, T11)."""
+        """The same per-IP rates for every caller, signed in or not (S9, T11, #458)."""
+        registry.add_exact(
+            constants.BRAND_LOGO_PATH,
+            RateLimitRule(_BRAND_LOGO_RATE, key="ip", methods=frozenset({"GET"})),
+        )
         for method, rate in _UNSUBSCRIBE_RATES.items():
             registry.add_prefix(
                 constants.UNSUBSCRIBE_PREFIX,
