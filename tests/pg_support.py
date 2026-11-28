@@ -1,10 +1,10 @@
 """Point a module's test suite at Postgres instead of in-memory SQLite.
 
 Every suite in this repo builds its own database: ``sqlite+aiosqlite:///:memory:``
-on a ``StaticPool``, created with ``metadata.create_all`` and thrown away when
-the test ends. That is still the default, so ``pytest`` with no environment set
-behaves exactly as it always has and CI's SQLite jobs are untouched by this
-module's existence. Setting
+on a ``StaticPool``, cloned from a cached ``metadata.create_all`` template and
+thrown away when the test ends. That is still the default, so ``pytest`` with
+no environment set behaves exactly as it always has and CI's SQLite jobs are
+untouched by this module's existence. Setting
 
 .. code-block:: console
 
@@ -127,6 +127,9 @@ question in the repo."""
 #: mid-session.
 _schema_ready: set[int] = set()
 
+# Only bytes survive a test's event loop; every clone has its own connection.
+_sqlite_templates: dict[tuple[MetaData, ...], bytes] = {}
+
 #: Whether the *next* :func:`make_db_state` in this test should empty the
 #: database. Armed once per test by :func:`arm_reset`.
 _reset_pending = True
@@ -173,12 +176,29 @@ async def _truncate_all(conn: Any) -> None:
     await conn.execute(text(f"TRUNCATE {', '.join(names)} RESTART IDENTITY CASCADE"))
 
 
+async def _memory_schema(state: Any, metadatas: tuple[MetaData, ...]) -> None:
+    """Build once, then restore SQLite pages on each new aiosqlite worker thread."""
+    template = _sqlite_templates.get(metadatas)
+    async with state.engine.begin() as conn:
+        if template is not None:
+            driver = (await conn.get_raw_connection()).driver_connection
+            # aiosqlite exposes neither method; _execute keeps sqlite3 on its owner thread.
+            await driver._execute(driver._conn.deserialize, template)
+            return
+        for metadata in metadatas:
+            await conn.run_sync(metadata.create_all)
+    if any(metadata.tables for metadata in metadatas):
+        async with state.engine.connect() as conn:
+            driver = (await conn.get_raw_connection()).driver_connection
+            _sqlite_templates[metadatas] = await driver._execute(driver._conn.serialize)
+
+
 async def make_db_state(*metadatas: MetaData, file: Path | None = None) -> Any:
     """A ``DatabaseState`` holding ``metadatas``' tables and no rows.
 
-    The one call every database fixture in the repo makes. On SQLite it is
-    byte-for-byte what those fixtures did inline before: ``StaticPool``, so
-    every session in a test talks to the same ``:memory:`` database.
+    The one call every database fixture in the repo makes. On SQLite a cached
+    schema is cloned into a fresh ``StaticPool`` database, so every session in
+    a test talks to the same ``:memory:`` database, independent of other tests.
 
     **``file`` is for a test that races transactions (#209).** ``StaticPool``
     serves every session the *same* connection, so two "concurrent" sessions
@@ -195,6 +215,9 @@ async def make_db_state(*metadatas: MetaData, file: Path | None = None) -> Any:
         else:
             state = init_db(SQLITE_URL, poolclass=StaticPool)
         register_listeners(state)
+        if file is None:
+            await _memory_schema(state, metadatas)
+            return state
         async with state.engine.begin() as conn:
             for metadata in metadatas:
                 await conn.run_sync(metadata.create_all)

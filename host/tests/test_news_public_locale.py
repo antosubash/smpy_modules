@@ -44,9 +44,8 @@ def _run(args: list[str], url: str, **env: str) -> None:
 
 
 @pytest.fixture
-def host_app(tmp_path, monkeypatch):
-    url = f"sqlite+aiosqlite:///{tmp_path / 'host.db'}"
-    _run([sys.executable, "-m", "alembic", "-c", "host/alembic.ini", "upgrade", "heads"], url)
+def host_app(migrated_db, monkeypatch):
+    url = f"sqlite+aiosqlite:///{migrated_db}"
     _run(
         [
             sys.executable,

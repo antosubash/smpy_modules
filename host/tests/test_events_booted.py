@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -20,21 +18,12 @@ import records_collections  # noqa: E402, F401
 
 
 @pytest.fixture
-def booted_host(tmp_path, monkeypatch):
+def booted_host(migrated_db, monkeypatch):
     """The host's own ``main:app`` against a migrated database of its own (what
     ``test_host_boots.booted_host`` does; not shared, so neither test imports the other)."""
     import importlib
 
-    url = f"sqlite+aiosqlite:///{tmp_path / 'host.db'}"
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "-c", "host/alembic.ini", "upgrade", "heads"],
-        cwd=REPO,
-        env={**os.environ, "SM_DATABASE_URL": url},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, result.stderr[-2000:]
+    url = f"sqlite+aiosqlite:///{migrated_db}"
     monkeypatch.setenv("SM_DATABASE_URL", url)
     sys.modules.pop("main", None)
     try:
