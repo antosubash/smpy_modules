@@ -91,12 +91,12 @@ test.describe('Billing admin', () => {
       if (message.type() === 'error') errors.push(message.text());
     });
     const secrets = {
-      stripe_secret_key: 'sk_test_generic_settings_e2e',
-      stripe_webhook_secret: 'whsec_generic_settings_e2e',
+      'Stripe secret key': 'sk_test_generic_settings_e2e',
+      'Stripe webhook secret': 'whsec_generic_settings_e2e',
     };
 
     await page.goto('/admin/settings/');
-    await page.getByRole('button', { name: /sm_billing/ }).click();
+    await page.getByRole('button', { name: /^Sm billing\b/ }).click();
     for (const [name, value] of Object.entries(secrets)) {
       const field = page.getByLabel(name, { exact: true });
       const editor = page.locator('fieldset').filter({ has: field });
@@ -116,7 +116,7 @@ test.describe('Billing admin', () => {
     for (const value of Object.values(secrets)) expect(body).not.toContain(value);
 
     await page.reload();
-    await page.getByRole('button', { name: /sm_billing/ }).click();
+    await page.getByRole('button', { name: /^Sm billing\b/ }).click();
     for (const name of Object.keys(secrets)) {
       await expect(page.getByLabel(name, { exact: true })).toHaveAttribute('type', 'password');
     }
