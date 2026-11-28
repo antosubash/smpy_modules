@@ -12,7 +12,7 @@ each with docs in `modules/<name>/docs/`: **ai**, **analytics**, **billing**,
 **events**, **images**, **news**, **newsletter**, **pagebuilder**, **records**.
 
 New code must run on **Python 3.12** (the `requires-python` floor) and **3.14**
-(the Docker runtime); CI tests both. Run Python entry points (`scripts/*.py`,
+(the Docker runtime); CI tests 3.14. Run Python entry points (`scripts/*.py`,
 `make dev-api`, and alembic as `uv run --project host alembic -c host/alembic.ini
 ...`, which is what `make migrate`, `migration` and `downgrade` run) from the repo root:
 `host/alembic.ini` resolves `script_location` relative to itself and `dev-api`
@@ -44,13 +44,13 @@ Tests: `make test-py`, `make test-js`, `make e2e-bundle` (serial) or
 `make e2e-parallel` (three local shards). CI (`.github/workflows/ci.yml`):
 `Changed files` gates heavy jobs on documentation-only PRs; repository checks
 always run. `Lint (ruff)` (ruff + basedpyright), `Lint (biome)`,
-`Host tests (pytest, <version>)` (3.12, 3.14),
-`Postgres (<version>, <bucket>)` (3.12/3.14 × records, events,
-images-newsletter, core; core on 3.12 also runs migrations and records perf smoke),
+`Host tests (pytest)` (3.14),
+`Postgres (<bucket>)` (3.14 × records-1, records-2, events-1, events-2,
+images, newsletter, core; core also runs migrations and records perf smoke),
 `Frontend build (tsc + vite)`, `Frontend unit tests (vitest)`,
 `Docker image (build + boot)`, `Background tasks (Redis + Celery worker)`,
 `Repo checks (metadata, readmes, strings, file size)` (the lint scripts plus
-`pytest scripts/tests`), four `E2E shard` jobs merged into `E2E (Playwright)`,
+`pytest scripts/tests`), six `E2E shard` jobs merged into `E2E (Playwright)`,
 and the opt-in `E2E (multi-tenant)`, `E2E (billing per user)` and
 `E2E (newsletter)`. Also: `framework-latest.yml` (nightly, every module against
 the newest framework in range; red means the next bump needs work),

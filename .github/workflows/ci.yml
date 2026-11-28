@@ -41,12 +41,11 @@ concurrency:
 permissions:
   contents: read
 
-# PYTHON_VERSION is what every job but `host-tests` and `postgres` runs; those use a
-# matrix of 3.12 (the floor every module declares) and 3.14 (what the
-# Dockerfile's runtime stage ships), #359. NODE_VERSION is the Dockerfile's
+# PYTHON_VERSION matches the Dockerfile's runtime stage. NODE_VERSION is its
 # `ui` stage major (node:26.x); keep the two, and release.yml's copy, together.
 env:
-  PYTHON_VERSION: "3.12"
+  PYTHON_VERSION: "3.14"
+  UV_PYTHON: "3.14"
   NODE_VERSION: "26"
   UV_VERSION: "0.13.4"
 
@@ -132,21 +131,12 @@ jobs:
       - name: Pyright (basic)
         run: uv run --no-sync basedpyright
 
-  # 3.12 is the `requires-python` floor; 3.14 is the interpreter the demo
-  # image runs (#359). UV_PYTHON makes every uv command below use the leg's
-  # interpreter instead of .python-version's.
+  # UV_PYTHON makes uv use the Docker runtime's interpreter, overriding .python-version.
   host-tests:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
-    name: Host tests (pytest, ${{ matrix.python-version }})
+    name: Host tests (pytest)
     runs-on: ubuntu-latest
-    strategy:
-      # One version failing must not hide whether the other passes.
-      fail-fast: false
-      matrix:
-        python-version: ["3.12", "3.14"]
-    env:
-      UV_PYTHON: ${{ matrix.python-version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -155,10 +145,10 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
-          cache-suffix: py${{ matrix.python-version }}
+          cache-suffix: py3.14
 
       - name: Set up Python
-        run: uv python install ${{ matrix.python-version }}
+        run: uv python install ${{ env.PYTHON_VERSION }}
 
       - name: Sync workspace (all packages, with dev extras)
         run: uv sync --locked --all-packages --all-extras --no-extra anonymize
@@ -169,17 +159,14 @@ jobs:
   postgres:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
-    name: Postgres (${{ matrix.python-version }}, ${{ matrix.bucket }})
+    name: Postgres (${{ matrix.bucket }})
     runs-on: ubuntu-latest
-    # Separate slow suites; core on 3.12 also runs migrations and perf smoke.
+    # Split the slowest suites; core also runs migrations and perf smoke.
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.12", "3.14"]
-        bucket: ["records", "events", "images-newsletter", "core"]
-    env:
-      UV_PYTHON: ${{ matrix.python-version }}
+        bucket: ["records-1", "records-2", "events-1", "events-2", "images", "newsletter", "core"]
     services:
       # `postgres:16` is what postgres-2026-09-21.md verified against
       # (16.13). POSTGRES_DB pre-creates the database the migration round
@@ -209,14 +196,14 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
-          cache-suffix: py${{ matrix.python-version }}
+          cache-suffix: py3.14
 
       - name: Set up Python
-        run: uv python install ${{ matrix.python-version }}
+        run: uv python install ${{ env.PYTHON_VERSION }}
 
       # The images module shells out to tippecanoe to build vector tiles.
       - name: Install tippecanoe
-        if: matrix.bucket == 'images-newsletter'
+        if: matrix.bucket == 'images'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tippecanoe
 
       - name: Sync workspace (all packages, with dev extras)
@@ -230,31 +217,31 @@ jobs:
       # was visible on SQLite, and `alembic check` alone (no downgrade) missed
       # the enum-leftover bug too.
       - name: Migrate up (heads)
-        if: matrix.bucket == 'core' && matrix.python-version == '3.12'
+        if: matrix.bucket == 'core'
         env:
           SM_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/ci
         run: uv run --no-sync --project host alembic -c host/alembic.ini upgrade heads
 
       - name: Alembic check (after upgrade)
-        if: matrix.bucket == 'core' && matrix.python-version == '3.12'
+        if: matrix.bucket == 'core'
         env:
           SM_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/ci
         run: uv run --no-sync --project host alembic -c host/alembic.ini check
 
       - name: Migrate down (base)
-        if: matrix.bucket == 'core' && matrix.python-version == '3.12'
+        if: matrix.bucket == 'core'
         env:
           SM_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/ci
         run: uv run --no-sync --project host alembic -c host/alembic.ini downgrade base
 
       - name: Migrate up again (heads)
-        if: matrix.bucket == 'core' && matrix.python-version == '3.12'
+        if: matrix.bucket == 'core'
         env:
           SM_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/ci
         run: uv run --no-sync --project host alembic -c host/alembic.ini upgrade heads
 
       - name: Alembic check (after round trip)
-        if: matrix.bucket == 'core' && matrix.python-version == '3.12'
+        if: matrix.bucket == 'core'
         env:
           SM_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/ci
         run: uv run --no-sync --project host alembic -c host/alembic.ini check
@@ -283,9 +270,8 @@ jobs:
           PGHOST: localhost
           PGUSER: postgres
           PGPASSWORD: postgres
-        run: |
-          modules=$(python3 scripts/ci_buckets.py --suite postgres "${{ matrix.bucket }}")
-          UV_NO_SYNC=1 scripts/pytest_modules_pg.sh $modules
+          UV_NO_SYNC: "1"
+        run: python3 scripts/ci_buckets.py --suite postgres --run "${{ matrix.bucket }}"
 
       # A short smoke, not the full study (which runs at N=20000): enough to
       # exercise the write, read, aggregate and i18n statement-count
@@ -295,7 +281,7 @@ jobs:
       # backend, never a hard-coded SQLite statement count, so the suite
       # needs no `-k` filter here.
       - name: Run pytest (records perf smoke, Postgres)
-        if: ${{ !cancelled() && matrix.bucket == 'core' && matrix.python-version == '3.12' }}
+        if: ${{ !cancelled() && matrix.bucket == 'core' }}
         env:
           RECORDS_PERF_N: 500
           RECORDS_PERF_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/ci_records_perf
@@ -451,14 +437,14 @@ jobs:
   # files in order. What sharding does require is that every spec file passes
   # without the others having run first, since a shard sees only its share.
   #
-  # Four shards keep the growing single-tenant suite's wall time down,
+  # Six shards keep the growing single-tenant suite's wall time down,
   # with one isolated host and database per runner.
   e2e-shard:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
     name: E2E shard ${{ matrix.shard }}/${{ strategy.job-total }}
     runs-on: ubuntu-latest
-    # A shard runs a quarter of the single-tenant suite. The budget
+    # A shard runs a sixth of the single-tenant suite. The budget
     # is set by the browser install's own 20-min cap (e2e-setup), which should
     # be what fires on a stalled apt mirror rather than this — the same
     # reasoning as `e2e-multi-tenant` below. Was 45 for the unsharded suite.
@@ -467,7 +453,7 @@ jobs:
       # Let every shard finish, so one failure does not hide another's.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     env:
       # The production bundle, served by uvicorn without --reload (#119).
       E2E_BUNDLE: "1"

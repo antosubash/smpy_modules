@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import os
+import shlex
+import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -11,7 +14,8 @@ REPO = Path(__file__).resolve().parents[1]
 EXPLICIT_BUCKETS = {
     "records": ["records"],
     "events": ["events"],
-    "images-newsletter": ["images", "newsletter"],
+    "images": ["images"],
+    "newsletter": ["newsletter"],
 }
 
 
@@ -31,12 +35,28 @@ def module_buckets(root: Path = REPO) -> dict[str, list[str]]:
     return buckets
 
 
+def postgres_bucket(bucket: str, root: Path = REPO) -> tuple[list[str], list[str]]:
+    """Resolve module names and optional module-relative pytest file arguments."""
+    buckets = module_buckets(root)
+    if bucket in buckets:
+        return buckets[bucket], []
+    module, _, half = bucket.rpartition("-")
+    if module in ("records", "events") and half in ("1", "2"):
+        module_root = root / "modules" / module
+        files = sorted(
+            path for path in (module_root / "tests").rglob("test_*.py") if path.is_file()
+        )
+        selected = [str(path.relative_to(module_root)) for path in files[int(half) - 1 :: 2]]
+        if not selected:
+            raise ValueError(f"No test files in bucket: {bucket}")
+        return [module], selected
+    raise ValueError(f"Unknown bucket: {bucket}")
+
+
 def is_docs_only(paths: Sequence[str]) -> bool:
     """Match the checkout-free changes job's documentation rule."""
     return bool(paths) and all(
-        path.endswith(".md")
-        or path.startswith(("docs/", ".agents/"))
-        or path == "CHANGELOG.md"
+        path.endswith(".md") or path.startswith(("docs/", ".agents/")) or path == "CHANGELOG.md"
         for path in paths
     )
 
@@ -46,20 +66,27 @@ def main(argv: Sequence[str] | None = None) -> None:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--suite", choices=["postgres"])
     mode.add_argument("--docs-only", action="store_true")
+    parser.add_argument("--run", action="store_true", help="Run the bucket's Postgres tests")
     parser.add_argument("bucket", nargs="?")
     args = parser.parse_args(argv)
     if args.docs_only:
-        if args.bucket:
-            parser.error("--docs-only does not accept a bucket")
+        if args.bucket or args.run:
+            parser.error("--docs-only does not accept a bucket or --run")
         print(str(is_docs_only(sys.stdin.read().splitlines())).lower())
         return
     try:
-        buckets = module_buckets()
-        if args.bucket not in buckets:
-            raise ValueError(f"Unknown bucket: {args.bucket}")
+        names, files = postgres_bucket(args.bucket or "", REPO)
     except ValueError as exc:
         parser.error(str(exc))
-    print(" ".join(buckets[args.bucket]))
+    if args.run:
+        env = os.environ.copy()
+        if files:
+            env["PYTEST_ADDOPTS"] = f"{env.get('PYTEST_ADDOPTS', '')} {shlex.join(files)}".strip()
+        result = subprocess.run(
+            [str(REPO / "scripts/pytest_modules_pg.sh"), *names], cwd=REPO, env=env, check=False
+        )
+        raise SystemExit(result.returncode)
+    print(" ".join(names))
 
 
 if __name__ == "__main__":

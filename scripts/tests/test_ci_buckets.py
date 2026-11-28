@@ -23,7 +23,51 @@ def test_buckets_partition_all_modules():
     assert set(names) == {path.name for path in (REPO / "modules").iterdir() if path.is_dir()}
     assert buckets["records"] == ["records"]
     assert buckets["events"] == ["events"]
-    assert buckets["images-newsletter"] == ["images", "newsletter"]
+    assert buckets["images"] == ["images"]
+    assert buckets["newsletter"] == ["newsletter"]
+
+
+@pytest.mark.parametrize("module", ["records", "events"])
+def test_split_buckets_partition_all_test_files(module):
+    module_root = REPO / "modules" / module
+    expected = {
+        str(path.relative_to(module_root))
+        for path in (module_root / "tests").rglob("test_*.py")
+        if path.is_file()
+    }
+    names1, files1 = ci_buckets.postgres_bucket(f"{module}-1")
+    names2, files2 = ci_buckets.postgres_bucket(f"{module}-2")
+    assert names1 == names2 == [module]
+    assert files1 and files2
+    assert len(files1 + files2) == len(expected)
+    assert set(files1).isdisjoint(files2)
+    assert set(files1 + files2) == expected
+    assert abs(len(files1) - len(files2)) <= 1
+
+
+@pytest.mark.parametrize("module", ["records", "events"])
+def test_split_buckets_use_sorted_round_robin(tmp_path, module):
+    for name in ["records", "events", "images", "newsletter"]:
+        (tmp_path / "modules" / name).mkdir(parents=True)
+    tests = tmp_path / "modules" / module / "tests"
+    (tests / "nested").mkdir(parents=True)
+    for name in [
+        "test_z.py",
+        "test_c.py",
+        "test_a.py",
+        "test_b.py",
+        "nested/test_d.py",
+        "helper.py",
+    ]:
+        (tests / name).touch()
+    assert ci_buckets.postgres_bucket(f"{module}-1", tmp_path) == (
+        [module],
+        ["tests/nested/test_d.py", "tests/test_b.py", "tests/test_z.py"],
+    )
+    assert ci_buckets.postgres_bucket(f"{module}-2", tmp_path) == (
+        [module],
+        ["tests/test_a.py", "tests/test_c.py"],
+    )
 
 
 def test_new_module_automatically_joins_sorted_core(tmp_path):
@@ -32,6 +76,13 @@ def test_new_module_automatically_joins_sorted_core(tmp_path):
     (tmp_path / "modules" / "README.md").write_text("Not a module")
     buckets = ci_buckets.module_buckets(tmp_path)
     assert buckets["core"] == ["ai", "orders"]
+
+
+def test_empty_split_rejected_instead_of_running_whole_module(tmp_path):
+    for name in ["records", "events", "images", "newsletter"]:
+        (tmp_path / "modules" / name).mkdir(parents=True)
+    with pytest.raises(ValueError, match="No test files"):
+        ci_buckets.postgres_bucket("records-1", tmp_path)
 
 
 def test_missing_explicit_module_rejected(tmp_path):
@@ -64,7 +115,12 @@ def test_is_docs_only(paths, expected):
 
 @pytest.mark.parametrize(
     "bucket,expected",
-    [("records", "records"), ("images-newsletter", "images newsletter")],
+    [
+        ("records-1", "records"),
+        ("events-2", "events"),
+        ("images", "images"),
+        ("newsletter", "newsletter"),
+    ],
 )
 def test_cli_suite(bucket, expected):
     result = subprocess.run(
@@ -78,11 +134,44 @@ def test_cli_suite(bucket, expected):
 
 
 @pytest.mark.parametrize(
+    "bucket,expected",
+    [
+        ("records-2", ["records", "-x tests/test_b.py"]),
+        ("images", ["images", "-x"]),
+        ("core", ["ai", "orders", "-x"]),
+    ],
+)
+def test_cli_run_passes_selection_and_preserves_exit_status(
+    tmp_path, monkeypatch, capfd, bucket, expected
+):
+    for name in ["records", "events", "images", "newsletter", "orders", "ai"]:
+        (tmp_path / "modules" / name).mkdir(parents=True)
+    tests = tmp_path / "modules" / "records" / "tests"
+    tests.mkdir()
+    for name in ["test_c.py", "test_a.py", "test_b.py"]:
+        (tests / name).touch()
+    runner = tmp_path / "scripts" / "pytest_modules_pg.sh"
+    runner.parent.mkdir()
+    runner.write_text('#!/usr/bin/env bash\nprintf "%s\\n" "$@" "$PYTEST_ADDOPTS"\nexit 7\n')
+    runner.chmod(0o755)
+    monkeypatch.setattr(ci_buckets, "REPO", tmp_path)
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-x")
+    with pytest.raises(SystemExit) as exc:
+        ci_buckets.main(["--suite", "postgres", "--run", bucket])
+    assert exc.value.code == 7
+    assert capfd.readouterr().out.splitlines() == expected
+
+
+@pytest.mark.parametrize(
     "args",
     [
         ["--suite", "unknown", "records"],
         ["--suite", "python", "records"],
         ["--suite", "postgres", "nope"],
+        ["--suite", "postgres", "records-3"],
+        ["--suite", "postgres"],
+        ["--docs-only", "--run"],
+        ["--docs-only", "records"],
     ],
 )
 def test_cli_rejects_unknown_suite_or_bucket(args):
