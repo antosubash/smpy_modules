@@ -130,11 +130,16 @@ person (the record IS the registration, kind `registration`). They meet only in
   deadlock inside the contract is also `SeatsBusy`.
 - Keep the [seat timing](#when-a-seat-is-taken) and [public answer rules](#one-answer).
 - The routes under `/api/records/submissions/` that carry a **registration token**
-  (`{digest}.{issued}.{nonce}.{event_id}.{occurrence_key}.{mac}`, HMAC purpose `registration`;
-  the event comes only from it) are records' form-token surface (the first documented
+  (`{digest}.{issued}.{nonce}.{calendar_slug}.{event_slug}.{occurrence}.{locale}.{binding}.{mac}`,
+  HMAC purpose `registration`) are records' form-token surface (the first documented
   exception to "the public surface binds the resolved tenant"), with two extra routes: the
   confirm and cancel links (`/records/submissions/confirm-registration`, `/cancel`; GET pages
   are inert, only the POST acts).
+- `occurrence` is the original UTC stamp (`YYYYMMDDTHHMMSSZ`), empty for a one-off.
+  `binding` is a 16-character opaque keyed HMAC tag over tenant, type and the resolved
+  `(event_id, occurrence_key)`, with purpose `registration-bind`; no UUID appears in the token.
+  Submit resolves the signed public slugs and locale again and compares the binding in constant
+  time. Renaming and reusing a slug expires the old form instead of registering for another event.
 - Follow the [submission bounds and captcha charging order](#bounds-on-the-anonymous-route-defaults)
   and the [configured-origin link rule](#links). "My registrations"
   (`/api/records/registrations/mine`) matches the caller's address as the account directory

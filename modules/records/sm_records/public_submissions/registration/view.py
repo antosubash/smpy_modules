@@ -100,6 +100,8 @@ async def registration_view(
             calendar_slug=calendar,
             event_slug=event,
             occurrence=occurrence,
+            event_id=event_id,
+            occurrence_key=key,
         )
     double = bool((rtype.public_submissions or {}).get("double_opt_in", True))
     return RegistrationView(

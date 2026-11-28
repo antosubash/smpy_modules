@@ -1,8 +1,8 @@
 """A signed form bound to public calendar/event slugs, an original UTC stamp and a locale.
 
-Eight dot-separated parts, with the registration purpose label, keep this distinct from the
-ordinary form token. No internal event identity crosses this boundary; events resolves the
-signed public reference again on submit. Old UUID-bearing tokens expire instead of migrating.
+Nine dot-separated parts, with the registration purpose label, keep this distinct from the
+ordinary form token. An opaque HMAC tag binds the resolved identity without exposing it;
+events resolves the signed public reference again on submit. Old tokens expire.
 """
 
 from __future__ import annotations
@@ -11,12 +11,19 @@ import hmac
 import re
 import secrets
 import time
+import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from sm_records.public_submissions.tokens import TokenError, _mac
 
-__all__ = ["RegistrationToken", "canonical_reference", "sign_registration", "verify_registration"]
+__all__ = [
+    "RegistrationToken",
+    "canonical_reference",
+    "registration_binding",
+    "sign_registration",
+    "verify_registration",
+]
 
 _SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z", re.ASCII)
 _LOCALE = re.compile(r"[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*\Z", re.ASCII)
@@ -32,6 +39,14 @@ class RegistrationToken:
     event_slug: str
     occurrence: str
     locale: str
+    binding: str
+
+
+def registration_binding(
+    secret: str, tenant: str, type_key: str, event_id: uuid.UUID | str, occurrence_key: str
+) -> str:
+    """An opaque tag of the immutable reference, so a reused slug cannot redirect a signup."""
+    return _mac(secret, "registration-bind", tenant, type_key, event_id, occurrence_key)[:16]
 
 
 def canonical_reference(calendar: str, event: str, occurrence: str, locale: str) -> None:
@@ -61,12 +76,15 @@ def sign_registration(
     occurrence: str,
     locale: str,
     *,
+    event_id: uuid.UUID | str,
+    occurrence_key: str,
     now: float | None = None,
 ) -> str:
     canonical_reference(calendar_slug, event_slug, occurrence, locale)
     issued = int(time.time() if now is None else now)
     nonce = secrets.token_hex(8)
-    claims = (digest, issued, nonce, calendar_slug, event_slug, occurrence, locale)
+    binding = registration_binding(secret, tenant, type_key, event_id, occurrence_key)
+    claims = (digest, issued, nonce, calendar_slug, event_slug, occurrence, locale, binding)
     mac = _mac(secret, "registration", tenant, type_key, *claims)
     return ".".join(str(part) for part in (*claims, mac))
 
@@ -87,9 +105,9 @@ def verify_registration(
         if isinstance(token, str) and token.isascii() and len(token) <= MAX_TOKEN
         else []
     )
-    if len(parts) != 8 or not parts[0].isalnum() or not parts[1].isdigit():
+    if len(parts) != 9 or not parts[0].isalnum() or not parts[1].isdigit():
         raise TokenError("malformed registration token")
-    digest, issued, _nonce, calendar, event, occurrence, locale, mac = parts
+    digest, issued, _nonce, calendar, event, occurrence, locale, binding, mac = parts
     try:
         canonical_reference(calendar, event, occurrence, locale)
     except ValueError:
@@ -102,4 +120,4 @@ def verify_registration(
         raise TokenError("form sent too soon after it was loaded")
     if age > max_age:
         raise TokenError("form token has expired")
-    return RegistrationToken(digest, int(issued), calendar, event, occurrence, locale)
+    return RegistrationToken(digest, int(issued), calendar, event, occurrence, locale, binding)

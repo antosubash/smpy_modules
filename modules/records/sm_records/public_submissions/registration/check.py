@@ -20,6 +20,7 @@ from sm_records.public_submissions.definition import (
 from sm_records.public_submissions.errors import SubmissionRefused
 from sm_records.public_submissions.registration import seats
 from sm_records.public_submissions.registration.tokens import (
+    registration_binding,
     verify_registration,
 )
 from sm_records.public_submissions.tokens import TokenError, host_secret
@@ -31,11 +32,11 @@ from sm_records.web.schemas.public_submissions_api import SubmitBody
 
 __all__ = ["check_token", "is_registration_token"]
 
-_PARTS = 8
+_PARTS = 9
 
 
 def is_registration_token(token: object) -> bool:
-    """Eight dot-separated parts: the shape alone picks the branch, the MAC decides everything."""
+    """Nine dot-separated parts: the shape alone picks the branch, the MAC decides everything."""
     return isinstance(token, str) and token.count(".") == _PARTS - 1
 
 
@@ -76,7 +77,13 @@ async def check_token(
         occurrence=token.occurrence,
         locale=token.locale,
     )
-    if ref is None or (page_locale(body.locale) or locales.default(settings)) != token.locale:
+    if (
+        ref is None
+        or not hmac.compare_digest(
+            token.binding, registration_binding(secret, tenant, type_key, *ref)
+        )
+        or (page_locale(body.locale) or locales.default(settings)) != token.locale
+    ):
         raise SubmissionRefused("form_expired", "form token has expired; load the form again")
     if not hmac.compare_digest(token.digest, form_digest(rtype, settings, body.locale)):
         fresh = registration_definition(
@@ -88,6 +95,8 @@ async def check_token(
             calendar_slug=token.calendar_slug,
             event_slug=token.event_slug,
             occurrence=token.occurrence,
+            event_id=ref[0],
+            occurrence_key=ref[1],
             issued=time.time() - settings.public_submissions_min_fill_seconds,
         )
         raise SubmissionRefused(

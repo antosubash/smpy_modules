@@ -6,8 +6,11 @@ import pytest
 from sm_records.public_submissions import tokens
 from sm_records.public_submissions.registration import tokens as reg
 
+from tests.support.registration_http import TYPE, register, regs
+
 SECRET = "s3cret"
 EVENT = "open-day"
+EVENT_ID = "11111111-1111-1111-1111-111111111111"
 KEY = "20260708T080000Z"
 NOW = 1_800_000_000
 KW = {"min_fill": 0, "max_age": 3600}
@@ -23,6 +26,8 @@ def sign(**over):
         "event_slug": EVENT,
         "locale": "en",
         "occurrence": KEY,
+        "event_id": EVENT_ID,
+        "occurrence_key": f"{EVENT_ID}:{KEY}",
         "now": NOW,
         **over,
     }
@@ -58,7 +63,8 @@ def test_round_trip():
         KEY,
         NOW,
     )
-    assert len(sign().split(".")) == 8
+    assert len(sign().split(".")) == 9
+    assert EVENT_ID not in sign()
 
 
 def test_token_binds_event_and_occurrence():
@@ -72,6 +78,7 @@ def test_token_binds_event_and_occurrence():
             "another-event",
             "20260709T080000Z",
             "de",
+            "a" * 16,
         ]
     ):
         forged = list(good)
@@ -94,7 +101,7 @@ def test_purpose_labels_differ():
         tokens.verify_form(SECRET, sign(), "default", "regs", **KW, now=NOW + 10)
     # re-signed under the form label over the same parts
     digest, issued, nonce = "abc123", NOW, "00ff00ff00ff00ff"
-    claims = (digest, issued, nonce, "public", EVENT, KEY, "en")
+    claims = (digest, issued, nonce, "public", EVENT, KEY, "en", "a" * 16)
     forged_mac = tokens._mac(SECRET, "form", "default", "regs", *claims)
     with pytest.raises(tokens.TokenError):
         verify(".".join(str(p) for p in (*claims, forged_mac)))
@@ -144,3 +151,26 @@ def test_one_off_and_longest_public_reference():
     from sm_records.contracts.public_submissions_api import SubmitBody
 
     assert SubmitBody(token=token, data={}).token == token
+
+
+async def test_cross_tenant_and_form_tokens_are_expired(reg_site):
+    secret = "submissions-test-secret"
+    ev = reg_site.event
+    foreign = reg.sign_registration(
+        secret,
+        "a",
+        TYPE,
+        "abc",
+        ev["calendar_slug"],
+        ev["event_slug"],
+        ev["occurrence"],
+        "en",
+        event_id=ev["event_id"],
+        occurrence_key=ev["key"],
+        now=1,
+    )
+    form = tokens.sign_form(secret, "default", TYPE, "abc", now=1)
+    for token in (foreign, form, "x.y", ""):
+        resp = await register(reg_site, token=token)
+        assert (resp.status_code, resp.json()["code"]) == (400, "form_expired"), token
+    assert await regs(reg_site) == []

@@ -29,7 +29,7 @@ async def test_route_open(reg_site):
     assert body["event"]["title"] == "Open day" and "2099" in body["event"]["when_text"]
     definition = body["definition"]
     assert definition["kind"] == "registration" and definition["double_opt_in"] is True
-    assert len(definition["token"].split(".")) == 8
+    assert len(definition["token"].split(".")) == 9
     assert [f["key"] for f in definition["fields"]] == ["sm_name", "sm_email", "diet"]
     assert definition["consent"] is None and "holder" not in resp.text
 
@@ -100,13 +100,15 @@ async def test_unavailable_everything_is_one_404(reg_site):
         await load_registration(reg_site, reg_site.event, key="nope"),
         await load_registration(reg_site, reg_site.event, key="contact"),  # a form-kind type
         await load_registration(
-            reg_site, {"event_id": "0b1d3f6e-5c1a-4f0e-9d3a-2b7c8e9f1a42", "key": "x"}
+            reg_site,
+            {**reg_site.event, "event_slug": "0b1d3f6e-5c1a-4f0e-9d3a-2b7c8e9f1a42"},
         ),
         await load_registration(
             reg_site,
-            {"event_id": reg_site.event["event_id"], "key": reg_site.event["event_id"] + "x"},
+            reg_site.event,
+            occurrence=reg_site.event["event_id"] + "x",
         ),
-        await load_registration(reg_site, {"event_id": "nope", "key": "nope"}),
+        await load_registration(reg_site, {**reg_site.event, "event_slug": "nope"}),
     ]
     shapes = {(r.status_code, r.text, r.headers["cache-control"]) for r in cases}
     assert len(shapes) == 1 and next(iter(shapes))[0] == 404
@@ -116,7 +118,11 @@ async def test_a_series_key_for_a_one_off_is_the_same_404(reg_site):
     ev = reg_site.event
     resp = await reg_site.get(
         f"{SUBMISSIONS}/{TYPE}/registration",
-        params={"event": ev["event_id"], "occurrence": f"{ev['event_id']}:20990701T080000Z"},
+        params={
+            "calendar": ev["calendar_slug"],
+            "event": ev["event_slug"],
+            "occurrence": "20990701T080000Z",
+        },
     )
     unknown = await reg_site.get(f"{SUBMISSIONS}/nope/registration", params={"event": "x"})
     assert resp.status_code == 404 and resp.text == unknown.text

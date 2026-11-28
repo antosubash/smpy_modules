@@ -101,9 +101,9 @@ async def reg_site(site):
 
 async def load_registration(client: AsyncClient, event: dict, key: str = TYPE, **query: str):
     params = {
-        "calendar": event.get("calendar_slug", "pub"),
-        "event": event.get("event_slug", event.get("event_id", "")),
-        "occurrence": event.get("occurrence", event.get("key", "")),
+        "calendar": event["calendar_slug"],
+        "event": event["event_slug"],
+        "occurrence": event["occurrence"],
         **query,
     }
     return await client.get(f"{SUBMISSIONS}/{key}/registration", params=params)

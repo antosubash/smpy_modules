@@ -13,6 +13,7 @@ from datetime import datetime
 from typing import Any
 
 from sm_events.contracts import registration as seats
+from sm_events.contracts.registration import resolve_public
 
 __all__ = [
     "EVENT_UNAVAILABLE",
@@ -38,7 +39,6 @@ EVENT_UNAVAILABLE = seats.EVENT_UNAVAILABLE
 SeatsBusy = seats.SeatsBusy
 SEAT_RELEASE_MAX = seats.SEAT_RELEASE_MAX
 format_instant = seats.format_instant
-resolve_public = seats.resolve_public
 
 
 async def describe(

@@ -15,6 +15,7 @@ from tests.support.registration_http import (
     register,
     regs,
     seat_counts,
+    seed_event,
 )
 from tests.support.submissions_http import SUBMISSIONS
 
@@ -80,5 +81,33 @@ async def test_reference_is_resolved_again_at_submit(reg_site, change):
     response = await register(reg_site, token=token, locale="en")
     assert response.status_code == 400 and response.json()["code"] == "form_expired"
     no_event_id(response, event)
+    assert await regs(reg_site) == []
+    assert await seat_counts(reg_site) == (0, 0)
+
+
+async def test_reusing_a_renamed_events_slug_expires_its_token(reg_site):
+    event = reg_site.event
+    token = (await load_registration(reg_site, event, locale="en")).json()["definition"]["token"]
+    other = await seed_event(reg_site.db_state, uid="replacement@x")
+    assert other["calendar_id"] == event["calendar_id"]
+    with tenant_scope("default"):
+        async with reg_site.db_state.session_factory() as db:
+            await db.execute(
+                update(EventText)
+                .where(EventText.event_id == uuid.UUID(event["event_id"]))
+                .values(slug="renamed")
+            )
+            await db.execute(
+                update(EventText)
+                .where(EventText.event_id == uuid.UUID(other["event_id"]))
+                .values(slug=event["event_slug"])
+            )
+            await db.commit()
+    panel = await load_registration(reg_site, event, locale="en")
+    assert panel.status_code == 200 and panel.json()["definition"] is not None
+    no_event_id(panel, event)
+    no_event_id(panel, other)
+    response = await register(reg_site, token=token, locale="en")
+    assert (response.status_code, response.json().get("code")) == (400, "form_expired")
     assert await regs(reg_site) == []
     assert await seat_counts(reg_site) == (0, 0)
