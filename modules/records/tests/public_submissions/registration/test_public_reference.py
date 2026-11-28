@@ -111,3 +111,31 @@ async def test_reusing_a_renamed_events_slug_expires_its_token(reg_site):
     assert (response.status_code, response.json().get("code")) == (400, "form_expired")
     assert await regs(reg_site) == []
     assert await seat_counts(reg_site) == (0, 0)
+
+
+async def test_regional_locale_casing_loads_and_submits(reg_site):
+    """Events preserves BCP-47 casing (e.g. ``pt-BR``); load and submit keep it too."""
+    event = reg_site.event
+    with tenant_scope("default"):
+        async with reg_site.db_state.session_factory() as db:
+            await db.execute(
+                update(EventText)
+                .where(
+                    EventText.event_id == uuid.UUID(event["event_id"]),
+                    EventText.locale == "en",
+                )
+                .values(locale="pt-BR", title="Dia aberto", slug="dia-aberto")
+            )
+            await db.commit()
+    pt_event = {**event, "event_slug": "dia-aberto"}
+    panel = await load_registration(reg_site, pt_event, locale="pt-BR")
+    assert panel.status_code == 200
+    body = panel.json()
+    assert body["event"]["title"] == "Dia aberto"
+    assert body["definition"] is not None
+    no_event_id(panel, event)
+    token = body["definition"]["token"]
+    response = await register(reg_site, token=token, locale="pt-BR")
+    assert response.status_code == 202
+    rows = await regs(reg_site)
+    assert len(rows) == 1 and rows[0]["data"]["sm_locale"] == "pt-BR"

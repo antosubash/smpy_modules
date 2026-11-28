@@ -20,7 +20,9 @@ from sm_records.public_submissions.tokens import TokenError, _mac
 __all__ = [
     "RegistrationToken",
     "canonical_reference",
+    "preserve_locale",
     "registration_binding",
+    "registration_locale",
     "sign_registration",
     "verify_registration",
 ]
@@ -40,6 +42,17 @@ class RegistrationToken:
     occurrence: str
     locale: str
     binding: str
+
+
+def preserve_locale(value: str | None) -> str | None:
+    """The trimmed locale tag preserving BCP-47 casing (e.g. ``pt-BR``), or ``None``."""
+    cleaned = (value or "").strip()
+    return cleaned if cleaned and len(cleaned) <= 16 and _LOCALE.fullmatch(cleaned) else None
+
+
+def registration_locale(value: str | None, default: str) -> str:
+    """``preserve_locale(value)`` if valid, else ``default``."""
+    return preserve_locale(value) or default
 
 
 def registration_binding(

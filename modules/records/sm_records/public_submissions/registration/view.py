@@ -17,9 +17,12 @@ from sm_records.core import locales
 from sm_records.core.settings import RecordsSettings
 from sm_records.core.tenancy import bound_tenant
 from sm_records.models import RecordType
-from sm_records.public_submissions.definition import page_locale, registration_definition
+from sm_records.public_submissions.definition import registration_definition
 from sm_records.public_submissions.registration import seats
-from sm_records.public_submissions.registration.tokens import canonical_reference
+from sm_records.public_submissions.registration.tokens import (
+    canonical_reference,
+    registration_locale,
+)
 from sm_records.public_submissions.tokens import host_secret
 from sm_records.records.services.errors import NotFound
 from sm_records.records.services.public import NOT_FOUND
@@ -59,7 +62,7 @@ async def registration_view(
     settings: RecordsSettings,
 ) -> RegistrationView:
     rtype = await _type(db, type_key)
-    lang = page_locale(locale) or locales.default(settings)
+    lang = registration_locale(locale, locales.default(settings))
     try:
         canonical_reference(calendar, event, occurrence, lang)
     except ValueError:

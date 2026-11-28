@@ -41,11 +41,14 @@ from sm_records.public_submissions.confirmation import budget_wait
 from sm_records.public_submissions.definition import (
     EMAIL_KEY,
     consent_text,
-    page_locale,
 )
 from sm_records.public_submissions.errors import SubmissionRefused
 from sm_records.public_submissions.registration import codes, mail, notice_mail, seats
 from sm_records.public_submissions.registration.status import LIVE, PENDING, REGISTERED
+from sm_records.public_submissions.registration.tokens import (
+    preserve_locale,
+    registration_locale,
+)
 from sm_records.public_submissions.subscribe import normalise
 from sm_records.public_submissions.tokens import host_secret, ip_hash
 from sm_records.records.index.query import Filter, FilterOp, exists_query
@@ -87,7 +90,7 @@ def _fresh(
 ) -> dict[str, Any]:
     """Every system value a registration writes: a consent, a nonce, the event's facts."""
     config = rtype.public_submissions or {}
-    locale = page_locale(body.locale)
+    locale = preserve_locale(body.locale)
     double = bool(config.get("double_opt_in", True))
     now = utcnow()
     required = bool((config.get("consent") or {}).get("required"))
@@ -189,7 +192,7 @@ async def register(
     tenant = bound_tenant()
     email = normalise(address)
     clean_name = name.strip() if isinstance(name, str) else ""
-    lang = page_locale(body.locale) or locales.default(settings)
+    lang = registration_locale(body.locale, locales.default(settings))
     integration = seats.integration()
     avail = await integration.describe(
         db,

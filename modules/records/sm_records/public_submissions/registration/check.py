@@ -14,13 +14,13 @@ from sm_records.core.tenancy import bound_tenant
 from sm_records.models import RecordType
 from sm_records.public_submissions.definition import (
     form_digest,
-    page_locale,
     registration_definition,
 )
 from sm_records.public_submissions.errors import SubmissionRefused
 from sm_records.public_submissions.registration import seats
 from sm_records.public_submissions.registration.tokens import (
     registration_binding,
+    registration_locale,
     verify_registration,
 )
 from sm_records.public_submissions.tokens import TokenError, host_secret
@@ -82,7 +82,7 @@ async def check_token(
         or not hmac.compare_digest(
             token.binding, registration_binding(secret, tenant, type_key, *ref)
         )
-        or (page_locale(body.locale) or locales.default(settings)) != token.locale
+        or registration_locale(body.locale, locales.default(settings)) != token.locale
     ):
         raise SubmissionRefused("form_expired", "form token has expired; load the form again")
     if not hmac.compare_digest(token.digest, form_digest(rtype, settings, body.locale)):
