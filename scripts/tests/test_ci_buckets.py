@@ -195,3 +195,17 @@ def test_cli_docs_only(paths, expected):
         check=True,
     )
     assert result.stdout.strip() == expected
+
+
+def test_records_covers_tests_stay_in_shard_one():
+    _, shard1 = ci_buckets.postgres_bucket("records-1")
+    _, shard2 = ci_buckets.postgres_bucket("records-2")
+    root = REPO / "modules" / "records"
+    covers_files = {
+        str(p.relative_to(root))
+        for p in (root / "tests").rglob("test_*.py")
+        if "@covers(" in p.read_text(encoding="utf-8", errors="ignore")
+    }
+    assert covers_files
+    assert covers_files <= set(shard1)
+    assert covers_files.isdisjoint(shard2)

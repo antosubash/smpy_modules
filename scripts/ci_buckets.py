@@ -35,6 +35,24 @@ def module_buckets(root: Path = REPO) -> dict[str, list[str]]:
     return buckets
 
 
+def _is_shared_registry_test(path: Path) -> bool:
+    """Keep tests that register into a shared collection-time registry (e.g. @covers) together."""
+    text = path.read_text(encoding="utf-8", errors="ignore")
+    return "@covers(" in text or "isolation_support" in text
+
+
+def _split_test_files(module_root: Path, half: str) -> list[str]:
+    files = sorted(path for path in (module_root / "tests").rglob("test_*.py") if path.is_file())
+    pinned = [path for path in files if _is_shared_registry_test(path)]
+    rest = [path for path in files if path not in pinned]
+    # Balance counts by putting the first len(pinned) unpinned files in shard 2,
+    # then alternating the rest.
+    head = rest[: len(pinned)]
+    tail = rest[len(pinned) :]
+    chosen = pinned + tail[0::2] if half == "1" else head + tail[1::2]
+    return [str(path.relative_to(module_root)) for path in sorted(chosen)]
+
+
 def postgres_bucket(bucket: str, root: Path = REPO) -> tuple[list[str], list[str]]:
     """Resolve module names and optional module-relative pytest file arguments."""
     buckets = module_buckets(root)
@@ -42,11 +60,7 @@ def postgres_bucket(bucket: str, root: Path = REPO) -> tuple[list[str], list[str
         return buckets[bucket], []
     module, _, half = bucket.rpartition("-")
     if module in ("records", "events") and half in ("1", "2"):
-        module_root = root / "modules" / module
-        files = sorted(
-            path for path in (module_root / "tests").rglob("test_*.py") if path.is_file()
-        )
-        selected = [str(path.relative_to(module_root)) for path in files[int(half) - 1 :: 2]]
+        selected = _split_test_files(root / "modules" / module, half)
         if not selected:
             raise ValueError(f"No test files in bucket: {bucket}")
         return [module], selected
