@@ -21,8 +21,8 @@ dev = [
     "ruff>=0.8",
     "packaging>=24",
     "tomlkit>=0.13",
-    # The newsletter tests run a local SMTP server; the Postgres job syncs
-    # no extras, so a module's `dev` extra alone does not reach it.
+    # The newsletter tests run a local SMTP server, including background-tasks
+    # CI, which syncs no module extras.
     "aiosmtpd>=1.4.6",
     "basedpyright>=1.40.2",
 ]

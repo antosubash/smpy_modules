@@ -61,7 +61,9 @@ beforeEach(() => {
       }
       if (url.pathname.endsWith('/categories')) {
         if (categoriesFail) return json({ detail: 'Try later' }, 503);
-        return json({ items: removed ? [] : [{ category: 'Politics', count: 1 }] });
+        return json({
+          items: removed ? [] : [{ category: 'Politics', slug: 'politics', count: 1 }],
+        });
       }
       const total = url.searchParams.has('category') ? (removed ? 0 : 1) : 18;
       return json({

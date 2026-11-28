@@ -154,9 +154,10 @@ async def list_categories(
 ) -> CategoryListResponse:
     """Counts per category, for the filter pills and the public feed block.
 
-    Deliberately still the narrow ``{category, count}`` shape. The richer
-    management view lives at ``/categories/manage`` so this published,
-    anonymously-readable contract does not change under its consumers.
+    Returns the narrow ``{category, slug, count}`` shape (``slug`` is ``null``
+    for unformalised free-text categories that have no managed row). Management
+    metadata (``id``, ``position``, empty categories) stays on the editorial
+    ``/taxonomy/categories`` route.
     """
     include_drafts = may_see_drafts(request)
     items = await service.list_categories(db, include_drafts=include_drafts)
