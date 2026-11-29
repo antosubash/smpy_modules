@@ -12,10 +12,9 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
-from pagebuilder.contracts import media_usage as pb_media_usage
 from simple_module_core.access.permissions import grants  # pyright: ignore[reportPrivateImportUsage]
 from simple_module_db import tenant_context
 from sqlalchemy import Text, cast, or_, select
@@ -24,6 +23,9 @@ from sqlmodel import col
 
 from news.core.constants import ARTICLE_EDITOR_URL, PERM_EDIT, PERM_VIEW
 from news.models import NOT_TRASHED, ArticleStatus, NewsArticle
+
+if TYPE_CHECKING:
+    from pagebuilder.contracts import media_usage as pb_media_usage
 
 
 def _like_literal(value: str) -> str:
@@ -137,6 +139,8 @@ class NewsMediaUsageChecker:
                 continue
 
             article_id = article.id or 0
+            from pagebuilder.contracts import media_usage as pb_media_usage
+
             refs.append(
                 pb_media_usage.MediaUsageRef(
                     kind="news_article",
@@ -156,6 +160,8 @@ def register_media_usage_checker(app: Any) -> bool:
     previous = getattr(app.state, "_news_media_usage_registered", None)
     if previous is not None and registry is not None and registry.get(previous.name) is previous:
         return True
+
+    from pagebuilder.contracts import media_usage as pb_media_usage
 
     checker = NewsMediaUsageChecker()
     registered = pb_media_usage.register_media_usage_checker(app, checker)
