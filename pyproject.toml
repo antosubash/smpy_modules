@@ -76,6 +76,7 @@ include = [
     # Their callers in other modules.
     "modules/ai/sm_ai/core/constants.py",
     "modules/ai/sm_ai/metering/requests.py",
+    "modules/ai/sm_ai/web/shared_props.py",
     "modules/images/sm_images/core/billing/install.py",
     "modules/images/sm_images/core/billing/subject.py",
     "modules/images/sm_images/core/constants.py",

@@ -7,9 +7,10 @@ model, an optional base URL and an API key. Other modules then ask the AI
 module for a ready Pydantic AI model or embedder, and never handle keys or
 endpoints themselves.
 
-The module does no AI work of its own. It resolves *connections*: provider,
+The module resolves *connections*: provider,
 endpoint, key and model name. The consuming modules own *behaviour*: agents,
-prompts, temperature, retries and streaming.
+prompts, temperature, retries and streaming. For a single metered request,
+use [slot status and one metered call](single-call.md).
 
 Start with the document that matches what you are trying to do.
 
@@ -60,8 +61,8 @@ see `docs/secret-key-rotation.md` at the repo root). Consumers
 call `sm_ai.contracts.resolve_model()` or `resolve_embedder()`, which build a
 fresh Pydantic AI object from the current settings on every call. They make no
 network request; a wrong key or URL fails in the consumer's own call. The only
-times the module itself calls a provider are the **Test connection** and
-**Load models** buttons.
+built-in provider calls are the **Test connection** and **Load models**
+buttons. Consumers can also use `call()` to execute one metered request.
 Every route requires the `ai.manage` permission.
 
 See [Code layout](code-layout.md) for the package and test areas.

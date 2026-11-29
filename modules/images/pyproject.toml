@@ -57,10 +57,9 @@ quality = ["opencv-python-headless>=4.9"]
 anonymize = ["onnxruntime>=1.18"]
 
 # Sibling modules, all optional. Must stay 0.0.x ranges: the repo publishes at 0.0.x.
-# floor: 0.0.14 - ``sm_ai.contracts.consume_requests`` (``ai.requests`` metered
-# outside a request, which classify and the prompt steps need in a worker) and
-# ``resolve_model(max_retries=...)`` first ship in 0.0.14, the next lockstep release.
-ai = ["simple_module_ai>=0.0.14,<0.1"]
+# floor: 0.0.17 - sm_ai.contracts.call and AiCallError first ship the shared
+# metered single-request helper used by image steps and group consolidation.
+ai = ["simple_module_ai>=0.0.17,<0.1"]
 # floor: 0.0.14 - ``images.storage_bytes`` is a gauge held through
 # ``usage_meter``'s atomic ``swap``, and its upload pre-flight is ``check`` on a
 # gauge; both first ship in 0.0.14, the next lockstep release. So do

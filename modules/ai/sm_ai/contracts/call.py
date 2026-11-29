@@ -1,0 +1,109 @@
+"""One metered provider request; prompts and output types stay with the consumer."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Literal
+
+from sm_ai.contracts.errors import AiError
+
+if TYPE_CHECKING:
+    from pydantic_ai import BinaryContent
+    from pydantic_ai.models import Model
+
+AiFailureCode = Literal["ai_not_configured", "quota_exceeded", "invalid_output", "ai_error"]
+_NOT_CHARGED = object()
+
+
+class AiCallError(AiError):
+    """Stable failure code; provider details remain only on ``__cause__``."""
+
+    def __init__(self, code: AiFailureCode) -> None:
+        self.code = code
+        super().__init__(code)
+
+
+@dataclass(frozen=True)
+class AiCallResult[Output]:
+    output: Output
+    model_name: str
+
+
+async def call[Output](
+    instruction: str,
+    output_type: type[Output],
+    *,
+    images: Sequence[BinaryContent] = (),
+    temperature: float | None = None,
+    model: Model | None = None,
+    tenant_id: str | None = None,
+    idempotency_key: str | None = None,
+    source: str | None = None,
+    session_factory: Any = None,
+    request_charge: object = _NOT_CHARGED,
+) -> AiCallResult[Output]:
+    """Resolve, meter and execute at most one provider request, with no retries.
+
+    Workers pass ``tenant_id`` (the billing subject), ``idempotency_key`` and
+    ``source``; their charge is retained on provider failure. Like
+    ``consume_requests``, a replay is free, so workers must claim execution
+    themselves to prevent duplicate provider calls.
+
+    Routes pass the result of ``charge=RequiresAiRequest()`` as
+    ``request_charge=charge`` (including ``None`` without billing). That
+    dependency owns charging, HTTP quota/refund and idempotency semantics.
+    Let ``AiCallError`` escape the handler to preserve refunds.
+
+    ``model`` is for consumers that must resolve before claiming execution;
+    it MUST come from ``resolve_model(max_retries=0)``. Otherwise this helper
+    resolves it. Images are explicit ``BinaryContent`` with the caller's MIME
+    type; the consumer owns authorization and privacy checks.
+    """
+    from httpx import HTTPError as HttpError
+    from httpx2 import HTTPError as Http2Error
+    from pydantic_ai import Agent
+    from pydantic_ai.exceptions import ModelAPIError, UnexpectedModelBehavior
+    from pydantic_ai.settings import ModelSettings
+    from pydantic_ai.usage import UsageLimits
+
+    from sm_ai import contracts
+
+    in_request = request_charge is not _NOT_CHARGED
+    if in_request:
+        if any(
+            value is not None for value in (tenant_id, idempotency_key, source, session_factory)
+        ):
+            raise ValueError("request_charge cannot be combined with worker metering")
+    elif not tenant_id or not idempotency_key or not source:
+        raise ValueError("worker calls require tenant_id, idempotency_key and source")
+    try:
+        model = model if model is not None else contracts.resolve_model(max_retries=0)
+    except AiError as exc:
+        raise AiCallError("ai_not_configured") from exc
+    if not in_request:
+        # Validated above; these assertions narrow the optional arguments.
+        assert tenant_id is not None and idempotency_key is not None and source is not None
+        admitted = await contracts.consume_requests(
+            tenant_id,
+            idempotency_key=idempotency_key,
+            source=source,
+            session_factory=session_factory,
+        )
+        if not admitted:
+            raise AiCallError("quota_exceeded")
+    agent = Agent(model, output_type=output_type, retries=0)
+    settings: ModelSettings | None = None
+    if temperature is not None:
+        settings = {"temperature": temperature}
+    try:
+        result = await agent.run(
+            [instruction, *images],
+            model_settings=settings,
+            usage_limits=UsageLimits(request_limit=1),
+        )
+    except UnexpectedModelBehavior as exc:
+        raise AiCallError("invalid_output") from exc
+    except (ModelAPIError, HttpError, Http2Error, TimeoutError) as exc:
+        raise AiCallError("ai_error") from exc
+    return AiCallResult(result.output, model.model_name)

@@ -12,6 +12,9 @@ installed and is a no-op otherwise (see ``sm_ai.metering.requests``). Code that 
 outside a request (a Celery task) calls ``await consume_requests(tenant_id,
 idempotency_key=..., source=...)`` before each model call instead.
 
+``status()`` exposes local slot booleans; ``call()`` runs one metered request
+with stable ``AiCallError.code`` failures (see docs/single-call.md).
+
 The base module resolves *connections*; consumers own *behaviour* —
 temperature, prompts, retries and streaming belong on the consumer's Agent.
 """
@@ -20,12 +23,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from sm_ai.contracts.call import AiCallError, AiCallResult, AiFailureCode, call
 from sm_ai.contracts.errors import (
     AiBaseUrlRefusedError,
     AiError,
     AiKeyUnreadableError,
     AiNotConfiguredError,
 )
+from sm_ai.contracts.status import AiStatus, status
 from sm_ai.core.constants import METER_REQUESTS
 from sm_ai.metering.requests import RequiresAiRequest, consume_requests
 
@@ -70,12 +75,18 @@ def embedding_dim() -> int:
 __all__ = [
     "METER_REQUESTS",
     "AiBaseUrlRefusedError",
+    "AiCallError",
+    "AiCallResult",
     "AiError",
+    "AiFailureCode",
     "AiKeyUnreadableError",
     "AiNotConfiguredError",
+    "AiStatus",
     "RequiresAiRequest",
+    "call",
     "consume_requests",
     "embedding_dim",
     "resolve_embedder",
     "resolve_model",
+    "status",
 ]
