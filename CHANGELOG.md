@@ -5,6 +5,15 @@ name the module they affect.
 
 ## 0.0.18 (unreleased)
 
+### Added
+
+- **pagebuilder_remote: curated `simple_module_remote` CLI provider** (#478).
+  New client-only distribution `smpy_pagebuilder_remote` depending only on
+  `simple-module-remote>=0.0.51,<0.1`, registering `pagebuilder` under
+  `simple_module_remote.commands` with `pages list`, `pages pull`, `pages push`
+  (with block-level Puck diff and `--dry-run`), `pages publish`, and
+  `media upload`.
+
 ### Removed
 
 - **ai, billing, news, pagebuilder, records: remove expired 0.0.14 moved-path
@@ -34,13 +43,6 @@ name the module they affect.
   reads accept tokens scoped to edit, publish or approve (`x-sm-token: true` in
   OpenAPI); writes retain their own permission checks and rely on framework
   0.0.50's token-aware CSRF handling, with `view_route_offenders` verified clean.
-
-- **pagebuilder_remote: curated `simple_module_remote` CLI provider** (#478).
-  New client-only distribution `smpy_pagebuilder_remote` depending only on
-  `simple-module-remote>=0.0.51,<0.1`, registering `pagebuilder` under
-  `simple_module_remote.commands` with `pages list`, `pages pull`, `pages push`
-  (with block-level Puck diff and `--dry-run`), `pages publish`, and
-  `media upload`.
 
 - **news: include `slug` on public `GET /api/news/categories` items** (#486).
   Each item now returns `{category, slug, count}` using the stored category slug
