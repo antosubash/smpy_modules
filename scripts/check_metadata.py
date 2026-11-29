@@ -42,7 +42,14 @@ def check_python_package(pyproject: Path) -> list[str]:
     rel = pyproject
 
     name = str(project.get("name", ""))
-    if not name.startswith("simple_module_"):
+    entry_points = project.get("entry-points", {})
+    is_remote_provider = bool(entry_points.get("simple_module_remote.commands"))
+    if is_remote_provider:
+        if not (name.startswith("smpy_") and name.endswith("_remote")):
+            errors.append(
+                f"{rel}: remote CLI provider name must match 'smpy_*_remote' (got '{name}')"
+            )
+    elif not name.startswith("simple_module_"):
         errors.append(f"{rel}: name must start with 'simple_module_' (got '{name}')")
 
     desc = str(project.get("description", ""))

@@ -129,6 +129,7 @@ include = [
     "modules/newsletter/sm_newsletter/web/schemas/subscribers.py",
     "modules/newsletter/sm_newsletter/web/services/unsubscribe.py",
     "modules/records/sm_records/public_submissions/captcha.py",
+    "modules/pagebuilder_remote/smpy_pagebuilder_remote",
 ]
 
 [tool.pytest.ini_options]
@@ -144,6 +145,7 @@ testpaths = [
     "modules/news/tests",
     "modules/newsletter/tests",
     "modules/pagebuilder/tests",
+    "modules/pagebuilder_remote/tests",
     "modules/records/tests",
     "scripts/tests",
 ]

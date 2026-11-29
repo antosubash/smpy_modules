@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import subprocess
+import tomllib
 import zipfile
 from pathlib import Path
 
@@ -97,7 +98,10 @@ def test_wheels_still_ship_frontend_source(wheels: list[Path]) -> None:
     missing: list[str] = []
     for module in sorted((REPO / "modules").glob("*/pyproject.toml")):
         root = module.parent
-        wheel = next(w for w in wheels if w.name.startswith(f"simple_module_{root.name}-"))
+        dist_name = tomllib.loads(module.read_text(encoding="utf-8"))["project"]["name"].replace(
+            "-", "_"
+        )
+        wheel = next(w for w in wheels if w.name.startswith(f"{dist_name}-"))
         with zipfile.ZipFile(wheel) as archive:
             shipped = set(archive.namelist())
         for pkg in (d for d in root.iterdir() if (d / "__init__.py").is_file()):
@@ -177,3 +181,26 @@ def test_the_hook_repoints_only_paths_into_the_package(monkeypatch: pytest.Monke
         "./x.css": ["./static/x.css", "./other/x.css"],
     }
     assert hook.repoint("./pkgs/index.ts", "pkg") == "./pkgs/index.ts"
+
+
+def test_pagebuilder_remote_wheel_metadata_and_entry_point(wheels: list[Path]) -> None:
+    """``smpy_pagebuilder_remote`` depends only on ``simple-module-remote`` and exposes its
+    curated command provider entry point."""
+    wheel = next(w for w in wheels if w.name.startswith("smpy_pagebuilder_remote-"))
+    with zipfile.ZipFile(wheel) as archive:
+        names = set(archive.namelist())
+        assert "smpy_pagebuilder_remote/__init__.py" in names
+        meta_path = next(n for n in names if n.endswith(".dist-info/METADATA"))
+        ep_path = next(n for n in names if n.endswith(".dist-info/entry_points.txt"))
+        metadata = archive.read(meta_path).decode("utf-8")
+        entry_points = archive.read(ep_path).decode("utf-8")
+
+    requires = [
+        line.removeprefix("Requires-Dist:").strip()
+        for line in metadata.splitlines()
+        if line.startswith("Requires-Dist:")
+    ]
+    assert len(requires) == 1
+    assert requires[0].startswith("simple-module-remote")
+    assert "[simple_module_remote.commands]" in entry_points
+    assert "pagebuilder = smpy_pagebuilder_remote:pagebuilder_provider" in entry_points
