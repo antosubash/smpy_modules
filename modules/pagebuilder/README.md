@@ -372,3 +372,10 @@ Admin API reads accept a PAT or service key scoped to `pagebuilder.edit`,
 specific operation's scope and the owner's current permissions. Framework
 0.0.50 handles CSRF for token principals; browser sessions keep CSRF checks.
 View routes remain browser-only.
+
+## Remote CLI
+
+The companion package `smpy_pagebuilder_remote` (`modules/pagebuilder_remote/`)
+ships curated `simple_module_remote` commands for listing, pulling, diffing and
+pushing draft JSON, publishing pages, and uploading media without installing
+server-side dependencies. See `modules/pagebuilder_remote/README.md`.

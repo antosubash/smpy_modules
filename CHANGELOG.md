@@ -5,6 +5,15 @@ name the module they affect.
 
 ## 0.0.18 (unreleased)
 
+### Added
+
+- **pagebuilder_remote: curated `simple_module_remote` CLI provider** (#478).
+  New client-only distribution `smpy_pagebuilder_remote` depending only on
+  `simple-module-remote>=0.0.51,<0.1`, registering `pagebuilder` under
+  `simple_module_remote.commands` with `pages list`, `pages pull`, `pages push`
+  (with block-level Puck diff and `--dry-run`), `pages publish`, and
+  `media upload`.
+
 ### Removed
 
 - **ai, billing, news, pagebuilder, records: remove expired 0.0.14 moved-path
