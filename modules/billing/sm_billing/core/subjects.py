@@ -85,8 +85,13 @@ async def exists(db: Any, subject: str) -> bool:
     return await db.get(Tenant, subject) is not None
 
 
+def user_display_name(email: str | None, full_name: str | None, user_id: uuid.UUID) -> str:
+    """Stable non-empty label for a user even when ``email`` is null (0.0.51+ OAuth users)."""
+    return email or full_name or str(user_id)
+
+
 async def names(db: Any, subjects: list[str]) -> dict[str, tuple[str, str]]:
-    """Subject -> (display name, slug). A user gives ``(email, "")``; an unknown one itself."""
+    """Subject -> (display name, slug). A user gives ``(email or full_name or id, "")``."""
     out: dict[str, tuple[str, str]] = {subject: (subject, "") for subject in subjects}
     users: dict[uuid.UUID, str] = {}
     tenant_ids: list[str] = []
@@ -99,9 +104,10 @@ async def names(db: Any, subjects: list[str]) -> dict[str, tuple[str, str]]:
             tenant_ids.append(subject)
     # Two queries however long the list (the usage overview names every row).
     if users:
-        stmt = select(User.id, User.email).where(User.id.in_(list(users)))
-        for user_id, email in (await db.execute(stmt)).all():
-            out[users[uuid.UUID(str(user_id))]] = (email, "")
+        stmt = select(User.id, User.email, User.full_name).where(User.id.in_(list(users)))
+        for user_id, email, full_name in (await db.execute(stmt)).all():
+            uid = uuid.UUID(str(user_id))
+            out[users[uid]] = (user_display_name(email, full_name, uid), "")
     if tenant_ids:
         stmt = select(Tenant.id, Tenant.name, Tenant.slug).where(Tenant.id.in_(tenant_ids))
         for tenant_id, name, slug in (await db.execute(stmt)).all():
