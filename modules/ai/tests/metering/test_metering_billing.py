@@ -134,3 +134,86 @@ async def test_usage_is_charged_to_the_default_tenant(metered, http):
     usage = metered.state.billing_usage
     outcome = await usage.check(DEFAULT_TENANT_ID, "ai.requests")
     assert (outcome.used, outcome.limit) == (1, 1)
+
+
+@pytest.fixture
+async def call_routes(metered, monkeypatch):
+    """Exercise the shared call under billing's real dependency and ledger."""
+    from pydantic import BaseModel
+    from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+    from pydantic_ai.models.function import FunctionModel
+    from sm_ai import contracts
+
+    state = {"mode": "text", "calls": 0}
+
+    class Count(BaseModel):
+        n: int
+
+    async def reply(messages, info):
+        state["calls"] += 1
+        if state["mode"] == "error":
+            raise ModelHTTPError(status_code=503, model_name="test", body="secret")
+        if state["mode"] == "invalid":
+            return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, {"n": "bad"})])
+        return ModelResponse(parts=[TextPart("hello")])
+
+    def resolve(**kwargs):
+        if state["mode"] == "missing":
+            raise contracts.AiNotConfiguredError("chat_model")
+        return FunctionModel(reply, model_name="test")
+
+    monkeypatch.setattr(contracts, "resolve_model", resolve)
+
+    async def shared_call(charge=RequiresAiRequest()):
+        output_type = Count if state["mode"] == "invalid" else str
+        result = await contracts.call("hello", output_type, request_charge=charge)
+        return {"output": result.output}
+
+    _route(metered, "/call", shared_call)
+    return state
+
+
+async def test_shared_call_is_charged_once_and_quota_is_stable(http, call_routes):
+    response = await http.post(f"{PREFIX}/call", headers={"Idempotency-Key": "call-1"})
+    assert response.status_code == 200, response.text
+    assert response.json() == {"output": "hello"}
+    replay = await http.post(f"{PREFIX}/call", headers={"Idempotency-Key": "call-1"})
+    assert replay.status_code == 409
+    assert replay.json()["detail"] == "idempotency_replay"
+    refused = await http.post(f"{PREFIX}/call", headers={"Idempotency-Key": "call-2"})
+    assert refused.status_code == 402
+    assert refused.json()["detail"] == "quota_exceeded"
+    assert call_routes["calls"] == 1
+
+
+@pytest.mark.parametrize("mode", ["missing", "error", "invalid"])
+async def test_shared_call_failure_refunds_and_spends_request_key(http, call_routes, mode):
+    call_routes["mode"] = mode
+    failed = await http.post(f"{PREFIX}/call", headers={"Idempotency-Key": "failed"})
+    assert failed.status_code == 500
+    call_routes["mode"] = "text"
+    spent = await http.post(f"{PREFIX}/call", headers={"Idempotency-Key": "failed"})
+    assert spent.status_code == 409
+    assert spent.json()["detail"] == "idempotency_key_spent"
+    fresh = await http.post(f"{PREFIX}/call", headers={"Idempotency-Key": "fresh"})
+    assert fresh.status_code == 200, fresh.text
+    assert (await http.post(f"{PREFIX}/chat")).status_code == 402
+
+
+async def test_shared_worker_call_uses_real_billing_and_idempotency(metered, call_routes):
+    from sm_ai import contracts
+
+    kwargs = {
+        "tenant_id": DEFAULT_TENANT_ID,
+        "source": "ai:worker-test",
+        "session_factory": metered.state.sm.db.session_factory,
+    }
+    first = await contracts.call("hello", str, idempotency_key="worker-1", **kwargs)
+    replay = await contracts.call("hello", str, idempotency_key="worker-1", **kwargs)
+    assert first.output == replay.output == "hello"
+    with pytest.raises(contracts.AiCallError) as caught:
+        await contracts.call("hello", str, idempotency_key="worker-2", **kwargs)
+    assert caught.value.code == "quota_exceeded"
+    assert call_routes["calls"] == 2  # billing deduplication is not an execution claim
+    usage = await metered.state.billing_usage.check(DEFAULT_TENANT_ID, "ai.requests")
+    assert (usage.used, usage.limit) == (1, 1)

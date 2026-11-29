@@ -93,7 +93,6 @@ def _output_type(job: Any) -> Any:
 
 
 async def _work(runtime: Any, job: Any, lease: _Lease) -> GroupOutcome:
-    from pydantic_ai.exceptions import ModelAPIError, UnexpectedModelBehavior
     from sm_ai import contracts
 
     from sm_images.pipeline.ai.runner import run_structured
@@ -134,22 +133,20 @@ async def _work(runtime: Any, job: Any, lease: _Lease) -> GroupOutcome:
     if not reads and not pictures:
         return GroupOutcome.failed("no_usable_inputs", f"missing: {', '.join(missing)}")
     await lease.start_call()
-    admitted = await contracts.consume_requests(
-        job.subject or job.tenant,
-        idempotency_key=metering_key(job.tenant, job, job.group.id, lease.token),
-        source=SOURCE,
-        session_factory=runtime.session_factory,
-    )
-    if not admitted:
-        return GroupOutcome.failed("quota_exceeded", "the plan's AI request limit is used up")
     try:
         data, model_name = await run_structured(
-            group_inputs.instruction(job, reads), out_type, pictures, model=model, temperature=0.0
+            group_inputs.instruction(job, reads),
+            out_type,
+            pictures,
+            model=model,
+            temperature=0.0,
+            tenant_id=job.subject or job.tenant,
+            idempotency_key=metering_key(job.tenant, job, job.group.id, lease.token),
+            source=SOURCE,
+            session_factory=runtime.session_factory,
         )
-    except UnexpectedModelBehavior as exc:
-        return GroupOutcome.failed("invalid_output", exc)
-    except ModelAPIError as exc:
-        return GroupOutcome.failed("ai_error", exc)
+    except contracts.AiCallError as exc:
+        return GroupOutcome.failed(exc.code, exc)
     write = PromptWrite(
         prompt_id=job.prompt_id,
         revision=job.revision,

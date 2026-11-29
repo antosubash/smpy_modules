@@ -7,6 +7,16 @@ name the module they affect.
 
 ### Added
 
+- **ai: slot status and a shared metered call** (#386, #387).
+  `sm_ai.contracts.status()` returns local `chat`/`embedding` booleans without
+  network calls or key material; signed-in Inertia pages receive them as `ai`.
+  `call()` resolves with transport retries disabled, meters one `ai.requests`,
+  executes text or structured output with optional images, and raises stable
+  `AiCallError` codes. Request callers reuse `RequiresAiRequest` charging,
+  refunds and idempotency; workers use `consume_requests`. Images delegates
+  provider execution while retaining privacy checks and once-per-lease claims;
+  its AI extra now requires `simple_module_ai>=0.0.17`.
+
 - **pagebuilder: API-token access for admin reads and writes** (#478). Admin
   reads accept tokens scoped to edit, publish or approve (`x-sm-token: true` in
   OpenAPI); writes retain their own permission checks and rely on framework

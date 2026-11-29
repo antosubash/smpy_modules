@@ -92,9 +92,13 @@ class AiModule(ModuleBase):
 
         Billing is optional: without it nothing is metered (see ``metering``).
         """
+        from simple_module_hosting.frontend.shared_props import register_inertia_shared_provider
+
         from sm_ai.metering import requests as metering
+        from sm_ai.web.shared_props import ai_shared_props
 
         metering.register_meter(app)
+        register_inertia_shared_provider(app, ai_shared_props)
 
     def locale_dirs(self) -> dict[str, Path]:
         """Console strings, resolved through the package so a wheel install works."""

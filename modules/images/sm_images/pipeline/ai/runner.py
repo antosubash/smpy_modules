@@ -1,34 +1,10 @@
-"""One vision call: prepare the picture, meter it, ask the model (spec §3).
+"""Images' privacy and once-per-lease gates around one shared AI call.
 
-:func:`run_structured` is the model call: ``sm_ai.contracts.resolve_model()``
-and a Pydantic AI ``Agent`` whose ``output_type`` is a pydantic model (built
-from the prompt's JSON Schema after ``schema_safety.check``) or ``str``.
-
-:func:`ai_call` is what both AI steps run inside the executor, in this order:
-
-1. the **privacy gate** - the display copy must be safe to send
-   (``display_not_ready`` otherwise; the executor decided it in the load
-   phase): the original never leaves, and an unredacted display neither;
-2. the **model** - an unconfigured ``ai`` fails ``ai_not_configured``
-   before anything is charged;
-3. **once per lease** - ``step_run.ai_started_at`` is claimed with a
-   conditional ``UPDATE`` (``cycle.start_external_call``). A second execution
-   of the same lease (a redelivered message) loses it and stops as if its
-   lease were lost: no provider call, no result; the first one's stands;
-4. **metering** - one ``ai.requests`` per call through
-   ``sm_ai.contracts.consume_requests`` (billed to the collection owner in
-   billing's ``user`` mode, ``Staging.subject``), keyed by a digest of
-   ``(tenant, image, step, version, lease token)`` so a retry of
-   the same claim is never charged twice; a refusal fails ``quota_exceeded``
-   (final until someone retries it: nothing re-queues a failed run);
-5. the **picture** - the display copy, EXIF-orientation applied, scaled to
-   ``max_side`` and re-encoded as a metadata-free JPEG, off the event loop;
-6. the call - exactly one provider request: Pydantic AI's output-validation
-   retries are off (``retries=0``) and so are the provider SDK's transport
-   retries (``resolve_model(max_retries=0)``), since each would be an
-   unmetered request.
-   A reply that does not fit the output type is ``invalid_output``, a
-   provider error ``ai_error``. Anything else propagates to the executor.
+The display copy alone may leave; ``_start_once`` claims the provider call
+before preparation or metering. A redelivery loses that claim and stops.
+``sm_ai.contracts.call`` owns charging and provider execution, with no SDK
+or output-validation retries. The consumer owns image preparation, prompts,
+output types and conversion to the pipeline's failure/result shapes.
 """
 
 from __future__ import annotations
@@ -71,22 +47,31 @@ async def run_structured(
     *,
     model: Any = None,
     temperature: float | None = None,
+    tenant_id: str,
+    idempotency_key: str,
+    source: str,
+    session_factory: Any = None,
 ) -> tuple[Any, str]:
     """``(data, model_name)``: a dict (by alias) for a model output type, else text.
     ``temperature`` is sent when given (a group consolidation asks for 0)."""
-    from pydantic_ai import Agent, BinaryContent
+    from pydantic_ai import BinaryContent
     from sm_ai import contracts
 
-    model = model if model is not None else contracts.resolve_model(max_retries=0)
-    agent = Agent(model, output_type=output_type, retries=0)  # one request per charge
-    parts: list[Any] = [instruction]
-    parts += [BinaryContent(data=img, media_type="image/jpeg") for img in images]
-    settings: Any = None if temperature is None else {"temperature": temperature}
-    result = await agent.run(parts, model_settings=settings)
+    result = await contracts.call(
+        instruction,
+        output_type,
+        images=[BinaryContent(data=img, media_type="image/jpeg") for img in images],
+        model=model,
+        temperature=temperature,
+        tenant_id=tenant_id,
+        idempotency_key=idempotency_key,
+        source=source,
+        session_factory=session_factory,
+    )
     out = result.output
     if isinstance(out, BaseModel):
         out = out.model_dump(mode="json", by_alias=True, exclude_unset=True)
-    return out, str(getattr(model, "model_name", "") or "")
+    return out, result.model_name
 
 
 def metering_key(ctx: StepContext, version: int, token: Any) -> str:
@@ -128,7 +113,6 @@ async def ai_call(
 ) -> tuple[Any, str] | StepOutcome:
     """Gate, meter and run one call for ``ctx``'s image; a failed outcome or
     ``(data, model_name)``."""
-    from pydantic_ai.exceptions import ModelAPIError, UnexpectedModelBehavior
     from sm_ai import contracts
 
     staging = getattr(ctx, "_staging", None)
@@ -141,18 +125,17 @@ async def ai_call(
     except contracts.AiError as exc:
         return failure("ai_not_configured", exc)
     await _start_once(ctx, staging)
-    admitted = await contracts.consume_requests(
-        staging.subject or ctx.tenant_id,
-        idempotency_key=metering_key(ctx, version, staging.token),
-        source=source,
-        session_factory=staging.session_factory,
-    )
-    if not admitted:
-        return failure("quota_exceeded", "the plan's AI request limit is used up")
     picture = await asyncio.to_thread(prepare_image, await ctx.read_display(), max_side)
     try:
-        return await run_structured(instruction, output_type, [picture], model=model)
-    except UnexpectedModelBehavior as exc:
-        return failure("invalid_output", exc)
-    except ModelAPIError as exc:
-        return failure("ai_error", exc)
+        return await run_structured(
+            instruction,
+            output_type,
+            [picture],
+            model=model,
+            tenant_id=staging.subject or ctx.tenant_id,
+            idempotency_key=metering_key(ctx, version, staging.token),
+            source=source,
+            session_factory=staging.session_factory,
+        )
+    except contracts.AiCallError as exc:
+        return failure(exc.code, exc)

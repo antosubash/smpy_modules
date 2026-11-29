@@ -4,6 +4,9 @@ The AI module has two surfaces. The **Python contract** in `sm_ai.contracts`
 is what other modules use. The **HTTP API** under `/api/ai` backs the
 settings page.
 
+See [slot status and one metered call](single-call.md) for `status()`,
+`call()`, typed results, failure codes and signed-in `props.ai`.
+
 ## Python contract — `sm_ai.contracts`
 
 Import from `sm_ai.contracts` only. Everything else in `sm_ai` is internal.
