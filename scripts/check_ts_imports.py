@@ -1,10 +1,9 @@
 """Refuse a deep frontend import into another module's package (#337).
 
 A module's TypeScript is public only through its package root,
-``@simple-module-py/<module>`` (its ``index.ts``, named by ``exports`` or, for
-pagebuilder until the 0.0.14 stubs go in 0.0.17, by ``main``). Anything else is
-a file path, and importing one makes every internal move a breaking change;
-that is why the 0.0.14 layout move needed hundreds of re-export stubs (#319).
+``@simple-module-py/<module>`` (its ``index.ts``, named by ``exports``).
+Anything else is a file path, and importing one makes every internal move a
+breaking change.
 
 Refused, in ``modules/*`` and ``host/client_app``:
 
@@ -18,8 +17,6 @@ Refused, in ``modules/*`` and ``host/client_app``:
 
 ``import.meta.glob`` is not an import and is not checked: pagebuilder's
 ``puck-blocks.ts`` and the host's ``blocks.ts`` find files by name on purpose.
-The moved-path stubs re-export within their own package, so the rule never
-meets them.
 """
 
 from __future__ import annotations
@@ -61,11 +58,10 @@ _CSS_IMPORT = re.compile(
 ALLOWLIST: dict[tuple[str, str], str] = {
     (
         "host/client_app/styles.css",
-        "@simple-module-py/pagebuilder/pagebuilder/static/widgets-base.css",
+        "@simple-module-py/pagebuilder/widgets-base.css",
     ): (
-        "a stylesheet is not a TS export; until 0.0.17 pagebuilder has `main`, not an "
-        "`exports` map, so this file path is how CSS reaches it. At 0.0.17 it becomes "
-        "`@simple-module-py/pagebuilder/widgets-base.css` and this entry goes (#337)."
+        "a stylesheet is not a TS export; CSS reaches pagebuilder's declared "
+        "`./widgets-base.css` subpath export (#337)."
     ),
 }
 

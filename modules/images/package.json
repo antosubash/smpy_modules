@@ -1,6 +1,6 @@
 {
   "name": "@simple-module-py/images",
-  "version": "0.0.16",
+  "version": "0.0.17",
   "private": true,
   "exports": {
     ".": "./sm_images/index.ts"

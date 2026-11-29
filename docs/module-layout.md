@@ -37,7 +37,7 @@ file has).
 | `tasks.py`, `task_config.py` | `background_tasks`: Celery autodiscovery and the routes/beat loader |
 | `pages/` | the host's page glob; real Inertia pages only (`scripts/check_rules.py`) |
 | `locales/` | the framework's i18n registry |
-| `index.ts` | `package.json` `exports` (pagebuilder's `main` until 0.0.17, so its moved-path stubs stay reachable); the module's public TS surface. A sibling imports `@simple-module-py/<module>`, never a file inside the package; `scripts/check_ts_imports.py` refuses a deep or cross-module relative import (#337) |
+| `index.ts` | `package.json` `exports`; the module's public TS surface. A sibling imports `@simple-module-py/<module>`, never a file inside the package; `scripts/check_ts_imports.py` refuses a deep or cross-module relative import (#337) |
 | `pagebuilder-blocks.ts` | pagebuilder's `puck-blocks.ts` glob (`*/*/pagebuilder-blocks.ts`); news, images, records and events each ship one |
 | `images_extensions.py`, `images-steps.ts` | a plugin's file that another module imports or globs by name |
 | `events_extensions.py`, `events-extensions.ts` | events' loader (`calendar/plugins/extensions.py`) and its `ui/extensions/load.ts` glob (`*/*/events-extensions.ts`); records' lives beside an `integrations/events/` package that is the only code importing `sm_events` |
@@ -193,14 +193,10 @@ Do it in small PRs, one module at a time, each containing only moves:
      registers them.
 5. **No logic changes in the same PR**, so the review is just "is every move
    right".
-6. **Alias the old paths before releasing.** Downstream hosts import module
-   internals, so a move without aliases breaks them on upgrade (#319).
-   `scripts/moved_paths.py --generate` builds them from the renames between
-   two release tags (`OLD_REF`/`NEW_REF` in `scripts/moved_paths_common.py`,
-   v0.0.13 → v0.0.14 for the first set; a second set means teaching it to keep
-   the first). It writes `core/moved_paths.json` and the TS stubs, and the
-   package `__init__.py` calls `install(__name__)`. Pick a `remove_in` two
-   releases out, and list the moves in `CHANGELOG.md`.
+6. **Alias old paths before releasing if downstream hosts import them**, with a
+   deprecation warning and a `remove_in` target two releases out, and list the
+   moves in `CHANGELOG.md`. (The 0.0.14 moved-path aliases and generator were
+   removed once the repo reached 0.0.17.)
 
 ### Where each module stands (2026-11-08)
 

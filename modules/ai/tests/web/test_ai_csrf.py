@@ -24,12 +24,13 @@ from simple_module_inertia import InertiaConfig, inertia_dependency_factory
 from sm_ai.core import constants, services
 from sm_ai.core.settings import AiSettings
 from sm_ai.module import AiModule
-from sm_ai.web.csrf import CSRF_PROP
 from sm_ai.web.service import AiService
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from tests.support.ai_test_stubs import GrantAll
+
+CSRF_PROP = "csrfToken"
 
 SECRET = "test-secret-key-for-csrf"
 SETTINGS = f"{constants.ROUTE_PREFIX_API}/settings"

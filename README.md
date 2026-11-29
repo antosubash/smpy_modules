@@ -81,7 +81,7 @@ one hoisted `node_modules` and Vite resolves React, Inertia, and
 `@simple-module-py/ui` without per-module aliasing.
 
 `scripts/` holds three kinds of tool: the checks `make lint` runs
-(`check_*.py`, `moved_paths.py`, `bump_version.py --check-current`), the
+(`check_*.py`, `bump_version.py --check-current`), the
 release and e2e harness (`bump_version.py`, `release_ci_gate.py`,
 `e2e_shards.mjs`, `pytest_modules.sh`, `pytest_modules_pg.sh`,
 `bg_tasks_smoke.py`), and operator commands (`set_setting.py`,
@@ -267,7 +267,6 @@ modules), `biome check`, `make typecheck` (`tsc` over each module's
 | `check_metadata.py` | a module `pyproject.toml` missing a required field, or root `testpaths` out of step with `modules/*/` |
 | `check_rules.py` | an `==` pin in a published module, a non-page file under `pages/`, a sibling requirement without a `>=` floor and `# floor:` comment |
 | `check_sibling_contracts.py` | an import of a sibling's anything-but-`contracts`, or of a contract its floor release does not ship (needs `git fetch --tags`) |
-| `moved_paths.py --check` | a drifted 0.0.14 moved-path stub, or a repo import of an old path |
 | `check_ts_imports.py` | a TS import of another module's internal file instead of its package root |
 | `check_readmes.py` | a module README under 500 bytes, without an H1, or without "Install" and "Usage" |
 | `check_hardcoded_strings.py` | a permission, role, Inertia page or `depends_on` literal instead of a constant |

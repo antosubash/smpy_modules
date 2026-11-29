@@ -31,7 +31,6 @@ uses `--app-dir host`, so the root `.env` is the one source of settings.
 | `scripts/check_metadata.py` | Package metadata and the root pytest `testpaths` |
 | `scripts/check_rules.py` | No `==` framework pin in a module; sibling requirements carry a `>=` floor and `# floor:` comment; only real pages under `pages/` |
 | `scripts/check_sibling_contracts.py` | Each `<sibling>.contracts` import exists at the floor's tag; no import of a sibling's other code (needs `git fetch --tags`) |
-| `scripts/moved_paths.py --check` | The 0.0.14 moved-path stubs match their tables; nothing imports an old path |
 | `scripts/check_ts_imports.py` | No deep frontend import into another module (#337) |
 | `scripts/check_readmes.py` | Each module README exists, is ≥500 bytes, has an H1, Install and Usage |
 | `scripts/check_hardcoded_strings.py` | Permissions, roles, Inertia pages and module deps are named constants |
