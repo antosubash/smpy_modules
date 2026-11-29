@@ -29,8 +29,9 @@ description: Cross-module dependencies, tenancy, storage, auth, transactions, la
   section (`pagebuilder.contracts.bundle`, #80) applies through the restore's
   session and bound tenant, and never commits or resolves a tenant.
 - **TypeScript: package root only.** `@simple-module-py/<module>` (its `index.ts`
-  via `package.json` `exports`, or `main` for pagebuilder until 0.0.17), never a
-  file path or a relative path into `modules/<other>/`.
+  via `package.json` `exports`, plus explicit subpath exports such as
+  `@simple-module-py/pagebuilder/widgets-base.css`), never an unexported file
+  path or a relative path into `modules/<other>/`.
 
 ### Layout and size
 
@@ -49,30 +50,6 @@ description: Cross-module dependencies, tenancy, storage, auth, transactions, la
   split from a service declares what it needs as a `Protocol`
   (`pagebuilder/content/service/_host.py`, `news/content/_host.py`); add the
   member there first (`test_*_host.py` enforces it).
-
-### Paths moved in 0.0.14 stay importable until 0.0.17 (#319)
-
-Each moved package's `core/moved_paths.py`, driven by `core/moved_paths.json`,
-aliases the old Python paths with a `DeprecationWarning`; generated stubs sit at
-the old TS paths (`components/`, `hooks/`, `utils/` folders holding only stubs).
-Never edit or import them. `host/tests/test_moved_paths_tables.py` fails once the
-version reaches `remove_in`; then, in one change:
-
-- delete the stubs, both `core/moved_paths.*` files, the `install(__name__)`
-  lines, the `__getattr__`/`__all__` lines (ai's `metering`, billing's `plans`)
-  and the `__path__` lines (records' `index` and `seed`);
-- delete `scripts/moved_paths*` with its test, the `--check` lines in the
-  Makefile and `ci.yml`, `host/tests/test_moved_paths*.py` and
-  `moved_paths_probe.py`, and the stub filter in ai's, billing's and news'
-  `test_layout.py`;
-- replace pagebuilder's `package.json` `main`/`types` with `"exports": {".":
-  "./pagebuilder/index.ts", "./widgets-base.css":
-  "./pagebuilder/static/widgets-base.css"}` (until then every deep path must
-  resolve), point `host/client_app/styles.css` at
-  `@simple-module-py/pagebuilder/widgets-base.css`, and drop that `ALLOWLIST`
-  entry in `scripts/check_ts_imports.py`.
-
-A later move needs aliases the same way.
 
 ### Migrations
 
