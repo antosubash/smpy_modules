@@ -184,6 +184,8 @@ def test_the_csp_warning_flags_loading_directives_in_public_csp():
     assert frame_warn is not None and "challenges.cloudflare.com" in frame_warn
     allowed_frame = "frame-src 'self' https://challenges.cloudflare.com"
     assert captcha.csp_warning(app(allowed_frame), on) is None
+    mixed = "frame-src https://challenges.cloudflare.com; connect-src 'none'"
+    assert captcha.csp_warning(app(mixed), on) is not None
 
     assert captcha.csp_warning(app(None), on) is None, "no pagebuilder, no CSP to check"
     assert captcha.csp_warning(app("frame-ancestors 'none'"), on) is None, "cannot block it"

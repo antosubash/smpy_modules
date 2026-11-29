@@ -204,14 +204,22 @@ _LOADING_DIRECTIVES = frozenset(
 _SCRIPT_DIRECTIVES = frozenset({"default-src", "script-src", "script-src-elem"})
 
 
-def _csp_directives(csp: str) -> set[str]:
-    return {part.split(None, 1)[0].lower() for part in csp.split(";") if part.strip()}
+def _parse_csp(csp: str) -> dict[str, str]:
+    parsed: dict[str, str] = {}
+    for part in csp.split(";"):
+        tokens = part.strip().split(None, 1)
+        if not tokens:
+            continue
+        name = tokens[0].lower()
+        if name not in parsed:
+            parsed[name] = tokens[1] if len(tokens) > 1 else ""
+    return parsed
 
 
 def _governs_loading(csp: str) -> bool:
     """Whether ``csp`` can block the widget: only a script, frame, or connect directive can.
     A policy of ``frame-ancestors`` alone (pagebuilder's default) cannot."""
-    return bool(_csp_directives(csp) & _LOADING_DIRECTIVES)
+    return bool(_parse_csp(csp).keys() & _LOADING_DIRECTIVES)
 
 
 def csp_warning(app: Any, settings: RecordsSettings) -> str | None:
@@ -229,18 +237,21 @@ def csp_warning(app: Any, settings: RecordsSettings) -> str | None:
     csp = _pagebuilder_csp(app)
     if csp is None:
         return None
-    directives = _csp_directives(csp)
-    if not (directives & _LOADING_DIRECTIVES):
+    directives = _parse_csp(csp)
+    if not (directives.keys() & _LOADING_DIRECTIVES):
         return None
     host = PROVIDERS[provider]["host"]
-    if directives & _SCRIPT_DIRECTIVES:
+    if directives.keys() & _SCRIPT_DIRECTIVES:
         return (
             f"records: the {provider} CAPTCHA is on, and pagebuilder's public_csp defines "
             f"script/default-src directives that cannot carry the per-request nonce; remove "
             f"loading directives from public_csp (keep only frame-ancestors) — the host's "
             f"nonce CSP ('strict-dynamic') and records' CSP provider already allow {host}"
         )
-    if host in csp:
+    frame_val = directives.get("frame-src", directives.get("child-src"))
+    connect_val = directives.get("connect-src")
+    effective = [v for v in (frame_val, connect_val) if v is not None]
+    if effective and all(host in val for val in effective):
         return None
     return (
         f"records: the {provider} CAPTCHA is on, but pagebuilder's public_csp restricts "

@@ -58,16 +58,18 @@ export function safeFrameSrc(src: unknown): string {
 
 /** Whether a validated frame source points to an external origin (#410). */
 export function isExternalFrameSrc(src: string): boolean {
-  if (!/^https?:\/\//i.test(src.trim())) return false;
-  if (
-    typeof window === 'undefined' ||
-    !window.location?.origin ||
-    window.location.origin === 'null'
-  ) {
-    return true;
-  }
+  const trimmed = src.trim();
+  if (!trimmed) return false;
+  const base =
+    typeof window !== 'undefined' &&
+    window.location?.href &&
+    window.location.origin &&
+    window.location.origin !== 'null'
+      ? window.location.href
+      : 'https://same-origin.invalid/';
   try {
-    return new URL(src).origin !== window.location.origin;
+    const baseUrl = new URL(base);
+    return new URL(trimmed, baseUrl).origin !== baseUrl.origin;
   } catch {
     return true;
   }

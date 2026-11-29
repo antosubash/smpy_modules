@@ -75,4 +75,14 @@ describe('VideoWidget CSP editor notice', () => {
     );
     expect(fileMarkup).not.toContain('external-embed-csp-notice');
   });
+
+  it('shows the CSP notice for protocol-relative and backslash external iframe URLs', () => {
+    const Iframe = IframeWidget.render as React.ComponentType<Record<string, unknown>>;
+    for (const url of ['//evil.example/embed', '\\\\evil.example/embed']) {
+      const markup = renderToStaticMarkup(
+        <Iframe {...IframeWidget.defaultProps} src={url} puck={{ isEditing: true }} />,
+      );
+      expect(markup).toContain('data-testid="external-embed-csp-notice"');
+    }
+  });
 });
