@@ -1,6 +1,6 @@
 {
   "name": "@simple-module-py/pagebuilder",
-  "version": "0.0.16",
+  "version": "0.0.17",
   "private": true,
   "main": "./pagebuilder/index.ts",
   "types": "./pagebuilder/index.ts",
