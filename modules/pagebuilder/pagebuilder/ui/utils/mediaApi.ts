@@ -128,8 +128,15 @@ export const updateAsset = (
   body: { alt_text?: string; caption?: string; credit?: string },
 ) => request<MediaAssetDetail>(`/uploads/${id}`, { method: 'PUT', body: JSON.stringify(body) });
 
-/** Delete, but 409 with the page names while the asset is still in use. */
-export const deleteAssetIfUnused = (id: number) =>
-  request<void>(`/uploads/${id}/checked`, { method: 'DELETE' });
+/** Delete, but 409 with referencing pages/sibling items while in use unless forced. */
+export const deleteAssetIfUnused = (id: number, options?: { force?: boolean }) =>
+  request<void>(`/uploads/${id}/checked${options?.force ? '?force=true' : ''}`, {
+    method: 'DELETE',
+  });
 
-export type { MediaAssetDetail, MediaUsage } from './types';
+export type {
+  ExternalMediaUsage,
+  MediaAssetDetail,
+  MediaInUseConflict,
+  MediaUsage,
+} from './types';

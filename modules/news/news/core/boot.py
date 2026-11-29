@@ -44,6 +44,20 @@ def publish_locales(app: FastAPI) -> None:
         locales.use(*borrowed)
 
 
+def register_pagebuilder_hooks(app: FastAPI) -> None:
+    """Register optional PageBuilder integrations (bundle section, media usage) when mounted."""
+    from news.integrations import pagebuilder as pb
+
+    pb.register_bundle_section(app)
+    if not pb.available():
+        return
+    try:
+        from news.integrations.media_usage import register_media_usage_checker
+    except ImportError:
+        return
+    register_media_usage_checker(app)
+
+
 def mount_public_routers(app: FastAPI, prefix: str) -> None:
     """The viewer, the archive and the feeds — one mount per language.
 

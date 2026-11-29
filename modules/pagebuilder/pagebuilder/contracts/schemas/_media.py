@@ -82,6 +82,16 @@ class MediaUsage(BaseModel):
     draft_only: bool
 
 
+class ExternalMediaUsage(BaseModel):
+    """One reference to the asset from another mounted module (e.g. News)."""
+
+    kind: str
+    id: str | int
+    title: str
+    url: str
+    draft_only: bool = False
+
+
 class MediaAssetDetail(BaseModel):
     """An asset plus where it is used.
 
@@ -93,3 +103,5 @@ class MediaAssetDetail(BaseModel):
     asset: MediaAssetRead
     used_in: list[MediaUsage] = Field(default_factory=list)
     used_in_total: int = 0
+    external_usages: list[ExternalMediaUsage] = Field(default_factory=list)
+    external_usages_total: int = 0

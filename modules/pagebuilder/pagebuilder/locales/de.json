@@ -1413,8 +1413,12 @@
   "usage": {
     "and_more_one": "und {count} weitere",
     "and_more_other": "und {count} weitere",
-    "aria": "Seiten, die dieses Medium verwenden",
+    "aria": "Seiten und Inhalte, die dieses Medium verwenden",
     "draft_only": "nur Entwurf",
+    "force_delete": "Trotzdem löschen",
+    "in_use_delete_warning": "Dieses Medium wird noch verwendet. Wenn Sie es trotzdem löschen, entstehen an den unten genannten Stellen defekte Bilder.",
+    "kind_news_article": "Nachrichtenartikel",
+    "kind_page": "Seite",
     "unused": "Auf keiner Seite verwendet. Das Löschen beschädigt nichts.",
     "used_in_one": "An {count} Stelle verwendet",
     "used_in_other": "An {count} Stellen verwendet"

@@ -17,11 +17,13 @@ export const BASE = '/api/pagebuilder';
 export class HttpError extends Error {
   readonly status: number;
   readonly code?: string;
-  constructor(message: string, status: number, code?: string) {
+  readonly data?: unknown;
+  constructor(message: string, status: number, code?: string, data?: unknown) {
     super(message);
     this.name = 'HttpError';
     this.status = status;
     this.code = code;
+    this.data = data;
   }
 }
 
@@ -111,6 +113,7 @@ async function errorFrom(response: Response): Promise<HttpError> {
         parsed.detail,
         response.status,
         typeof parsed.code === 'string' ? parsed.code : undefined,
+        parsed.code === 'media_in_use' ? parsed : undefined,
       );
     }
     // FastAPI's 422 sends a *list* of Pydantic errors. Without this the author
