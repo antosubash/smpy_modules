@@ -11,7 +11,7 @@ from news.models import ArticleStatus
 from news.module import NewsModule
 from simple_module_db import tenant_context
 
-from tests.support.bundle_app import PNG_BYTES, article, bundle_host, update
+from tests.support.bundle_app import PNG_BYTES, article, as_role, bundle_host, update
 
 pytestmark = pytest.mark.asyncio
 
@@ -137,4 +137,94 @@ async def test_other_tenant_article_does_not_block_delete(tmp_path) -> None:
         assert detail.json()["external_usages_total"] == 0
 
         deleted = await client.delete(f"{UPLOADS}/{asset['id']}/checked", headers=tenant_a)
+        assert deleted.status_code == 204
+
+
+async def test_pagebuilder_only_user_is_blocked_without_leaking_news_draft_details(
+    tmp_path,
+) -> None:
+    async with bundle_host(tmp_path, news=True) as client:
+        assert register_media_usage_checker(client.app) is True  # type: ignore[attr-defined]
+        asset = await _upload(client, "embargoed.png")
+        secret_title = "Confidential Merger Draft"
+        row = await article(
+            client,
+            "confidential-merger",
+            title=secret_title,
+            status=ArticleStatus.DRAFT,
+            og_image=asset["url"],
+        )
+
+        pb_only = as_role("pb")
+        detail = await client.get(f"{UPLOADS}/{asset['id']}", headers=pb_only)
+        assert detail.status_code == 200
+        assert detail.json()["external_usages"] == []
+        assert detail.json()["external_usages_total"] == 1
+        assert secret_title not in detail.text
+        assert "confidential-merger" not in detail.text
+        assert f"/admin/news/articles/{row.id}/edit" not in detail.text
+
+        refused = await client.delete(f"{UPLOADS}/{asset['id']}/checked", headers=pb_only)
+        assert refused.status_code == 409
+        conflict = refused.json()
+        assert conflict["code"] == "media_in_use"
+        assert conflict["external_references"] == []
+        assert conflict["external_references_total"] == 1
+        assert secret_title not in refused.text
+        assert "confidential-merger" not in refused.text
+        assert f"/admin/news/articles/{row.id}/edit" not in refused.text
+
+
+async def test_url_prefix_collision_does_not_false_match_or_misclassify_draft_only(
+    tmp_path,
+) -> None:
+    async with bundle_host(tmp_path, news=True) as client:
+        assert register_media_usage_checker(client.app) is True  # type: ignore[attr-defined]
+        asset = await _upload(client, "photo.png")
+        near_miss = f"{asset['url']}2"
+
+        # Near-miss suffix in both og_image and body Image block must NOT match.
+        await article(
+            client,
+            "suffix-collision",
+            title="Suffix collision",
+            status=ArticleStatus.PUBLISHED,
+            og_image=near_miss,
+            draft_data={"content": [{"type": "Image", "props": {"src": near_miss}}]},
+            published_data={"content": [{"type": "Image", "props": {"src": near_miss}}]},
+        )
+
+        detail = await client.get(f"{UPLOADS}/{asset['id']}")
+        assert detail.status_code == 200
+        assert detail.json()["external_usages"] == []
+        assert detail.json()["external_usages_total"] == 0
+
+        # Exact URL only in draft_data while published_data holds near_miss -> draft_only=True.
+        await article(
+            client,
+            "draft-exact-published-suffix",
+            title="Draft exact only",
+            status=ArticleStatus.PUBLISHED,
+            og_image=near_miss,
+            draft_data={"content": [{"type": "Image", "props": {"src": asset["url"]}}]},
+            published_data={"content": [{"type": "Image", "props": {"src": near_miss}}]},
+        )
+
+        detail2 = await client.get(f"{UPLOADS}/{asset['id']}")
+        assert detail2.status_code == 200
+        body = detail2.json()
+        assert body["external_usages_total"] == 1
+        assert body["external_usages"][0]["title"] == "Draft exact only"
+        assert body["external_usages"][0]["draft_only"] is True
+
+        # Asset with only suffix-collision articles (no exact match) can be deleted.
+        asset2 = await _upload(client, "standalone.png")
+        await article(
+            client,
+            "suffix-only-deletable",
+            title="Suffix only",
+            og_image=f"{asset2['url']}2",
+            draft_data={"content": [{"type": "Image", "props": {"src": f"{asset2['url']}2"}}]},
+        )
+        deleted = await client.delete(f"{UPLOADS}/{asset2['id']}/checked")
         assert deleted.status_code == 204

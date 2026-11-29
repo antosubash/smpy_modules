@@ -44,48 +44,50 @@ export function MediaUsageList({ usages, total, externalUsages = [], externalTot
       <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         {t(keys.pagebuilder.usage.used_in, { count: combinedTotal })}
       </h2>
-      <ul className="space-y-2">
-        {usages.map((usage) => (
-          <li key={`page-${usage.page_id}`}>
-            <a
-              href={`/pagebuilder/${usage.page_id}/edit`}
-              className="flex items-baseline justify-between gap-3 rounded-lg border bg-card p-3 transition hover:bg-muted"
-            >
-              <span className="min-w-0">
-                <span className="block truncate font-medium">{usage.title}</span>
-                <span className="block truncate text-sm text-muted-foreground">
-                  /p/{usage.slug}
+      {shownCount > 0 && (
+        <ul className="space-y-2">
+          {usages.map((usage) => (
+            <li key={`page-${usage.page_id}`}>
+              <a
+                href={`/pagebuilder/${usage.page_id}/edit`}
+                className="flex items-baseline justify-between gap-3 rounded-lg border bg-card p-3 transition hover:bg-muted"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{usage.title}</span>
+                  <span className="block truncate text-sm text-muted-foreground">
+                    /p/{usage.slug}
+                  </span>
                 </span>
-              </span>
-              <span className="shrink-0 text-xs text-muted-foreground">
-                {/* Worth distinguishing: a reference only the draft carries is a
-                    weaker claim on the asset than one that is live. */}
-                {usage.draft_only ? t(keys.pagebuilder.usage.draft_only) : usage.status}
-              </span>
-            </a>
-          </li>
-        ))}
-        {externalUsages.map((ref) => (
-          <li key={`ext-${ref.kind}-${ref.id}`}>
-            <a
-              href={ref.url}
-              className="flex items-baseline justify-between gap-3 rounded-lg border bg-card p-3 transition hover:bg-muted"
-            >
-              <span className="min-w-0">
-                <span className="block truncate font-medium">{ref.title}</span>
-                <span className="block truncate text-sm text-muted-foreground">
-                  {kindLabel(ref.kind)}
-                </span>
-              </span>
-              {ref.draft_only && (
                 <span className="shrink-0 text-xs text-muted-foreground">
-                  {t(keys.pagebuilder.usage.draft_only)}
+                  {/* Worth distinguishing: a reference only the draft carries is a
+                      weaker claim on the asset than one that is live. */}
+                  {usage.draft_only ? t(keys.pagebuilder.usage.draft_only) : usage.status}
                 </span>
-              )}
-            </a>
-          </li>
-        ))}
-      </ul>
+              </a>
+            </li>
+          ))}
+          {externalUsages.map((ref) => (
+            <li key={`ext-${ref.kind}-${ref.id}`}>
+              <a
+                href={ref.url}
+                className="flex items-baseline justify-between gap-3 rounded-lg border bg-card p-3 transition hover:bg-muted"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{ref.title}</span>
+                  <span className="block truncate text-sm text-muted-foreground">
+                    {kindLabel(ref.kind)}
+                  </span>
+                </span>
+                {ref.draft_only && (
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {t(keys.pagebuilder.usage.draft_only)}
+                  </span>
+                )}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
       {combinedTotal > shownCount && (
         <p className="mt-2 text-sm text-muted-foreground">
           {t(keys.pagebuilder.usage.and_more, { count: combinedTotal - shownCount })}

@@ -38,6 +38,7 @@ class _StubChecker:
         *,
         tenant_id: str,
         limit: int = 20,
+        permissions: frozenset[str] | None = None,
     ) -> tuple[list[MediaUsageRef], int]:
         self.calls.append((list(urls), tenant_id, limit))
         matches = list(self.refs_by_tenant.get(tenant_id, []))

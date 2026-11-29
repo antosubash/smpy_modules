@@ -116,6 +116,7 @@ async def find_external(
     registry: MediaUsageRegistry | None,
     tenant_id: str,
     limit: int = 20,
+    permissions: frozenset[str] | None = None,
 ) -> tuple[list[MediaUsageRef], int]:
     """Query every registered sibling checker for references to ``urls`` in ``tenant_id``."""
     clean_urls = [u for u in urls if u]
@@ -132,6 +133,7 @@ async def find_external(
                 clean_urls,
                 tenant_id=tenant_id,
                 limit=remaining,
+                permissions=permissions,
             )
         total += count
         if remaining > 0:

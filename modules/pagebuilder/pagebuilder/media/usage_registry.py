@@ -45,8 +45,15 @@ class MediaUsageChecker(Protocol):
         *,
         tenant_id: str,
         limit: int = 20,
+        permissions: frozenset[str] | None = None,
     ) -> tuple[list[MediaUsageRef], int]:
-        """Return ``(first limit refs, total)`` in ``tenant_id`` matching any URL in ``urls``."""
+        """Return ``(first limit visible refs, total)`` in ``tenant_id`` matching ``urls``.
+
+        When ``permissions`` is a ``frozenset`` (the acting principal's resolved
+        permissions), the checker must still include unauthorized items in
+        ``total`` so deletion remains blocked, while omitting their details
+        from the returned refs list. ``None`` means an unrestricted system call.
+        """
         ...
 
 

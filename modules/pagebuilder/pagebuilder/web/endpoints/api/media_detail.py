@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from simple_module_db import current_tenant_id, get_db
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from pagebuilder.content.snapshots.access import SectionAccess
 from pagebuilder.contracts.schemas import (
     ExternalMediaUsage,
     MediaAssetDetail,
@@ -62,12 +63,14 @@ async def _collect_usages(
 ) -> tuple[list[MediaUsage], int, list[ExternalMediaUsage], int]:
     urls = _urls(media, read)
     page_rows, page_total = await media_usage.find(db, urls, limit=_USAGE_LIMIT)
+    access = await SectionAccess.for_request(request)
     ext_rows, ext_total = await media_usage.find_external(
         db,
         urls,
         registry=_usage_registry(request),
         tenant_id=_active_tenant_id(),
         limit=_USAGE_LIMIT,
+        permissions=access.permissions,
     )
     pages = [MediaUsage(**vars(u)) for u in page_rows]
     external = [ExternalMediaUsage(**vars(r)) for r in ext_rows]
@@ -148,13 +151,19 @@ async def delete_if_unused(
         combined_total = page_total + ext_total
         if combined_total:
             titles = [u.title for u in pages] + [r.title for r in external]
-            where = ", ".join(titles[:3])
-            more = f" and {combined_total - 3} more" if combined_total > 3 else ""
             subject = f"{page_total} page(s)" if ext_total == 0 else f"{combined_total} place(s)"
+            if titles:
+                shown = titles[:3]
+                where = ", ".join(shown)
+                remaining = combined_total - len(shown)
+                more = f" and {remaining} more" if remaining > 0 else ""
+                detail_msg = f"Still used on {subject}: {where}{more}. Detach it there first."
+            else:
+                detail_msg = f"Still used on {subject}. Detach it there first."
             return JSONResponse(
                 status_code=status.HTTP_409_CONFLICT,
                 content={
-                    "detail": f"Still used on {subject}: {where}{more}. Detach it there first.",
+                    "detail": detail_msg,
                     "code": "media_in_use",
                     "pages": [u.model_dump() for u in pages],
                     "pages_total": page_total,
