@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 from pagebuilder.core.permissions import PERM_APPROVE, PERM_EDIT, PERM_PUBLISH
-from simple_module_hosting.permissions import PERMISSION_DENIED_PREFIX
+from simple_module_hosting.auth.permissions import PERMISSION_DENIED_PREFIX
 
 from tests.support.app import _build_app, _client_for, _regrant
 from tests.support.media_bytes import PNG

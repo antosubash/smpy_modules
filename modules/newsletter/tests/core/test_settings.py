@@ -8,7 +8,10 @@ from types import SimpleNamespace
 import pytest
 from fastapi import FastAPI
 from pydantic import ValidationError
-from simple_module_core.module_settings import ModuleSettingsRegistry, module_settings_registry
+from simple_module_core.settings.module_settings import (
+    ModuleSettingsRegistry,
+    module_settings_registry,
+)
 from sm_newsletter.core import constants, crypto
 from sm_newsletter.core.services import NewsletterServices
 from sm_newsletter.core.settings import NewsletterSettings

@@ -1,6 +1,6 @@
-from simple_module_core.body_limits import BodyLimitRegistry
-from simple_module_core.public_routes import PublicRouteRegistry
-from simple_module_core.rate_limit import RateLimitRegistry
+from simple_module_core.web.body_limits import BodyLimitRegistry
+from simple_module_core.web.public_routes import PublicRouteRegistry
+from simple_module_core.web.rate_limit import RateLimitRegistry
 from sm_analytics.module import AnalyticsModule
 
 

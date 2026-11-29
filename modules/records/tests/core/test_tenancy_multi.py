@@ -26,7 +26,7 @@ from collections.abc import AsyncIterator
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from simple_module_db.listeners import current_tenant_id
+from simple_module_db.models.listeners import current_tenant_id
 from sm_records.core import boot, constants
 from sm_records.core.tenancy import tenant_scope
 from sm_records.models import RecordStatus

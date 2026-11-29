@@ -16,7 +16,7 @@ import uuid
 from pathlib import Path
 
 from simple_module_db import init_db
-from simple_module_db.listeners import attach_session_listeners
+from simple_module_db.models.listeners import attach_session_listeners
 from sm_events.core.tenancy import tenant_scope
 from sm_events.feeds.subscriptions.store import store_feed
 from sm_events.models import Calendar, Subscription

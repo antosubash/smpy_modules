@@ -5,9 +5,9 @@ import httpx
 import pytest
 import pytest_asyncio
 from fastapi import FastAPI, Request
-from simple_module_core.tenancy import TenancyMode
+from simple_module_core.access.tenancy import TenancyMode
 from simple_module_db import get_db
-from simple_module_hosting.csrf import get_csrf_token
+from simple_module_hosting.auth.csrf import get_csrf_token
 from sm_analytics.core.runtime import Runtime
 from sm_analytics.core.settings import AnalyticsSettings
 from sm_analytics.models import AnalyticsEvent

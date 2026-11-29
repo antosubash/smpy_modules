@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 from sharing.core.policy import resolve_roles
-from simple_module_core.resources import (
+from simple_module_core.access.resources import (
     ACTION_EDIT,
     ACTION_VIEW,
     ResourcePolicy,

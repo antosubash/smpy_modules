@@ -15,7 +15,7 @@ unbound would raise ``TenantUnbound``, not quietly see every tenant's rows.
 from __future__ import annotations
 
 import pytest
-from simple_module_db.listeners import current_tenant_id
+from simple_module_db.models.listeners import current_tenant_id
 from sm_records.core.tenancy import TenantUnbound, tenant_scope
 from sm_records.records import deferred
 from sm_records.web.endpoints.api._type_writes import _schedule_reindex_if_pending

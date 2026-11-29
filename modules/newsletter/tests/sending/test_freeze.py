@@ -7,7 +7,7 @@ from datetime import timedelta
 
 import pytest
 from simple_module_db import finalize_session
-from simple_module_db.listeners import TenantIsolationError
+from simple_module_db.models.listeners import TenantIsolationError
 from sm_newsletter.campaigns import lifecycle
 from sm_newsletter.core.constants import MAX_EMAIL_LEN, MAX_FIRST_NAME_LEN
 from sm_newsletter.core.suppression import suppress

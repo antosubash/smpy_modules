@@ -9,7 +9,12 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from simple_module_core.resources import ACTION_DELETE, ACTION_EDIT, ACTION_SHARE, ACTION_VIEW
+from simple_module_core.access.resources import (
+    ACTION_DELETE,
+    ACTION_EDIT,
+    ACTION_SHARE,
+    ACTION_VIEW,
+)
 from sm_events.core.access import ACTION_WRITE_EVENTS, POLICY, visible_calendars
 from sm_events.core.access.rights import calendar_rights, calendar_rights_many
 from sm_events.models import Calendar

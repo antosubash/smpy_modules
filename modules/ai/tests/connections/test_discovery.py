@@ -32,7 +32,7 @@ def _install(**fields) -> AiSettings:
 
 @pytest_asyncio.fixture
 async def client():
-    from simple_module_db.deps import get_db
+    from simple_module_db.engine.deps import get_db
     from sm_ai.web.endpoints.api import router as api_router
 
     app = FastAPI()

@@ -15,7 +15,7 @@ from collections.abc import AsyncIterator
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from simple_module_core.mail import install_mail_sender
+from simple_module_core.mailer.mail import install_mail_sender
 from sm_records.core import boot, constants
 from sm_records.core.settings import RecordsSettings
 from sm_records.public_submissions import mail_runner

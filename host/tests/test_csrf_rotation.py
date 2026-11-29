@@ -17,7 +17,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from simple_module_hosting.csrf import CSRF_HEADER
+from simple_module_hosting.auth.csrf import CSRF_HEADER
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "host"))

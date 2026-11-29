@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from simple_module_core.rate_limit import RateLimitRegistry
+from simple_module_core.web.rate_limit import RateLimitRegistry
 from sm_events.module import EventsModule
 from sm_events.web.endpoints import shares_api
 

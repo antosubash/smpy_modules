@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from simple_module_core.user_directory import DirectoryUser
+from simple_module_core.access.user_directory import DirectoryUser
 
 ROLE_MAP = {
     "viewer": ["events.view"],

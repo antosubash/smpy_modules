@@ -26,15 +26,15 @@ from fastapi import APIRouter, FastAPI, Request
 from fastapi.templating import Jinja2Templates
 from httpx import ASGITransport, AsyncClient
 from sharing.web.endpoints.api import router as sharing_router
-from simple_module_core.events import EventBus
+from simple_module_core.access.permissions import PermissionRegistry
+from simple_module_core.access.resources import ResourceTypeRegistry
+from simple_module_core.eventing.events import EventBus
 from simple_module_core.localization.i18n import I18nRegistry
-from simple_module_core.module_settings import ModuleSettingsRegistry
-from simple_module_core.permissions import PermissionRegistry
-from simple_module_core.public_routes import PublicRouteRegistry
-from simple_module_core.rate_limit import RateLimitRegistry
-from simple_module_core.resources import ResourceTypeRegistry
+from simple_module_core.settings.module_settings import ModuleSettingsRegistry
+from simple_module_core.web.public_routes import PublicRouteRegistry
+from simple_module_core.web.rate_limit import RateLimitRegistry
 from simple_module_db import tenant_context
-from simple_module_hosting.csrf import get_csrf_token
+from simple_module_hosting.auth.csrf import get_csrf_token
 from simple_module_inertia import InertiaConfig, inertia_dependency_factory
 from sm_events.core import boot
 from sm_events.core.settings import EventsSettings

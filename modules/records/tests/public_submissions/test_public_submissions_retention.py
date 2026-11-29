@@ -7,7 +7,7 @@ re-check are in ``test_public_submissions_retention_rules.py``."""
 from __future__ import annotations
 
 import pytest
-from simple_module_core.leases import lease
+from simple_module_core.runtime.leases import lease
 from sm_records.contracts.events import RecordPurged, RecordTrashed
 from sm_records.public_submissions import retention
 from sm_records.records.services import records as record_service

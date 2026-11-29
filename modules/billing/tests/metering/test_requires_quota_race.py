@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
-from simple_module_test.database import database_is_postgres
+from simple_module_test.db.database import database_is_postgres
 
 from tests.support.quota_helpers import PREFIX
 from tests.support.usage_helpers import events

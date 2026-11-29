@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from simple_module_core.dotenv import parse_dotenv
+from simple_module_core.settings.dotenv import parse_dotenv
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "host"))

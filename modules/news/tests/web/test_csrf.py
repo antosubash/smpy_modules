@@ -17,7 +17,7 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from news.core.constants import ADMIN_SEARCH_PREFIX, ROUTE_PREFIX_API, VIEW_PREFIX
 from news.web.csrf import CSRF_PROP
-from simple_module_hosting.csrf import CSRF_HEADER
+from simple_module_hosting.auth.csrf import CSRF_HEADER
 
 from tests.support.app import ROLE_EDITOR, _build_app
 from tests.support.stub_auth import stub_user

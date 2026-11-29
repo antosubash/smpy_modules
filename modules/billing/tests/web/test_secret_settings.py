@@ -8,7 +8,7 @@ import pytest
 from settings.core.invalidation import reload_package
 from settings.core.service import SettingService
 from settings.module_settings.store import SettingsStore
-from simple_module_db.stored_settings import settings_table_clause
+from simple_module_db.queries.stored_settings import settings_table_clause
 from sm_billing.core import crypto
 from sqlalchemy import select
 

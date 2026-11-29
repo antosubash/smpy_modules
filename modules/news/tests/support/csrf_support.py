@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from fastapi import FastAPI, Request
 from httpx import AsyncClient
-from simple_module_hosting.csrf import CSRF_HEADER, get_csrf_token
+from simple_module_hosting.auth.csrf import CSRF_HEADER, get_csrf_token
 
 TOKEN_PATH = "/__test__/csrf-token"
 

@@ -15,8 +15,8 @@ from typing import Any
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from simple_module_db.listeners import register_listeners
-from simple_module_db.session import init_db
+from simple_module_db.engine.session import init_db
+from simple_module_db.models.listeners import register_listeners
 from sm_records.core.settings import RecordsSettings
 from sm_records.models import Base
 from sm_records.web.deps import require_edit, require_manage_types, require_view

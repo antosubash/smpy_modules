@@ -7,7 +7,7 @@ import dataclasses
 from types import SimpleNamespace
 
 import pytest
-from simple_module_core.tenancy import TenancyMode
+from simple_module_core.access.tenancy import TenancyMode
 from sm_images.ingest.imports import access
 from sm_images.ingest.imports.manage_right import manager_active
 from sm_images.models import ImportJob

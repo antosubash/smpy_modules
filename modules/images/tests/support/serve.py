@@ -16,7 +16,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
-from simple_module_db.listeners import current_tenant_id
+from simple_module_db.models.listeners import current_tenant_id
 from sm_images.core.storage import ImageStore
 from sm_images.core.storage import keys as storage_keys
 from sm_images.core.tenancy import DEFAULT_TENANT, tenant_scope

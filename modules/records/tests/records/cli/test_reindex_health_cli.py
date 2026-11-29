@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from simple_module_core.health import HealthStatus
+from simple_module_core.web.health import HealthStatus
 from sm_records.core.constants import REINDEX_ALL
 from sm_records.core.health import stale_reindex_check
 from sm_records.core.settings import RecordsSettings
@@ -83,8 +83,8 @@ async def test_a_fresh_pending_entry_is_not_an_alarm(db, db_state, settings, fie
 async def test_the_cli_reindex_command_finishes_every_pending_rebuild(tmp_path, field_def, capsys):
     """Against a file database, because the command opens its own engine — the
     recovery path an operator runs after a worker restart ate the task."""
-    from simple_module_db.listeners import register_listeners
-    from simple_module_db.session import init_db
+    from simple_module_db.engine.session import init_db
+    from simple_module_db.models.listeners import register_listeners
     from sm_records.cli import reindex
     from sm_records.models import Base
 

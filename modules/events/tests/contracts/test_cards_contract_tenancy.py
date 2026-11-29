@@ -145,7 +145,7 @@ async def test_the_contracts_own_tenant_predicate_is_what_pins_the_tenant(db, mo
     ``tenant_id`` predicate is left, and it alone must keep another tenant's event out."""
     from contextlib import contextmanager
 
-    from simple_module_db.tenancy import all_tenants
+    from simple_module_db.scoping.tenancy import all_tenants
     from sm_events.core.access.events import visible_events
     from sm_events.core.access.public import ANONYMOUS
 

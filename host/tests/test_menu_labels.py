@@ -13,8 +13,8 @@ import tomllib
 from pathlib import Path
 
 import pytest
-from simple_module_core.i18n import Translator
-from simple_module_core.menu import MenuItem, MenuRegistry
+from simple_module_core.localization.i18n import Translator
+from simple_module_core.web.menu import MenuItem, MenuRegistry
 from simple_module_hosting import Settings, create_app
 from starlette.requests import Request
 

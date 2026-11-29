@@ -1,5 +1,5 @@
 """Review round 3: "inside a delivery" is the framework's per-context flag
-(``simple_module_core.durable_events.in_delivery``), not the transport's global
+(``simple_module_core.eventing.durable_events.in_delivery``), not the transport's global
 lock."""
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from background_tasks.core.settings import BackgroundTasksSettings
 from background_tasks.models import Base as BackgroundBase
 from background_tasks.outbox.transport import OutboxTransport
-from simple_module_core.durable_events import in_delivery
+from simple_module_core.eventing.durable_events import in_delivery
 from simple_module_db import finalize_session
 from sm_images.contracts import ImageProcessed
 from sm_images.core.tenancy import DEFAULT_TENANT

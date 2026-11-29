@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from simple_module_hosting.csrf import CSRF_HEADER
+from simple_module_hosting.auth.csrf import CSRF_HEADER
 from sm_records.models import RecordType
 from sqlalchemy import select
 

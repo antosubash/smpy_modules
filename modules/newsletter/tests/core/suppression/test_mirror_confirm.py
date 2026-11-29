@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from simple_module_core.events import EventBus
+from simple_module_core.eventing.events import EventBus
 from simple_module_db import finalize_session
 from sm_newsletter.core.suppression import suppress
 from sm_newsletter.core.suppression.mirror import apply

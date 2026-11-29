@@ -159,7 +159,7 @@ async def test_public_api_cache_varies_on_the_configured_tenant_header() -> None
 
     from fastapi import FastAPI, Response
     from news.web.endpoints.api._deps import cache
-    from simple_module_hosting.middleware import TenantMiddleware
+    from simple_module_hosting.pipeline.middleware import TenantMiddleware
 
     app = FastAPI()
     app.add_middleware(TenantMiddleware, header="X-Tenant-ID")

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 import pytest
-from simple_module_core.mail import install_mail_sender, reset_mail_sender
+from simple_module_core.mailer.mail import install_mail_sender, reset_mail_sender
 from sm_events.core.tenancy import tenant_scope
 from sm_events.models import Calendar  # noqa: F401
 

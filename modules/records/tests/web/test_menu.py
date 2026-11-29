@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from simple_module_core.menu import MenuRegistry, MenuSection
+from simple_module_core.web.menu import MenuRegistry, MenuSection
 from sm_records.core import constants
 from sm_records.core.settings import RecordsSettings
 from sm_records.core.tenancy import TenancyMode, tenant_scope

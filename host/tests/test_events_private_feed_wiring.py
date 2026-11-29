@@ -14,7 +14,7 @@ def test_private_feed_wired_by_startup(booted_host, monkeypatch):  # noqa: F811
     own budget, and gets one answer however it is malformed."""
     from fastapi.routing import iter_route_contexts
     from httpx import ASGITransport, AsyncClient
-    from simple_module_hosting.public_access import is_public
+    from simple_module_hosting.pipeline.public_access import is_public
 
     app = booted_host
 

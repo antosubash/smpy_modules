@@ -24,8 +24,8 @@ import pytest
 import pytest_asyncio
 from fastapi import APIRouter, Depends, FastAPI
 from httpx import ASGITransport, AsyncClient
-from simple_module_db.listeners import current_tenant_id
-from simple_module_hosting.middleware import TenantMiddleware, TenantResolution
+from simple_module_db.models.listeners import current_tenant_id
+from simple_module_hosting.pipeline.middleware import TenantMiddleware, TenantResolution
 from sm_records.core import boot, constants
 from sm_records.core.tenancy import (
     TenancyMode,

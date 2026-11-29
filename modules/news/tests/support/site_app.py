@@ -22,7 +22,7 @@ from pagebuilder.content.layout_service import LayoutService
 from pagebuilder.core.settings import PagebuilderSettings
 from pagebuilder.module import PagebuilderModule
 from simple_module_db import tenant_context
-from simple_module_hosting.middleware import TenantMiddleware
+from simple_module_hosting.pipeline.middleware import TenantMiddleware
 
 from tests.support.app import _build_app
 from tests.support.tenant_app import HeaderTenant

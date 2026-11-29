@@ -7,7 +7,7 @@ import logging
 from types import SimpleNamespace
 
 import pytest
-from simple_module_hosting.permissions import resolve_request_permissions
+from simple_module_hosting.auth.permissions import resolve_request_permissions
 from sm_billing.core import constants as c
 from sm_billing.core.subject_boot import apply_subject_mode
 from sm_billing.models import Subscription

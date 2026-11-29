@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 from pydantic import ValidationError
-from simple_module_core.csp import CspSourceRegistry
-from simple_module_hosting._csp_dynamic import DynamicCsp
+from simple_module_core.web.csp import CspSourceRegistry
+from simple_module_hosting.pipeline._csp_dynamic import DynamicCsp
 from sm_images.core.settings import ImagesSettings
 from sm_images.map.style import DEFAULT_STYLE_URL, csp_sources, style_origin
 from sm_images.module import ImagesModule

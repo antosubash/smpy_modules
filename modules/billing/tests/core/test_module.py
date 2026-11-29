@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from simple_module_core.permissions import PermissionRegistry, grants
+from simple_module_core.access.permissions import PermissionRegistry, grants
 from sm_billing.core import constants as c
 from sm_billing.core.settings import BillingSettings
 from sm_billing.module import BillingModule

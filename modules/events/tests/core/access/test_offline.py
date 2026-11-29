@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from simple_module_core.resources import ResourcePrincipal
+from simple_module_core.access.resources import ResourcePrincipal
 from sm_events.core.access.offline import offline_principal
 from sm_events.core.tenancy import tenant_scope
 from starlette.requests import Request

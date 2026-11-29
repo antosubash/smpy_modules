@@ -10,9 +10,9 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
-from simple_module_core.datetimes import aware
+from simple_module_core.runtime.datetimes import aware
 from simple_module_db import finalize_session
-from simple_module_db.tenancy import all_tenants
+from simple_module_db.scoping.tenancy import all_tenants
 from sm_newsletter.core import constants, tenancy, tokens
 from sm_newsletter.core.tenancy import tenant_scope
 from sm_newsletter.models import Campaign, SendAttempt

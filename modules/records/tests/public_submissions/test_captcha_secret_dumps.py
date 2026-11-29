@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 
 from settings.core.invalidation import reload_package
-from simple_module_core.settings_hydrate import build_settings
+from simple_module_core.settings.settings_hydrate import build_settings
 from sm_records.core import constants, crypto
 from sm_records.core.settings import RecordsSettings
 from sm_records.public_submissions import captcha_secret

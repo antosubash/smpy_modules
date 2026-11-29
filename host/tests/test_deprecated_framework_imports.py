@@ -1,4 +1,4 @@
-"""Ensure production code never imports deprecated framework module aliases (#273)."""
+"""Ensure production and test code never import deprecated framework aliases (#500)."""
 
 from __future__ import annotations
 
@@ -10,8 +10,15 @@ from importlib.util import find_spec
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 REPO = Path(__file__).resolve().parents[2]
-_CORE_FRAMEWORK_PACKAGES = ("simple_module_core", "simple_module_db", "simple_module_hosting")
+_CORE_FRAMEWORK_PACKAGES = (
+    "simple_module_core",
+    "simple_module_db",
+    "simple_module_hosting",
+    "simple_module_test",
+)
 
 
 def _deprecated_framework_paths() -> set[str]:
@@ -62,16 +69,15 @@ def test_nothing_imports_a_deprecated_framework_path():
     it for every host on the newer build.
     """
     deprecated = _deprecated_framework_paths()
-    assert deprecated, "Expected framework core/db/hosting deprecated aliases to be discovered"
+    assert deprecated, "Expected framework deprecated aliases to be discovered"
     offenders = []
     for path in [
         *REPO.glob("modules/*/*/**/*.py"),
         *REPO.glob("host/**/*.py"),
-        *REPO.glob("scripts/*.py"),
+        *REPO.glob("scripts/**/*.py"),
+        *REPO.glob("tests/**/*.py"),
     ]:
-        # Test suites still import 0.0.50 core/db/hosting aliases (removed in 0.0.52; #500);
-        # production code must stay completely free of them.
-        if "versions" in path.parts or "tests" in path.parts or path.name == Path(__file__).name:
+        if "versions" in path.parts:
             continue
         for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.Import):
@@ -83,3 +89,26 @@ def test_nothing_imports_a_deprecated_framework_path():
             if deprecated.intersection(names):
                 offenders.append(f"{path.relative_to(REPO)}:{node.lineno}")
     assert offenders == []
+
+
+@pytest.mark.parametrize(
+    "relative_path",
+    [
+        "modules/example/tests/test_example.py",
+        "host/tests/test_example.py",
+        "scripts/tests/test_example.py",
+        "tests/support.py",
+    ],
+)
+@pytest.mark.parametrize("statement", ["import example.legacy", "from example import legacy"])
+def test_import_guard_includes_test_suites(tmp_path, monkeypatch, relative_path, statement):
+    path = tmp_path / relative_path
+    path.parent.mkdir(parents=True)
+    path.write_text(statement + "\n")
+    monkeypatch.setattr(sys.modules[__name__], "REPO", tmp_path)
+    monkeypatch.setattr(
+        sys.modules[__name__], "_deprecated_framework_paths", lambda: {"example.legacy"}
+    )
+
+    with pytest.raises(AssertionError, match=relative_path):
+        test_nothing_imports_a_deprecated_framework_path()

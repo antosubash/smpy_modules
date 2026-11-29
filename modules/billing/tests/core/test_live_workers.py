@@ -9,7 +9,7 @@ from datetime import timedelta
 import httpx
 import pytest
 from simple_module_db import finalize_session
-from simple_module_test.database import is_sqlite
+from simple_module_test.db.database import is_sqlite
 from sm_billing.core import constants as c
 from sm_billing.core import crypto, live, startup
 from sm_billing.models import Subscription
@@ -26,8 +26,8 @@ WHSEC = "whsec_workers"
 
 
 async def _boot(settings):
-    from simple_module_hosting.app_builder import create_app
-    from simple_module_test._schema import _create_all_tables
+    from simple_module_hosting.boot.app_builder import create_app
+    from simple_module_test.db._schema import _create_all_tables
     from users.core.bootstrap import create_admin
 
     application = create_app(settings)

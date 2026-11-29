@@ -19,8 +19,8 @@ BUILD = textwrap.dedent(
     import sys
     from sm_events.reminders import worker_app
     app = worker_app._create_app(worker_app._settings())
-    from simple_module_core.app_state import get_services
-    from simple_module_core.user_directory import NullUserDirectory, get_user_directory
+    from simple_module_core.modules.app_state import get_services
+    from simple_module_core.access.user_directory import NullUserDirectory, get_user_directory
     registry = get_services(app).permissions
     print("RESULT directory_is_real", not isinstance(get_user_directory(app), NullUserDirectory))
     print("RESULT has_membership_store", getattr(app.state, "tenant_members", None) is not None)

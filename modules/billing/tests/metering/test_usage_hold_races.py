@@ -13,7 +13,7 @@ from datetime import timedelta
 
 import pytest
 from simple_module_db import init_db
-from simple_module_test.database import database_is_postgres, database_url_for_tests
+from simple_module_test.db.database import database_is_postgres, database_url_for_tests
 from sm_billing.contracts.metering import Closed, Exceeded, Hold
 from sm_billing.metering import dbtime
 from sm_billing.metering.service import UsageService

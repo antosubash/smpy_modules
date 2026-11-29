@@ -19,7 +19,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from simple_module_core.health import HealthStatus
+from simple_module_core.web.health import HealthStatus
 from sm_records.core.health import count_orphaned_locales, stale_reindex_check
 from sm_records.core.settings import RecordsSettings
 from sm_records.core.tenancy import TenancyMode, install_guard, tenant_scope

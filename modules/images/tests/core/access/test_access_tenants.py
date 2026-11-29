@@ -9,7 +9,7 @@ nothing of acme's.
 from __future__ import annotations
 
 import pytest
-from simple_module_hosting.middleware import TENANT_HEADER
+from simple_module_hosting.pipeline.middleware import TENANT_HEADER
 from sm_images.core.tenancy import tenant_scope
 from sm_images.models import Visibility
 

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import Depends, FastAPI
 from httpx import ASGITransport, AsyncClient
-from simple_module_db.listeners import TenantIsolationError
+from simple_module_db.models.listeners import TenantIsolationError
 from sm_newsletter.core.errors import install_exception_handlers
 from sm_newsletter.core.tenancy import (
     TenancyMode,

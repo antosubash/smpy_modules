@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 import pytest
-from simple_module_core.events import Event, EventBus
+from simple_module_core.eventing.events import Event, EventBus
 from sm_events.content import bus
 from sm_events.content.events_trash import restore_event, trash_event
 from sm_events.content.events_write import update_event

@@ -5,7 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from fastapi import FastAPI
-from simple_module_core.module_settings import ModuleSettingsRegistry
+from simple_module_core.settings.module_settings import ModuleSettingsRegistry
 from sm_events.core import constants
 from sm_events.core.settings import EventsSettings
 from sm_events.module import EventsModule

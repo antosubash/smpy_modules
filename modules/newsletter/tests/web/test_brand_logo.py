@@ -21,8 +21,8 @@ from file_storage.files.downloads import StreamDownload
 from file_storage.files.service import StoredFileNotFoundError
 from file_storage.web.deps import get_file_storage_service
 from httpx import ASGITransport, AsyncClient
-from simple_module_core.public_routes import PublicRouteRegistry
-from simple_module_db.listeners import current_tenant_id
+from simple_module_core.web.public_routes import PublicRouteRegistry
+from simple_module_db.models.listeners import current_tenant_id
 from sm_newsletter.core import constants
 from sm_newsletter.core.errors import install_exception_handlers
 from sm_newsletter.module import NewsletterModule

@@ -13,7 +13,7 @@ from httpx import AsyncClient
 from pagebuilder.core import tenancy
 from pagebuilder.core.tenancy import TenancyMode
 from simple_module_db import tenant_context
-from simple_module_hosting.middleware import TenantMiddleware
+from simple_module_hosting.pipeline.middleware import TenantMiddleware
 
 from tests.support.app import _build_app, _client_for
 

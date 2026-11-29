@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from simple_module_core.user_directory import DirectoryUser, set_user_directory
+from simple_module_core.access.user_directory import DirectoryUser, set_user_directory
 
 from tests.support.app_harness import ADMIN, roles
 from tests.support.harness_auth import ROLE_VIEWER

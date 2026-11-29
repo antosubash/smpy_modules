@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from simple_module_core.tenancy import TenancyMode
+from simple_module_core.access.tenancy import TenancyMode
 from sm_images.ingest.imports.manage_right import manager_active
 from sm_images.ingest.imports.rate_limit import retry_after_seconds
 from sm_images.pipeline import runtime as runtime_mod

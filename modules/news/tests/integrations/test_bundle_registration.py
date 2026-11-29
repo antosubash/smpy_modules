@@ -19,7 +19,7 @@ from news.module import NewsModule
 from pagebuilder.contracts.bundle import BundleSection
 from pagebuilder.core.settings import PagebuilderSettings
 from pagebuilder.module import PagebuilderModule
-from simple_module_core.module_settings import ModuleSettingsRegistry
+from simple_module_core.settings.module_settings import ModuleSettingsRegistry
 
 from tests.support.bundle_app import bundle_host
 

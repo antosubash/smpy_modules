@@ -254,7 +254,7 @@ async def test_publish_due_keeps_unknown_extra(db_state):
 async def test_publish_due_publishes_durably(db_state, monkeypatch):
     """The beat's session gets the worker's bus: one durable ``EventPublished`` per publish,
     written in the transaction that publishes."""
-    from simple_module_core.events import EventBus
+    from simple_module_core.eventing.events import EventBus
     from sm_events.contracts import events as contract
 
     calls = []

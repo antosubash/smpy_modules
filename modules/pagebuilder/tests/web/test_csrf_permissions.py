@@ -14,8 +14,8 @@ import pytest
 import pytest_asyncio
 from httpx import AsyncClient
 from pagebuilder.core.permissions import PERM_EDIT, PERM_PUBLISH, ROLE_EDITOR
-from simple_module_hosting.csrf import CSRF_HEADER
-from simple_module_hosting.permissions import PERMISSION_DENIED_PREFIX
+from simple_module_hosting.auth.csrf import CSRF_HEADER
+from simple_module_hosting.auth.permissions import PERMISSION_DENIED_PREFIX
 
 from tests.support.app import _client_fixture
 from tests.support.csrf import PAGES, create_page, token_from_console

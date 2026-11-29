@@ -9,7 +9,7 @@ from datetime import timedelta
 
 import pytest
 from simple_module_db import finalize_session
-from simple_module_test.database import database_is_postgres
+from simple_module_test.db.database import database_is_postgres
 from sm_billing.metering.periods import calendar_month
 from sm_billing.subscriptions import sync as sync_module
 

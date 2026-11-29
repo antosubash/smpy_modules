@@ -18,8 +18,8 @@ import pytest_asyncio
 from fastapi import APIRouter, FastAPI
 from fastapi.templating import Jinja2Templates
 from httpx import ASGITransport, AsyncClient
-from simple_module_hosting.csrf import CSRF_HEADER, get_csrf_token
-from simple_module_hosting.permissions import PERMISSION_DENIED_PREFIX
+from simple_module_hosting.auth.csrf import CSRF_HEADER, get_csrf_token
+from simple_module_hosting.auth.permissions import PERMISSION_DENIED_PREFIX
 from simple_module_inertia import InertiaConfig, inertia_dependency_factory
 from sm_ai.core import constants, services
 from sm_ai.core.settings import AiSettings
@@ -63,7 +63,7 @@ class LayoutCsrfProp(BaseHTTPMiddleware):
 
 
 def _app(tmp_path, auth: type[BaseHTTPMiddleware]) -> FastAPI:
-    from simple_module_db.deps import get_db
+    from simple_module_db.engine.deps import get_db
 
     services.install(services.AiServices(settings=AiSettings()))
     app = FastAPI()

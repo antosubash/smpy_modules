@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from simple_module_db.listeners import current_tenant_id
+from simple_module_db.models.listeners import current_tenant_id
 from sm_records.core.settings import RecordsSettings
 from sm_records.core.tenancy import install_guard, tenant_scope
 from sm_records.models import IndexNumber, RecordType

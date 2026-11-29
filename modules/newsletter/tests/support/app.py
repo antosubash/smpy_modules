@@ -26,10 +26,10 @@ from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import JSONResponse
 from settings.models import Base as SettingsBase
 from settings.web.endpoints.module_api import router as generic_settings_router
-from simple_module_core.events import EventBus
-from simple_module_core.i18n import I18nRegistry
-from simple_module_db.listeners import current_user_id
-from simple_module_hosting.csrf import get_csrf_token
+from simple_module_core.eventing.events import EventBus
+from simple_module_core.localization.i18n import I18nRegistry
+from simple_module_db.models.listeners import current_user_id
+from simple_module_hosting.auth.csrf import get_csrf_token
 from sm_newsletter.core import constants
 from sm_newsletter.core.errors import install_exception_handlers
 from sm_newsletter.core.settings import NewsletterSettings

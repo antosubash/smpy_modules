@@ -6,8 +6,8 @@ import asyncio
 from datetime import timedelta
 
 import pytest
-from simple_module_core.mail import install_mail_sender
-from simple_module_db.query_filter import EngineTenancy, bind_engine_policy
+from simple_module_core.mailer.mail import install_mail_sender
+from simple_module_db.scoping.query_filter import EngineTenancy, bind_engine_policy
 from sm_events.core.constants import reminders_limits as limits
 from sm_events.core.tenancy import tenant_scope
 from sm_events.reminders import candidates, tick
@@ -190,7 +190,7 @@ async def test_without_the_framework_wrapper_strict_isolation_refuses_the_enumer
     isolation, the read is refused."""
     from contextlib import nullcontext
 
-    from simple_module_db.tenancy import MissingTenantError
+    from simple_module_db.scoping.tenancy import MissingTenantError
 
     app, state = await build_app(multi=True)
     bind_engine_policy(state.engine.sync_engine, EngineTenancy(tenant_strict=True))

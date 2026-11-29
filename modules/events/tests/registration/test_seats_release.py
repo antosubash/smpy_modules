@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from simple_module_db.listeners import SESSION_HAS_WRITES_KEY
+from simple_module_db.models.listeners import SESSION_HAS_WRITES_KEY
 from sm_events.core import constants
 from sm_events.models import RegistrationCount
 from sm_events.registration.seats import (

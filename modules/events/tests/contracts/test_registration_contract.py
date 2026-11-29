@@ -205,7 +205,7 @@ async def test_binds_its_tenant(db_state):
 
 
 async def test_other_bound_tenant_refused(db):
-    from simple_module_db.listeners import TenantIsolationError
+    from simple_module_db.models.listeners import TenantIsolationError
 
     for call in calls(db, tenant="b").values():
         with pytest.raises(TenantIsolationError):

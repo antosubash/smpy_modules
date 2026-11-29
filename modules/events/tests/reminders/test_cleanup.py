@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-from simple_module_core.events import EventBus
+from simple_module_core.eventing.events import EventBus
 from simple_module_core.tenant_events import TenantDeleted
 from simple_module_core.user_events import UserDeleted
 from sm_events.core.constants import reminders_limits as limits

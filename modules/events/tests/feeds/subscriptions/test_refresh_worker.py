@@ -6,8 +6,8 @@ import asyncio
 from contextlib import nullcontext
 
 import pytest
-from simple_module_db.query_filter import EngineTenancy, bind_engine_policy
-from simple_module_db.tenancy import MissingTenantError
+from simple_module_db.scoping.query_filter import EngineTenancy, bind_engine_policy
+from simple_module_db.scoping.tenancy import MissingTenantError
 from sm_events import tasks
 from sm_events.core import secret
 from sm_events.core.settings import EventsSettings

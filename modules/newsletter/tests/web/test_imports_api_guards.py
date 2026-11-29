@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from simple_module_hosting.csrf import CSRF_HEADER
+from simple_module_hosting.auth.csrf import CSRF_HEADER
 from sm_newsletter.imports import archive
 from sm_newsletter.imports import launch as launch_mod
 
@@ -167,8 +167,8 @@ async def test_duplicate_column_is_a_422_naming_the_header(client):
 
 async def test_upload_body_limit_is_inclusive(built, monkeypatch):
     """The registered ceiling (``MAX_UPLOAD_BYTES`` + framing) refuses one byte over, not at."""
-    from simple_module_core.body_limits import BodyLimitRegistry
-    from simple_module_hosting._body_limit import BodyLimitMiddleware
+    from simple_module_core.web.body_limits import BodyLimitRegistry
+    from simple_module_hosting.pipeline._body_limit import BodyLimitMiddleware
     from sm_newsletter.imports import constants as limits
     from sm_newsletter.module import NewsletterModule
 
@@ -199,7 +199,7 @@ async def test_upload_body_limit_is_inclusive(built, monkeypatch):
 
 
 def test_body_limit_is_registered_for_the_upload_only():
-    from simple_module_core.body_limits import BodyLimitRegistry
+    from simple_module_core.web.body_limits import BodyLimitRegistry
     from sm_newsletter.imports.constants import MAX_UPLOAD_BYTES, MiB
     from sm_newsletter.module import NewsletterModule
 

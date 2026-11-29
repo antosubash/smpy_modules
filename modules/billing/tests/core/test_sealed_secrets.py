@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
-from simple_module_core.settings_hydrate import build_settings
+from simple_module_core.settings.settings_hydrate import build_settings
 from sm_billing.core import crypto
 from sm_billing.core.settings import BillingSettings
 from sm_billing.module import BillingModule

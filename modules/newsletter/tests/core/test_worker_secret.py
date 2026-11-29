@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 from background_tasks.core import sync_db
-from simple_module_db.stored_settings import Setting
+from simple_module_db.queries.stored_settings import Setting
 from sm_newsletter.core import crypto, secret, tokens
 from sm_newsletter.core.errors import SmtpPasswordUnreadable
 from sqlalchemy import create_engine

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from simple_module_core.events import EventBus
+from simple_module_core.eventing.events import EventBus
 from sm_events.content import bus as bus_module
 from sm_events.core.clock import utcnow
 from sm_events.feeds.importing.write import write_item

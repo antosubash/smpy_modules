@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from simple_module_core.mail import reset_mail_sender
+from simple_module_core.mailer.mail import reset_mail_sender
 from sm_events.core.constants import reminders_limits as limits
 from sm_events.core.tenancy import tenant_scope
 from sm_events.module import EventsModule
@@ -132,7 +132,7 @@ async def test_every_route_goes_through_the_one_ownership_dependency():
 
 
 def test_follow_writes_are_rate_limited_per_user():
-    from simple_module_core.rate_limit import RateLimitRegistry
+    from simple_module_core.web.rate_limit import RateLimitRegistry
 
     rates = RateLimitRegistry()
     EventsModule().register_rate_limits(rates)

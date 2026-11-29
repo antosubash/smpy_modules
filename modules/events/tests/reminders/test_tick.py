@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from simple_module_core.mail import ConsoleMailSender, install_mail_sender, reset_mail_sender
+from simple_module_core.mailer.mail import ConsoleMailSender, install_mail_sender, reset_mail_sender
 from simple_module_db import no_tenant
 from sm_events.core.settings import EventsSettings
 from sm_events.core.tenancy import tenant_scope

@@ -17,7 +17,7 @@ from types import SimpleNamespace
 import pytest
 from pagebuilder.core import boot, locales
 from pagebuilder.core.settings import PagebuilderSettings
-from simple_module_core.public_routes import PublicRouteRegistry
+from simple_module_core.web.public_routes import PublicRouteRegistry
 
 
 def _registry(*, registry=None, **overrides) -> PublicRouteRegistry:

@@ -7,7 +7,7 @@ import uuid
 from datetime import timedelta
 
 import pytest
-from simple_module_core.rate_limit import RateLimitRegistry
+from simple_module_core.web.rate_limit import RateLimitRegistry
 from sm_events.core import constants
 from sm_events.core.clock import utcnow
 from sm_events.feeds.subscriptions import lease
@@ -124,7 +124,7 @@ def test_the_rate_limit_covers_every_route_that_can_start_a_fetch():
 
 
 async def test_the_twenty_first_write_in_a_minute_is_refused():
-    from simple_module_core.rate_limit import InProcessWindowStore, parse_rate
+    from simple_module_core.web.rate_limit import InProcessWindowStore, parse_rate
 
     registry = RateLimitRegistry()
     EventsModule().register_rate_limits(registry)

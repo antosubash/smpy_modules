@@ -14,7 +14,7 @@ from pathlib import Path
 
 from news.core import constants
 from news.module import NewsModule
-from simple_module_core.i18n import PLURAL_CATEGORIES, I18nRegistry, flatten_messages
+from simple_module_core.localization.i18n import PLURAL_CATEGORIES, I18nRegistry, flatten_messages
 
 LOCALE_DIR = Path(__file__).resolve().parents[2] / "news" / "locales"
 

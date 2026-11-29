@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from simple_module_core.mail import reset_mail_sender
+from simple_module_core.mailer.mail import reset_mail_sender
 from sm_events.core.tenancy import tenant_scope
 from sm_events.models import EventFollow
 from sqlalchemy import func, select

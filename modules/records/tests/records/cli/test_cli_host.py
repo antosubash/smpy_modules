@@ -21,8 +21,8 @@ import sys
 from typing import Any
 
 import pytest
-from simple_module_db.listeners import register_listeners
-from simple_module_db.session import init_db
+from simple_module_db.engine.session import init_db
+from simple_module_db.models.listeners import register_listeners
 from sm_records.cli import main
 from sm_records.contracts.events import RecordCreated
 from sm_records.models import Base, Record, RecordType
@@ -35,9 +35,9 @@ from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
 from fastapi import FastAPI
-from simple_module_core.events import EventBus
-from simple_module_db.listeners import register_listeners
-from simple_module_db.session import init_db
+from simple_module_core.eventing.events import EventBus
+from simple_module_db.models.listeners import register_listeners
+from simple_module_db.engine.session import init_db
 from sqlalchemy import event as sa_event
 from sm_records.contracts import events
 

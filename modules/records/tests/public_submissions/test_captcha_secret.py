@@ -11,7 +11,7 @@ import pytest
 from settings.core.service import SettingService
 from settings.module_settings.reload import apply_changes_and_reload
 from settings.module_settings.store import SettingsStore
-from simple_module_db.stored_settings import Setting, settings_table_clause
+from simple_module_db.queries.stored_settings import Setting, settings_table_clause
 from sm_records.core import constants, crypto
 from sm_records.core.settings import RecordsSettings
 from sm_records.public_submissions import captcha_secret

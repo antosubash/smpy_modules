@@ -73,7 +73,7 @@ async def test_lists_only_own_tenant(client):
 
 # --- POST /outbox/dispatch: the development and e2e dispatch hook (R17) ---------------
 
-from simple_module_hosting.csrf import CSRF_HEADER  # noqa: E402
+from simple_module_hosting.auth.csrf import CSRF_HEADER  # noqa: E402
 from sm_newsletter.web.endpoints import outbox_api  # noqa: E402
 
 from tests.support.dispatch_world import due  # noqa: E402

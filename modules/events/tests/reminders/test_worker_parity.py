@@ -6,8 +6,8 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
-from simple_module_core.resources import ResourcePrincipal
-from simple_module_hosting.permissions import resolve_principal_permissions
+from simple_module_core.access.resources import ResourcePrincipal
+from simple_module_hosting.auth.permissions import resolve_principal_permissions
 from sm_events.core.access.events import visible_events
 from sm_events.core.access.offline import offline_accounts
 from sm_events.models import Event

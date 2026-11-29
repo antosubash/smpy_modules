@@ -12,7 +12,7 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from settings.core.service import SettingService
 from settings.module_settings.store import SettingsStore
-from simple_module_hosting.csrf import CSRF_HEADER
+from simple_module_hosting.auth.csrf import CSRF_HEADER
 from sm_newsletter.core import constants, crypto
 
 from tests.support.app import build_app as _build

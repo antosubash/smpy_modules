@@ -6,8 +6,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
-from simple_module_core.durable_events import DurableContext, serialize_event
-from simple_module_core.mail import install_mail_sender
+from simple_module_core.eventing.durable_events import DurableContext, serialize_event
+from simple_module_core.mailer.mail import install_mail_sender
 from sm_records.public_submissions import mail_runner
 from sm_records.public_submissions.mail_runner import HANDLER_NAME, MailUnavailable
 
@@ -45,7 +45,7 @@ def _handler(site):
 
 async def test_the_handler_is_registered_without_an_app(site):
     """The outbox worker builds modules with ``app=None``."""
-    from simple_module_core.events import EventBus
+    from simple_module_core.eventing.events import EventBus
 
     bus = EventBus()
     site.app.state.records_module.register_event_handlers(bus, None)

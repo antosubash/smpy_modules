@@ -7,7 +7,7 @@ call site, the moment one of them changes — in CI on the framework bump, not
 as an ``AiKeyUnreadableError`` in a production worker.
 
 * ``sm_ai/core/constants.py`` (``HOST_SETTINGS_PACKAGE`` / ``HOST_SECRET_FIELD``,
-  read by ``worker_settings._read``) — where ``simple_module_hosting._secret_key``
+  read by ``worker_settings._read``) — where ``simple_module_hosting.config._secret_key``
   stores a generated key. No public replacement yet (wanted:
   ``resolve_secret_key()``).
 * ``sm_ai/core/crypto.py`` (``explicit_secret``, used by ``worker_settings._hydrate``)
@@ -26,7 +26,7 @@ _EXPLICIT = "sm_ai/core/crypto.py (explicit_secret)"
 
 def test_the_generated_secret_is_still_stored_where_a_worker_reads_it():
     try:
-        from simple_module_hosting import _preapp_config, _secret_key
+        from simple_module_hosting.config import _preapp_config, _secret_key
     except ImportError as exc:
         pytest.fail(f"{_CONSTANTS}: the framework moved its secret-key store: {exc}")
     field = getattr(_secret_key, "SECRET_KEY_FIELD", None)
@@ -42,7 +42,7 @@ def test_the_generated_secret_is_still_stored_where_a_worker_reads_it():
 
 
 def test_bootstrap_settings_still_has_a_secret_key_field():
-    from simple_module_hosting.bootstrap_settings import BootstrapSettings
+    from simple_module_hosting.config.bootstrap_settings import BootstrapSettings
 
     assert "secret_key" in BootstrapSettings.model_fields, (
         f"{_EXPLICIT}: BootstrapSettings has no secret_key field any more"
@@ -50,7 +50,7 @@ def test_bootstrap_settings_still_has_a_secret_key_field():
 
 
 def test_model_fields_set_tells_a_supplied_secret_from_the_default(monkeypatch):
-    from simple_module_hosting.bootstrap_settings import BootstrapSettings
+    from simple_module_hosting.config.bootstrap_settings import BootstrapSettings
 
     monkeypatch.delenv("SM_SECRET_KEY", raising=False)
     unset = BootstrapSettings(_env_file=None)

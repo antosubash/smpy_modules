@@ -14,9 +14,9 @@ import httpx
 import pytest
 from fastapi import HTTPException
 from pydantic_ai.exceptions import ModelHTTPError
-from simple_module_db.tenancy import DEFAULT_TENANT_ID
-from simple_module_hosting.settings import Settings
-from simple_module_test.database import database_url_for_tests
+from simple_module_db.scoping.tenancy import DEFAULT_TENANT_ID
+from simple_module_hosting.config.settings import Settings
+from simple_module_test.db.database import database_url_for_tests
 from sm_ai.contracts import RequiresAiRequest
 
 # Billing is optional for ai: a checkout of ai alone has nothing to meter with.

@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 import httpx
 import pytest
-from simple_module_core.public_routes import PublicRouteRegistry
+from simple_module_core.web.public_routes import PublicRouteRegistry
 from sm_billing.contracts.provider import SubscriptionSnapshot, WebhookEvent
 from sm_billing.core import constants as c
 from sm_billing.models import Customer, Plan, Subscription

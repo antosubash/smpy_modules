@@ -8,7 +8,7 @@ import pytest
 from fastapi.routing import iter_route_contexts
 from pagebuilder.core.permissions import PERM_APPROVE, PERM_EDIT, PERM_PUBLISH
 from pagebuilder.module import PagebuilderModule
-from simple_module_core.menu import MenuRegistry, MenuSection
+from simple_module_core.web.menu import MenuRegistry, MenuSection
 from starlette.requests import Request
 
 

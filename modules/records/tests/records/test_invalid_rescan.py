@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from simple_module_core.health import HealthStatus
+from simple_module_core.web.health import HealthStatus
 from sm_records.core.health import stale_reindex_check
 from sm_records.core.settings import RecordsSettings
 

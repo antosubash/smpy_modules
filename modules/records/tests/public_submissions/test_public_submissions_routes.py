@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 from pydantic import ValidationError
-from simple_module_core.public_routes import PublicRouteRegistry
-from simple_module_core.rate_limit import RateLimitRegistry
+from simple_module_core.web.public_routes import PublicRouteRegistry
+from simple_module_core.web.rate_limit import RateLimitRegistry
 from sm_records.core import boot, constants
 from sm_records.core.settings import RecordsSettings
 from sm_records.module import RecordsModule

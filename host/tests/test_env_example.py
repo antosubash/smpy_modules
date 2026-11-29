@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 import pytest
-from simple_module_core.dotenv import parse_dotenv
+from simple_module_core.settings.dotenv import parse_dotenv
 
 ROOT = Path(__file__).resolve().parents[2]
 SECRETS = ("SM_SECRET_KEY",)

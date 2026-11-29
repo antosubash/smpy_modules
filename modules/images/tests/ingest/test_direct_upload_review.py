@@ -13,7 +13,7 @@ import uuid
 import pytest
 from fastapi.routing import iter_route_contexts
 from sharing.models import ResourceShare
-from simple_module_hosting.token_guard import route_admits_tokens
+from simple_module_hosting.auth.token_guard import route_admits_tokens
 from sm_images.core import constants
 from sm_images.core.storage import ImageStore
 from sm_images.ingest import direct
