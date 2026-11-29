@@ -7,6 +7,12 @@ name the module they affect.
 
 ### Added
 
+- **host: install optional framework modules** (#403). Mounted
+  `simple_module_api_tokens`, `simple_module_audit_log`, `simple_module_mail`,
+  `simple_module_feature_flags`, and `simple_module_site_lock` (`==0.0.51`) in
+  the demo host with Alembic migration `37a5a0f0faab` creating the
+  `api_tokens`, `audit_log`, and `feature_flags` tables (`site_lock` defaults
+  to unlocked).
 - **pagebuilder, news: cross-module media-usage contract** (#452).
   PageBuilder exposes `pagebuilder.contracts.media_usage` (`MediaUsageRef`,
   `MediaUsageChecker`, `register_media_usage_checker`) so sibling modules report
