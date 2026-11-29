@@ -16,6 +16,7 @@ from pagebuilder.contracts.schemas._layout import (
     LayoutUpdate,
 )
 from pagebuilder.contracts.schemas._media import (
+    ExternalMediaUsage,
     MediaAssetDetail,
     MediaAssetListResponse,
     MediaAssetRead,
@@ -62,6 +63,7 @@ from pagebuilder.contracts.schemas._snapshots import (
 
 __all__ = [
     "BlockChange",
+    "ExternalMediaUsage",
     "ImportApplyResponse",
     "ImportDecisionRequest",
     "LayoutDetail",

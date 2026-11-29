@@ -4,7 +4,7 @@ Everything outside this package is internal and may change without a
 major version bump.
 """
 
-from pagebuilder.contracts import bundle, public, site
+from pagebuilder.contracts import bundle, media_usage, public, site
 from pagebuilder.contracts.cards import (
     MediaCard,
     PageCard,
@@ -14,6 +14,7 @@ from pagebuilder.contracts.cards import (
 )
 from pagebuilder.contracts.schemas import (
     BlockChange,
+    ExternalMediaUsage,
     LayoutDetail,
     LayoutRead,
     LayoutRevisionDetail,
@@ -51,6 +52,7 @@ from pagebuilder.contracts.search import (
 __all__ = [
     "MAX_SEARCH_LIMIT",
     "BlockChange",
+    "ExternalMediaUsage",
     "LayoutDetail",
     "LayoutRead",
     "LayoutRevisionDetail",
@@ -82,6 +84,7 @@ __all__ = [
     "RevisionDiffResponse",
     "bundle",
     "get_page_card",
+    "media_usage",
     "public",
     "search_media",
     "search_media_cards",

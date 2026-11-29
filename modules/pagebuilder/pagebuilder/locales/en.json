@@ -1411,8 +1411,12 @@
   "usage": {
     "and_more_one": "and {count} more",
     "and_more_other": "and {count} more",
-    "aria": "Pages using this asset",
+    "aria": "Pages and content using this asset",
     "draft_only": "draft only",
+    "force_delete": "Delete anyway",
+    "in_use_delete_warning": "This asset is still in use. Deleting it anyway will leave broken images in the places listed below.",
+    "kind_news_article": "News article",
+    "kind_page": "Page",
     "unused": "Not used on any page. Deleting it will not break anything.",
     "used_in_one": "Used in {count} place",
     "used_in_other": "Used in {count} places"

@@ -5,15 +5,15 @@ import { Button } from '@simple-module-py/ui/components/ui/button';
 import type { MediaAssetRead } from '../../utils/api';
 import { keys, useT } from '../../utils/i18n';
 import { formatBytes } from '../../utils/mediaFormat';
-import { ConfirmDialog } from '../ConfirmDialog';
+import { MediaDeleteDialog } from './MediaDeleteDialog';
 
 interface Props {
   assets: MediaAssetRead[];
   loading: boolean;
   copiedId: number | null;
   onCopy: (asset: MediaAssetRead) => void;
-  /** Rejecting surfaces the message inside the confirmation dialog. */
-  onDelete: (id: number) => Promise<unknown>;
+  /** Rejecting with 409 media_in_use surfaces references inside the dialog. */
+  onDelete: (id: number, options?: { force?: boolean }) => Promise<unknown>;
 }
 
 export function MediaGrid({ assets, loading, copiedId, onCopy, onDelete }: Props) {
@@ -72,17 +72,14 @@ export function MediaGrid({ assets, loading, copiedId, onCopy, onDelete }: Props
                   ? t(keys.pagebuilder.grid.copied)
                   : t(keys.pagebuilder.grid.copy)}
               </Button>
-              <ConfirmDialog
+              <MediaDeleteDialog
+                assetName={a.original_filename}
                 trigger={
                   <Button variant="link" size="sm" className="ml-auto h-auto p-0 text-destructive">
                     {t(keys.pagebuilder.grid.delete)}
                   </Button>
                 }
-                title={t(keys.pagebuilder.grid.delete_title, { name: a.original_filename })}
-                description={t(keys.pagebuilder.grid.delete_description)}
-                confirmLabel={t(keys.pagebuilder.grid.delete)}
-                destructive
-                onConfirm={() => onDelete(a.id)}
+                onDelete={(options) => onDelete(a.id, options)}
               />
             </div>
           </div>

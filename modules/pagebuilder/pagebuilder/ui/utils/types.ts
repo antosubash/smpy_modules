@@ -138,10 +138,27 @@ export interface MediaUsage {
   draft_only: boolean;
 }
 
+export interface ExternalMediaUsage {
+  kind: string;
+  id: string | number;
+  title: string;
+  url: string;
+  draft_only: boolean;
+}
+
+export interface MediaInUseConflict {
+  pages: MediaUsage[];
+  pages_total: number;
+  external_references: ExternalMediaUsage[];
+  external_references_total: number;
+}
+
 export interface MediaAssetDetail {
   asset: MediaAssetRead;
   used_in: MediaUsage[];
   used_in_total: number;
+  external_usages?: ExternalMediaUsage[];
+  external_usages_total?: number;
 }
 
 export interface MediaAssetRead {

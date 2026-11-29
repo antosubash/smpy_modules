@@ -86,6 +86,7 @@ include = [
     "modules/images/sm_images/pipeline/steps/classify.py",
     "modules/news/news/integrations/bundle",
     "modules/news/news/integrations/locales.py",
+    "modules/news/news/integrations/media_usage.py",
     "modules/events/sm_events/integrations/pagebuilder.py",
     "modules/records/sm_records/events_extensions.py",
     "modules/records/sm_records/integrations/events",
