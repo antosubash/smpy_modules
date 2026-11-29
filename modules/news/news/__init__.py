@@ -1,3 +1,1 @@
-from .core.moved_paths import install
-
-install(__name__)
+"""News articles and categories for SimpleModule."""

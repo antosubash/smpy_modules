@@ -1,3 +1,1 @@
-from .core.moved_paths import install
-
-install(__name__)
+"""AI provider connections and metered inference for SimpleModule."""

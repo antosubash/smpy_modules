@@ -88,7 +88,7 @@ def test_the_host_stylesheet_is_the_one_allowance():
     (entry,) = check_ts_imports.ALLOWLIST
     assert entry == (
         "host/client_app/styles.css",
-        "@simple-module-py/pagebuilder/pagebuilder/static/widgets-base.css",
+        "@simple-module-py/pagebuilder/widgets-base.css",
     )
 
 

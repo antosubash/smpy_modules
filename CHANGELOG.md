@@ -3,6 +3,19 @@
 One version covers every package in this repo (releases are lockstep). Entries
 name the module they affect.
 
+## 0.0.18 (unreleased)
+
+### Removed
+
+- **ai, billing, news, pagebuilder, records: remove expired 0.0.14 moved-path
+  aliases** (#319, #337). Deleted the `core/moved_paths.{py,json}` import hooks
+  and tables, `install(__name__)` calls, `#319` `__getattr__`/`__all__`/`__path__`
+  lending hooks, legacy `web/csrf.py` alias targets (`ai`, `news`, `records`),
+  468 TypeScript/CSS re-export stubs, and the `scripts/moved_paths*` generator
+  and checks. Replaced `modules/pagebuilder/package.json`'s `main`/`types` with
+  `exports` (`"."` and `"./widgets-base.css"`), and updated
+  `host/client_app/styles.css` to import `@simple-module-py/pagebuilder/widgets-base.css`.
+
 ## 0.0.16 (unreleased)
 
 ### Added

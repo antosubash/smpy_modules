@@ -16,10 +16,11 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from simple_module_hosting.auth.csrf import CSRF_HEADER
 from sm_records.core.constants import ROUTE_PREFIX_API, VIEW_PREFIX
-from sm_records.web.csrf import CSRF_PROP
 from starlette.middleware.sessions import SessionMiddleware
 
 from tests.support.app_harness import ADMIN, build_app, roles
+
+CSRF_PROP = "csrfToken"
 
 TYPES = f"{ROUTE_PREFIX_API}/types"
 INERTIA = {"X-Inertia": "true", "X-Inertia-Version": "1.0"}

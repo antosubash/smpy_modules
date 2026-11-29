@@ -47,7 +47,7 @@ from sm_records.web.endpoints.api import (
 # the session cookie's SameSite=Lax does not separate the console from an
 # organisation's public site, which is same-site with it. Reads pass; the
 # anonymous read API is mounted on its own router and never sees this. The
-# token reaches the browser through ``sm_records.web.csrf``.
+# token reaches the browser through the framework's ``csrfToken`` shared prop.
 router = APIRouter(dependencies=[Depends(bind_admin), Depends(RequiresCsrf())])
 # Before ``types``: ``/types/{key}/schema/preview/{job}`` is a GET the types
 # router has no route for, but keeping the pair adjacent is what makes the
