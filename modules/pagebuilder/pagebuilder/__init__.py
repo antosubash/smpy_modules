@@ -1,3 +1,1 @@
-from .core.moved_paths import install
-
-install(__name__)
+"""Visual page builder and media library for SimpleModule."""

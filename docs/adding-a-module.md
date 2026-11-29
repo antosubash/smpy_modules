@@ -365,5 +365,4 @@ make build
 ```
 
 `make lint` runs ruff, basedpyright, biome, `make typecheck` and every
-`scripts/check_*.py` named above, plus `moved_paths.py --check` and
-`bump_version.py --check-current`.
+`scripts/check_*.py` named above, plus `bump_version.py --check-current`.

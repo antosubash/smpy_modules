@@ -16,13 +16,14 @@ import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from news.core.constants import ADMIN_SEARCH_PREFIX, ROUTE_PREFIX_API, VIEW_PREFIX
-from news.web.csrf import CSRF_PROP
 from simple_module_hosting.auth.csrf import CSRF_HEADER
 
 from tests.support.app import ROLE_EDITOR, _build_app
 from tests.support.stub_auth import stub_user
 
 pytestmark = pytest.mark.asyncio
+
+CSRF_PROP = "csrfToken"
 
 ARTICLES = f"{ROUTE_PREFIX_API}/articles"
 INERTIA = {"X-Inertia": "true", "X-Inertia-Version": "1.0"}

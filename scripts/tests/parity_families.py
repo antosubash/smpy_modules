@@ -111,22 +111,6 @@ FAMILIES: tuple[Family, ...] = (
         },
     ),
     Family(
-        "CSRF token sharing (Python)",
-        (
-            Copy(f"{NEWS}/web/csrf.py"),
-            Copy(
-                f"{PB}/web/csrf.py",
-                own={
-                    "_check": "Pagebuilder alone keeps `csrf_protect`, for a host that guards "
-                    "writes above the app, so it wraps the framework check instead of mounting it.",
-                    "verify_csrf_if_configured": "See `_check`.",
-                },
-            ),
-            Copy(f"{AI}/web/csrf.py"),
-            Copy(f"{RECORDS}/web/csrf.py"),
-        ),
-    ),
-    Family(
         "CSRF token store (TypeScript)",
         (
             Copy(f"{NEWS}/ui/utils/csrf.ts"),
