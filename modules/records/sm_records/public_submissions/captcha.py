@@ -19,10 +19,14 @@ silently protects nothing. The secret is stored encrypted
 (:mod:`.captcha_secret`, #350) and decrypted here, per check; one no known key
 opens is ``503 captcha_unavailable`` too.
 
-The widget's script comes from the provider's host, so the public pages'
-``Content-Security-Policy`` (pagebuilder's ``public_csp``) has to allow it;
-:func:`csp_warning` says so once at startup when it does not, asking
-``pagebuilder.contracts.site`` (#336).
+The widget's script loads dynamically from the already-nonce'd app bundle
+(propagating the page nonce where present), which the host's nonce-based
+``Content-Security-Policy`` (``'strict-dynamic'``) allows without host entries
+in ``script-src``. :func:`csp_sources` contributes the provider's ``frame-src``
+and ``connect-src`` origins to the host's CSP whenever a provider is enabled.
+Pagebuilder's ``public_csp`` is an *additional* header that cannot carry the
+per-request nonce, so :func:`csp_warning` warns at startup if it defines
+loading directives (asking ``pagebuilder.contracts.site``, #336, #409).
 """
 
 from __future__ import annotations
@@ -30,11 +34,12 @@ from __future__ import annotations
 import importlib
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any, Final
 
 import httpx
 
+from sm_records.core import constants
 from sm_records.core.settings import RecordsSettings
 from sm_records.public_submissions import captcha_secret
 from sm_records.public_submissions.errors import SubmissionRefused
@@ -42,6 +47,7 @@ from sm_records.public_submissions.errors import SubmissionRefused
 __all__ = [
     "PROVIDERS",
     "TIMEOUT_SECONDS",
+    "csp_sources",
     "csp_warning",
     "public_config",
     "verify",
@@ -51,19 +57,22 @@ logger = logging.getLogger(__name__)
 
 TIMEOUT_SECONDS: Final = 5.0
 _PAGEBUILDER_SITE: Final = "pagebuilder.contracts.site"
+_CSP_DIRECTIVES: Final[tuple[str, ...]] = ("frame-src", "connect-src")
 
-PROVIDERS: Final[dict[str, dict[str, str]]] = {
+PROVIDERS: Final[dict[str, dict[str, Any]]] = {
     "turnstile": {
         "verify": "https://challenges.cloudflare.com/turnstile/v0/siteverify",
         "host": "challenges.cloudflare.com",
+        "csp_origins": ("https://challenges.cloudflare.com",),
     },
     "hcaptcha": {
         "verify": "https://api.hcaptcha.com/siteverify",
         "host": "hcaptcha.com",
+        "csp_origins": ("https://hcaptcha.com", "https://*.hcaptcha.com"),
     },
 }
-"""Each provider's verify endpoint, and the host its widget loads from (what
-``public_csp`` has to name)."""
+"""Each provider's verify endpoint, host, and origins contributed to the host's
+``frame-src`` and ``connect-src`` CSP directives."""
 
 MAX_RESPONSE_LEN: Final = 8192
 """A Turnstile response is at most 2048 characters and an hCaptcha one a few
@@ -164,6 +173,21 @@ async def verify(settings: RecordsSettings, response: str | None, remote_ip: str
         raise SubmissionRefused("captcha_failed", "complete the CAPTCHA and send the form again")
 
 
+def csp_sources(app: Any) -> Iterable[tuple[str, str]]:
+    """Contribute the active CAPTCHA provider's ``frame-src`` and ``connect-src``
+    origins to the host's CSP (#409). The widget's ``<script>`` itself is loaded
+    dynamically under the host's nonce CSP (``'strict-dynamic'``)."""
+    services = getattr(getattr(app, "state", None), constants.PACKAGE, None)
+    settings = getattr(services, "settings", None)
+    if settings is None:
+        return []
+    provider = _provider(settings)
+    if provider is None:
+        return []
+    origins: tuple[str, ...] = PROVIDERS[provider]["csp_origins"]
+    return [(directive, origin) for directive in _CSP_DIRECTIVES for origin in origins]
+
+
 def _pagebuilder_csp(app: Any) -> str | None:
     """Pagebuilder's public CSP through its contract (the optional ``pagebuilder``
     extra); ``None`` without pagebuilder, mounted or installed, or without a policy."""
@@ -175,31 +199,51 @@ def _pagebuilder_csp(app: Any) -> str | None:
 
 
 _LOADING_DIRECTIVES = frozenset(
-    {"default-src", "script-src", "script-src-elem", "frame-src", "child-src"}
+    {"default-src", "script-src", "script-src-elem", "frame-src", "child-src", "connect-src"}
 )
+_SCRIPT_DIRECTIVES = frozenset({"default-src", "script-src", "script-src-elem"})
+
+
+def _csp_directives(csp: str) -> set[str]:
+    return {part.split(None, 1)[0].lower() for part in csp.split(";") if part.strip()}
 
 
 def _governs_loading(csp: str) -> bool:
-    """Whether ``csp`` can block the widget: only a script or frame directive can.
+    """Whether ``csp`` can block the widget: only a script, frame, or connect directive can.
     A policy of ``frame-ancestors`` alone (pagebuilder's default) cannot."""
-    names = (part.split(None, 1)[0].lower() for part in csp.split(";") if part.strip())
-    return any(name in _LOADING_DIRECTIVES for name in names)
+    return bool(_csp_directives(csp) & _LOADING_DIRECTIVES)
 
 
 def csp_warning(app: Any, settings: RecordsSettings) -> str | None:
-    """A warning when a CAPTCHA is on and pagebuilder's public CSP does not
-    name the provider's host — the widget would be blocked on every page.
-    Without pagebuilder there is no CSP of its to check."""
+    """Warn when a CAPTCHA is on and pagebuilder's ``public_csp`` defines loading
+    directives that would conflict with the host's nonce CSP or block the widget (#409).
+
+    Pagebuilder's ``public_csp`` is enforced *beside* the host's own policy and
+    cannot carry the per-request nonce. Keeping it to ``frame-ancestors`` lets
+    the host's nonce CSP (``'strict-dynamic'``) and :func:`csp_sources` handle
+    the widget cleanly.
+    """
     provider = _provider(settings)
     if provider is None:
         return None
     csp = _pagebuilder_csp(app)
-    if csp is None or not _governs_loading(csp):
+    if csp is None:
+        return None
+    directives = _csp_directives(csp)
+    if not (directives & _LOADING_DIRECTIVES):
         return None
     host = PROVIDERS[provider]["host"]
+    if directives & _SCRIPT_DIRECTIVES:
+        return (
+            f"records: the {provider} CAPTCHA is on, and pagebuilder's public_csp defines "
+            f"script/default-src directives that cannot carry the per-request nonce; remove "
+            f"loading directives from public_csp (keep only frame-ancestors) — the host's "
+            f"nonce CSP ('strict-dynamic') and records' CSP provider already allow {host}"
+        )
     if host in csp:
         return None
     return (
-        f"records: the {provider} CAPTCHA is on, but pagebuilder's public_csp does not "
-        f"allow {host}; add it to script-src and frame-src or the widget cannot load"
+        f"records: the {provider} CAPTCHA is on, but pagebuilder's public_csp restricts "
+        f"frame/connect loading without allowing {host}; remove loading directives from "
+        f"public_csp (keep only frame-ancestors) so records' CSP provider can allow {host}"
     )

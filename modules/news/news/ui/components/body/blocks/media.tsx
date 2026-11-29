@@ -15,8 +15,8 @@
 
 import type { ComponentConfig } from '@puckeditor/core';
 
-import { keys } from '../../../utils/i18n';
-import { safeFrameSrc } from '../../../utils/safeLinks';
+import { keys, useT } from '../../../utils/i18n';
+import { isExternalFrameSrc, safeFrameSrc } from '../../../utils/safeLinks';
 
 import { imageUrlField } from './imageUrlField';
 import { cells, itemKey, lines } from './lines';
@@ -186,6 +186,37 @@ export interface EmbedProps {
   ratio: '16/9' | '4/3';
 }
 
+function EmbedRender({ url, title, ratio, isEditing }: EmbedProps & { isEditing: boolean }) {
+  const { t } = useT();
+  const safeSrc = safeFrameSrc(url);
+  if (!safeSrc) return null;
+  return (
+    <div className="my-8">
+      {isEditing && isExternalFrameSrc(safeSrc) && (
+        <p
+          role="note"
+          data-testid="external-embed-csp-notice"
+          className="mb-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200"
+        >
+          {t(keys.news.blocks.embed.csp_notice)}
+        </p>
+      )}
+      <div
+        className="overflow-hidden rounded-lg"
+        style={{ aspectRatio: ratio === '4/3' ? '4 / 3' : '16 / 9' }}
+      >
+        <iframe
+          src={safeSrc}
+          title={title}
+          loading="lazy"
+          allowFullScreen
+          className="size-full border-0"
+        />
+      </div>
+    </div>
+  );
+}
+
 export const EmbedBlock: ComponentConfig<EmbedProps> = {
   label: keys.news.blocks.embed.label,
   fields: {
@@ -201,22 +232,7 @@ export const EmbedBlock: ComponentConfig<EmbedProps> = {
     },
   },
   defaultProps: { url: '', title: 'Embedded media', ratio: '16/9' },
-  render: ({ url, title, ratio }) => {
-    const safeSrc = safeFrameSrc(url);
-    if (!safeSrc) return <></>;
-    return (
-      <div
-        className="my-8 overflow-hidden rounded-lg"
-        style={{ aspectRatio: ratio === '4/3' ? '4 / 3' : '16 / 9' }}
-      >
-        <iframe
-          src={safeSrc}
-          title={title}
-          loading="lazy"
-          allowFullScreen
-          className="size-full border-0"
-        />
-      </div>
-    );
-  },
+  render: ({ url, title, ratio, puck }) => (
+    <EmbedRender url={url} title={title} ratio={ratio} isEditing={puck?.isEditing ?? false} />
+  ),
 };

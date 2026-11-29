@@ -486,7 +486,8 @@
       "title": "Title (read by screen readers)",
       "ratio": "Aspect ratio",
       "ratio_16_9": "16:9",
-      "ratio_4_3": "4:3"
+      "ratio_4_3": "4:3",
+      "csp_notice": "External embeds require the host's production CSP (frame-src) to allow this origin; otherwise the frame is blocked on public pages."
     },
     "table": {
       "label": "Table",

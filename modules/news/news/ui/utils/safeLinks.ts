@@ -55,3 +55,20 @@ export function safeFrameSrc(src: unknown): string {
   if (!value || isProtocolRelative(value)) return '';
   return hasAllowedScheme(value, ['http', 'https']) ? value : '';
 }
+
+/** Whether a validated frame source points to an external origin (#410). */
+export function isExternalFrameSrc(src: string): boolean {
+  if (!/^https?:\/\//i.test(src.trim())) return false;
+  if (
+    typeof window === 'undefined' ||
+    !window.location?.origin ||
+    window.location.origin === 'null'
+  ) {
+    return true;
+  }
+  try {
+    return new URL(src).origin !== window.location.origin;
+  } catch {
+    return true;
+  }
+}

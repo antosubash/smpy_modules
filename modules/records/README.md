@@ -662,9 +662,11 @@ removed, so it is never signed up again without a fresh confirmation.
 **Abuse.** A honeypot, a signed form token with a minimum fill time, an
 origin check, a body cap, per-IP and per-type rate limits and a per-address
 confirmation budget are always on. An optional CAPTCHA (Cloudflare Turnstile
-or hCaptcha) is off by default; turning it on needs the provider's host added
-to pagebuilder's `public_csp` (`script-src` and `frame-src`), which records
-warns about at startup.
+or hCaptcha) is off by default; its widget script loads dynamically under the
+host's nonce CSP (`'strict-dynamic'`) and records contributes the provider's
+`frame-src` and `connect-src` origins automatically — keep pagebuilder's
+`public_csp` limited to `frame-ancestors` (records warns at startup if
+`public_csp` adds loading directives that would conflict with it).
 
 **Retention.** Contact-form submissions older than the type's *Keep
 submissions for (days)* (365 by default, 0 keeps them) and newsletter signups

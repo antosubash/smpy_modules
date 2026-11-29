@@ -1,7 +1,7 @@
 import type { ComponentConfig } from '@puckeditor/core';
 import { createCheckboxField } from '../../fields';
 import { keys, translate } from '../../utils/i18n';
-import { safeFrameSrc } from '../../utils/markdown-links';
+import { isExternalFrameSrc, safeFrameSrc } from '../../utils/markdown-links';
 import { EmptyPlaceholder } from './_shared';
 
 export type IframeWidgetProps = {
@@ -26,10 +26,19 @@ export const IframeWidget: ComponentConfig<IframeWidgetProps> = {
     sandboxed: true,
   },
   // A source outside http(s)/relative renders as the empty placeholder (#354).
-  render: ({ src: raw, title, height, sandboxed }) => {
+  render: ({ src: raw, title, height, sandboxed, puck }) => {
     const src = safeFrameSrc(raw);
     return src ? (
       <div className="container mx-auto py-6">
+        {puck?.isEditing && isExternalFrameSrc(src) && (
+          <p
+            role="note"
+            data-testid="external-embed-csp-notice"
+            className="mb-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200"
+          >
+            {translate(keys.pagebuilder.blocks.iframe.csp_notice)}
+          </p>
+        )}
         <iframe
           src={src}
           title={title || translate(keys.pagebuilder.blocks.iframe.fallback_title)}

@@ -204,3 +204,35 @@ def test_pagebuilder_remote_wheel_metadata_and_entry_point(wheels: list[Path]) -
     assert requires[0].startswith("simple-module-remote")
     assert "[simple_module_remote.commands]" in entry_points
     assert "pagebuilder = smpy_pagebuilder_remote:pagebuilder_provider" in entry_points
+
+
+def test_wheels_ship_notice_files(wheels: list[Path]) -> None:
+    """Every module with a ``NOTICE`` file ships it inside ``.dist-info/licenses/`` (#422)."""
+    missing: list[str] = []
+    for module in sorted((REPO / "modules").glob("*/pyproject.toml")):
+        root = module.parent
+        notice = root / "NOTICE"
+        if not notice.is_file():
+            continue
+        dist_name = tomllib.loads(module.read_text(encoding="utf-8"))["project"]["name"].replace(
+            "-", "_"
+        )
+        wheel = next(w for w in wheels if w.name.startswith(f"{dist_name}-"))
+        with zipfile.ZipFile(wheel) as archive:
+            notice_entries = [
+                n for n in archive.namelist() if n.endswith(".dist-info/licenses/NOTICE")
+            ]
+            if not notice_entries:
+                missing.append(wheel.name)
+            elif dist_name == "simple_module_newsletter":
+                shipped_text = archive.read(notice_entries[0]).decode("utf-8")
+                deps = (
+                    "cryptography",
+                    "pydantic-settings",
+                    "aiosmtplib",
+                    "email-validator",
+                    "Babel",
+                )
+                for dep in deps:
+                    assert dep in shipped_text, f"{dep} missing from shipped newsletter NOTICE"
+    assert not missing, "NOTICE missing from wheels:\n" + "\n".join(missing)
