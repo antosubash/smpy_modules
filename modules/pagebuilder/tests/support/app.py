@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from typing import Any
 
-from fastapi import APIRouter, FastAPI
+from fastapi import FastAPI
 from fastapi.templating import Jinja2Templates
 from httpx import ASGITransport, AsyncClient
 from pagebuilder.core.permissions import (
@@ -23,6 +23,7 @@ from pg_support import make_db_state
 from simple_module_core.menu import MenuRegistry
 from simple_module_core.module_settings import ModuleSettingsRegistry
 from simple_module_core.permissions import PermissionRegistry
+from simple_module_hosting.boot._module_routes import wire_module_routes
 from simple_module_hosting.middleware import InertiaLayoutDataMiddleware
 from simple_module_inertia import InertiaConfig, inertia_dependency_factory
 from starlette.middleware.sessions import SessionMiddleware
@@ -73,13 +74,8 @@ async def _build_app(
     module.register_settings(app)
     module.register_middleware(app)
 
-    # Mirror ``wire_module_routes``: build prefixed routers, hand them
-    # to the module, then mount them on the app.
-    api_router = APIRouter(prefix=module.meta.route_prefix, tags=[module.meta.name])
-    view_router = APIRouter(prefix=module.meta.view_prefix, tags=[module.meta.name])
-    module.register_routes(api_router, view_router)
-    app.include_router(api_router)
-    app.include_router(view_router)
+    # The host's router wiring includes token page guards and stable operationIds.
+    wire_module_routes(app, module)
 
     # A database with pagebuilder's schema and no rows. ``make_db_state``
     # keeps the two properties this harness has always depended on: a

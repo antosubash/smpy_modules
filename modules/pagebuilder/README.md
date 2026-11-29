@@ -364,3 +364,11 @@ version bump.
 ## Licence
 
 MIT
+
+## API tokens
+
+Admin API reads accept a PAT or service key scoped to `pagebuilder.edit`,
+`pagebuilder.publish`, or `pagebuilder.approve`. Writes still require the
+specific operation's scope and the owner's current permissions. Framework
+0.0.50 handles CSRF for token principals; browser sessions keep CSRF checks.
+View routes remain browser-only.
