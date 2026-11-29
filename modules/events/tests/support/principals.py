@@ -1,7 +1,7 @@
 """Configure real framework principal resolution over the harness's mutable stores."""
 
 from simple_module_core.access.principals import PrincipalRegistry
-from simple_module_core.user_directory import get_user_directory
+from simple_module_core.access.user_directory import get_user_directory
 from simple_module_db.queries.principals import bind_principal_registry
 
 

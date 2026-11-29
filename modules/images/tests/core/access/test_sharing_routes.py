@@ -16,10 +16,10 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sharing.models import ResourceShare
 from sharing.web.endpoints.api import router as sharing_router
-from simple_module_core.resources import ResourceTypeRegistry
-from simple_module_core.user_directory import DirectoryUser
+from simple_module_core.access.resources import ResourceTypeRegistry
+from simple_module_core.access.user_directory import DirectoryUser
 from simple_module_db import tenant_context
-from simple_module_db.listeners import TenantIsolationError
+from simple_module_db.models.listeners import TenantIsolationError
 from sm_images.core import constants
 from sm_images.core.tenancy import ALL_TENANTS, tenant_scope
 from sm_images.core.tenancy import _mode as _tenancy_mode

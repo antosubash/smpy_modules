@@ -6,8 +6,8 @@ from collections import Counter
 from datetime import timedelta
 
 import pytest
-from simple_module_core.mail import install_mail_sender
-from simple_module_db.query_filter import EngineTenancy, bind_engine_policy
+from simple_module_core.mailer.mail import install_mail_sender
+from simple_module_db.scoping.query_filter import EngineTenancy, bind_engine_policy
 from sm_events.core.constants import reminders_limits as limits
 from sm_events.core.tenancy import tenant_scope
 from sm_events.models import ReminderSent

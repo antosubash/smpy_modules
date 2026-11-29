@@ -18,7 +18,7 @@ from simple_module_core.diagnostics._tenancy import (
     module_tables,
 )
 from simple_module_db import current_tenant_id, tenant_context
-from simple_module_hosting.middleware import TenantMiddleware
+from simple_module_hosting.pipeline.middleware import TenantMiddleware
 
 from tests.support.tenant_app import multi_client
 

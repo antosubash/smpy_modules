@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 import simple_module_hosting
 from simple_module_hosting import Settings
-from simple_module_hosting.i18n_manifest import build_i18n_registry
+from simple_module_hosting.i18n.i18n_manifest import build_i18n_registry
 
 ROOT = Path(__file__).resolve().parents[2]
 UI_CATALOG = Path(simple_module_hosting.__file__).resolve().parent / "ui_locales"

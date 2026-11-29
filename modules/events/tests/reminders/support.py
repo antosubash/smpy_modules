@@ -86,7 +86,7 @@ def install_api_directory(app: Any) -> None:
 def make_ready(app: Any, monkeypatch: Any) -> None:
     """Everything reminders need to be available: a base URL, a delivering sender and a worker
     runtime. Each test breaks what it wants to break."""
-    from simple_module_core.mail import install_mail_sender
+    from simple_module_core.mailer.mail import install_mail_sender
     from sm_events.reminders import worker_app
 
     install_api_directory(app)

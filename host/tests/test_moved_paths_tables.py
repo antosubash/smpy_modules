@@ -150,7 +150,7 @@ def test_old_paths_stay_out_of_the_framework_deprecation_registry():
     out = _python(
         "import sm_billing.teardown, pagebuilder.service, sm_ai.metering\n"
         "sm_ai.metering.RequiresAiRequest\n"
-        "from simple_module_core.deprecation import registered_deprecations\n"
+        "from simple_module_core.runtime.deprecation import registered_deprecations\n"
         "ours = ('sm_ai', 'sm_billing', 'news', 'pagebuilder', 'sm_records')\n"
         "print([d.name for d in registered_deprecations() if d.name.startswith(ours)])",
         "-W",

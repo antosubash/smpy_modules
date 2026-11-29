@@ -9,7 +9,7 @@ import uuid
 
 from fastapi import Depends, HTTPException
 from fastapi.responses import JSONResponse
-from simple_module_db.deps import get_db
+from simple_module_db.engine.deps import get_db
 from sm_billing.core.constants import METERS_STATE_ATTR
 from sm_billing.metering.deps import RequiresQuota
 from sm_billing.models import Subscription

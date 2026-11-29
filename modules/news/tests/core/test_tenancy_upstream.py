@@ -98,7 +98,7 @@ async def test_a_mounted_child_with_no_upstream_tenant_refuses():
 
 async def test_a_multi_tenant_host_refuses_a_search_with_no_tenant():
     """#210: never the default tenant's pages and media — 403, as the admin."""
-    from simple_module_hosting.middleware import TenantMiddleware
+    from simple_module_hosting.pipeline.middleware import TenantMiddleware
 
     app = _module_app()
     app.add_middleware(TenantMiddleware, header="x-tenant")

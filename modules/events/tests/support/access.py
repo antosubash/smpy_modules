@@ -7,7 +7,7 @@ from typing import Any
 
 from sharing.core.policy import canonical_id
 from sharing.models import ResourceShare
-from simple_module_core.resources import ResourcePrincipal
+from simple_module_core.access.resources import ResourcePrincipal
 from sm_events.core.access import CALENDAR_RESOURCE
 from sm_events.models import Calendar, Visibility
 from sqlmodel import select

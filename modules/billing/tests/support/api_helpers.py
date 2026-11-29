@@ -8,7 +8,7 @@ import json
 import time
 
 import httpx
-from simple_module_hosting.csrf import CSRF_HEADER
+from simple_module_hosting.auth.csrf import CSRF_HEADER
 
 INERTIA = {"X-Inertia": "true", "X-Inertia-Version": "1.0"}
 

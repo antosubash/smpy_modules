@@ -15,7 +15,7 @@ from httpx import ASGITransport, AsyncClient
 from news.core import tenancy
 from news.core.tenancy import TenancyMode
 from simple_module_db import tenant_context
-from simple_module_hosting.middleware import TenantMiddleware
+from simple_module_hosting.pipeline.middleware import TenantMiddleware
 
 from tests.support.app import _build_app
 from tests.support.csrf_support import arm_csrf

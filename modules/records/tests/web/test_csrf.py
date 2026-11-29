@@ -12,7 +12,7 @@ The session-backed client and the token helpers are in ``csrf_support``;
 from __future__ import annotations
 
 import pytest
-from simple_module_hosting.csrf import CSRF_HEADER
+from simple_module_hosting.auth.csrf import CSRF_HEADER
 from sm_records.core.constants import ROUTE_PREFIX_API
 
 from tests.support.csrf_support import AS_ADMIN, TYPES, _create_type, _token, _type_body

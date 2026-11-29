@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import APIRouter, Depends, FastAPI, Request, Response
 from httpx import ASGITransport, AsyncClient
-from simple_module_hosting.middleware import TenantMiddleware
+from simple_module_hosting.pipeline.middleware import TenantMiddleware
 from sm_events.core.errors import NotFound, install_exception_handlers
 from sm_events.core.settings import EventsSettings
 from sm_events.core.tenancy import TenancyMode

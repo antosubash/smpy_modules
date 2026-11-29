@@ -8,7 +8,7 @@ import asyncio
 from datetime import timedelta
 
 import pytest
-from simple_module_core.durable_events import DurableContext
+from simple_module_core.eventing.durable_events import DurableContext
 from sm_records.core import events
 from sm_records.core.tenancy import tenant_scope
 from sm_records.models import SubmissionDelivery

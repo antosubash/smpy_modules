@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 
 import pytest
 from simple_module_db import finalize_session, init_db
-from simple_module_test.database import database_is_postgres, database_url_for_tests
+from simple_module_test.db.database import database_is_postgres, database_url_for_tests
 from sm_billing.contracts.metering import Allowed, Exceeded
 from sm_billing.metering.service import UsageService
 from sm_billing.models import Base

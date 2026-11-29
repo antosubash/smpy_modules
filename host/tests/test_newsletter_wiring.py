@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from fastapi.routing import iter_route_contexts
-from simple_module_core.app_state import get_body_limits
+from simple_module_core.modules.app_state import get_body_limits
 from simple_module_db import build_module_metadata
 from simple_module_hosting import Settings, create_app
 

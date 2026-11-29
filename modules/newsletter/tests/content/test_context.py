@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
-from simple_module_core.i18n import I18nRegistry
+from simple_module_core.localization.i18n import I18nRegistry
 from sm_newsletter.content.blocks import parse_body
 from sm_newsletter.content.context import render_context, test_unsubscribe_url
 from sm_newsletter.content.render import render

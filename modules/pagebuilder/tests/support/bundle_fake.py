@@ -28,8 +28,8 @@ from pagebuilder.contracts.bundle import (
     ValidateContext,
     register_section,
 )
-from simple_module_db.base import create_module_base
-from simple_module_db.mixins import MultiTenantMixin
+from simple_module_db.models.base import create_module_base
+from simple_module_db.models.mixins import MultiTenantMixin
 from sqlalchemy import JSON, Column, delete
 from sqlmodel import Field, select
 

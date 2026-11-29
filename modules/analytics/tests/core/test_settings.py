@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
-from simple_module_core.tenancy import TenancyMode
+from simple_module_core.access.tenancy import TenancyMode
 from simple_module_db import tenant_context
 from sm_analytics.core.settings import AnalyticsSettings
 from sm_analytics.core.tenancy import resolved

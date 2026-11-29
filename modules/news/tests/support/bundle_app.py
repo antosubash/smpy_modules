@@ -29,8 +29,8 @@ from pagebuilder.core.permissions import ALL_PERMISSIONS as PB_PERMISSIONS
 from pagebuilder.core.settings import PagebuilderSettings
 from pagebuilder.module import PagebuilderModule
 from pg_support import make_db_state
-from simple_module_core.module_settings import ModuleSettingsRegistry
-from simple_module_core.permissions import PermissionRegistry
+from simple_module_core.access.permissions import PermissionRegistry
+from simple_module_core.settings.module_settings import ModuleSettingsRegistry
 from simple_module_db import tenant_context
 from simple_module_inertia import InertiaConfig, inertia_dependency_factory
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -134,7 +134,7 @@ async def _build(tmp_path: Path, *, news: bool, multi: bool) -> tuple[FastAPI, A
     app.add_middleware(SessionMiddleware, secret_key="news-bundle-tests")
     if multi:
         from pagebuilder.core import tenancy
-        from simple_module_hosting.middleware import TenantMiddleware
+        from simple_module_hosting.pipeline.middleware import TenantMiddleware
 
         app.add_middleware(HeaderTenant)
         app.add_middleware(TenantMiddleware)

@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 from background_tasks.core import sync_db
-from simple_module_db.stored_settings import Setting
+from simple_module_db.queries.stored_settings import Setting
 from sm_newsletter import tasks
 from sm_newsletter.core import tokens, worker
 from sm_newsletter.core.clock import utcnow

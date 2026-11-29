@@ -15,8 +15,8 @@ from types import SimpleNamespace
 
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from simple_module_core.permissions import DEFAULT_ROLE_PERMISSIONS, PermissionRegistry
-from simple_module_hosting.permissions import apply_scope_cap
+from simple_module_core.access.permissions import DEFAULT_ROLE_PERMISSIONS, PermissionRegistry
+from simple_module_hosting.auth.permissions import apply_scope_cap
 from sm_records.core import constants
 from sm_records.records.services._access import caller_access
 

@@ -4,7 +4,7 @@ and never a listing of the whole directory (#357)."""
 from __future__ import annotations
 
 import pytest
-from simple_module_core.user_directory import DirectoryUser
+from simple_module_core.access.user_directory import DirectoryUser
 from sm_images.models import Collection
 from sqlalchemy import select
 
@@ -111,7 +111,7 @@ async def test_a_query_under_three_characters_lists_nobody(client, q):
 
 
 def test_the_picker_has_its_own_per_user_rate():
-    from simple_module_core.rate_limit import RateLimitRegistry
+    from simple_module_core.web.rate_limit import RateLimitRegistry
     from sm_images.module import ImagesModule
     from sm_images.web.endpoints.api import shares
 

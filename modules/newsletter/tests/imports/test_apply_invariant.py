@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
-from simple_module_core.events import EventBus
+from simple_module_core.eventing.events import EventBus
 from sm_newsletter.core import suppression
 from sm_newsletter.core.suppression import mirror, store
 from sm_newsletter.imports import apply

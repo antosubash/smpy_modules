@@ -23,11 +23,11 @@ import pytest_asyncio
 from fastapi import APIRouter, FastAPI
 from fastapi.templating import Jinja2Templates
 from httpx import ASGITransport, AsyncClient
-from simple_module_core.events import EventBus
-from simple_module_core.menu import MenuRegistry
-from simple_module_core.module_settings import ModuleSettingsRegistry
-from simple_module_core.permissions import PermissionRegistry
-from simple_module_hosting.middleware import (
+from simple_module_core.access.permissions import PermissionRegistry
+from simple_module_core.eventing.events import EventBus
+from simple_module_core.settings.module_settings import ModuleSettingsRegistry
+from simple_module_core.web.menu import MenuRegistry
+from simple_module_hosting.pipeline.middleware import (
     TENANT_HEADER,
     InertiaLayoutDataMiddleware,
     TenantMiddleware,

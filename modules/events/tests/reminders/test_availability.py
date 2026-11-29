@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from simple_module_core.mail import (
+from simple_module_core.mailer.mail import (
     ConsoleMailSender,
     install_mail_resolver,
     install_mail_sender,

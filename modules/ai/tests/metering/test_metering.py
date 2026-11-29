@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from fastapi import FastAPI
-from simple_module_db.deps import get_db
+from simple_module_db.engine.deps import get_db
 from sm_ai.contracts import METER_REQUESTS, RequiresAiRequest
 from sm_ai.core import constants
 from sm_ai.metering import requests as metering

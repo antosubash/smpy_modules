@@ -16,7 +16,7 @@ import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from permissions.core.group_labels import localized_groups
-from simple_module_core.permissions import PermissionRegistry
+from simple_module_core.access.permissions import PermissionRegistry
 from sm_records.core import constants, type_permissions
 from sm_records.core._permission_sync import PermissionSyncMiddleware
 from sm_records.core.settings import RecordsSettings

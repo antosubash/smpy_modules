@@ -10,7 +10,7 @@ it at all. So the recorder in ``tests/events_harness.py`` opens a session of its
 own per event and asserts the write is already visible from it, which is only
 true after the commit.
 
-The bus is the framework's (``simple_module_core.events``), reached where
+The bus is the framework's (``simple_module_core.eventing.events``), reached where
 production reaches it: ``request.app.state.sm.event_bus``, which
 ``tests.support.app_harness`` provides.
 

@@ -49,8 +49,8 @@ import os
 from pathlib import Path
 from typing import Any
 
-from simple_module_db.listeners import register_listeners
-from simple_module_db.session import init_db
+from simple_module_db.engine.session import init_db
+from simple_module_db.models.listeners import register_listeners
 from sqlalchemy import MetaData, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine

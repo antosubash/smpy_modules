@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException
 from news.core import tenancy
 from news.core.tenancy import DEFAULT_TENANT, TenancyMode
 from simple_module_db import current_tenant_id, tenant_context
-from simple_module_hosting.middleware import TenantMiddleware
+from simple_module_hosting.pipeline.middleware import TenantMiddleware
 
 
 def _app(**tenant_kwargs) -> FastAPI:

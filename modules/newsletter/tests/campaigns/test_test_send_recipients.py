@@ -7,7 +7,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
-from simple_module_core.user_directory import DirectoryUser, set_user_directory
+from simple_module_core.access.user_directory import DirectoryUser, set_user_directory
 from sm_newsletter.campaigns import test_send
 from sm_newsletter.campaigns.test_recipients import allowed_recipients
 from sm_newsletter.core import constants

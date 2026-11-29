@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from simple_module_db.listeners import TenantIsolationError
+from simple_module_db.models.listeners import TenantIsolationError
 from sm_images import contracts
 from sm_images.core.storage.intents import use_session_factory
 from sm_images.core.tenancy import tenant_scope
@@ -119,7 +119,7 @@ async def test_a_bad_tenant_id_is_refused(seeded):
 
 
 async def test_the_tenant_is_unbound_again_afterwards(seeded):
-    from simple_module_db.listeners import current_tenant_id
+    from simple_module_db.models.listeners import current_tenant_id
 
     await contracts.list_collections("acme", principal(OWNER))
     assert current_tenant_id.get() is None

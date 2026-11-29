@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from simple_module_db.listeners import TenantIsolationError, current_tenant_id
+from simple_module_db.models.listeners import TenantIsolationError, current_tenant_id
 from sm_records.contracts.newsletter_admin import (
     SubscriberFilterError,
     browse_subscribers,

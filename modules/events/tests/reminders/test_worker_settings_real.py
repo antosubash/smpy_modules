@@ -78,7 +78,7 @@ READ = textwrap.dedent(
             seen.append(public_base_url(worker_app._built.app))
         print("RESULT", "|".join(seen))
         # The other settings the worker reads: all from the database, none from the web's memory.
-        from simple_module_core.mail import resolve_mail_sender
+        from simple_module_core.mailer.mail import resolve_mail_sender
         from sm_events.reminders import tick
 
         put("mail", "backend", "smtp")

@@ -23,8 +23,8 @@ from __future__ import annotations
 import tracemalloc
 
 import pytest
-from simple_module_db.listeners import register_listeners
-from simple_module_db.session import init_db
+from simple_module_db.engine.session import init_db
+from simple_module_db.models.listeners import register_listeners
 from sm_records.core.settings import RecordsSettings
 from sm_records.models import Base, Record, RecordType
 from sm_records.records.services import export as export_service

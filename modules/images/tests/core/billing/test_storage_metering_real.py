@@ -18,7 +18,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from simple_module_db import finalize_session, init_db
-from simple_module_db.listeners import attach_session_listeners
+from simple_module_db.models.listeners import attach_session_listeners
 from sm_images.core import billing
 from sm_images.core.billing import ops as billing_ops
 from sm_images.core.billing import repair as billing_repair

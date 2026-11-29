@@ -119,7 +119,7 @@ async def test_tiles_have_no_filenames(pipe):
 
 
 async def test_the_health_check_reports_missing_tippecanoe(monkeypatch):
-    from simple_module_core.health import HealthRegistry, HealthStatus
+    from simple_module_core.web.health import HealthRegistry, HealthStatus
     from sm_images.module import ImagesModule
 
     checks = HealthRegistry()

@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI, HTTPException
-from simple_module_db.listeners import current_tenant_id
-from simple_module_hosting.middleware import TenantMiddleware
+from simple_module_db.models.listeners import current_tenant_id
+from simple_module_hosting.pipeline.middleware import TenantMiddleware
 from sm_records.core import constants
 from sm_records.core.tenancy import (
     DEFAULT_TENANT,

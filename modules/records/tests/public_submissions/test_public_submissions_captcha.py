@@ -156,7 +156,7 @@ def test_the_csp_is_asked_through_pagebuilders_contract(monkeypatch):
 
 
 def test_the_secret_is_masked_on_the_settings_screen():
-    from simple_module_core.secret_fields import conceals_secret
+    from simple_module_core.settings.secret_fields import conceals_secret
 
     assert conceals_secret("public_submissions_captcha_secret", "secret-1")
 

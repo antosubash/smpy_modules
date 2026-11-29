@@ -11,7 +11,7 @@ import importlib.resources
 from pathlib import Path
 
 import pytest
-from simple_module_core.i18n import I18nRegistry
+from simple_module_core.localization.i18n import I18nRegistry
 from sm_newsletter.core import constants, tokens
 from sm_records.contracts.newsletter import unsubscribe
 from sm_records.core import events as records_events

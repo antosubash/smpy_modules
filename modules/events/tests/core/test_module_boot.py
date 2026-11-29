@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from simple_module_core.permissions import PermissionRegistry
+from simple_module_core.access.permissions import PermissionRegistry
 from sm_events.module import EventsModule
 
 EXPECTED_PERMISSIONS = {"events.view", "events.edit", "events.publish", "events.manage"}
@@ -83,7 +83,7 @@ async def test_startup_freezes_registry():
 
 
 def test_import_upload_body_limit_is_registered():
-    from simple_module_core.body_limits import BodyLimitRegistry
+    from simple_module_core.web.body_limits import BodyLimitRegistry
 
     registry = BodyLimitRegistry()
     EventsModule().register_body_limits(registry)

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 from sharing.core.policy import resolve_roles
-from simple_module_core.resources import (
+from simple_module_core.access.resources import (
     ACTION_DELETE,
     ACTION_EDIT,
     ACTION_SHARE,

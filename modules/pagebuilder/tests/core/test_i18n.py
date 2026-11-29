@@ -14,7 +14,7 @@ from pathlib import Path
 
 from pagebuilder import module as module_mod
 from pagebuilder.module import PagebuilderModule
-from simple_module_core.i18n import PLURAL_CATEGORIES, I18nRegistry, flatten_messages
+from simple_module_core.localization.i18n import PLURAL_CATEGORIES, I18nRegistry, flatten_messages
 
 NAMESPACE = module_mod._LOCALE_NAMESPACE
 LOCALE_DIR = Path(__file__).resolve().parents[2] / "pagebuilder" / "locales"

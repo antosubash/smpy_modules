@@ -162,7 +162,7 @@ async def test_a_purge_marks_the_session_as_having_written(db, settings, story):
     """A purge is core ``DELETE`` only, and the framework decides whether to
     commit the request from an ``after_flush`` listener that core DML never
     fires. Without the explicit flag the rows would quietly come back."""
-    from simple_module_db.listeners import SESSION_HAS_WRITES_KEY
+    from simple_module_db.models.listeners import SESSION_HAS_WRITES_KEY
 
     record = await service.create_record(db, story, data={"title": "Bye"}, settings=settings)
     await service.soft_delete_record(db, story, record, settings=settings)

@@ -7,10 +7,10 @@ import pytest
 from fastapi import APIRouter, Depends, FastAPI, Request
 from httpx import ASGITransport, AsyncClient
 from news.web.endpoints.public._lang import use_content_locale
-from simple_module_core.i18n import I18nRegistry
+from simple_module_core.localization.i18n import I18nRegistry
 from simple_module_hosting.frontend._inertia_shared import build_i18n_block
+from simple_module_hosting.frontend.inertia_deps import InertiaDep
 from simple_module_hosting.i18n.i18n_middleware import LocaleMiddleware
-from simple_module_hosting.inertia_deps import InertiaDep
 
 
 @pytest.mark.asyncio

@@ -203,7 +203,7 @@ async def _sign_in(app, ids) -> httpx.Cookies:
 def _csrf(app, jar) -> dict[str, str]:
     """The session's CSRF token (minted by the console render in ``_sign_in``),
     read from the signed cookie, so a write reaches the resource check."""
-    from simple_module_hosting.csrf import _SESSION_KEY, CSRF_HEADER
+    from simple_module_hosting.auth.csrf import _SESSION_KEY, CSRF_HEADER
 
     payload = session_payload(jar["session"], app.state.sm.settings.secret_key)
     return {CSRF_HEADER: payload[_SESSION_KEY]}

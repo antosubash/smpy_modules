@@ -18,7 +18,7 @@ import pytest_asyncio
 from file_storage.backends.filesystem import FilesystemBackend
 from PIL import Image as PILImage
 from pydantic import BaseModel
-from simple_module_core.events import EventBus
+from simple_module_core.eventing.events import EventBus
 from sm_images.contracts import StepOutcome
 from sm_images.core.settings import ImagesSettings
 from sm_images.core.storage import ImageStore

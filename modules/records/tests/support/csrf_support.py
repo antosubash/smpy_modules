@@ -14,7 +14,7 @@ from collections.abc import AsyncIterator
 
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from simple_module_hosting.csrf import CSRF_HEADER
+from simple_module_hosting.auth.csrf import CSRF_HEADER
 from sm_records.core.constants import ROUTE_PREFIX_API, VIEW_PREFIX
 from sm_records.web.csrf import CSRF_PROP
 from starlette.middleware.sessions import SessionMiddleware

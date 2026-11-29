@@ -49,7 +49,7 @@ async def test_trash_restore_and_purge_walk_the_collections_tables(client, gig):
 
 async def test_a_trashed_collection_record_is_hidden_from_a_plain_select(client, gig, db_state):
     """The framework's soft-delete filter is attached per mapper by
-    ``issubclass(cls, SoftDeleteMixin)`` (``simple_module_db.listeners``), so a
+    ``issubclass(cls, SoftDeleteMixin)`` (``simple_module_db.models.listeners``), so a
     generated class inherits it with nothing to register — and this is the
     proof, read straight off the collection's own table rather than through a
     service that might be filtering for its own reasons."""

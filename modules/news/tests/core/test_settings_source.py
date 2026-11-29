@@ -13,14 +13,14 @@ from fastapi import FastAPI
 from news.core import constants
 from news.core.settings import NewsSettings
 from news.module import NewsModule
-from simple_module_core.module_settings import ModuleSettingsRegistry
+from simple_module_core.settings.module_settings import ModuleSettingsRegistry
 
 
 def _registry(app):
     """Where the class was registered.
 
     ``app.state.module_settings_registry`` since framework 0.0.38 (the
-    mechanism moved into ``simple_module_core.module_settings``), the
+    mechanism moved into ``simple_module_core.settings.module_settings``), the
     settings plugin's ``app.state.settings.module_registry`` before it.
     """
     return getattr(app.state, "module_settings_registry", None) or (

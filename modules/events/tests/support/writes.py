@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from simple_module_core.events import Event, EventBus
+from simple_module_core.eventing.events import Event, EventBus
 from sm_events.content import bus
 from sm_events.content.events_write import create_event
 from sm_events.contracts import events as contract

@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from fastapi import FastAPI, Request
 from httpx import ASGITransport, AsyncClient
-from simple_module_core.permissions import PermissionRegistry
+from simple_module_core.access.permissions import PermissionRegistry
 from sm_records.core import constants
 from sm_records.core._permission_sync import PermissionSyncMiddleware
 from sm_records.core.settings import RecordsSettings

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from simple_module_core.permissions import PermissionRegistry
+from simple_module_core.access.permissions import PermissionRegistry
 from sm_newsletter.core import constants
 from sm_newsletter.module import NewsletterModule
 
@@ -61,7 +61,7 @@ async def test_on_startup_configures_tenancy_and_installs_the_guard(monkeypatch)
 def test_unsubscribe_prefix_is_public_for_get_and_post_with_its_own_rates():
     """The anonymous rate is the rule's own, not the host's ``rate_limit_public``
     (120/minute by default): one-click POSTs arrive from providers' shared IPs."""
-    from simple_module_core.public_routes import PublicRouteRegistry
+    from simple_module_core.web.public_routes import PublicRouteRegistry
 
     registry = PublicRouteRegistry()
     NewsletterModule().register_public_routes(registry)
@@ -75,7 +75,7 @@ def test_unsubscribe_prefix_is_public_for_get_and_post_with_its_own_rates():
 
 
 def test_unsubscribe_rate_rules_per_method():
-    from simple_module_core.rate_limit import RateLimitRegistry
+    from simple_module_core.web.rate_limit import RateLimitRegistry
 
     registry = RateLimitRegistry()
     NewsletterModule().register_rate_limits(registry)
@@ -89,8 +89,8 @@ def test_unsubscribe_rate_rules_per_method():
 def test_brand_logo_is_public_for_get_with_its_own_rate():
     """#458: the system brand logo uses its own 600/minute per-IP rate, not the
     host's ``rate_limit_public``; ``GET`` only."""
-    from simple_module_core.public_routes import PublicRouteRegistry
-    from simple_module_core.rate_limit import RateLimitRegistry
+    from simple_module_core.web.public_routes import PublicRouteRegistry
+    from simple_module_core.web.rate_limit import RateLimitRegistry
 
     public, rates = PublicRouteRegistry(), RateLimitRegistry()
     NewsletterModule().register_public_routes(public)
@@ -108,8 +108,8 @@ async def test_brand_logo_does_not_spend_rate_limit_public():
     uses its own 600/minute bucket and leaves ``rate_limit_public`` intact."""
     from fastapi import FastAPI
     from httpx import ASGITransport, AsyncClient
-    from simple_module_core.public_routes import PublicRouteRegistry
-    from simple_module_core.rate_limit import RateLimitRegistry
+    from simple_module_core.web.public_routes import PublicRouteRegistry
+    from simple_module_core.web.rate_limit import RateLimitRegistry
     from simple_module_hosting.rate_limit._rate_limit import RateLimitMiddleware
 
     app = FastAPI()
@@ -138,8 +138,8 @@ async def test_brand_logo_does_not_spend_rate_limit_public():
 def test_tracking_prefixes_are_public_for_get_with_their_own_rates():
     """T11: the pixel's 600/minute and the click's 300/minute, not the host's
     ``rate_limit_public``; ``GET`` only."""
-    from simple_module_core.public_routes import PublicRouteRegistry
-    from simple_module_core.rate_limit import RateLimitRegistry
+    from simple_module_core.web.public_routes import PublicRouteRegistry
+    from simple_module_core.web.rate_limit import RateLimitRegistry
 
     public, rates = PublicRouteRegistry(), RateLimitRegistry()
     NewsletterModule().register_public_routes(public)

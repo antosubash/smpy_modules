@@ -16,9 +16,9 @@ none of these and are asserted public.
 from __future__ import annotations
 
 from fastapi.routing import iter_route_contexts
-from simple_module_core.public_routes import PublicRouteRegistry
-from simple_module_hosting.csrf import RequiresCsrf
-from simple_module_hosting.permissions import RequiresPermission
+from simple_module_core.web.public_routes import PublicRouteRegistry
+from simple_module_hosting.auth.csrf import RequiresCsrf
+from simple_module_hosting.auth.permissions import RequiresPermission
 from sm_newsletter.core import constants
 from sm_newsletter.core.tenancy import bind_admin
 from sm_newsletter.module import NewsletterModule

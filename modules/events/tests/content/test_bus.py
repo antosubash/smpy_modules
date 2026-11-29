@@ -7,7 +7,7 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
-from simple_module_core.events import Event, EventBus
+from simple_module_core.eventing.events import Event, EventBus
 from simple_module_db import current_tenant_id
 from sm_events.content import bus
 from sm_events.contracts import events as contract
@@ -156,7 +156,7 @@ NEW = (
 
 
 def test_all_events_serialisable():
-    from simple_module_core.durable_events import check_serializable
+    from simple_module_core.eventing.durable_events import check_serializable
 
     for cls in (
         contract.EventPublished,

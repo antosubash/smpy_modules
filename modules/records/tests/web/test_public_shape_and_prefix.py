@@ -10,7 +10,7 @@ import logging
 import warnings
 
 import pytest
-from simple_module_core.public_routes import PublicRouteRegistry
+from simple_module_core.web.public_routes import PublicRouteRegistry
 from sm_records.core.settings import RecordsSettings
 from sm_records.core.settings.settings_checks import check_public_route_prefix
 

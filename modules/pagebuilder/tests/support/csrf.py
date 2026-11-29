@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from httpx import AsyncClient
 from pagebuilder.web.csrf import CSRF_PROP
-from simple_module_hosting.csrf import CSRF_HEADER
+from simple_module_hosting.auth.csrf import CSRF_HEADER
 
 INERTIA = {"X-Inertia": "true", "X-Inertia-Version": "1.0"}
 PAGES = "/api/pagebuilder/pages"

@@ -13,9 +13,9 @@ from news.core import constants
 from news.core.settings import NewsSettings
 from news.module import NewsModule
 from news.web.endpoints import views
-from simple_module_core.menu import MenuRegistry
-from simple_module_core.permissions import PermissionRegistry
-from simple_module_core.public_routes import PublicRouteRegistry
+from simple_module_core.access.permissions import PermissionRegistry
+from simple_module_core.web.menu import MenuRegistry
+from simple_module_core.web.public_routes import PublicRouteRegistry
 
 
 class TestMeta:

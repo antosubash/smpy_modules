@@ -18,7 +18,7 @@ from collections.abc import AsyncIterator
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from simple_module_hosting.middleware import TenantResolution
+from simple_module_hosting.pipeline.middleware import TenantResolution
 from sm_records.core.settings import RecordsSettings
 from sm_records.core.tenancy import tenant_scope
 

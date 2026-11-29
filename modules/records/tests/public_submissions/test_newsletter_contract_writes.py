@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 import pytest
-from simple_module_db.listeners import TenantIsolationError
+from simple_module_db.models.listeners import TenantIsolationError
 from sm_records.contracts.events import RecordUpdated
 from sm_records.contracts.newsletter import (
     SubscriberFilterError,

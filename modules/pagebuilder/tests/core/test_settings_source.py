@@ -16,8 +16,8 @@ import pytest
 from fastapi import FastAPI
 from pagebuilder.core.settings import PagebuilderSettings
 from pagebuilder.module import PagebuilderModule
-from simple_module_core.module_settings import ModuleSettingsRegistry
-from simple_module_core.settings_hydrate import hydrate_settings, value_type_for_field
+from simple_module_core.settings.module_settings import ModuleSettingsRegistry
+from simple_module_core.settings.settings_hydrate import hydrate_settings, value_type_for_field
 
 PACKAGE = "pagebuilder"
 
@@ -26,7 +26,7 @@ def _registry(app):
     """Where the class was registered.
 
     ``app.state.module_settings_registry`` since framework 0.0.38 (the
-    mechanism moved into ``simple_module_core.module_settings``), the
+    mechanism moved into ``simple_module_core.settings.module_settings``), the
     settings plugin's ``app.state.settings.module_registry`` before it.
     """
     return getattr(app.state, "module_settings_registry", None) or (

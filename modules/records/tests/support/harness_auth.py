@@ -12,8 +12,8 @@ import uuid
 from types import SimpleNamespace
 
 from fastapi import Request
-from simple_module_core.permissions import PermissionRegistry
-from simple_module_hosting.permissions import apply_scope_cap, resolve_permissions
+from simple_module_core.access.permissions import PermissionRegistry
+from simple_module_hosting.auth.permissions import apply_scope_cap, resolve_permissions
 from starlette.middleware.base import BaseHTTPMiddleware
 
 try:

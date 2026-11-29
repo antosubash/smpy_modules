@@ -7,7 +7,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from simple_module_db.callbacks import register_on_commit
+from simple_module_db.engine.callbacks import register_on_commit
 from sm_images.contracts import DisplayWriterMissing, ImageProcessed, StepOutcome
 from sm_images.core.tenancy import DEFAULT_TENANT
 from sm_images.models import StepRun

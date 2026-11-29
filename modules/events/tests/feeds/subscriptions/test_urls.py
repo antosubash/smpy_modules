@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
-from simple_module_core.module_settings import ModuleSettingsRegistry
+from simple_module_core.settings.module_settings import ModuleSettingsRegistry
 from sm_events.core import crypto
 from sm_events.core.clock import utcnow
 from sm_events.feeds.subscriptions import urls

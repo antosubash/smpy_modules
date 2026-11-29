@@ -17,9 +17,9 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from simple_module_hosting.settings import Settings
-from simple_module_test.database import database_url_for_tests
-from simple_module_test.session_cookie import forge_session_cookie
+from simple_module_hosting.config.settings import Settings
+from simple_module_test.db.database import database_url_for_tests
+from simple_module_test.web.session_cookie import forge_session_cookie
 from sm_billing.providers.stripe import StripeProvider
 from sqlalchemy import select
 

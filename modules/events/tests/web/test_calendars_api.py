@@ -227,7 +227,7 @@ async def test_ownership_transfer(client):
 
 async def test_ownership_transfer_without_a_directory_is_503(client):
     cid = (await make(client))["id"]
-    from simple_module_core.user_directory import NullUserDirectory
+    from simple_module_core.access.user_directory import NullUserDirectory
 
     client.app.state.user_directory = NullUserDirectory()
     got = await client.put(f"{BASE}/{cid}/owner", json={"owner_id": "n"}, headers=MANAGER)

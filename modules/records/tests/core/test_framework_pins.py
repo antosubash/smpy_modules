@@ -25,7 +25,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
-from simple_module_core.menu import MenuItem, MenuRegistry, MenuSection
+from simple_module_core.web.menu import MenuItem, MenuRegistry, MenuSection
 from sm_records.core import constants
 from sm_records.core.tenancy import TenancyMode
 from sm_records.core.tenancy import _mode as tenancy
@@ -43,7 +43,7 @@ _PERMS = "sm_records/core/type_permissions.py (TypePermissions)"
 
 @pytest.mark.parametrize("name", sorted(tenancy._KNOWN_KWARGS))
 def test_tenant_middleware_still_takes_the_keywords_read(name):
-    from simple_module_hosting.middleware import TenantMiddleware
+    from simple_module_hosting.pipeline.middleware import TenantMiddleware
 
     params = inspect.signature(TenantMiddleware.__init__).parameters
     assert name in params and params[name].kind is inspect.Parameter.KEYWORD_ONLY, (
@@ -53,7 +53,7 @@ def test_tenant_middleware_still_takes_the_keywords_read(name):
 
 
 def test_starlette_middleware_entries_keep_cls_args_kwargs():
-    from simple_module_hosting.middleware import TenantMiddleware
+    from simple_module_hosting.pipeline.middleware import TenantMiddleware
 
     app = FastAPI()
     app.add_middleware(TenantMiddleware, header="X-Tenant-ID")
@@ -66,7 +66,7 @@ def test_starlette_middleware_entries_keep_cls_args_kwargs():
 
 
 def _with_entry(**fields):
-    from simple_module_hosting.middleware import TenantMiddleware
+    from simple_module_hosting.pipeline.middleware import TenantMiddleware
 
     app = FastAPI()
     app.user_middleware = [SimpleNamespace(cls=TenantMiddleware, **fields)]
@@ -92,7 +92,7 @@ def test_unrecognised_arguments_are_multi_not_single(fields, caplog):
 
 
 def test_a_subclassed_middleware_is_still_found():
-    from simple_module_hosting.middleware import TenantMiddleware
+    from simple_module_hosting.pipeline.middleware import TenantMiddleware
 
     class Wrapped(TenantMiddleware):
         pass
@@ -136,7 +136,7 @@ def test_an_explicit_fixed_pin_must_agree_with_the_frameworks_answer():
     """``single_tenant_id`` says ``"default"`` but the stack pins ``"acme"``:
     requests would follow the middleware and background work the framework,
     so startup refuses the split (#212)."""
-    from simple_module_hosting.middleware import TenantMiddleware
+    from simple_module_hosting.pipeline.middleware import TenantMiddleware
 
     split = _create_app_host(None)
     split.add_middleware(TenantMiddleware, fixed="acme")
@@ -174,7 +174,7 @@ async def test_a_provider_reaches_the_rendered_sidebar():
 def test_a_permission_source_reaches_the_role_editor():
     """``add_source`` keys join the group of the same name, with their labels,
     and ``invalidate_source`` makes the registry ask again."""
-    from simple_module_core.permissions import PermissionRegistry
+    from simple_module_core.access.permissions import PermissionRegistry
 
     registry = PermissionRegistry()
     registry.add_group(constants.PERM_GROUP, [constants.PERM_VIEW])
@@ -194,7 +194,7 @@ def test_a_permission_source_reaches_the_role_editor():
 
 def test_each_app_keeps_its_own_mode():
     """The mode lives on the app it was read from — nothing module-level."""
-    from simple_module_hosting.middleware import TenantMiddleware
+    from simple_module_hosting.pipeline.middleware import TenantMiddleware
 
     single, multi = FastAPI(), FastAPI()
     multi.add_middleware(TenantMiddleware, header="X-Tenant-ID")
@@ -207,7 +207,7 @@ def test_each_app_keeps_its_own_mode():
 
 
 def test_a_detection_before_the_middleware_is_added_does_not_stick():
-    from simple_module_hosting.middleware import TenantMiddleware
+    from simple_module_hosting.pipeline.middleware import TenantMiddleware
 
     app = FastAPI()
     assert tenancy.mode_of(app) is TenancyMode.SINGLE  # nothing stored by this

@@ -14,7 +14,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
-from simple_module_core.public_routes import PublicRouteRegistry
+from simple_module_core.web.public_routes import PublicRouteRegistry
 from sm_records.core import boot, constants
 from sm_records.core.settings import RecordsSettings
 from sm_records.module import RecordsModule

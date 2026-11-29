@@ -61,7 +61,7 @@ async def store_settings(app, **values: Any) -> None:
     """
     from settings.core.service import SettingService
     from settings.module_settings.store import SettingsStore
-    from simple_module_core.settings_hydrate import value_type_for_field
+    from simple_module_core.settings.settings_hydrate import value_type_for_field
     from simple_module_db import finalize_session
     from sm_billing.core.constants import PACKAGE
 

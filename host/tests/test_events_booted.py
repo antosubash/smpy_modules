@@ -37,7 +37,7 @@ def test_public_routes_wired_by_startup(booted_host, monkeypatch):
     ``HEAD`` only, adds the rate limits, and the 404 a visitor gets is pagebuilder's (it is
     mounted here), not the sign-in screen."""
     from httpx import ASGITransport, AsyncClient
-    from simple_module_hosting.public_access import is_public
+    from simple_module_hosting.pipeline.public_access import is_public
 
     app = booted_host
 

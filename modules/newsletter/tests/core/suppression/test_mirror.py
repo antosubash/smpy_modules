@@ -7,7 +7,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
-from simple_module_core.events import EventBus
+from simple_module_core.eventing.events import EventBus
 from simple_module_db import finalize_session
 from sm_newsletter.core.suppression import email_hash, suppress
 from sm_newsletter.core.suppression.mirror import apply

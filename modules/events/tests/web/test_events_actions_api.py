@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from simple_module_core.events import Event as BusEvent
+from simple_module_core.eventing.events import Event as BusEvent
 from sm_events.contracts import events as contract
 
 from tests.support.events_http import (

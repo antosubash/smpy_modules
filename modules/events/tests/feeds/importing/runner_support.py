@@ -97,7 +97,7 @@ def app_for(state: Any, **settings: Any):
 def importer_keeps_stored_rights(monkeypatch: Any) -> None:
     """For tests of something else: the importer is asked and answers with every permission, so
     the stored grants alone decide (the real check is tested through ``launch`` itself)."""
-    from simple_module_core.resources import ResourcePrincipal
+    from simple_module_core.access.resources import ResourcePrincipal
     from sm_events.feeds.importing import launch
 
     def check(_app: Any):

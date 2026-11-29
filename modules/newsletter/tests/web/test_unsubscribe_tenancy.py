@@ -10,7 +10,7 @@ visitor brought (a signed-in member's session) does not count against the link.
 from __future__ import annotations
 
 import pytest
-from simple_module_hosting.middleware import TenantMiddleware, TenantResolution
+from simple_module_hosting.pipeline.middleware import TenantMiddleware, TenantResolution
 from sm_newsletter.core import tokens
 from starlette.middleware import Middleware
 

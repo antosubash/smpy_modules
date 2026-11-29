@@ -6,8 +6,8 @@ from functools import partial
 from typing import Any
 
 import pytest
-from simple_module_core.events import EventBus
-from simple_module_db.listeners import TenantIsolationError, current_tenant_id
+from simple_module_core.eventing.events import EventBus
+from simple_module_db.models.listeners import TenantIsolationError, current_tenant_id
 from sm_records.contracts.events import RecordCreated, RecordTypeDeleted
 from sm_records.core import events
 from sm_records.core.tenancy import tenant_scope

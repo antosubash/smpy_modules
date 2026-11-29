@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from simple_module_core.body_limits import BodyLimitRegistry
-from simple_module_core.permissions import PermissionRegistry
-from simple_module_core.public_routes import PublicRouteRegistry
+from simple_module_core.access.permissions import PermissionRegistry
+from simple_module_core.web.body_limits import BodyLimitRegistry
+from simple_module_core.web.public_routes import PublicRouteRegistry
 from sm_images.core import constants
 from sm_images.core.settings import ImagesSettings
 from sm_images.module import ImagesModule
@@ -72,7 +72,7 @@ def test_public_image_bytes_have_dedicated_rate():
     """#458: public rendition, display and original routes carry their own
     per-IP rate (600/minute) so gallery thumbnails do not spend the host's
     ``rate_limit_public``, while collection pages and JSON APIs keep it."""
-    from simple_module_core.rate_limit import RateLimitRegistry
+    from simple_module_core.web.rate_limit import RateLimitRegistry
 
     public, rates = PublicRouteRegistry(), RateLimitRegistry()
     ImagesModule().register_public_routes(public)
@@ -117,7 +117,7 @@ async def test_public_image_bytes_do_not_spend_rate_limit_public():
     for collection pages and JSON APIs."""
     from fastapi import FastAPI
     from httpx import ASGITransport, AsyncClient
-    from simple_module_core.rate_limit import RateLimitRegistry
+    from simple_module_core.web.rate_limit import RateLimitRegistry
     from simple_module_hosting.rate_limit._rate_limit import RateLimitMiddleware
 
     app = FastAPI()

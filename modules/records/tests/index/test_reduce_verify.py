@@ -18,8 +18,8 @@ import asyncio
 from decimal import Decimal
 
 import pytest
-from simple_module_db.listeners import register_listeners
-from simple_module_db.session import init_db
+from simple_module_db.engine.session import init_db
+from simple_module_db.models.listeners import register_listeners
 from sm_records.core.health import stale_reindex_check
 from sm_records.models import Base, IndexReduce
 from sm_records.records.index._drift import clear_drift, current_drift
@@ -116,7 +116,7 @@ async def test_the_health_check_shows_drift_then_clears_it(db, order_type, setti
     """The design says drift must be *detectable*; a verifier whose output
     scrolls past in a terminal is not detection. The last verify's result is
     what ``/health/ready`` reports, and a rebuild answers it."""
-    from simple_module_core.health import HealthStatus
+    from simple_module_core.web.health import HealthStatus
 
     register_reduce_provider(state_spec())
     await make(db, order_type, settings, "CA", 10)

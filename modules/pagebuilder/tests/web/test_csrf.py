@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 from httpx import AsyncClient
-from simple_module_hosting.csrf import CSRF_HEADER
+from simple_module_hosting.auth.csrf import CSRF_HEADER
 
 from tests.support.app import PNG_BYTES
 from tests.support.csrf import INERTIA, PAGES, UPLOADS, _slugs, create_page, token_from_console

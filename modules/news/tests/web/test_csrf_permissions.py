@@ -14,8 +14,8 @@ import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from news.core.constants import ROUTE_PREFIX_API
-from simple_module_hosting.csrf import CSRF_HEADER
-from simple_module_hosting.permissions import PERMISSION_DENIED_PREFIX
+from simple_module_hosting.auth.csrf import CSRF_HEADER
+from simple_module_hosting.auth.permissions import PERMISSION_DENIED_PREFIX
 
 from tests.support.app import ROLE_AUTHOR, ROLE_VIEWER, _build_app
 from tests.support.stub_auth import stub_user

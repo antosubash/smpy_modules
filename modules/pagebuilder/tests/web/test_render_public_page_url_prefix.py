@@ -19,7 +19,7 @@ from pagebuilder.core.tenancy import bind_public
 from pagebuilder.web.deps import get_settings
 from pagebuilder.web.endpoints.public_views import render_public_page
 from simple_module_db import get_db
-from simple_module_hosting.inertia_deps import InertiaDep
+from simple_module_hosting.frontend.inertia_deps import InertiaDep
 from sqlalchemy.ext.asyncio import AsyncSession
 
 pytestmark = pytest.mark.asyncio

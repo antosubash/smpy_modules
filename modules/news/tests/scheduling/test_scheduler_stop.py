@@ -11,7 +11,7 @@ working weeks ago goes unnoticed.
 
 But the failure is *logged*, not raised. The host's lifespan calls every
 module's ``on_shutdown(app)`` in a bare ``for`` loop with no ``try`` around
-each one (see :mod:`simple_module_hosting.app_builder`), so an exception
+each one (see :mod:`simple_module_hosting.boot.app_builder`), so an exception
 escaping :meth:`NewsModule.on_shutdown` would abort that loop and every
 module after news' in shutdown order never gets torn down — including
 pagebuilder's own polling task. News stranding pagebuilder's scheduler
@@ -146,7 +146,7 @@ class TestTheNeighbours:
         ``try``, this fails and the swallow in ``Scheduler.stop`` can be
         reconsidered — which is the only circumstance in which it should be.
         """
-        from simple_module_core.module import ModuleBase
+        from simple_module_core.modules.module import ModuleBase
 
         reached: list[str] = []
 

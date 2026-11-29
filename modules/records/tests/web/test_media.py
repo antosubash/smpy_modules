@@ -16,7 +16,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import APIRouter, FastAPI, File, UploadFile
 from pydantic import ValidationError
-from simple_module_core.public_routes import PublicRouteRegistry
+from simple_module_core.web.public_routes import PublicRouteRegistry
 from sm_records.core.settings import RecordsSettings
 from sm_records.core.settings.settings_boot import BootSettings
 from sm_records.web import media

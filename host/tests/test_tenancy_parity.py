@@ -71,7 +71,7 @@ def test_each_detector_reads_the_built_stack(host, name):
 
 
 def test_the_detectors_agree_with_each_other_and_the_framework(host):
-    from simple_module_hosting.tenancy import tenancy_mode
+    from simple_module_hosting.pipeline.tenancy import tenancy_mode
 
     app, mode, _header = host
     assert {name: d.detect_mode(app) for name, d in _DETECTORS.items()} == dict.fromkeys(

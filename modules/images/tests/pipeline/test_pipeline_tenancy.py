@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from simple_module_db.listeners import current_tenant_id
+from simple_module_db.models.listeners import current_tenant_id
 from sm_images import pipeline
 from sm_images.contracts import ImageProcessed
 from sm_images.core.tenancy import tenant_scope

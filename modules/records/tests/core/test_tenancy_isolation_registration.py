@@ -221,7 +221,7 @@ async def test_the_confirm_registration_page_reads_nothing_of_any_tenant(acme_re
 )
 async def test_my_registrations_are_per_tenant(acme_registration):
     """The same verified address is listed, and cancellable, only in the tenant it registered in."""
-    from simple_module_core.user_directory import set_user_directory
+    from simple_module_core.access.user_directory import set_user_directory
 
     from tests.public_submissions.registration.test_mine import Directory
 

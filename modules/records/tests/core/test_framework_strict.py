@@ -1,7 +1,7 @@
 """Records under the framework's strict tenancy (framework 0.0.35, #355).
 
 A multi-tenant host builds its ``DatabaseState`` with ``tenant_strict=True``
-(``simple_module_hosting.app_builder``): a statement over a
+(``simple_module_hosting.boot.app_builder``): a statement over a
 ``MultiTenantMixin`` table with no tenant bound raises ``MissingTenantError``
 unless it runs inside the framework's own ``all_tenants()`` waiver. The rest of
 this suite runs non-strict, as a single-tenant host does, so these tests turn

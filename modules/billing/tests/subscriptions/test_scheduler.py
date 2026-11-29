@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from simple_module_db import current_tenant_id
-from simple_module_test.database import is_sqlite
+from simple_module_test.db.database import is_sqlite
 from sm_billing.contracts.provider import SubscriptionSnapshot
 from sm_billing.core import startup
 from sm_billing.models import Subscription

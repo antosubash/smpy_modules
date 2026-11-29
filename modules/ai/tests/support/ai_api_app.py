@@ -28,7 +28,7 @@ async def api_client(
     monkeypatch, auth, *, secret: str, write_through: bool = False
 ) -> AsyncIterator[AsyncClient]:
     """A client for ``/api/ai``; ``client.applied`` lists every captured change set."""
-    from simple_module_db.deps import get_db
+    from simple_module_db.engine.deps import get_db
     from sm_ai.web.endpoints.api import router as api_router
 
     monkeypatch.setenv("SM_SECRET_KEY", secret)

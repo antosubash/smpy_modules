@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from simple_module_db import finalize_session
-from simple_module_db.listeners import current_user_id
+from simple_module_db.models.listeners import current_user_id
 from sm_newsletter.core.errors import NotFound
 from sm_newsletter.core.errors_audience import (
     InvalidQuery,

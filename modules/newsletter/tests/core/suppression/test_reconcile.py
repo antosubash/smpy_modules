@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 
 import pytest
 from simple_module_db import finalize_session
-from simple_module_db.listeners import TenantIsolationError
+from simple_module_db.models.listeners import TenantIsolationError
 from sm_newsletter.core.suppression import reconcile, suppress, suppressed
 from sm_newsletter.core.suppression.reconcile import reconcile_async
 from sm_newsletter.core.tenancy import tenant_scope

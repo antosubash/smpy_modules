@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 from pagebuilder.module import PagebuilderModule
 from pagebuilder.web.dev_csp import vite_font_source, vite_origin
-from simple_module_core.csp import CspSourceRegistry
+from simple_module_core.web.csp import CspSourceRegistry
 
 
 def _app(environment: str | None, dev_url: str = "http://localhost:5050") -> SimpleNamespace:

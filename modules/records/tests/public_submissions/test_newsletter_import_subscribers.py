@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 import pytest
-from simple_module_db.listeners import TenantIsolationError
+from simple_module_db.models.listeners import TenantIsolationError
 from sm_records.contracts.newsletter import iter_subscribers
 from sm_records.contracts.newsletter_import import (
     ImportRow,

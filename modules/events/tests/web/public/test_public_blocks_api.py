@@ -226,7 +226,7 @@ async def test_no_tenant_is_a_404_without_a_query(public_multi_client):
 
 
 async def test_exempt_from_auth_and_rate_limited(public_locales_client):
-    from simple_module_hosting.public_access import is_public
+    from simple_module_hosting.pipeline.public_access import is_public
 
     app = public_locales_client.app
     for path in (CALENDARS, UPCOMING, OCCURRENCES):

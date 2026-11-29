@@ -10,7 +10,7 @@ and ``uuids``.
 from __future__ import annotations
 
 import pytest
-from simple_module_db.listeners import TenantIsolationError
+from simple_module_db.models.listeners import TenantIsolationError
 from sm_records.contracts.newsletter import (
     count_subscribers,
     iter_subscribers,

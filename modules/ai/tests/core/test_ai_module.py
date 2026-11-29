@@ -5,9 +5,9 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from fastapi import FastAPI
-from simple_module_core.menu import MenuRegistry
-from simple_module_core.module_settings import ModuleSettingsRegistry
-from simple_module_core.permissions import PermissionRegistry
+from simple_module_core.access.permissions import PermissionRegistry
+from simple_module_core.settings.module_settings import ModuleSettingsRegistry
+from simple_module_core.web.menu import MenuRegistry
 from sm_ai.core import constants, services
 from sm_ai.module import AiModule
 
@@ -16,7 +16,7 @@ def _registry(app):
     """Where the class was registered.
 
     ``app.state.module_settings_registry`` since framework 0.0.38 (the
-    mechanism moved into ``simple_module_core.module_settings``), the
+    mechanism moved into ``simple_module_core.settings.module_settings``), the
     settings plugin's ``app.state.settings.module_registry`` before it.
     """
     return getattr(app.state, "module_settings_registry", None) or (

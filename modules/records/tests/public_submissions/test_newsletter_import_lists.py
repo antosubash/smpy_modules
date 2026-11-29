@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from simple_module_db.listeners import TenantIsolationError
+from simple_module_db.models.listeners import TenantIsolationError
 from sm_records.contracts.newsletter import count_subscribers, subscription_lists
 from sm_records.contracts.newsletter_admin import FieldChoice, list_fields
 from sm_records.contracts.newsletter_import import (

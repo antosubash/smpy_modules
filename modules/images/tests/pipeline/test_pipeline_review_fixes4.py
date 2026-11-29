@@ -13,9 +13,9 @@ import logging
 import time
 
 import pytest
-from simple_module_core.durable_events import IN_DELIVERY, in_delivery
+from simple_module_core.eventing.durable_events import IN_DELIVERY, in_delivery
 from simple_module_db import finalize_session
-from simple_module_db.transaction import SESSION_START_KEY
+from simple_module_db.engine.transaction import SESSION_START_KEY
 from sm_images.contracts import ImageProcessed
 from sm_images.core.tenancy import DEFAULT_TENANT
 from sm_images.pipeline import eager_drain, orchestrate

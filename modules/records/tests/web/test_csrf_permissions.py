@@ -10,8 +10,8 @@ assert the refusal is the permission check's, not the CSRF one.
 from __future__ import annotations
 
 import pytest
-from simple_module_hosting.csrf import CSRF_HEADER
-from simple_module_hosting.permissions import PERMISSION_DENIED_PREFIX
+from simple_module_hosting.auth.csrf import CSRF_HEADER
+from simple_module_hosting.auth.permissions import PERMISSION_DENIED_PREFIX
 
 from tests.support.app_harness import ADMIN, ROLE_EDITOR, ROLE_VIEWER, roles
 from tests.support.csrf_support import TYPES, _create_type, _token, _type_body

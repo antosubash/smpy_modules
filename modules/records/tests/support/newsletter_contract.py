@@ -13,7 +13,7 @@ from datetime import datetime
 from typing import Any
 
 import pytest_asyncio
-from simple_module_db.listeners import current_tenant_id
+from simple_module_db.models.listeners import current_tenant_id
 from sm_records.contracts.events import SubscriptionChanged
 from sm_records.contracts.newsletter import iter_subscribers, unsubscribe
 from sm_records.core import boot, events

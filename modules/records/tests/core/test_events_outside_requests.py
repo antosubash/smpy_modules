@@ -18,9 +18,9 @@ import json
 from typing import Any
 
 import pytest
-from simple_module_core.events import EventBus
-from simple_module_db.listeners import register_listeners
-from simple_module_db.session import init_db
+from simple_module_core.eventing.events import EventBus
+from simple_module_db.engine.session import init_db
+from simple_module_db.models.listeners import register_listeners
 from sm_records.contracts.events import (
     RecordCreated,
     RecordPurged,

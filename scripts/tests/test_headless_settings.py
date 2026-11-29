@@ -20,8 +20,8 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "scripts"))
 
 from headless_settings import NO_KEY_MESSAGE, headless_settings  # noqa: E402
-from simple_module_hosting._secret_key import ensure_secret_key  # noqa: E402
-from simple_module_hosting.bootstrap_settings import BootstrapSettings  # noqa: E402
+from simple_module_hosting.config._secret_key import ensure_secret_key  # noqa: E402
+from simple_module_hosting.config.bootstrap_settings import BootstrapSettings  # noqa: E402
 
 KEY_ROW = "host.secret_key"
 

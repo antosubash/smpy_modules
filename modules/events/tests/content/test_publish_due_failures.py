@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from simple_module_db.query_filter import EngineTenancy, bind_engine_policy
+from simple_module_db.scoping.query_filter import EngineTenancy, bind_engine_policy
 from sm_events.content import publish_due
 
 from tests.content.test_publish_due import PAST, events_of, revisions_of, run, seed

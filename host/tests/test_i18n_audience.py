@@ -11,11 +11,11 @@ import pytest
 from fastapi import FastAPI
 from news.module import NewsModule
 from pagebuilder.module import PagebuilderModule
-from simple_module_core.menu import MenuRegistry
-from simple_module_core.permissions import PermissionRegistry
+from simple_module_core.access.permissions import PermissionRegistry
+from simple_module_core.web.menu import MenuRegistry
 from simple_module_hosting import Settings
-from simple_module_hosting.i18n_manifest import build_i18n_registry
-from simple_module_hosting.middleware import InertiaLayoutDataMiddleware
+from simple_module_hosting.i18n.i18n_manifest import build_i18n_registry
+from simple_module_hosting.pipeline.middleware import InertiaLayoutDataMiddleware
 from sm_ai.module import AiModule
 from sm_analytics.module import AnalyticsModule
 from sm_billing.module import BillingModule

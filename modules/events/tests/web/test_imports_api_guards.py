@@ -27,8 +27,8 @@ async def world(client):
 
 async def test_body_limit_registered(world):
     """A 22 MB body is refused by the framework before the handler runs."""
-    from simple_module_core.body_limits import BodyLimitRegistry
-    from simple_module_hosting._body_limit import BodyLimitMiddleware
+    from simple_module_core.web.body_limits import BodyLimitRegistry
+    from simple_module_hosting.pipeline._body_limit import BodyLimitMiddleware
 
     client, _cals = world
     registry = BodyLimitRegistry()
