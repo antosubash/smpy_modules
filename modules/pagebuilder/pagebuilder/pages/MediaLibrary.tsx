@@ -119,8 +119,8 @@ export default function MediaLibrary() {
   // Errors propagate: the confirmation dialog stays open and shows them,
   // which is closer to the failure than the banner at the top of the page —
   // and it is how the 409 naming the dependent pages reaches the person.
-  const handleDelete = async (id: number) => {
-    await deleteAssetIfUnused(id);
+  const handleDelete = async (id: number, options?: { force?: boolean }) => {
+    await deleteAssetIfUnused(id, options);
     setAssets((prev) => prev.filter((a) => a.id !== id));
   };
 

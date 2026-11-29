@@ -7,6 +7,15 @@ name the module they affect.
 
 ### Added
 
+- **pagebuilder, news: cross-module media-usage contract** (#452).
+  PageBuilder exposes `pagebuilder.contracts.media_usage` (`MediaUsageRef`,
+  `MediaUsageChecker`, `register_media_usage_checker`) so sibling modules report
+  references to PageBuilder media assets per tenant. News registers a checker
+  covering article `og_image`, `draft_data`, and `published_data`; checked
+  deletes (`DELETE /api/pagebuilder/uploads/{id}/checked`) now return 409 with
+  both page and external references unless `?force=true` is passed, and the
+  Media Library delete dialog lists sibling references with a force-delete
+  confirmation.
 - **pagebuilder_remote: curated `simple_module_remote` CLI provider** (#478).
   New client-only distribution `smpy_pagebuilder_remote` depending only on
   `simple-module-remote>=0.0.51,<0.1`, registering `pagebuilder` under

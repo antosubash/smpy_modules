@@ -17,11 +17,13 @@ const MAX_BODY_SNIPPET = 200;
 export class HttpError extends Error {
   readonly status: number;
   readonly code?: string;
-  constructor(message: string, status: number, code?: string) {
+  readonly data?: unknown;
+  constructor(message: string, status: number, code?: string, data?: unknown) {
     super(message);
     this.name = 'HttpError';
     this.status = status;
     this.code = code;
+    this.data = data;
   }
 }
 

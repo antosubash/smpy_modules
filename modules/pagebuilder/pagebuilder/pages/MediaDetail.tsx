@@ -72,8 +72,9 @@ export default function MediaDetail() {
     );
   }
 
-  const { asset, used_in, used_in_total } = detail;
-  const inUse = used_in_total > 0;
+  const { asset, used_in, used_in_total, external_usages = [], external_usages_total = 0 } = detail;
+  const totalUsages = used_in_total + external_usages_total;
+  const inUse = totalUsages > 0;
   const dimensions = asset.width && asset.height ? `${asset.width}×${asset.height} · ` : '';
 
   return (
@@ -107,7 +108,12 @@ export default function MediaDetail() {
           />
           <p className="break-all font-mono text-xs text-muted-foreground">{asset.url}</p>
 
-          <MediaUsageList usages={used_in} total={used_in_total} />
+          <MediaUsageList
+            usages={used_in}
+            total={used_in_total}
+            externalUsages={external_usages}
+            externalTotal={external_usages_total}
+          />
         </section>
 
         <aside className="space-y-4">
@@ -164,7 +170,7 @@ export default function MediaDetail() {
 
           {inUse ? (
             <p className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">
-              {t(keys.pagebuilder.asset.in_use, { count: used_in_total })}
+              {t(keys.pagebuilder.asset.in_use, { count: totalUsages })}
             </p>
           ) : (
             <ConfirmDialog

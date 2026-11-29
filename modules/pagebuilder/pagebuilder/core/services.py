@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 
 from pagebuilder.content.snapshots.registry import SectionRegistry
 from pagebuilder.core.settings import PagebuilderSettings
+from pagebuilder.media.usage_registry import MediaUsageRegistry
 
 
 @dataclass
@@ -23,3 +24,6 @@ class PagebuilderServices:
     through ``pagebuilder.contracts.bundle.register_section`` from their
     ``on_startup``. Created here, during app construction, so it exists before
     any module starts."""
+    media_usage_checkers: MediaUsageRegistry = field(default_factory=MediaUsageRegistry)
+    """Sibling-module checkers consulted when checking media usage (#452),
+    added through ``pagebuilder.contracts.media_usage.register_media_usage_checker``."""

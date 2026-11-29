@@ -16,9 +16,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from simple_module_db import tenant_context
 from sqlalchemy import Text, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from pagebuilder.media.usage_registry import MediaUsageRef, MediaUsageRegistry
 from pagebuilder.models import NOT_TRASHED, Page
 
 
@@ -105,3 +107,35 @@ async def find(
             )
         )
     return usages, total
+
+
+async def find_external(
+    db: AsyncSession,
+    urls: Sequence[str],
+    *,
+    registry: MediaUsageRegistry | None,
+    tenant_id: str,
+    limit: int = 20,
+    permissions: frozenset[str] | None = None,
+) -> tuple[list[MediaUsageRef], int]:
+    """Query every registered sibling checker for references to ``urls`` in ``tenant_id``."""
+    clean_urls = [u for u in urls if u]
+    if not clean_urls or registry is None or not tenant_id:
+        return [], 0
+
+    refs: list[MediaUsageRef] = []
+    total = 0
+    for checker in registry.all():
+        remaining = max(0, limit - len(refs))
+        with tenant_context(tenant_id):
+            found, count = await checker.find_usages(
+                db,
+                clean_urls,
+                tenant_id=tenant_id,
+                limit=remaining,
+                permissions=permissions,
+            )
+        total += count
+        if remaining > 0:
+            refs.extend(found[:remaining])
+    return refs, total
