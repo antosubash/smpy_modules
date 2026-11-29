@@ -57,8 +57,12 @@ def _string_references_url(
     if not value:
         return False
     stripped = value.strip()
-    if stripped and urlsplit(stripped).path in url_set:
-        return True
+    if stripped:
+        try:
+            if urlsplit(stripped).path in url_set:
+                return True
+        except ValueError:
+            pass
     return pattern.search(value) is not None
 
 

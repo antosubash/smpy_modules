@@ -228,3 +228,26 @@ async def test_url_prefix_collision_does_not_false_match_or_misclassify_draft_on
         )
         deleted = await client.delete(f"{UPLOADS}/{asset2['id']}/checked")
         assert deleted.status_code == 204
+
+
+async def test_malformed_url_text_in_article_body_does_not_crash_usage_check(tmp_path) -> None:
+    """Paragraph text like ``http://[`` must not raise ValueError from urlsplit (#452)."""
+    async with bundle_host(tmp_path, news=True) as client:
+        assert register_media_usage_checker(client.app) is True  # type: ignore[attr-defined]
+        asset = await _upload(client, "malformed-text.png")
+        await article(
+            client,
+            "malformed-text-article",
+            title="Malformed text",
+            draft_data={
+                "content": [
+                    {"type": "Paragraph", "props": {"text": "http://["}},
+                    {"type": "Image", "props": {"src": asset["url"]}},
+                ]
+            },
+        )
+        detail = await client.get(f"{UPLOADS}/{asset['id']}")
+        assert detail.status_code == 200
+        assert detail.json()["external_usages_total"] == 1
+        refused = await client.delete(f"{UPLOADS}/{asset['id']}/checked")
+        assert refused.status_code == 409
