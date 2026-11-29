@@ -105,6 +105,27 @@ describe('Embed', () => {
     );
   });
 
+  it('shows the CSP notice only in editor mode for external URLs', () => {
+    const editingExternal = renderBlock(EmbedBlock, {
+      url: 'https://player.example/embed/1',
+      puck: { isEditing: true },
+    });
+    expect(editingExternal).toContain('data-testid="external-embed-csp-notice"');
+    expect(editingExternal).toContain('frame-src');
+
+    const publicExternal = renderBlock(EmbedBlock, {
+      url: 'https://player.example/embed/1',
+      puck: { isEditing: false },
+    });
+    expect(publicExternal).not.toContain('external-embed-csp-notice');
+
+    const editingRelative = renderBlock(EmbedBlock, {
+      url: '/embeds/chart.html',
+      puck: { isEditing: true },
+    });
+    expect(editingRelative).not.toContain('external-embed-csp-notice');
+  });
+
   it.each([
     'javascript:alert(1)',
     'data:text/html,<script>x</script>',

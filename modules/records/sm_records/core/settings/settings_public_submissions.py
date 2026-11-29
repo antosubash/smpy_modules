@@ -144,9 +144,11 @@ class PublicSubmissionsSettings(BootSettings):
     honeypot, the signed form token and the rate limits stop most spam),
     ``turnstile`` (Cloudflare) or ``hcaptcha``. Checked with the provider
     before anything is stored; when the provider cannot be reached the
-    submission is refused, never let through. Add the provider's host to
-    pagebuilder's ``public_csp`` (``script-src`` and ``frame-src``), or the
-    widget cannot load."""
+    submission is refused, never let through. The widget script loads
+    dynamically under the host's nonce CSP (``'strict-dynamic'``) and records
+    contributes the provider's ``frame-src`` and ``connect-src`` origins
+    automatically; do not add ``script-src`` to pagebuilder's ``public_csp``
+    (it cannot carry the per-request nonce and would block the host's scripts)."""
 
     public_submissions_captcha_site_key: str = ""
     """The provider's public site key, sent to the form to render the widget."""

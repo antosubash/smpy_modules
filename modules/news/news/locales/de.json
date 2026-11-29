@@ -486,7 +486,8 @@
       "title": "Titel (wird von Screenreadern vorgelesen)",
       "ratio": "Seitenverhältnis",
       "ratio_16_9": "16:9",
-      "ratio_4_3": "4:3"
+      "ratio_4_3": "4:3",
+      "csp_notice": "Externe Einbettungen erfordern, dass die Produktions-CSP des Hosts (frame-src) diese Quelle zulässt; andernfalls wird der Frame auf öffentlichen Seiten blockiert."
     },
     "table": {
       "label": "Tabelle",

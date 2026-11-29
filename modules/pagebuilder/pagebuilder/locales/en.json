@@ -448,6 +448,7 @@
       "label": "Raw HTML"
     },
     "iframe": {
+      "csp_notice": "External embeds require the host's production CSP (frame-src) to allow this origin; otherwise the frame is blocked on public pages.",
       "empty": "Iframe (no source)",
       "fallback_title": "Embedded content",
       "height": "Height (e.g. 600px)",
@@ -827,6 +828,7 @@
     "video": {
       "autoplay": "Autoplay",
       "controls": "Show controls",
+      "csp_notice": "External video embeds (YouTube, Vimeo) require the host's production CSP (frame-src) to allow this origin; otherwise the player is blocked on public pages.",
       "empty": "Video (no source)",
       "frame_title": "Embedded video",
       "label": "Video",

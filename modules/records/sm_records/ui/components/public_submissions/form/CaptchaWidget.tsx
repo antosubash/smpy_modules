@@ -8,9 +8,11 @@
  * `round` changes when the widget must start over — a fresh definition, or a
  * response the provider rejected — since a response is good for one check.
  *
- * The provider's host has to be allowed by the public pages' CSP
- * (`script-src` and `frame-src`); records logs a warning at startup when
- * pagebuilder's `public_csp` does not name it.
+ * The widget script is created dynamically by the already-nonce'd app bundle
+ * (and copies the page's CSP nonce when present), so the host's nonce-based
+ * CSP (`'strict-dynamic'`) allows it without host entries in `script-src`.
+ * Records' `register_csp_sources` provider contributes the provider's
+ * `frame-src` and `connect-src` origins automatically (#409).
  */
 
 import { useEffect, useRef } from 'react';
@@ -49,6 +51,11 @@ export function loadCaptcha(provider: Provider): Promise<Api> {
     const script = document.createElement('script');
     script.src = src;
     script.async = true;
+    // Propagate the page's CSP nonce when present so the dynamic script works
+    // under both `'strict-dynamic'` and strict nonce-only policies (#409).
+    const nonceEl = document.querySelector<HTMLScriptElement>('script[nonce]');
+    const nonce = nonceEl?.nonce || nonceEl?.getAttribute('nonce') || '';
+    if (nonce) script.nonce = nonce;
     script.onload = ready;
     script.onerror = () => {
       loading.delete(provider);

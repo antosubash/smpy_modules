@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from simple_module_core.eventing.events import EventBus
+from simple_module_core.web.csp import CspSourceRegistry
 from simple_module_core.web.rate_limit import RateLimitRegistry, RateLimitRule
 
 from sm_records.core import constants
@@ -46,3 +47,11 @@ class SubmissionHooks:
             constants.PUBLIC_SUBMISSIONS_API_PREFIX,
             RateLimitRule("60/minute", key="ip", methods=frozenset({"GET"})),
         )
+
+    def register_csp_sources(self, registry: CspSourceRegistry) -> None:
+        """Contribute the active CAPTCHA provider's ``frame-src`` and ``connect-src``
+        origins to the host's CSP (#409). Evaluated per response from hydrated
+        settings so turning a provider on or off takes effect without a restart."""
+        from sm_records.public_submissions.captcha import csp_sources
+
+        registry.add_provider(csp_sources)

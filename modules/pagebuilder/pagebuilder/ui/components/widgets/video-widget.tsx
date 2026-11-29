@@ -61,7 +61,7 @@ export const VideoWidget: ComponentConfig<VideoWidgetProps> = {
     muted: false,
     width: 'full',
   },
-  render: ({ src: raw, autoplay, controls, loop, muted, width = 'full' }) => {
+  render: ({ src: raw, autoplay, controls, loop, muted, width = 'full', puck }) => {
     // A source outside http(s)/relative renders as the empty placeholder (#354).
     const src = safeFrameSrc(raw);
     if (!src) {
@@ -91,6 +91,15 @@ export const VideoWidget: ComponentConfig<VideoWidgetProps> = {
     return (
       <div className="container mx-auto py-6">
         <div className={wrap}>
+          {puck?.isEditing && (
+            <p
+              role="note"
+              data-testid="external-embed-csp-notice"
+              className="mb-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200"
+            >
+              {translate(keys.pagebuilder.blocks.video.csp_notice)}
+            </p>
+          )}
           <div className="relative w-full" style={{ paddingBottom: '56.25%' }}>
             <iframe
               className="absolute inset-0 w-full h-full rounded-lg"

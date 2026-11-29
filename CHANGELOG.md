@@ -13,6 +13,24 @@ name the module they affect.
   `simple_module_remote.commands` with `pages list`, `pages pull`, `pages push`
   (with block-level Puck diff and `--dry-run`), `pages publish`, and
   `media upload`.
+- **newsletter: third-party runtime dependency notices** (#422). Documented
+  `cryptography`, `pydantic-settings`, `aiosmtplib`, `email-validator`, and
+  `Babel` with their licenses in `modules/newsletter/NOTICE` and added a wheel
+  check ensuring `NOTICE` files ship in `.dist-info/licenses/`.
+- **pagebuilder, news: editor CSP notice for external embeds** (#410). Added an
+  editor-only notice on pagebuilder's `Iframe` and `Video` (YouTube/Vimeo)
+  blocks and news' `Embed` block explaining that external embeds require the
+  host's production CSP (`frame-src`) to allow the embed origin.
+
+### Fixed
+
+- **records: CAPTCHA loading and CSP guidance under framework nonce CSP**
+  (#409). `CaptchaWidget` now propagates the page's CSP nonce when creating the
+  provider script dynamically (compatible with `'strict-dynamic'`), `RecordsModule`
+  registers a CSP provider contributing the active CAPTCHA provider's
+  `frame-src` and `connect-src` origins automatically, and `captcha.csp_warning`,
+  settings docstrings, and docs no longer direct operators to add `script-src`
+  to pagebuilder's `public_csp`.
 
 ### Removed
 

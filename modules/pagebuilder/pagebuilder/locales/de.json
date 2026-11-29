@@ -448,6 +448,7 @@
       "label": "Roh-HTML"
     },
     "iframe": {
+      "csp_notice": "Externe Einbettungen erfordern, dass die Produktions-CSP des Hosts (frame-src) diese Quelle zulässt; andernfalls wird der Frame auf öffentlichen Seiten blockiert.",
       "empty": "Iframe (keine Quelle)",
       "fallback_title": "Eingebetteter Inhalt",
       "height": "Höhe (z. B. 600px)",
@@ -827,6 +828,7 @@
     "video": {
       "autoplay": "Automatische Wiedergabe",
       "controls": "Steuerelemente anzeigen",
+      "csp_notice": "Externe Video-Einbettungen (YouTube, Vimeo) erfordern, dass die Produktions-CSP des Hosts (frame-src) diese Quelle zulässt; andernfalls wird der Player auf öffentlichen Seiten blockiert.",
       "empty": "Video (keine Quelle)",
       "frame_title": "Eingebettetes Video",
       "label": "Video",

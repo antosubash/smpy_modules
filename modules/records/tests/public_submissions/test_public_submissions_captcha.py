@@ -122,7 +122,48 @@ async def test_a_honeypot_hit_is_dropped_before_the_provider_is_asked(site, prov
     assert provider.asked == [] and await records_of(site) == []
 
 
-def test_the_csp_warning_names_the_missing_host():
+def test_csp_sources_contributes_frame_and_connect_for_active_provider():
+    """Active provider contributes frame-src and connect-src to the host CSP (#409)."""
+    from simple_module_core.web.csp import CspSourceRegistry
+    from simple_module_hosting.pipeline._csp_dynamic import DynamicCsp
+    from sm_records.module import RecordsModule
+
+    def app(settings: RecordsSettings | None) -> SimpleNamespace:
+        services = None if settings is None else SimpleNamespace(settings=settings)
+        return SimpleNamespace(state=SimpleNamespace(sm_records=services))
+
+    assert list(captcha.csp_sources(app(None))) == []
+    assert list(captcha.csp_sources(app(RecordsSettings()))) == []
+
+    turnstile = list(captcha.csp_sources(app(RecordsSettings(**ON))))
+    assert turnstile == [
+        ("frame-src", "https://challenges.cloudflare.com"),
+        ("connect-src", "https://challenges.cloudflare.com"),
+    ]
+
+    hcaptcha = list(
+        captcha.csp_sources(
+            app(RecordsSettings(**{**ON, "public_submissions_captcha_provider": "hcaptcha"}))
+        )
+    )
+    assert hcaptcha == [
+        ("frame-src", "https://hcaptcha.com"),
+        ("frame-src", "https://*.hcaptcha.com"),
+        ("connect-src", "https://hcaptcha.com"),
+        ("connect-src", "https://*.hcaptcha.com"),
+    ]
+
+    base = "default-src 'self'; child-src 'self' blob:; connect-src 'self'"
+    registry = CspSourceRegistry()
+    RecordsModule().register_csp_sources(registry)
+    dynamic = DynamicCsp(base, registry)
+    policy = dynamic.policy_for(app(RecordsSettings(**ON)))
+    assert "frame-src 'self' blob: https://challenges.cloudflare.com" in policy
+    assert "connect-src 'self' https://challenges.cloudflare.com" in policy
+    assert dynamic.policy_for(app(RecordsSettings())) == base
+
+
+def test_the_csp_warning_flags_loading_directives_in_public_csp():
     on = RecordsSettings(**ON)
 
     def app(csp: str | None) -> SimpleNamespace:
@@ -131,10 +172,21 @@ def test_the_csp_warning_names_the_missing_host():
         )
         return SimpleNamespace(state=SimpleNamespace(pagebuilder=services))
 
+    # script-src / default-src in public_csp always warns because public_csp
+    # cannot carry the per-request nonce (#409).
     warning = captcha.csp_warning(app("script-src 'self'"), on)
-    assert warning is not None and "challenges.cloudflare.com" in warning
-    allowed = "script-src 'self' https://challenges.cloudflare.com"
-    assert captcha.csp_warning(app(allowed), on) is None
+    assert warning is not None and "challenges.cloudflare.com" in warning and "nonce" in warning
+    even_with_host = "script-src 'self' https://challenges.cloudflare.com"
+    assert captcha.csp_warning(app(even_with_host), on) is not None
+
+    # frame-src / connect-src without the host warns; with the host passes.
+    frame_warn = captcha.csp_warning(app("frame-src 'self'"), on)
+    assert frame_warn is not None and "challenges.cloudflare.com" in frame_warn
+    allowed_frame = "frame-src 'self' https://challenges.cloudflare.com"
+    assert captcha.csp_warning(app(allowed_frame), on) is None
+    mixed = "frame-src https://challenges.cloudflare.com; connect-src 'none'"
+    assert captcha.csp_warning(app(mixed), on) is not None
+
     assert captcha.csp_warning(app(None), on) is None, "no pagebuilder, no CSP to check"
     assert captcha.csp_warning(app("frame-ancestors 'none'"), on) is None, "cannot block it"
     assert captcha.csp_warning(app("script-src 'self'"), RecordsSettings()) is None

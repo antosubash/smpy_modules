@@ -640,13 +640,19 @@ restart.
 - **The CAPTCHA.** `public_submissions_captcha_provider` is `none` by
   default. To turn on `turnstile` or `hcaptcha`, set
   `public_submissions_captcha_site_key` and `public_submissions_captcha_secret`
-  (masked on the Settings screen, and stored encrypted — see below) **and** add the provider to pagebuilder's
-  `public_csp`: `https://challenges.cloudflare.com` (Turnstile) or
-  `https://hcaptcha.com https://*.hcaptcha.com` (hCaptcha), in `script-src`,
-  `frame-src` and `connect-src`. Records logs a warning at startup when the
-  provider's host is missing from it. The server verifies with a 5-second
-  timeout and fails closed: while the provider is unreachable, submissions
-  are refused with `503 captcha_unavailable`, never accepted unchecked.
+  (masked on the Settings screen, and stored encrypted — see below). Under the
+  framework's nonce-based CSP (`'strict-dynamic'`), the widget script is loaded
+  dynamically by the already-nonce'd app bundle (propagating the page's CSP
+  nonce when present), and records contributes the provider's `frame-src` and
+  `connect-src` origins automatically (`https://challenges.cloudflare.com` for
+  Turnstile; `https://hcaptcha.com` and `https://*.hcaptcha.com` for hCaptcha).
+  Do **not** add `script-src` to pagebuilder's `public_csp`: `public_csp` is an
+  additional header that cannot carry the per-request nonce and would block the
+  host's own scripts. Leave `public_csp` at its `frame-ancestors` default;
+  records logs a startup warning if `public_csp` defines loading directives that
+  conflict with the CAPTCHA. The server verifies with a 5-second timeout and
+  fails closed: while the provider is unreachable, submissions are refused with
+  `503 captcha_unavailable`, never accepted unchecked.
 - **The CAPTCHA secret at rest** (#350). It is stored `enc:v2:…`, encrypted
   under the host's `secret_key`, whichever way it is saved: the Settings screen
   and `scripts/set_setting.py sm_records public_submissions_captcha_secret
