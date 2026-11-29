@@ -46,7 +46,8 @@ def resolve_page_by_slug(
     locale: str | None = None,
 ) -> dict[str, Any]:
     """Resolve a PageBuilder page summary by ``slug`` (and optional ``locale``)."""
-    params = {"locale": locale} if locale is not None else None
+    norm_locale = locale.strip().lower() if locale is not None else None
+    params = {"locale": norm_locale} if norm_locale is not None else None
     data = cctx.send(click_ctx, run_ctx, client, "GET", "/api/pagebuilder/pages", params=params)
     items = data.get("items") if isinstance(data, dict) else data
     if not isinstance(items, list):
@@ -56,7 +57,10 @@ def resolve_page_by_slug(
         for p in items
         if isinstance(p, dict)
         and p.get("slug") == slug
-        and (locale is None or p.get("locale") == locale)
+        and (
+            norm_locale is None
+            or (isinstance(p.get("locale"), str) and p["locale"].strip().lower() == norm_locale)
+        )
     ]
     if not matches:
         suffix = f" in locale {locale!r}" if locale is not None else ""

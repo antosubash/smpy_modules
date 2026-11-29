@@ -142,7 +142,7 @@ def register_pages(parent: click.Group, cctx: CuratedContext) -> None:
             body: dict[str, Any] = {"draft_data": local.draft_data}
             if diff.title_change is not None and local.title is not None:
                 body["title"] = local.title
-            if isinstance(remote.get("updated_at"), str) and remote["updated_at"]:
+            if "updated_at" in remote:
                 body["expected_updated_at"] = remote["updated_at"]
 
             if kw["dry_run"]:
@@ -179,7 +179,7 @@ def register_pages(parent: click.Group, cctx: CuratedContext) -> None:
             summary = resolve_page_by_slug(ctx, cctx, run_ctx, client, slug, locale=locale)
             page_id = _page_id_segment(summary)
             path = f"/api/pagebuilder/pages/{page_id}/publish"
-            if isinstance(summary.get("updated_at"), str) and summary["updated_at"]:
+            if "updated_at" in summary:
                 body = {**body, "expected_updated_at": summary["updated_at"]}
             cctx.confirm(run_ctx, method="POST", path=path, yes=kw["yes"], mutation=True)
             cctx.banner(run_ctx)
