@@ -59,3 +59,14 @@ def test_matches_query(label, query, expected):
 )
 def test_safe_display_name(label, query, expected):
     assert safe_display_name(label, "amy@example.org", query) == expected
+
+
+def test_email_less_user_helpers_do_not_crash():
+    """Framework 0.0.51 allows nullable User.email on directory entries."""
+    assert mask_email(None) == ""
+    assert visible_email(None, "amy") == ""
+    assert matches_query("Amy Tester", None, "amy") is True
+    assert matches_query("Amy Tester", None, "zzz") is False
+    assert matches_query("amy@example.org", None, "amy") is False
+    assert safe_display_name("Amy Tester", None, "amy") == "Amy Tester"
+    assert safe_display_name("amy@example.org", None, "amy") == "***"

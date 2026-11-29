@@ -98,3 +98,8 @@ Ported revisions keep upstream's ids unchanged. Host-only additions are
   only parents and revision docstrings change. Duplicate OAuth links refuse
   migration and must be resolved through the previous app's Linked sign-ins UI.
   The audit-log revisions are not ported: this host does not install audit_log.
+- **0.0.51**: `c2d8f4a91e30` (`file_storage_upload_session.owner_module`) and
+  `d3e9a5b7c124` (`users_oauth_account.issuer`, nullable `users_user.email`),
+  copied verbatim from the framework's `v0.0.51` tag after `b1153e9c7b62`.
+  Upstream's `e7f1b9c3d405` (`api_tokens` device request) is not ported: this
+  host does not install `api_tokens`.

@@ -106,7 +106,15 @@ async def user_rows(
 ) -> list[SubscriptionRow]:
     # Built in SQL so paging and the status filter stay one query.
     stmt = (
-        _user_base(User.id, User.email, User.is_active, User.disabled_at, Subscription, Plan)
+        _user_base(
+            User.id,
+            User.email,
+            User.full_name,
+            User.is_active,
+            User.disabled_at,
+            Subscription,
+            Plan,
+        )
         .where(*_user_filters(status, q))
         .order_by(User.email, User.id)
         .limit(limit)
@@ -120,14 +128,16 @@ async def user_rows(
     return [
         row(
             subjects.subject_for_user(user_id),
-            email,
+            subjects.user_display_name(email, full_name, user_id),
             "",
             "active" if is_active and disabled_at is None else "inactive",
             1,
             sub,
             plan if plan is not None else default,
         )
-        for user_id, email, is_active, disabled_at, sub, plan in (await db.execute(stmt)).all()
+        for user_id, email, full_name, is_active, disabled_at, sub, plan in (
+            await db.execute(stmt)
+        ).all()
     ]
 
 

@@ -58,6 +58,9 @@ async def test_router_dependency_precedes_lazy_inertia_on_success_error_and_redi
         def share(self, **props):
             self.props = props
 
+        async def render(self, *args, **kwargs):
+            return None
+
     app.state.inertia_dependency = lambda request, response: Shared()
 
     @app.middleware("http")

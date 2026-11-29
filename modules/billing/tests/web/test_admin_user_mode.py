@@ -160,3 +160,31 @@ async def test_default_on_a_multi_tenant_host_is_404(app, admin):
         f"{USAGE}/default/adjust", json={"meter": COUNTER, "quantity": 1, "reason": "r"}
     )
     assert (adjusted.status_code, adjusted.json()["detail"]) == (404, "tenant_not_found")
+
+
+async def test_email_less_user_falls_back_to_full_name_and_id(user_mode_app, admin):
+    """Framework 0.0.51 allows nullable User.email; admin lists must still render."""
+    from users.models import User
+
+    app = user_mode_app
+    define_meters(app)
+    named_id, nameless_id = uuid.uuid4(), uuid.uuid4()
+    async with app.state.sm.db.session_factory() as db:
+        db.add(User(id=named_id, email=None, full_name="OAuth Ada", is_active=True))
+        db.add(User(id=nameless_id, email=None, full_name=None, is_active=True))
+        await db.commit()
+
+    named_sub, nameless_sub = subject_for_user(named_id), subject_for_user(nameless_id)
+    await put_on_plan(app, named_sub, {COUNTER: 5})
+    await consume(app, named_sub, 1)
+
+    subs_res = await admin.get(f"{ADMIN}/subscriptions")
+    assert subs_res.status_code == 200, subs_res.text
+    by_id = _by_subject(subs_res.json())
+    assert by_id[named_sub]["tenant_name"] == "OAuth Ada"
+    assert by_id[nameless_sub]["tenant_name"] == str(nameless_id)
+
+    usage_res = await admin.get(USAGE)
+    assert usage_res.status_code == 200, usage_res.text
+    usage_row = next(r for r in usage_res.json()["items"] if r["tenant_id"] == named_sub)
+    assert usage_row["tenant_name"] == "OAuth Ada"
