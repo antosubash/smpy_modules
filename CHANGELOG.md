@@ -7,6 +7,13 @@ name the module they affect.
 
 ### Added
 
+- **host: install optional framework modules** (#403). Mounted
+  `simple_module_api_tokens`, `simple_module_audit_log`, `simple_module_mail`,
+  `simple_module_feature_flags`, and `simple_module_site_lock` (`==0.0.51`) in
+  the demo host with Alembic migration `37a5a0f0faab` creating the
+  `api_tokens`, `audit_log`, and `feature_flags` tables (`site_lock` defaults
+  to unlocked).
+
 - **pagebuilder_remote: curated `simple_module_remote` CLI provider** (#478).
   New client-only distribution `smpy_pagebuilder_remote` depending only on
   `simple-module-remote>=0.0.51,<0.1`, registering `pagebuilder` under

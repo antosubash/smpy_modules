@@ -45,6 +45,21 @@ def test_core_modules_registered(app):
     assert {"Auth", "Users", "Dashboard", "Permissions"} <= _module_names(app)
 
 
+def test_optional_framework_modules_registered(app):
+    """Demo host mounts the five optional framework modules (#403) and keeps
+    SiteLock disabled by default so anonymous routes remain reachable."""
+    from site_lock.core.settings import SiteLockSettings
+
+    assert {
+        "ApiTokens",
+        "AuditLog",
+        "Mail",
+        "FeatureFlags",
+        "SiteLock",
+    } <= _module_names(app)
+    assert SiteLockSettings().enabled is False
+
+
 def test_openapi_schema_generates(app):
     schema = app.openapi()
     assert schema["openapi"].startswith("3.")

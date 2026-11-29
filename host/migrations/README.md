@@ -53,7 +53,9 @@ only by the Postgres check.
 
 Ported revisions keep upstream's ids unchanged. Host-only additions are
 `c9e3a5f1b7d2` (the missing initial task-execution table), `9d83e789a5b4` and
-`c7a41e9d2b60` (type corrections); the framework ships no matching revisions.
+`c7a41e9d2b60` (type corrections), and `37a5a0f0faab` (initial tables for
+`api_tokens`, `audit_log` and `feature_flags`); the framework ships no matching
+revisions.
 
 - **0.0.37 / 0.0.38**: `307543b6146a` through `b65e04cf65d7`
   (`307543b6146a` is file_storage upload sessions, `b65e04cf65d7` the leases
@@ -89,17 +91,21 @@ Ported revisions keep upstream's ids unchanged. Host-only additions are
   `e480d7dd348f` and retypes `users_access_token.expires_at` on SQLite only
   (a no-op on Postgres), so databases created before and after the 0.0.45 type
   change converge without editing a shipped revision.
-- **Not ported**: upstream's `b8d4f2a6c901` (audit_log) and `c9d2e4f6a810`
-  (oidc). Neither module is installed here, so their tables do not exist.
+- **Not ported**: upstream's `c9d2e4f6a810` (`oidc`). The `oidc` module is not
+  installed here, so its tables do not exist.
 
 - **0.0.48–0.0.50**: `f999a1b2c3d4` (file ownership), `a1054e9c7b62`
   (OAuth token TEXT), and `b1153e9c7b62` (unique OAuth identities),
   chained after `d1847b1d68bb`. Bodies match the framework's `v0.0.50` tag;
   only parents and revision docstrings change. Duplicate OAuth links refuse
   migration and must be resolved through the previous app's Linked sign-ins UI.
-  The audit-log revisions are not ported: this host does not install audit_log.
 - **0.0.51**: `c2d8f4a91e30` (`file_storage_upload_session.owner_module`) and
   `d3e9a5b7c124` (`users_oauth_account.issuer`, nullable `users_user.email`),
   copied verbatim from the framework's `v0.0.51` tag after `b1153e9c7b62`.
-  Upstream's `e7f1b9c3d405` (`api_tokens` device request) is not ported: this
-  host does not install `api_tokens`.
+  Followed by host-only `37a5a0f0faab` adding `api_tokens_device_request`,
+  `api_tokens_token`, `audit_log_audit_entry` and `feature_flags_override`
+  when `simple_module_api_tokens`, `simple_module_audit_log`,
+  `simple_module_mail`, `simple_module_feature_flags` and
+  `simple_module_site_lock` were installed in the demo host (#403; `mail` and
+  `site_lock` store their settings in `settings_setting` and declare no tables
+  of their own).
