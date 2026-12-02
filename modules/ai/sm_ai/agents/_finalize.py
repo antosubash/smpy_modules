@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import time
 from collections.abc import AsyncIterator, Mapping
 from typing import Any
 
@@ -12,14 +11,11 @@ from pydantic_ai import CancellationToken, DeferredToolRequests
 
 from sm_ai.agents._runtime_helpers import extract_pending_approvals, serialize_pending_approval
 from sm_ai.agents.types import (
-    AgentRuntimeError,
     AiRequestContext,
     AiRunResult,
     CustomEventEmitter,
     ThreadStoreProtocol,
 )
-from sm_ai.core.constants import SLOT_CHAT
-from sm_ai.usage.logger import record_usage
 
 
 async def finalize_context_session(session: Any) -> None:
@@ -133,30 +129,6 @@ async def watch_store_cancellation(
         return
 
 
-def _agent_source(agent_id: str) -> str:
-    return f"agent:{agent_id}" if agent_id else "agent"
-
-
-async def record_agent_error(
-    *,
-    agent_id: str,
-    tier: str,
-    model_name: str,
-    context: AiRequestContext,
-    err: AgentRuntimeError,
-    started: float,
-) -> None:
-    """Best-effort usage log for a failed or cancelled agent turn."""
-    await record_usage(
-        source=_agent_source(agent_id),
-        tier=tier,
-        model_name=model_name,
-        latency_ms=int((time.monotonic() - started) * 1000),
-        outcome=err.code,
-        tenant_id=context.tenant_id,
-    )
-
-
 async def finalize_store(
     store: ThreadStoreProtocol | None,
     thread_id: str | None,
@@ -166,10 +138,7 @@ async def finalize_store(
     run_result: Any,
     prior_turn_requests: int = 0,
     prior_turn_tokens: int = 0,
-    agent_id: str = "",
-    tier: str = SLOT_CHAT,
     model_fallback: str = "",
-    started: float | None = None,
 ) -> AiRunResult:
     await finalize_context_session(context.session)
     raw_usage = getattr(run_result, "usage", None)
@@ -186,7 +155,6 @@ async def finalize_store(
         or model_fallback
         or ""
     )
-    latency_ms = int((time.monotonic() - started) * 1000) if started is not None else 0
 
     if store is not None and thread_id is not None and new_msgs:
         await store.append_messages(
@@ -213,16 +181,6 @@ async def finalize_store(
                 output_tokens=out_tok,
                 requests=reqs,
             )
-        await record_usage(
-            source=_agent_source(agent_id),
-            tier=tier,
-            model_name=model_name,
-            input_tokens=in_tok,
-            output_tokens=out_tok,
-            latency_ms=latency_ms,
-            outcome="awaiting_approval",
-            tenant_id=context.tenant_id,
-        )
         return AiRunResult(
             run_id=run_id,
             output=run_result.output,
@@ -240,16 +198,6 @@ async def finalize_store(
         await store.finish_run(
             thread_id, input_tokens=in_tok, output_tokens=out_tok, requests=reqs
         )
-    await record_usage(
-        source=_agent_source(agent_id),
-        tier=tier,
-        model_name=model_name,
-        input_tokens=in_tok,
-        output_tokens=out_tok,
-        latency_ms=latency_ms,
-        outcome="ok",
-        tenant_id=context.tenant_id,
-    )
     return AiRunResult(
         run_id=run_id,
         output=run_result.output,

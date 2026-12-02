@@ -8,12 +8,12 @@ from collections.abc import AsyncIterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 from pydantic_ai import Agent, CancellationToken
+from pydantic_ai.usage import RunUsage
 
 from sm_ai.agents._lifecycle import (
     finalize_store,
     iter_stream_with_custom_events,
     prepare_execution,
-    record_agent_error,
     stop_watcher,
     unwind_claim,
     watch_store_cancellation,
@@ -31,6 +31,11 @@ from sm_ai.agents.types import (
 )
 from sm_ai.streaming.tanstack import TanStackEventEncoder
 from sm_ai.streaming.translator import StreamEventTranslator
+from sm_ai.usage.agent_hooks import (
+    record_agent_cancelled,
+    record_agent_error,
+    record_agent_usage,
+)
 
 if TYPE_CHECKING:
     from pydantic_ai.messages import ModelMessage
@@ -83,8 +88,10 @@ async def run_agent[DepsT](
     token = cancellation_token or CancellationToken()
     watcher: asyncio.Task[None] | None = None
     finalized = False
+    usage_recorded = False
     restore_pending = prep.pending_approval if resume is not None else None
     model_fallback = str(getattr(prep.model, "model_name", None) or "")
+    run_usage = RunUsage()
     started = time.monotonic()
     try:
         if store is not None and thread_id is not None:
@@ -100,6 +107,7 @@ async def run_agent[DepsT](
                 output_type=prep.output_type,
                 message_history=prep.history,
                 deferred_tool_results=prep.deferred_results,
+                usage=run_usage,
                 usage_limits=prep.usage_limits,
                 cancellation_token=token,
                 toolsets=toolsets,
@@ -112,31 +120,30 @@ async def run_agent[DepsT](
             run_result=run_result,
             prior_turn_requests=prep.prior_turn_requests,
             prior_turn_tokens=prep.prior_turn_tokens,
-            agent_id=prep.agent_id,
-            tier=prep.tier,
             model_fallback=model_fallback,
-            started=started,
         )
         finalized = True
+        usage_recorded = True
+        await record_agent_usage(prep, result=result, context=context, started=started)
         return result
     except Exception as exc:
         if prep.claimed and not finalized:
             finalized = True
             await unwind_claim(store, thread_id, context=context, restore_pending=restore_pending)
         err = normalize_runtime_error(exc)
+        usage_recorded = True
         await record_agent_error(
-            agent_id=prep.agent_id,
-            tier=prep.tier,
-            model_name=model_fallback,
-            context=context,
-            err=err,
-            started=started,
+            prep, context=context, err=err, started=started, run_usage=run_usage
         )
         raise err from exc
     finally:
         await stop_watcher(watcher)
         if prep.claimed and not finalized:
             await unwind_claim(store, thread_id, context=context, restore_pending=restore_pending)
+        if not usage_recorded:
+            await record_agent_cancelled(
+                prep, context=context, started=started, run_usage=run_usage
+            )
 
 
 async def stream_agent[DepsT](
@@ -186,8 +193,10 @@ async def stream_agent[DepsT](
     token = cancellation_token or CancellationToken()
     watcher: asyncio.Task[None] | None = None
     finalized = False
+    usage_recorded = False
     restore_pending = prep.pending_approval if resume is not None else None
     model_fallback = str(getattr(prep.model, "model_name", None) or "")
+    run_usage = RunUsage()
     started = time.monotonic()
 
     try:
@@ -205,6 +214,7 @@ async def stream_agent[DepsT](
                 output_type=prep.output_type,
                 message_history=prep.history,
                 deferred_tool_results=prep.deferred_results,
+                usage=run_usage,
                 usage_limits=prep.usage_limits,
                 cancellation_token=token,
                 toolsets=toolsets,
@@ -216,20 +226,20 @@ async def stream_agent[DepsT](
                     else:
                         for chunk in translator.translate(payload):
                             yield chunk
-                final = await finalize_store(
-                    store,
-                    thread_id,
-                    context=context,
-                    run_id=prep.run_id,
-                    run_result=stream.result,
-                    prior_turn_requests=prep.prior_turn_requests,
-                    prior_turn_tokens=prep.prior_turn_tokens,
-                    agent_id=prep.agent_id,
-                    tier=prep.tier,
-                    model_fallback=model_fallback,
-                    started=started,
-                )
-                finalized = True
+                stream_result = stream.result
+        final = await finalize_store(
+            store,
+            thread_id,
+            context=context,
+            run_id=prep.run_id,
+            run_result=stream_result,
+            prior_turn_requests=prep.prior_turn_requests,
+            prior_turn_tokens=prep.prior_turn_tokens,
+            model_fallback=model_fallback,
+        )
+        finalized = True
+        usage_recorded = True
+        await record_agent_usage(prep, result=final, context=context, started=started)
         finish_reason = "tool_approval" if final.status == "awaiting_approval" else "stop"
         yield TanStackEventEncoder.run_finished(
             thread_id=eff_thread_id,
@@ -243,16 +253,16 @@ async def stream_agent[DepsT](
             finalized = True
             await unwind_claim(store, thread_id, context=context, restore_pending=restore_pending)
         err = normalize_runtime_error(exc)
+        usage_recorded = True
         await record_agent_error(
-            agent_id=prep.agent_id,
-            tier=prep.tier,
-            model_name=model_fallback,
-            context=context,
-            err=err,
-            started=started,
+            prep, context=context, err=err, started=started, run_usage=run_usage
         )
         yield TanStackEventEncoder.run_error(code=err.code, message=err.message)
     finally:
         await stop_watcher(watcher)
         if prep.claimed and not finalized:
             await unwind_claim(store, thread_id, context=context, restore_pending=restore_pending)
+        if not usage_recorded:
+            await record_agent_cancelled(
+                prep, context=context, started=started, run_usage=run_usage
+            )

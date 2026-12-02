@@ -82,7 +82,7 @@ def _row_metrics(row: Any) -> dict[str, int]:
 
 
 def _maybe_all_tenants(stmt: Any, cross_tenant: bool) -> Any:
-    return all_tenants(stmt) if cross_tenant else stmt
+    return all_tenants(stmt).execution_options(all_tenants=True) if cross_tenant else stmt
 
 
 async def _run_summary_queries(

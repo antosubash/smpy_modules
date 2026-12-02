@@ -70,10 +70,12 @@ async def call[Output](
     from pydantic_ai.exceptions import ModelAPIError, UnexpectedModelBehavior
     from pydantic_ai.settings import ModelSettings
     from pydantic_ai.usage import UsageLimits
+    from simple_module_db.models.listeners import current_tenant_id
 
     from sm_ai import contracts
     from sm_ai.connections import resolve
     from sm_ai.core import services
+    from sm_ai.core.tenancy import DEFAULT_TENANT
     from sm_ai.usage.logger import record_usage
 
     in_request = request_charge is not _NOT_CHARGED
@@ -84,6 +86,19 @@ async def call[Output](
         raise ValueError("worker calls require tenant_id, idempotency_key and source")
 
     eff_source = source or "contracts:call"
+    # Per-user billing passes "user:<id>" as tenant_id (the billing subject);
+    # keep the event's data tenant_id on the bound/default tenant while
+    # preserving billing_subject accurately.
+    if tenant_id is not None and tenant_id.startswith("user:"):
+        data_tenant_id: str | None = current_tenant_id.get() or DEFAULT_TENANT
+        eff_billing_subject: str | None = tenant_id
+    elif in_request:
+        data_tenant_id = None
+        raw_subject = getattr(request_charge, "subject", None)
+        eff_billing_subject = str(raw_subject) if raw_subject else None
+    else:
+        data_tenant_id = tenant_id
+        eff_billing_subject = tenant_id
 
     async def _log(
         outcome: str,
@@ -101,8 +116,8 @@ async def call[Output](
             output_tokens=output_tokens,
             latency_ms=latency_ms,
             outcome=outcome,
-            tenant_id=tenant_id,
-            billing_subject=tenant_id,
+            tenant_id=data_tenant_id,
+            billing_subject=eff_billing_subject,
             session_factory=session_factory,
         )
 

@@ -216,10 +216,11 @@ async def post_thread_message(
             request, tenant_id=tenant_id, is_resume=parsed.resume is not None
         )
     except TurnMeteringError as exc:
+        outcome = str(exc.body.get("detail") or "quota_exceeded")
         await record_usage(
             source=f"agent:{definition.id}",
             tier=definition.tier,
-            outcome="quota_exceeded",
+            outcome=outcome,
             tenant_id=tenant_id,
             session_factory=_session_factory(request),
         )

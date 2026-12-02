@@ -18,9 +18,6 @@ from sm_ai.agents._finalize import (
     iter_stream_with_custom_events as iter_stream_with_custom_events,
 )
 from sm_ai.agents._finalize import (
-    record_agent_error as record_agent_error,
-)
-from sm_ai.agents._finalize import (
     stop_watcher as stop_watcher,
 )
 from sm_ai.agents._finalize import (

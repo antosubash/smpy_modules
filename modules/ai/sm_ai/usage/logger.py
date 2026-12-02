@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import logging
+import os
+import threading
+from pathlib import Path
 from typing import Any
 
 from simple_module_db import tenant_context
@@ -17,6 +20,9 @@ logger = logging.getLogger(__name__)
 _MAX_STR_128 = 128
 _MAX_STR_32 = 32
 
+_lock = threading.Lock()
+_engine: tuple[int, str, Any] | None = None  # (pid, url, DatabaseState)
+
 
 def _clamp_str(value: str | None, limit: int, default: str = "") -> str:
     raw = (value or default).strip()
@@ -27,6 +33,65 @@ def _clamp_int(value: int | None) -> int:
     if value is None:
         return 0
     return max(0, int(value))
+
+
+def _sqlite_missing(database_url: str) -> bool:
+    """Avoid creating a stray empty SQLite file when no DB is provisioned."""
+    from sqlalchemy.engine import make_url
+
+    url = make_url(database_url)
+    if url.get_backend_name() == "sqlite":
+        path = url.database or ""
+        return path in ("", ":memory:") or not Path(path).is_file()
+    return False
+
+
+def _own_factory() -> Any:
+    """Headless worker session factory on the host DB (rebuilt after fork).
+
+    Returns ``None`` when no database is configured or the target SQLite file
+    does not exist yet, so unit tests without a DB skip cleanly.
+    """
+    global _engine
+    try:
+        from simple_module_db import init_db
+        from simple_module_hosting.config.bootstrap_settings import BootstrapSettings
+        from sqlalchemy.pool import NullPool
+
+        url = BootstrapSettings().database_url
+        if not url or _sqlite_missing(url):
+            return None
+        pid = os.getpid()
+        with _lock:
+            if _engine is not None and _engine[:2] == (pid, url):
+                return _engine[2].session_factory
+            state = init_db(url, poolclass=NullPool)
+            _engine = (pid, url, state)
+            return state.session_factory
+    except Exception:
+        return None
+
+
+async def dispose_own_engine() -> None:
+    """Dispose the headless worker engine (tests)."""
+    global _engine
+    with _lock:
+        found, _engine = _engine, None
+    if found is not None and found[0] == os.getpid():
+        await found[2].engine.dispose()
+
+
+def _resolve_factory(session_factory: Any) -> Any:
+    from sm_ai.core import services
+
+    if session_factory is not None:
+        return session_factory if callable(session_factory) else None
+    host_factory = services.current_session_factory()
+    if callable(host_factory):
+        return host_factory
+    if services.is_installed():
+        return None
+    return _own_factory()
 
 
 async def record_usage(
@@ -48,9 +113,7 @@ async def record_usage(
     ``False`` when no callable ``session_factory`` is available (e.g. unit
     tests running without a database).
     """
-    from sm_ai.core import services
-
-    factory = session_factory if callable(session_factory) else services.current_session_factory()
+    factory = _resolve_factory(session_factory)
     if not callable(factory):
         return False
 

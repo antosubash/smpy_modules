@@ -119,3 +119,8 @@ def current_session_factory() -> Any:
     if _current is None:
         return None
     return _current.session_factory
+
+
+def is_installed() -> bool:
+    """Whether a web host (or test harness) has installed ``AiServices``."""
+    return _current is not None

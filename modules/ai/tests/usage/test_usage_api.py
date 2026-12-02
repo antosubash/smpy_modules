@@ -143,3 +143,63 @@ async def test_settings_api_exposes_and_validates_usage_retention_days(monkeypat
     # Tolerance on stored negative value in AiSettings
     assert AiSettings(usage_retention_days=-1).usage_retention_days == 90
     services.reset()
+
+
+async def test_thread_turn_metering_error_preserves_actual_detail_code(usage_db, monkeypatch):
+    """TurnMeteringError records ``exc.body['detail']`` instead of hardcoding quota_exceeded."""
+    from types import SimpleNamespace
+
+    from pydantic_ai import Agent
+    from pydantic_ai.messages import ModelResponse, TextPart
+    from pydantic_ai.models.function import FunctionModel
+    from sm_ai.agents.types import AgentDefinition
+    from sm_ai.metering.turns import TurnMeteringError
+    from sm_ai.web.endpoints import threads as threads_ep
+    from sqlmodel import select
+
+    services.install(services.AiServices(settings=AiSettings(), session_factory=usage_db))
+    app = FastAPI()
+    tenancy.configure(app)
+    app.add_middleware(GrantAll)
+    app.state.sm = SimpleNamespace(db=SimpleNamespace(session_factory=usage_db))
+    app.state.sm_ai = services.get_app_services(app)
+    app.state.sm_ai.agent_registry.register(
+        AgentDefinition(
+            id="helper",
+            title="Helper",
+            agent=Agent(FunctionModel(lambda _m, _i: ModelResponse(parts=[TextPart("ok")]))),
+            deps_factory=lambda _c: None,
+        )
+    )
+
+    async def _db():
+        async with usage_db() as session:
+            yield session
+            await session.commit()
+
+    app.dependency_overrides[get_db] = _db
+    prefixed = APIRouter(prefix=constants.ROUTE_PREFIX_API)
+    prefixed.include_router(threads_ep.router)
+    app.include_router(prefixed)
+
+    async def fake_charge(*_args, **_kwargs):
+        raise TurnMeteringError(409, {"detail": "idempotency_conflict"})
+
+    monkeypatch.setattr(threads_ep, "charge_turn", fake_charge)
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            created = await client.post("/api/ai/threads", json={"agent_id": "helper"})
+            assert created.status_code == 201
+            tid = created.json()["id"]
+            resp = await client.post(f"/api/ai/threads/{tid}/messages", json={"content": "hello"})
+            assert resp.status_code == 409
+    finally:
+        services.reset()
+
+    async with usage_db() as session:
+        with tenant_scope("default"):
+            rows = (await session.execute(select(AiUsageEvent))).scalars().all()
+    assert len(rows) == 1
+    assert rows[0].outcome == "idempotency_conflict"
+    assert rows[0].source == "agent:helper"
