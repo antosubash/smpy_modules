@@ -1,0 +1,41 @@
+{
+  "menu": {
+    "group": "KI",
+    "workspace": "GeoWiki Demo"
+  },
+  "workspace": {
+    "title": "GeoWiki Demo — Landbedeckungs-Verifikation",
+    "subtitle": "Beispiel-SimpleModule für alle simple_module_ai-Erweiterungspunkte: AgentRegistry, PermissionedToolset, HITL-Freigaben, benutzerdefinierte Karten-Events, Anhang-Referenzen und Fast-/Vision-Tiers.",
+    "reset": "Demo zurücksetzen",
+    "aiSettings": "KI-Einstellungen",
+    "slotsLabel": "KI-Slots",
+    "parcelsHeading": "Kampagnen-Parzellen",
+    "mapHeading": "Parzellenkarte (Live-AG-UI-Events)",
+    "selectedParcel": "Ausgewählte Parzelle",
+    "quickClassify": "KI-Schnellklassifikation (fast)",
+    "classifying": "Klassifiziere…",
+    "attachPatch": "Sentinel-2-Ref anhängen",
+    "ndvi": "NDVI",
+    "areaHa": "ha",
+    "status": {
+      "open": "Offen",
+      "submitted": "Eingereicht",
+      "accepted": "Akzeptiert",
+      "to_fix": "Nachbessern"
+    },
+    "chat": {
+      "heading": "GeoWiki Feld-Assistent",
+      "newThread": "Neuer Thread",
+      "deleteThread": "Löschen",
+      "placeholder": "P-42 prüfen, Abgrenzung vorschlagen, einreichen oder freigeben…",
+      "send": "Senden",
+      "cancel": "Abbrechen",
+      "approve": "Freigeben",
+      "deny": "Ablehnen",
+      "approvalTitle": "Menschliche Freigabe (HITL) erforderlich",
+      "empty": "Parzelle auswählen oder Unterhaltung starten, um Tools, Karten-Events und HITL-Freigaben zu testen.",
+      "tokens": "Tokens",
+      "streaming": "Streamt…"
+    }
+  }
+}

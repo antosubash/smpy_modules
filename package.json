@@ -4,7 +4,8 @@
   "type": "module",
   "workspaces": [
     "host/client_app",
-    "modules/*"
+    "modules/*",
+    "examples/*"
   ],
   "scripts": {
     "dev": "npm run --workspace host/client_app dev",

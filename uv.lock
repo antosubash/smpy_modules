@@ -14,6 +14,7 @@ resolution-markers = [
 
 [manifest]
 members = [
+    "geowiki-demo",
     "simple-module-ai",
     "simple-module-analytics",
     "simple-module-billing",
@@ -1101,6 +1102,31 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/7e/18/c3681237cfc76058dd10b93a3e9414ceb4bd54b1bc3715a369a29202794e/geoip2-5.4.0.tar.gz", hash = "sha256:1359a2a2e706719b0c8f532c68635f872f3b0a8e076862e518bbfd008e9c76f1", size = 191248, upload-time = "2026-11-17T23:25:07.14Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/2e/6b/6154ce79b48cb75a9d054356aa5c2ff6c2e8f48294662b2737ab342ec11a/geoip2-5.4.0-py3-none-any.whl", hash = "sha256:3339c6be50b6c665a3d4cbb313a27ebeba17f40d07f8703c73d51af7910861a3", size = 29204, upload-time = "2026-11-17T23:25:05.44Z" },
+]
+
+[[package]]
+name = "geowiki-demo"
+version = "0.0.17"
+source = { editable = "examples/geowiki_demo" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "pydantic" },
+    { name = "pydantic-ai-slim" },
+    { name = "simple-module-ai" },
+    { name = "simple-module-core" },
+    { name = "simple-module-hosting" },
+    { name = "simple-module-inertia" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "pydantic", specifier = ">=2.0" },
+    { name = "pydantic-ai-slim", specifier = ">=2.53.0" },
+    { name = "simple-module-ai", editable = "modules/ai" },
+    { name = "simple-module-core", specifier = ">=0.0.51,<0.1" },
+    { name = "simple-module-hosting", specifier = ">=0.0.51,<0.1" },
+    { name = "simple-module-inertia", specifier = ">=0.0.51,<0.1" },
 ]
 
 [[package]]
@@ -3906,6 +3932,7 @@ name = "smpy-modules-host"
 version = "0.1.0"
 source = { virtual = "host" }
 dependencies = [
+    { name = "geowiki-demo" },
     { name = "simple-module-ai" },
     { name = "simple-module-analytics", extra = ["geoip"] },
     { name = "simple-module-api-tokens" },
@@ -3946,6 +3973,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "geowiki-demo", editable = "examples/geowiki_demo" },
     { name = "simple-module-ai", editable = "modules/ai" },
     { name = "simple-module-analytics", extras = ["geoip"], editable = "modules/analytics" },
     { name = "simple-module-api-tokens", specifier = "==0.0.51" },

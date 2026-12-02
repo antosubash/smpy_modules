@@ -10,7 +10,7 @@ dependencies = []
 package = false
 
 [tool.uv.workspace]
-members = ["host", "modules/*"]
+members = ["host", "modules/*", "examples/*"]
 
 [dependency-groups]
 dev = [
