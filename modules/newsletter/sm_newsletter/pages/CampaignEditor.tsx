@@ -211,6 +211,7 @@ export default function CampaignEditor() {
             campaign={campaign}
             readOnly={readOnly}
             body={previewBody}
+            metaSync={editor.metaSync}
             onChange={editor.saveMeta}
             onInvalid={editor.markMetaInvalid}
           />
@@ -234,7 +235,7 @@ export default function CampaignEditor() {
           <div className={editPaneClass(tab === 'edit')} inert={tab !== 'edit'}>
             <EditorActionsContext.Provider value={actions}>
               <Puck
-                key={editor.reloadKey}
+                key={editor.canvasKey}
                 config={config}
                 data={editor.data}
                 permissions={readOnly ? READ_ONLY : undefined}

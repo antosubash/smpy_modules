@@ -12,7 +12,7 @@ import { Input } from '@simple-module-py/ui/components/ui/input';
 import { Label } from '@simple-module-py/ui/components/ui/label';
 import { useEffect, useId, useRef, useState } from 'react';
 
-import type { MetaPatch } from '../../hooks/useCampaignEditor';
+import type { DraftMetaSync, MetaPatch } from '../../hooks/useCampaignEditor';
 import { keys, useT } from '../../utils/i18n';
 import type { Block, CampaignDetail } from '../../utils/types';
 import { SuggestFieldSlot } from './aiRegistry';
@@ -58,16 +58,37 @@ export function fieldError(name: MetaField, value: string, valid = true): string
   return null;
 }
 
+/** Normalize line breaks and control chars (C0, DEL, C1, U+2028/U+2029) to single spaces
+ *  so an accepted AI suggestion never breaks the server's header-injection check. */
+export function sanitizeHeaderInput(value: string, maxLength = 300): string {
+  let out = '';
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    const isControl =
+      code <= 0x1f || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029;
+    out += isControl ? ' ' : value[i];
+  }
+  return out.replace(/\s+/g, ' ').trim().slice(0, maxLength).trim();
+}
+
 interface CampaignMetaProps {
   campaign: CampaignDetail;
   readOnly: boolean;
   body?: Block[];
+  metaSync?: DraftMetaSync | null;
   onChange: (patch: MetaPatch) => void;
   /** A field's value cannot be saved (true) or was fixed (false). */
   onInvalid?: (field: MetaField, invalid: boolean) => void;
 }
 
-export function CampaignMeta({ campaign, readOnly, body, onChange, onInvalid }: CampaignMetaProps) {
+export function CampaignMeta({
+  campaign,
+  readOnly,
+  body,
+  metaSync,
+  onChange,
+  onInvalid,
+}: CampaignMetaProps) {
   const { t } = useT();
   const idPrefix = useId();
   const [values, setValues] = useState<Record<MetaField, string>>(() => ({
@@ -90,6 +111,17 @@ export function CampaignMeta({ campaign, readOnly, body, onChange, onInvalid }: 
     };
   }, [onInvalid]);
 
+  // Sync subject/preheader from an accepted AI draft without remounting the form,
+  // preserving unfinished edits in other fields (name, reply-to, etc.).
+  useEffect(() => {
+    if (!metaSync) return;
+    setValues((v) => ({
+      ...v,
+      ...(metaSync.subject !== undefined ? { subject: metaSync.subject } : {}),
+      ...(metaSync.preheader !== undefined ? { preheader: metaSync.preheader } : {}),
+    }));
+  }, [metaSync]);
+
   function change(name: MetaField, input: HTMLInputElement) {
     const value = input.value;
     setValues((v) => ({ ...v, [name]: value }));
@@ -105,9 +137,9 @@ export function CampaignMeta({ campaign, readOnly, body, onChange, onInvalid }: 
 
   function applySuggestion(name: 'subject' | 'preheader', value: string) {
     const field = FIELDS.find((f) => f.name === name);
-    const clipped = field ? value.slice(0, field.max) : value;
-    setValues((v) => ({ ...v, [name]: clipped }));
-    const patch = toPatch(name, clipped, true);
+    const sanitized = sanitizeHeaderInput(value, field?.max ?? 300);
+    setValues((v) => ({ ...v, [name]: sanitized }));
+    const patch = toPatch(name, sanitized, true);
     if (patch) onChange(patch);
   }
 

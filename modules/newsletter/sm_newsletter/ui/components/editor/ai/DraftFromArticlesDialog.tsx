@@ -21,6 +21,7 @@ import { api } from '../../../utils/api';
 import { keys, useT } from '../../../utils/i18n';
 import type { ArticleCardHit, ArticleDraft } from '../../../utils/types';
 import type { DraftFromArticlesSlotProps } from '../aiRegistry';
+import { sanitizeHeaderInput } from '../CampaignMeta';
 import { ArticleSelectStep, MAX_DRAFT_ARTICLES } from './ArticleSelectStep';
 import { DraftReviewStep } from './DraftReviewStep';
 import { applyEditedIntro, mergeDraftBlocks } from './draftBlocks';
@@ -123,10 +124,12 @@ export function DraftFromArticlesAssist({
     if (!draft) return;
     const updatedBlocks = applyEditedIntro(draft.blocks, intro);
     const merged = mergeDraftBlocks(existingBlocks, updatedBlocks, mode);
+    const cleanSubject = sanitizeHeaderInput(subject, 300);
+    const cleanPreheader = sanitizeHeaderInput(preheader, 300);
     onApply({
       blocks: merged,
-      subject: applyMeta && subject.trim() ? subject.trim() : undefined,
-      preheader: applyMeta && preheader.trim() ? preheader.trim() : undefined,
+      subject: applyMeta && cleanSubject ? cleanSubject : undefined,
+      preheader: applyMeta && cleanPreheader ? cleanPreheader : undefined,
     });
     setOpen(false);
   };

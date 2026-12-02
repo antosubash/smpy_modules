@@ -43,6 +43,7 @@ export function SuggestFieldAssist({
     const controller = new AbortController();
     abortRef.current = controller;
     setLoading(true);
+    setSuggestion('');
     setError(null);
     try {
       const result = await api.suggestSubject({ body, subject, preheader }, controller.signal);
@@ -62,12 +63,18 @@ export function SuggestFieldAssist({
   const isSubject = field === 'subject';
 
   const handleTrigger = () => {
+    setSuggestion('');
+    setError(null);
     setOpen(true);
     void generate();
   };
 
   const handleOpenChange = (next: boolean) => {
-    if (!next) cancelInFlight();
+    if (!next) {
+      cancelInFlight();
+      setSuggestion('');
+      setError(null);
+    }
     setOpen(next);
   };
 

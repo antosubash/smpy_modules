@@ -139,4 +139,44 @@ describe('SuggestFieldAssist', () => {
     const alert = document.querySelector('[data-ai-error-code="quota_exceeded"]');
     expect(alert).not.toBeNull();
   });
+
+  it('clears previous suggestion when a subsequent request fails', async () => {
+    registerSuggestField(SuggestFieldAssist);
+    mockSuggestSubject
+      .mockResolvedValueOnce({
+        subject: 'Stale Old Subject',
+        preheader: 'Old preview',
+        model: 'fast-1',
+      })
+      .mockRejectedValueOnce(new HttpError('ai_error', 502, null, { detail: 'ai_error' }));
+    const onApply = vi.fn();
+    await mount({ onApply });
+
+    // First attempt succeeds, then user discards.
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="ai-suggest-subject"]')?.click();
+    });
+    expect(document.querySelector<HTMLTextAreaElement>('textarea')?.value).toBe(
+      'Stale Old Subject',
+    );
+    const discard = [...document.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Discard',
+    );
+    await act(async () => {
+      discard?.click();
+    });
+
+    // Second attempt fails: old suggestion must NOT reappear or be acceptable.
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="ai-suggest-subject"]')?.click();
+    });
+
+    expect(document.querySelector('[data-ai-error-code="ai_error"]')).not.toBeNull();
+    expect(document.querySelector<HTMLTextAreaElement>('textarea')?.value).toBe('');
+    const accept = [...document.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Accept',
+    ) as HTMLButtonElement | undefined;
+    expect(accept?.disabled).toBe(true);
+    expect(onApply).not.toHaveBeenCalled();
+  });
 });

@@ -68,13 +68,18 @@ export function mergeDraftBlocks(
 ): Block[] {
   if (mode === 'replace' || existing.length === 0) return draft;
   const used = new Set(existing.map((b) => b.props.id));
-  const deduped = draft.map((block, i) => {
-    let id = block.props.id;
-    while (used.has(id)) {
-      id = `${block.props.id}_${i + 1}`;
+  const deduped = draft.map((block) => {
+    let candidate = block.props.id;
+    const base = block.props.id.slice(0, 56);
+    let suffix = 1;
+    while (used.has(candidate)) {
+      candidate = `${base}_${suffix}`;
+      suffix += 1;
     }
-    used.add(id);
-    return id === block.props.id ? block : { ...block, props: { ...block.props, id } };
+    used.add(candidate);
+    return candidate === block.props.id
+      ? block
+      : { ...block, props: { ...block.props, id: candidate } };
   });
   return [...existing, ...deduped];
 }

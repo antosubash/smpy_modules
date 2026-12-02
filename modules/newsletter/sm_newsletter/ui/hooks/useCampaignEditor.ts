@@ -26,7 +26,7 @@ import {
   toPuckData,
 } from '../utils/puckData';
 import type { Block, CampaignDetail } from '../utils/types';
-import { type MetaPatch, usePendingEdits } from './usePendingEdits';
+import { type MetaPatch, useEditorKeys, usePendingEdits } from './usePendingEdits';
 
 /** How long after the last edit a save fires: a sentence is one request, and
  *  closing the tab loses a moment's work at most. */
@@ -34,7 +34,7 @@ export const AUTOSAVE_DELAY_MS = 1500;
 
 export type EditorStatus = 'idle' | 'saving' | 'saved' | 'stale' | 'error';
 
-export type { MetaPatch } from './usePendingEdits';
+export type { DraftMetaSync, MetaPatch } from './usePendingEdits';
 
 const isStale = (e: unknown): boolean => isCode(e, 'stale') || isCode(e, 'not_a_draft');
 
@@ -44,8 +44,7 @@ export function useCampaignEditor(id: number) {
   const [data, setData] = useState<Data>(EMPTY_PUCK_DATA);
   const [status, setStatus] = useState<EditorStatus>('idle');
   const [error, setError] = useState<string | null>(null);
-  /** Bumped when the body is replaced from outside Puck, so the canvas remounts. */
-  const [reloadKey, setReloadKey] = useState(0);
+  const { reloadKey, canvasKey, metaSync, bumpAll, bumpCanvas } = useEditorKeys();
 
   const revisionRef = useRef(0);
   /** The normalised body the server holds (`bodyKey`): a save fires only for a real change
@@ -228,7 +227,7 @@ export function useCampaignEditor(id: number) {
           // edit made while the request was out must not write the old
           // snapshot back over the refresh.
           track(replaceBlockInPuckData(dataRef.current, blockId, fresh));
-          setReloadKey((k) => k + 1);
+          bumpAll();
           setStatus('saved');
           setError(null);
         } catch (e) {
@@ -236,7 +235,7 @@ export function useCampaignEditor(id: number) {
         }
       });
     },
-    [adopt, enqueue, fail, id, save, track],
+    [adopt, bumpAll, enqueue, fail, id, save, track],
   );
 
   /** Drop what is on screen for the server's copy: the way out of `stale`. */
@@ -246,18 +245,18 @@ export function useCampaignEditor(id: number) {
     setError(null);
     setStatus('idle');
     await load();
-    setReloadKey((k) => k + 1);
-  }, [edits, load]);
+    bumpAll(true);
+  }, [bumpAll, edits, load]);
 
-  /** Apply an accepted AI draft into editor state (saved via normal expected_revision PATCH). */
+  /** Apply an accepted AI draft into editor state without remounting meta/audience forms. */
   const applyDraft = useCallback(
     (blocks: Block[], meta?: MetaPatch) => {
       if (staleRef.current) return;
       if (meta && Object.keys(meta).length > 0) saveMeta(meta);
       track(toPuckData(blocks));
-      setReloadKey((k) => k + 1);
+      bumpCanvas(meta);
     },
-    [saveMeta, track],
+    [bumpCanvas, saveMeta, track],
   );
 
   /** Leaving must not drop an edit still waiting for its save — inside the
@@ -286,6 +285,8 @@ export function useCampaignEditor(id: number) {
     reload,
     applyDraft,
     reloadKey,
+    canvasKey,
+    metaSync,
     dirty,
     /** Save what is pending now; false when something stayed unsaved (the test send). */
     save,
