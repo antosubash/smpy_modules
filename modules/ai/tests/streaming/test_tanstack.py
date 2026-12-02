@@ -91,3 +91,20 @@ async def test_encode_stream_emits_keepalive_without_cancelling_producer() -> No
     data_frames = [json.loads(f[len("data: ") :]) for f in frames if f.startswith("data: ")]
     assert len(pings) >= 1
     assert [d["type"] for d in data_frames] == [EVENT_RUN_STARTED, EVENT_RUN_FINISHED]
+
+
+@pytest.mark.anyio
+async def test_encode_stream_with_keepalive_disabled_empty_and_nonempty() -> None:
+    async def empty_chunks() -> AsyncIterator[dict[str, Any]]:
+        if False:  # pragma: no cover - empty async generator
+            yield {}
+
+    async def one_chunk() -> AsyncIterator[dict[str, Any]]:
+        yield TanStackEventEncoder.run_started(thread_id="t1", run_id="r1")
+
+    empty_frames = [f async for f in encode_stream(empty_chunks(), keepalive_seconds=0)]
+    assert empty_frames == []
+
+    nonempty_frames = [f async for f in encode_stream(one_chunk(), keepalive_seconds=0)]
+    assert len(nonempty_frames) == 1
+    assert json.loads(nonempty_frames[0][len("data: ") :])["type"] == EVENT_RUN_STARTED

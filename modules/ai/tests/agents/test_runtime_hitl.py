@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -11,7 +12,13 @@ from pydantic_ai import Agent, ApprovalRequired, RunContext
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, DeltaToolCalls, FunctionModel
 from sm_ai.agents.runtime import run_agent, stream_agent
-from sm_ai.agents.types import AgentRuntimeError, AiRequestContext, ApprovalDecision
+from sm_ai.agents.types import (
+    AgentDefinition,
+    AgentRuntimeError,
+    AiRequestContext,
+    ApprovalDecision,
+    CustomEventEmitter,
+)
 from sm_ai.streaming.tanstack import EVENT_CUSTOM, TOOL_APPROVAL_EVENT_NAME
 
 
@@ -209,3 +216,44 @@ async def test_hitl_stream_interrupt_and_deny_does_not_execute_tool() -> None:
     )
     assert denied.status == "completed"
     assert executed == []
+
+
+@pytest.mark.anyio
+async def test_custom_events_stream_immediately_while_tool_is_blocked() -> None:
+    gate = asyncio.Event()
+    emitter = CustomEventEmitter()
+    step = 0
+
+    async def stream_fn(
+        _m: list[ModelMessage], _i: AgentInfo
+    ) -> AsyncIterator[str | DeltaToolCalls]:
+        nonlocal step
+        step += 1
+        if step == 1:
+            yield {0: DeltaToolCall(name="slow_tool", json_args="{}", tool_call_id="tc-slow")}
+        else:
+            yield "Done."
+
+    ag: Agent[AiRequestContext, str] = Agent(FunctionModel(stream_function=stream_fn))
+
+    @ag.tool
+    async def slow_tool(ctx: RunContext[AiRequestContext]) -> str:
+        assert ctx.deps.custom_events is not None
+        await ctx.deps.custom_events.emit("progress", {"step": "working"})
+        await gate.wait()
+        return "finished"
+
+    ctx = _ctx()
+    gen = stream_agent(
+        AgentDefinition(id="s", title="S", agent=ag, deps_factory=lambda c: c),
+        "run",
+        context=ctx,
+        custom_events=emitter,
+    )
+    saw_custom_before_unblock = False
+    async for chunk in gen:
+        if chunk["type"] == EVENT_CUSTOM and chunk["name"] == "progress":
+            assert not gate.is_set()
+            saw_custom_before_unblock = True
+            gate.set()
+    assert saw_custom_before_unblock

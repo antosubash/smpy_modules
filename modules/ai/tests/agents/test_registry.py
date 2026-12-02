@@ -89,3 +89,29 @@ def test_list_permitted_agents_enforces_permissions_and_roles() -> None:
         "needs_two_perms",
         "strict",
     ]
+
+
+def test_wildcard_permission_grant_and_independent_roles() -> None:
+    app = FastAPI()
+    register_agent(app, _defn("perm_only", permissions=("geo.write", "geo.review")))
+    register_agent(
+        app, _defn("perm_and_role", permissions=("geo.write",), roles=("reviewer",))
+    )
+
+    # Framework admin holding "*" satisfies required_permissions, not required_roles.
+    wildcard_no_role = AiRequestContext(
+        tenant_id="t1", user_id="admin1", roles=frozenset({"admin"}), permissions=frozenset({"*"})
+    )
+    assert [a.id for a in list_permitted_agents(app, wildcard_no_role)] == ["perm_only"]
+
+    # Holding "*" AND the required role satisfies both.
+    wildcard_with_role = AiRequestContext(
+        tenant_id="t1",
+        user_id="admin2",
+        roles=frozenset({"reviewer"}),
+        permissions=frozenset({"*"}),
+    )
+    assert [a.id for a in list_permitted_agents(app, wildcard_with_role)] == [
+        "perm_only",
+        "perm_and_role",
+    ]

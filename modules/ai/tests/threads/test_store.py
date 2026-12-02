@@ -224,3 +224,56 @@ async def test_fail_closed_guard_and_cross_tenant_isolation(thread_db):
             assert await store.request_cancel(session, thread_a.id) is False
             with pytest.raises(ThreadNotFoundError):
                 await store.claim_run(session, thread_a.id)
+
+
+@pytest.mark.asyncio
+async def test_claim_run_atomically_checks_expected_pending_run_id(thread_db):
+    store = SqlModelThreadStore()
+    with tenant_scope("tenant-a"):
+        async with thread_db() as session:
+            thread = await store.create_thread(session, user_id="u1", agent_id="a1")
+            await store.claim_run(session, thread.id)
+            await store.pause_for_approval(
+                session,
+                thread.id,
+                pending=PendingApproval(
+                    run_id="run-B",
+                    tool_calls=(
+                        PendingToolCall(
+                            tool_call_id="tc-1",
+                            tool_name="publish",
+                            args={"id": "B"},
+                            metadata={"risk": "high"},
+                        ),
+                    ),
+                    turn_requests=1,
+                    turn_tokens=42,
+                ),
+            )
+            await session.commit()
+
+            # Stale run-A cannot claim run-B's paused thread.
+            with pytest.raises(ThreadBusyError):
+                await store.claim_run(
+                    session,
+                    thread.id,
+                    expected_status=THREAD_STATUS_AWAITING_APPROVAL,
+                    expected_pending_run_id="run-A",
+                )
+            still_paused = await store.get_thread(session, thread.id)
+            assert still_paused is not None
+            assert still_paused.status == THREAD_STATUS_AWAITING_APPROVAL
+            assert still_paused.pending_approval is not None
+            assert still_paused.pending_approval.run_id == "run-B"
+            assert still_paused.pending_approval.tool_calls[0].metadata == {"risk": "high"}
+            assert still_paused.pending_approval.turn_requests == 1
+            assert still_paused.pending_approval.turn_tokens == 42
+
+            # Matching run-B claims cleanly.
+            claimed = await store.claim_run(
+                session,
+                thread.id,
+                expected_status=THREAD_STATUS_AWAITING_APPROVAL,
+                expected_pending_run_id="run-B",
+            )
+            assert claimed.status == THREAD_STATUS_RUNNING

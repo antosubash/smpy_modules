@@ -7,13 +7,12 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
 
+from sm_ai.core.constants import ModelTier
 from sm_ai.core.errors import AiError
 
 if TYPE_CHECKING:
     from pydantic_ai import Agent, BinaryContent
     from pydantic_ai.messages import ModelMessage
-
-ModelTier = Literal["chat", "fast", "vision"]
 
 AgentErrorCode = Literal[
     "ai_not_configured",
@@ -138,7 +137,6 @@ class AgentDefinition[DepsT]:
     attachment_resolver: AttachmentResolver | None = None
     max_requests: int | None = None
     max_tokens: int | None = None
-    allow_thread_sharing: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,7 +173,11 @@ class ThreadStoreProtocol(Protocol):
     async def get_thread(self, thread_id: str) -> Any: ...
 
     async def claim_run(
-        self, thread_id: str, *, expect_status: str = "idle"
+        self,
+        thread_id: str,
+        *,
+        expect_status: str = "idle",
+        expected_pending_run_id: str | None = None,
     ) -> Any: ...
 
     async def finish_run(

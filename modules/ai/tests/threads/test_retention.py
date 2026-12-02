@@ -93,3 +93,55 @@ async def test_purge_expired_threads_all_tenants(thread_db):
 
     summary = await purge_expired_threads_all_tenants(thread_db, older_than_days=90, now=now)
     assert summary == {"tenants": 2, "deleted": 2}
+
+
+@pytest.mark.asyncio
+async def test_purge_atomic_when_expired_thread_claimed_before_delete(thread_db):
+    """A thread that transitions from idle to running before deletion survives with messages."""
+    store = SqlModelThreadStore()
+    now = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
+    old = now - timedelta(days=120)
+
+    with tenant_scope("t1"):
+        async with thread_db() as session:
+            claimed_thread = await store.create_thread(session, user_id="u1", agent_id="a1")
+            idle_thread = await store.create_thread(session, user_id="u1", agent_id="a1")
+            await store.append_messages(
+                session,
+                claimed_thread.id,
+                run_id="r1",
+                messages=[ModelRequest.user_text_prompt("hi")],
+            )
+            await store.append_messages(
+                session,
+                idle_thread.id,
+                run_id="r2",
+                messages=[ModelRequest.user_text_prompt("bye")],
+            )
+            await _backdate(session, claimed_thread.id, old)
+            await _backdate(session, idle_thread.id, old)
+            await session.commit()
+
+        # Concurrent session claims the first expired thread right before purge runs.
+        async with thread_db() as claim_session:
+            await store.claim_run(claim_session, claimed_thread.id)
+            await claim_session.commit()
+
+        async with thread_db() as purge_session:
+            deleted = await purge_expired_threads(purge_session, older_than_days=90, now=now)
+            await purge_session.commit()
+            assert deleted == 1
+            assert await store.get_thread(purge_session, claimed_thread.id) is not None
+            assert len(await store.list_messages(purge_session, claimed_thread.id)) == 1
+            assert await store.get_thread(purge_session, idle_thread.id) is None
+            assert await store.list_messages(purge_session, idle_thread.id) == []
+
+
+def test_retention_celery_task_uses_consumed_celery_queue():
+    from sm_ai import task_config
+
+    assert task_config.QUEUE_DEFAULT == "celery"
+    assert task_config.TASK_ROUTES[task_config.PURGE_EXPIRED_THREADS]["queue"] == "celery"
+    beat_entry = task_config.BEAT_SCHEDULE["ai-purge-expired-threads"]
+    assert beat_entry["task"] == task_config.PURGE_EXPIRED_THREADS
+    assert beat_entry["options"]["queue"] == "celery"

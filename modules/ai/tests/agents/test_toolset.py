@@ -144,3 +144,26 @@ async def test_requires_approval_raises_then_executes_when_approved() -> None:
         deferred_tool_results=DeferredToolResults(approvals={"tc-del-1": ToolApproved()}),
     )
     assert resumed.output == "Campaign deleted."
+
+
+def test_tool_policy_wildcard_permission_grant_respects_roles() -> None:
+    perm_only = ToolPolicy(permissions=("geo.write", "geo.delete"))
+    perm_and_role = ToolPolicy(permissions=("geo.write",), roles=("reviewer",))
+
+    admin_wildcard = AiRequestContext(
+        tenant_id="t1", user_id="a1", roles=frozenset({"admin"}), permissions=frozenset({"*"})
+    )
+    assert perm_only.is_allowed(admin_wildcard) is True
+    assert perm_and_role.is_allowed(admin_wildcard) is False
+
+    reviewer_wildcard = AiRequestContext(
+        tenant_id="t1", user_id="a2", roles=frozenset({"reviewer"}), permissions=frozenset({"*"})
+    )
+    assert perm_only.is_allowed(reviewer_wildcard) is True
+    assert perm_and_role.is_allowed(reviewer_wildcard) is True
+
+    no_perms = AiRequestContext(
+        tenant_id="t1", user_id="u1", roles=frozenset({"reviewer"}), permissions=frozenset()
+    )
+    assert perm_only.is_allowed(no_perms) is False
+    assert perm_and_role.is_allowed(no_perms) is False

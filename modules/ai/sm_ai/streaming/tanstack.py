@@ -211,10 +211,8 @@ async def encode_stream(
                 if not done:
                     yield TanStackEventEncoder.format_keepalive()
                     continue
-            else:
-                await next_task
             try:
-                chunk = next_task.result()
+                chunk = await next_task
             except StopAsyncIteration:
                 next_task = None
                 break

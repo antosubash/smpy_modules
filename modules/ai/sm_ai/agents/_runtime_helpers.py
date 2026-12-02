@@ -21,10 +21,6 @@ from pydantic_ai.exceptions import (
     UsageLimitExceeded,
 )
 
-from sm_ai.agents.attachments import (
-    DEFAULT_MAX_ATTACHMENT_BYTES,
-    DEFAULT_MAX_ATTACHMENTS_PER_TURN,
-)
 from sm_ai.agents.types import (
     AgentDefinition,
     AgentRuntimeError,
@@ -32,11 +28,19 @@ from sm_ai.agents.types import (
     ModelTier,
     PendingApprovalItem,
 )
-from sm_ai.contracts.errors import AiError
+from sm_ai.core.constants import (
+    DEFAULT_AGENT_MAX_REQUESTS,
+    DEFAULT_AGENT_MAX_TOKENS,
+    DEFAULT_AGENT_REQUEST_TIMEOUT_SECONDS,
+    DEFAULT_MAX_ATTACHMENT_BYTES,
+    DEFAULT_MAX_ATTACHMENTS_PER_TURN,
+)
+from sm_ai.core.errors import AiError
 
 if TYPE_CHECKING:
     from pydantic_ai import Agent
     from pydantic_ai.models import Model
+    from pydantic_ai.toolsets import AbstractToolset
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,9 +69,11 @@ def load_guardrails(
     except Exception:
         settings = None
 
-    cap_requests = int(getattr(settings, "agent_max_requests", 12))
-    cap_tokens = int(getattr(settings, "agent_max_tokens", 32_000))
-    cap_timeout = float(getattr(settings, "agent_request_timeout_seconds", 120))
+    cap_requests = int(getattr(settings, "agent_max_requests", DEFAULT_AGENT_MAX_REQUESTS))
+    cap_tokens = int(getattr(settings, "agent_max_tokens", DEFAULT_AGENT_MAX_TOKENS))
+    cap_timeout = float(
+        getattr(settings, "agent_request_timeout_seconds", DEFAULT_AGENT_REQUEST_TIMEOUT_SECONDS)
+    )
     max_bytes = int(getattr(settings, "max_attachment_bytes", DEFAULT_MAX_ATTACHMENT_BYTES))
     max_count = int(
         getattr(settings, "max_attachments_per_turn", DEFAULT_MAX_ATTACHMENTS_PER_TURN)
@@ -95,10 +101,21 @@ def load_guardrails(
     )
 
 
-def build_usage_limits(guardrails: RuntimeGuardrails) -> UsageLimits:
+def build_usage_limits(
+    guardrails: RuntimeGuardrails,
+    *,
+    used_requests: int = 0,
+    used_tokens: int = 0,
+) -> UsageLimits:
+    remaining_requests = guardrails.max_requests - max(0, used_requests)
+    remaining_tokens = guardrails.max_tokens - max(0, used_tokens)
+    if remaining_requests <= 0 or remaining_tokens <= 0:
+        raise AgentRuntimeError(
+            "usage_limit_exceeded", "Agent run exceeded configured usage limits."
+        )
     return UsageLimits(
-        request_limit=guardrails.max_requests,
-        total_tokens_limit=guardrails.max_tokens,
+        request_limit=remaining_requests,
+        total_tokens_limit=remaining_tokens,
     )
 
 
@@ -126,14 +143,42 @@ def resolve_run_model(
         raise AgentRuntimeError("ai_not_configured", str(exc)) from exc
 
 
-def with_deferred_output_type(agent: Agent[Any, Any]) -> Any:
-    """Ensure ``DeferredToolRequests`` is accepted so ``ApprovalRequired`` pauses cleanly."""
+def _has_tools_or_toolsets(
+    agent: Agent[Any, Any],
+    toolsets: Sequence[AbstractToolset[Any]] | None,
+) -> bool:
+    if toolsets:
+        return True
+    fn_toolset = getattr(agent, "_function_toolset", None)
+    if fn_toolset is not None and getattr(fn_toolset, "tools", None):
+        return True
+    return bool(getattr(agent, "_user_toolsets", None) or getattr(agent, "_dynamic_toolsets", None))
+
+
+def with_deferred_output_type(
+    agent: Agent[Any, Any],
+    *,
+    toolsets: Sequence[AbstractToolset[Any]] | None = None,
+) -> Any:
+    """Return a run-time ``output_type`` override accepting ``DeferredToolRequests`` when safe.
+
+    Returns ``None`` (no override) when ``DeferredToolRequests`` is already
+    accepted, when the agent has no tools/toolsets, or when the agent defines
+    ``@agent.output_validator`` hooks (Pydantic AI rejects run-time
+    ``output_type`` overrides alongside output validators).
+    """
+    if getattr(getattr(agent, "_output_schema", None), "allows_deferred_tools", False):
+        return None
     current = agent.output_type
     if current is DeferredToolRequests:
         return None
+    if isinstance(current, (list, tuple)) and DeferredToolRequests in current:
+        return None
+    if getattr(agent, "_output_validators", None):
+        return None
+    if not _has_tools_or_toolsets(agent, toolsets):
+        return None
     if isinstance(current, (list, tuple)):
-        if DeferredToolRequests in current:
-            return None
         return [*current, DeferredToolRequests]
     return [current, DeferredToolRequests]
 
@@ -199,10 +244,16 @@ def extract_pending_approvals(
 
 
 def serialize_pending_approval(
-    run_id: str, items: Sequence[PendingApprovalItem]
+    run_id: str,
+    items: Sequence[PendingApprovalItem],
+    *,
+    turn_requests: int = 0,
+    turn_tokens: int = 0,
 ) -> dict[str, Any]:
     return {
         "run_id": run_id,
+        "turn_requests": max(0, turn_requests),
+        "turn_tokens": max(0, turn_tokens),
         "approvals": [
             {
                 "interrupt_id": item.interrupt_id,

@@ -10,12 +10,14 @@ from typing import Final
 from pydantic_ai import BinaryContent
 
 from sm_ai.agents.types import AiRequestContext, AttachmentInput, AttachmentResolver
+from sm_ai.core.constants import (
+    DEFAULT_MAX_ATTACHMENT_BYTES,
+    DEFAULT_MAX_ATTACHMENTS_PER_TURN,
+)
 
 ALLOWED_IMAGE_MIME_TYPES: Final[frozenset[str]] = frozenset(
     {"image/png", "image/jpeg", "image/webp"}
 )
-DEFAULT_MAX_ATTACHMENT_BYTES: Final = 4 * 1024 * 1024
-DEFAULT_MAX_ATTACHMENTS_PER_TURN: Final = 4
 
 
 class AttachmentValidationError(ValueError):

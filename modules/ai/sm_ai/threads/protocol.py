@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Final, Literal, Protocol, runtime_checkable
 
@@ -32,21 +32,25 @@ class PendingToolCall:
     tool_call_id: str
     tool_name: str
     args: dict[str, Any]
+    metadata: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "tool_call_id": self.tool_call_id,
             "tool_name": self.tool_name,
             "args": dict(self.args),
+            "metadata": dict(self.metadata),
         }
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> PendingToolCall:
         raw_args = data.get("args")
+        raw_meta = data.get("metadata")
         return cls(
             tool_call_id=str(data["tool_call_id"]),
             tool_name=str(data["tool_name"]),
             args=dict(raw_args) if isinstance(raw_args, Mapping) else {},
+            metadata=dict(raw_meta) if isinstance(raw_meta, Mapping) else {},
         )
 
 
@@ -58,11 +62,15 @@ class PendingApproval:
     tool_calls: tuple[PendingToolCall, ...]
     expires_at: datetime | None = None
     deferred_requests_json: dict[str, Any] | None = None
+    turn_requests: int = 0
+    turn_tokens: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "run_id": self.run_id,
             "tool_calls": [tc.to_dict() for tc in self.tool_calls],
+            "turn_requests": self.turn_requests,
+            "turn_tokens": self.turn_tokens,
         }
         if self.expires_at is not None:
             payload["expires_at"] = self.expires_at.isoformat()
@@ -81,6 +89,8 @@ class PendingApproval:
             tool_calls=tuple(PendingToolCall.from_dict(item) for item in raw_calls),
             expires_at=expires_at,
             deferred_requests_json=dict(deferred) if isinstance(deferred, Mapping) else None,
+            turn_requests=int(data.get("turn_requests") or 0),
+            turn_tokens=int(data.get("turn_tokens") or 0),
         )
 
 
@@ -169,6 +179,7 @@ class ThreadStore(Protocol):
         thread_id: str,
         *,
         expected_status: ThreadStatus = THREAD_STATUS_IDLE,
+        expected_pending_run_id: str | None = None,
         user_id: str | None = None,
     ) -> ThreadRecord: ...
 

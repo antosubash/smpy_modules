@@ -9,7 +9,12 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic_ai import Agent, CancellationToken
 
-from sm_ai.agents._lifecycle import finalize_store, prepare_execution, watch_store_cancellation
+from sm_ai.agents._lifecycle import (
+    finalize_store,
+    prepare_execution,
+    unwind_claim,
+    watch_store_cancellation,
+)
 from sm_ai.agents._runtime_helpers import normalize_runtime_error
 from sm_ai.agents.types import (
     AgentDefinition,
@@ -28,6 +33,62 @@ if TYPE_CHECKING:
     from pydantic_ai.messages import ModelMessage
     from pydantic_ai.models import Model
     from pydantic_ai.toolsets import AbstractToolset
+
+
+async def _iter_stream_with_custom_events(
+    stream: AsyncIterator[Any],
+    emitter: CustomEventEmitter,
+) -> AsyncIterator[tuple[str, Any]]:
+    """Yield ``("custom", (name, value))`` and ``("event", event)`` concurrently."""
+    stream_iter = stream.__aiter__()
+
+    async def _next_event() -> Any:
+        return await stream_iter.__anext__()
+
+    next_event: asyncio.Task[Any] | None = None
+    next_custom: asyncio.Task[tuple[str, Any]] | None = None
+    try:
+        while True:
+            if next_event is None:
+                next_event = asyncio.create_task(_next_event())
+            if next_custom is None:
+                next_custom = asyncio.create_task(emitter.get())
+            done, _ = await asyncio.wait(
+                {next_event, next_custom},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if next_custom in done:
+                item = next_custom.result()
+                next_custom = None
+                yield ("custom", item)
+                for extra in emitter.drain_nowait():
+                    yield ("custom", extra)
+            if next_event in done:
+                try:
+                    event = next_event.result()
+                except StopAsyncIteration:
+                    next_event = None
+                    break
+                next_event = None
+                yield ("event", event)
+        for extra in emitter.drain_nowait():
+            yield ("custom", extra)
+    finally:
+        for task in (next_event, next_custom):
+            if task is not None and not task.done():
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, StopAsyncIteration):
+                    await task
+        aclose: Any = getattr(stream_iter, "aclose", None)
+        if aclose is not None:
+            await aclose()
+
+
+async def _stop_watcher(watcher: asyncio.Task[None] | None) -> None:
+    if watcher is not None:
+        watcher.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await watcher
 
 
 async def run_agent[DepsT](
@@ -70,16 +131,16 @@ async def run_agent[DepsT](
         max_tokens=max_tokens,
         timeout_seconds=timeout_seconds,
         run_id=run_id,
+        toolsets=toolsets,
     )
     token = cancellation_token or CancellationToken()
-    watcher = (
-        asyncio.create_task(
-            watch_store_cancellation(store, thread_id, token, cancel_poll_interval)
-        )
-        if store is not None and thread_id is not None
-        else None
-    )
+    watcher: asyncio.Task[None] | None = None
+    finalized = False
     try:
+        if store is not None and thread_id is not None:
+            watcher = asyncio.create_task(
+                watch_store_cancellation(store, thread_id, token, cancel_poll_interval)
+            )
         async with asyncio.timeout(prep.timeout_seconds):
             run_result = await prep.agent.run(
                 prep.user_prompt,
@@ -92,18 +153,26 @@ async def run_agent[DepsT](
                 cancellation_token=token,
                 toolsets=toolsets,
             )
-        return await finalize_store(
-            store, thread_id, run_id=prep.run_id, run_result=run_result
+        result = await finalize_store(
+            store,
+            thread_id,
+            context=context,
+            run_id=prep.run_id,
+            run_result=run_result,
+            prior_turn_requests=prep.prior_turn_requests,
+            prior_turn_tokens=prep.prior_turn_tokens,
         )
+        finalized = True
+        return result
     except Exception as exc:
-        if prep.claimed and store is not None and thread_id is not None:
-            await store.finish_run(thread_id)
+        if prep.claimed and not finalized:
+            finalized = True
+            await unwind_claim(store, thread_id, context=context)
         raise normalize_runtime_error(exc) from exc
     finally:
-        if watcher is not None:
-            watcher.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await watcher
+        await _stop_watcher(watcher)
+        if prep.claimed and not finalized:
+            await unwind_claim(store, thread_id, context=context)
 
 
 async def stream_agent[DepsT](
@@ -146,20 +215,20 @@ async def stream_agent[DepsT](
         max_tokens=max_tokens,
         timeout_seconds=timeout_seconds,
         run_id=run_id,
+        toolsets=toolsets,
     )
     eff_thread_id = thread_id or ""
     translator = StreamEventTranslator(run_id=prep.run_id)
     token = cancellation_token or CancellationToken()
-    watcher = (
-        asyncio.create_task(
-            watch_store_cancellation(store, thread_id, token, cancel_poll_interval)
-        )
-        if store is not None and thread_id is not None
-        else None
-    )
+    watcher: asyncio.Task[None] | None = None
+    finalized = False
 
-    yield TanStackEventEncoder.run_started(thread_id=eff_thread_id, run_id=prep.run_id)
     try:
+        if store is not None and thread_id is not None:
+            watcher = asyncio.create_task(
+                watch_store_cancellation(store, thread_id, token, cancel_poll_interval)
+            )
+        yield TanStackEventEncoder.run_started(thread_id=eff_thread_id, run_id=prep.run_id)
         async with asyncio.timeout(prep.timeout_seconds):
             async with prep.agent.run_stream_events(
                 prep.user_prompt,
@@ -172,16 +241,23 @@ async def stream_agent[DepsT](
                 cancellation_token=token,
                 toolsets=toolsets,
             ) as stream:
-                async for event in stream:
-                    for name, value in prep.emitter.drain_nowait():
+                async for kind, payload in _iter_stream_with_custom_events(stream, prep.emitter):
+                    if kind == "custom":
+                        name, value = payload
                         yield TanStackEventEncoder.custom(name=name, value=value)
-                    for chunk in translator.translate(event):
-                        yield chunk
-                for name, value in prep.emitter.drain_nowait():
-                    yield TanStackEventEncoder.custom(name=name, value=value)
+                    else:
+                        for chunk in translator.translate(payload):
+                            yield chunk
                 final = await finalize_store(
-                    store, thread_id, run_id=prep.run_id, run_result=stream.result
+                    store,
+                    thread_id,
+                    context=context,
+                    run_id=prep.run_id,
+                    run_result=stream.result,
+                    prior_turn_requests=prep.prior_turn_requests,
+                    prior_turn_tokens=prep.prior_turn_tokens,
                 )
+                finalized = True
         finish_reason = "tool_approval" if final.status == "awaiting_approval" else "stop"
         yield TanStackEventEncoder.run_finished(
             thread_id=eff_thread_id,
@@ -191,12 +267,12 @@ async def stream_agent[DepsT](
             completion_tokens=final.output_tokens,
         )
     except Exception as exc:
-        if prep.claimed and store is not None and thread_id is not None:
-            await store.finish_run(thread_id)
+        if prep.claimed and not finalized:
+            finalized = True
+            await unwind_claim(store, thread_id, context=context)
         err = normalize_runtime_error(exc)
         yield TanStackEventEncoder.run_error(code=err.code, message=err.message)
     finally:
-        if watcher is not None:
-            watcher.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await watcher
+        await _stop_watcher(watcher)
+        if prep.claimed and not finalized:
+            await unwind_claim(store, thread_id, context=context)

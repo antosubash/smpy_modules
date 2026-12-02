@@ -138,12 +138,13 @@ async def agent_api_app(
     multi_tenant: bool = True,
     billing_usage: FakeBillingUsage | None = None,
     ai_settings: AiSettings | None = None,
+    database_url: str = "sqlite+aiosqlite:///:memory:",
 ) -> AsyncIterator[tuple[FastAPI, AsyncClient]]:
-    """Build an isolated FastAPI app + HTTPX client backed by in-memory SQLite."""
+    """Build an isolated FastAPI app + HTTPX client backed by SQLite."""
     # Ensure tables are imported before create_all.
     from sm_ai.models import thread as _thread_models  # noqa: F401
 
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    engine = create_async_engine(database_url)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from simple_module_core.access.permissions import grants
+
 from sm_ai.agents.types import AgentDefinition, AiRequestContext
 
 _STATE_ATTR = "sm_ai_agent_registry"
@@ -17,7 +19,7 @@ def is_agent_permitted(definition: AgentDefinition[Any], context: AiRequestConte
     matching role must be present).
     """
     if definition.required_permissions and not all(
-        perm in context.permissions for perm in definition.required_permissions
+        grants(context.permissions, perm) for perm in definition.required_permissions
     ):
         return False
     return not (

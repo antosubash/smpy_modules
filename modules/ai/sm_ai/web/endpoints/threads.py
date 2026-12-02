@@ -11,6 +11,7 @@ from pydantic_ai import CancellationToken
 from simple_module_db.engine.deps import get_db
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from sm_ai.agents.attachments import AttachmentValidationError
 from sm_ai.agents.registry import get_agent
 from sm_ai.agents.runtime import stream_agent
 from sm_ai.agents.types import AgentRuntimeError
@@ -51,6 +52,12 @@ def _session_factory(request: Request) -> Any:
     sm = getattr(request.app.state, "sm", None)
     db = getattr(sm, "db", None)
     return getattr(db, "session_factory", None)
+
+
+async def _close_async_iter(iterator: Any) -> None:
+    aclose = getattr(iterator, "aclose", None)
+    if aclose is not None:
+        await aclose()
 
 
 async def _load_authorized_thread(
@@ -233,12 +240,20 @@ async def post_thread_message(
     chunk_iter = chunk_stream.__aiter__()
     try:
         first_chunk = await chunk_iter.__anext__()
+    except AttachmentValidationError as exc:
+        await _close_async_iter(chunk_iter)
+        await charge.refund()
+        return JSONResponse(
+            {"detail": "invalid_attachment", "message": str(exc)}, status_code=422
+        )
     except AgentRuntimeError as exc:
+        await _close_async_iter(chunk_iter)
         await charge.refund()
         return JSONResponse(
             {"detail": exc.code, "message": exc.message}, status_code=exc.status_code
         )
-    except Exception:
+    except BaseException:
+        await _close_async_iter(chunk_iter)
         await charge.refund()
         raise
 
@@ -256,6 +271,7 @@ async def post_thread_message(
                     await charge.refund()
                 yield chunk
         finally:
+            await _close_async_iter(chunk_iter)
             app_services.clear_cancel_token(thread.id, token)
 
     return StreamingResponse(

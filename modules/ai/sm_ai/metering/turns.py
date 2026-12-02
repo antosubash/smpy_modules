@@ -22,8 +22,9 @@ from sm_ai.metering.requests import billing_installed
 
 logger = logging.getLogger(__name__)
 
-_KEY_MAX = 128
-_SOURCE_MAX = 128
+# Matches sm_billing.metering.validate.KEY_MAX (128 - len(":refund")) and SOURCE_MAX.
+_KEY_MAX = 121
+_SOURCE_MAX = 64
 _REFUND_SUFFIX = ":refund"
 _ADJUST_PREFIX = "adjust:"
 
@@ -141,11 +142,18 @@ async def charge_turn(
             raise TurnMeteringError(409, {"detail": "idempotency_conflict"}) from exc
         raise
 
-    if type(outcome).__name__ == "Exceeded" or (
-        not getattr(outcome, "ok", False) and hasattr(outcome, "limit")
-    ):
+    if billing_installed():
+        from sm_billing.contracts.metering import Exceeded, Refunded
+
+        if isinstance(outcome, Exceeded):
+            raise TurnMeteringError(402, _exceeded_body(meter, outcome))
+        if isinstance(outcome, Refunded):
+            raise TurnMeteringError(409, {"detail": "idempotency_key_spent"})
+
+    outcome_name = type(outcome).__name__
+    if outcome_name == "Exceeded":
         raise TurnMeteringError(402, _exceeded_body(meter, outcome))
-    if not getattr(outcome, "ok", False):
+    if outcome_name == "Refunded" or not getattr(outcome, "ok", False):
         raise TurnMeteringError(409, {"detail": "idempotency_key_spent"})
     if getattr(outcome, "replayed", False):
         raise TurnMeteringError(409, {"detail": "idempotency_replay"})

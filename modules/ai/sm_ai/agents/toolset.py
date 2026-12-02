@@ -8,6 +8,7 @@ from typing import Any, TypeVar
 
 from pydantic_ai import ApprovalRequired, RunContext
 from pydantic_ai.toolsets import AbstractToolset, ToolsetTool, WrapperToolset
+from simple_module_core.access.permissions import grants
 
 from sm_ai.agents.types import AiRequestContext
 
@@ -33,7 +34,7 @@ class ToolPolicy:
 
     def is_allowed(self, context: AiRequestContext) -> bool:
         if self.permissions and not all(
-            perm in context.permissions for perm in self.permissions
+            grants(context.permissions, perm) for perm in self.permissions
         ):
             return False
         return not (self.roles and not any(role in context.roles for role in self.roles))

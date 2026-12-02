@@ -19,6 +19,12 @@ from sm_ai.threads.protocol import (
     ThreadStatus,
     ThreadStore,
 )
+from sm_ai.web._thread_format import (
+    format_pending_approvals as format_pending_approvals,
+)
+from sm_ai.web._thread_format import (
+    format_ui_messages as format_ui_messages,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,12 +41,15 @@ def _pending_to_runtime_dict(pending: PendingApproval | None) -> dict[str, Any] 
         return None
     return {
         "run_id": pending.run_id,
+        "turn_requests": pending.turn_requests,
+        "turn_tokens": pending.turn_tokens,
         "approvals": [
             {
                 "interrupt_id": f"{pending.run_id}:{tc.tool_call_id}",
                 "tool_call_id": tc.tool_call_id,
                 "tool_name": tc.tool_name,
                 "args": dict(tc.args),
+                "metadata": dict(tc.metadata),
             }
             for tc in pending.tool_calls
         ],
@@ -55,14 +64,21 @@ def _runtime_dict_to_pending(payload: Mapping[str, Any]) -> PendingApproval:
         if not isinstance(item, Mapping):
             continue
         raw_args = item.get("args")
+        raw_meta = item.get("metadata")
         calls.append(
             PendingToolCall(
                 tool_call_id=str(item.get("tool_call_id") or ""),
                 tool_name=str(item.get("tool_name") or ""),
                 args=dict(raw_args) if isinstance(raw_args, Mapping) else {},
+                metadata=dict(raw_meta) if isinstance(raw_meta, Mapping) else {},
             )
         )
-    return PendingApproval(run_id=run_id, tool_calls=tuple(calls))
+    return PendingApproval(
+        run_id=run_id,
+        tool_calls=tuple(calls),
+        turn_requests=int(payload.get("turn_requests") or 0),
+        turn_tokens=int(payload.get("turn_tokens") or 0),
+    )
 
 
 class SessionThreadStoreAdapter:
@@ -120,13 +136,28 @@ class SessionThreadStoreAdapter:
                 pending_approval_json=_pending_to_runtime_dict(rec.pending_approval),
             )
 
-    async def claim_run(self, thread_id: str, *, expect_status: str = "idle") -> ThreadRecord:
+    async def claim_run(
+        self,
+        thread_id: str,
+        *,
+        expect_status: str = "idle",
+        expected_pending_run_id: str | None = None,
+    ) -> _RuntimeThreadView:
         status: Literal["idle", "running", "awaiting_approval"] = (
             "awaiting_approval" if expect_status == "awaiting_approval" else "idle"
         )
         async with self._session(write=True) as session:
-            return await self._store.claim_run(
-                session, thread_id, expected_status=status, user_id=self._user_id
+            rec = await self._store.claim_run(
+                session,
+                thread_id,
+                expected_status=status,
+                expected_pending_run_id=expected_pending_run_id,
+                user_id=self._user_id,
+            )
+            return _RuntimeThreadView(
+                id=rec.id,
+                status=rec.status,
+                pending_approval_json=_pending_to_runtime_dict(rec.pending_approval),
             )
 
     async def finish_run(
@@ -194,90 +225,3 @@ class SessionThreadStoreAdapter:
                 output_tokens=output_tokens,
                 model_name=model_name,
             )
-
-
-def format_pending_approvals(pending: PendingApproval | None) -> list[dict[str, Any]]:
-    """Format server-owned pending approvals as TanStack AI interrupt descriptors."""
-    if pending is None:
-        return []
-    return [
-        {
-            "interruptId": f"{pending.run_id}:{tc.tool_call_id}",
-            "toolCallId": tc.tool_call_id,
-            "toolName": tc.tool_name,
-            "args": dict(tc.args),
-            "runId": pending.run_id,
-        }
-        for tc in pending.tool_calls
-    ]
-
-
-def _extract_ui_parts(payload: Mapping[str, Any]) -> tuple[str, list[dict[str, Any]], str]:
-    kind = str(payload.get("kind") or "")
-    raw_parts = payload.get("parts") or ()
-    role = "assistant" if kind == "response" else "user"
-    ui_parts: list[dict[str, Any]] = []
-    text_chunks: list[str] = []
-
-    for part in raw_parts:
-        if not isinstance(part, Mapping):
-            continue
-        pkind = str(part.get("part_kind") or "")
-        if pkind == "user-prompt":
-            content = part.get("content")
-            if isinstance(content, str):
-                ui_parts.append({"type": "text", "content": content})
-                text_chunks.append(content)
-            elif isinstance(content, list):
-                for item in content:
-                    if isinstance(item, str):
-                        ui_parts.append({"type": "text", "content": item})
-                        text_chunks.append(item)
-                    elif isinstance(item, Mapping):
-                        ui_parts.append(dict(item))
-        elif pkind == "text":
-            text = str(part.get("content") or "")
-            ui_parts.append({"type": "text", "content": text})
-            text_chunks.append(text)
-        elif pkind == "tool-call":
-            ui_parts.append(
-                {
-                    "type": "tool-call",
-                    "toolCallId": str(part.get("tool_call_id") or ""),
-                    "toolName": str(part.get("tool_name") or ""),
-                    "args": part.get("args"),
-                }
-            )
-        elif pkind == "tool-return":
-            role = "tool" if not text_chunks else role
-            ui_parts.append(
-                {
-                    "type": "tool-result",
-                    "toolCallId": str(part.get("tool_call_id") or ""),
-                    "toolName": str(part.get("tool_name") or ""),
-                    "content": part.get("content"),
-                }
-            )
-    return role, ui_parts, "\n".join(text_chunks)
-
-
-def format_ui_messages(records: Sequence[MessageRecord]) -> list[dict[str, Any]]:
-    """Convert persisted ``MessageRecord`` rows into UI-friendly message objects."""
-    formatted: list[dict[str, Any]] = []
-    for rec in records:
-        role, parts, content = _extract_ui_parts(rec.payload)
-        formatted.append(
-            {
-                "id": rec.id,
-                "seq": rec.seq,
-                "run_id": rec.run_id,
-                "role": role,
-                "content": content,
-                "parts": parts,
-                "input_tokens": rec.input_tokens,
-                "output_tokens": rec.output_tokens,
-                "model_name": rec.model_name,
-                "created_at": rec.created_at.isoformat(),
-            }
-        )
-    return formatted

@@ -13,6 +13,7 @@ from sqlmodel import col, select
 
 from sm_ai.core.tenancy import bound_tenant
 from sm_ai.models.thread import AiMessage, AiThread, utcnow
+from sm_ai.threads._claim import claim_thread_run
 from sm_ai.threads._mappers import fetch_thread_row, to_thread_record
 from sm_ai.threads._messages import (
     append_thread_messages,
@@ -22,10 +23,8 @@ from sm_ai.threads._messages import (
 from sm_ai.threads.protocol import (
     THREAD_STATUS_AWAITING_APPROVAL,
     THREAD_STATUS_IDLE,
-    THREAD_STATUS_RUNNING,
     MessageRecord,
     PendingApproval,
-    ThreadBusyError,
     ThreadNotFoundError,
     ThreadRecord,
     ThreadStatus,
@@ -131,35 +130,16 @@ class SqlModelThreadStore:
         thread_id: str,
         *,
         expected_status: ThreadStatus = THREAD_STATUS_IDLE,
+        expected_pending_run_id: str | None = None,
         user_id: str | None = None,
     ) -> ThreadRecord:
-        tenant_id = bound_tenant()
-        stmt = (
-            update(AiThread)
-            .where(
-                col(AiThread.id) == thread_id,
-                col(AiThread.tenant_id) == tenant_id,
-                col(AiThread.status) == expected_status,
-            )
-            .values(status=THREAD_STATUS_RUNNING, cancel_requested_at=None, updated_at=utcnow())
+        return await claim_thread_run(
+            session,
+            thread_id,
+            expected_status=expected_status,
+            expected_pending_run_id=expected_pending_run_id,
+            user_id=user_id,
         )
-        if user_id is not None:
-            stmt = stmt.where(col(AiThread.user_id) == user_id)
-        result = cast(CursorResult[Any], await session.execute(stmt))
-        if (result.rowcount or 0) == 0:
-            existing = await fetch_thread_row(
-                session, thread_id, user_id=user_id, populate_existing=True
-            )
-            if existing is None:
-                raise ThreadNotFoundError(f"thread {thread_id!r} not found")
-            raise ThreadBusyError(
-                f"thread {thread_id!r} is in status {existing.status!r}, "
-                f"expected {expected_status!r}"
-            )
-        await session.flush()
-        row = await fetch_thread_row(session, thread_id, user_id=user_id, populate_existing=True)
-        assert row is not None
-        return to_thread_record(row)
 
     async def _update_state(
         self,

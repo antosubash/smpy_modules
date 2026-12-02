@@ -1,23 +1,29 @@
-"""Run preparation, thread-store finalization, and DB cancellation polling."""
+"""Run preparation and atomic claim setup for agent execution."""
 
 from __future__ import annotations
 
-import asyncio
 import inspect
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from pydantic_ai import Agent, CancellationToken, DeferredToolRequests, DeferredToolResults
+from pydantic_ai import Agent, DeferredToolResults
 from pydantic_ai.usage import UsageLimits
 
+from sm_ai.agents._finalize import (
+    finalize_store as finalize_store,
+)
+from sm_ai.agents._finalize import (
+    unwind_claim as unwind_claim,
+)
+from sm_ai.agents._finalize import (
+    watch_store_cancellation as watch_store_cancellation,
+)
 from sm_ai.agents._runtime_helpers import (
     build_usage_limits,
-    extract_pending_approvals,
     load_guardrails,
     resolve_run_model,
-    serialize_pending_approval,
     verify_and_build_deferred_results,
     with_deferred_output_type,
 )
@@ -26,7 +32,6 @@ from sm_ai.agents.types import (
     AgentDefinition,
     AgentRuntimeError,
     AiRequestContext,
-    AiRunResult,
     ApprovalDecision,
     AttachmentInput,
     CustomEventEmitter,
@@ -37,6 +42,7 @@ from sm_ai.agents.types import (
 if TYPE_CHECKING:
     from pydantic_ai.messages import ModelMessage
     from pydantic_ai.models import Model
+    from pydantic_ai.toolsets import AbstractToolset
 
 
 @dataclass(slots=True)
@@ -55,6 +61,8 @@ class PreparedRun:
     timeout_seconds: float
     emitter: CustomEventEmitter
     claimed: bool
+    prior_turn_requests: int = 0
+    prior_turn_tokens: int = 0
 
 
 async def _build_deps[DepsT](
@@ -68,20 +76,27 @@ async def _build_deps[DepsT](
     return result
 
 
-async def watch_store_cancellation(
+def _extract_pending_dict(record: Any) -> Mapping[str, Any] | None:
+    if record is None:
+        return None
+    raw = getattr(record, "pending_approval_json", None) or getattr(
+        record, "pending_approval", None
+    )
+    return raw if isinstance(raw, Mapping) else None
+
+
+async def _claim_thread(
     store: ThreadStoreProtocol,
     thread_id: str,
-    token: CancellationToken,
-    interval: float,
-) -> None:
-    try:
-        while not token.cancelled:
-            if await store.is_cancel_requested(thread_id):
-                token.cancel()
-                return
-            await asyncio.sleep(interval)
-    except asyncio.CancelledError:
-        return
+    *,
+    expect_status: str,
+    expected_pending_run_id: str | None,
+) -> Any:
+    sig = inspect.signature(store.claim_run)
+    kwargs: dict[str, Any] = {"expect_status": expect_status}
+    if expected_pending_run_id is not None and "expected_pending_run_id" in sig.parameters:
+        kwargs["expected_pending_run_id"] = expected_pending_run_id
+    return await store.claim_run(thread_id, **kwargs)
 
 
 async def prepare_execution[DepsT](
@@ -102,6 +117,7 @@ async def prepare_execution[DepsT](
     max_tokens: int | None,
     timeout_seconds: float | None,
     run_id: str | None,
+    toolsets: Sequence[AbstractToolset[DepsT]] | None = None,
 ) -> PreparedRun:
     if isinstance(definition_or_agent, AgentDefinition):
         definition: AgentDefinition[DepsT] | None = definition_or_agent
@@ -121,26 +137,8 @@ async def prepare_execution[DepsT](
     emitter = custom_events or context.custom_events or CustomEventEmitter()
     context.custom_events = emitter
 
-    deferred_results = None
-    history: list[ModelMessage] | None = (
-        list(message_history) if message_history is not None else None
-    )
     user_prompt: Any = None
-    claimed = False
-
-    if resume is not None:
-        server_pending = pending_approvals
-        if store is not None and thread_id is not None:
-            thread = await store.get_thread(thread_id)
-            if thread is None or getattr(thread, "status", None) != "awaiting_approval":
-                raise AgentRuntimeError(
-                    "approval_invalid", "Thread is not awaiting tool approval."
-                )
-            server_pending = getattr(thread, "pending_approval_json", None) or getattr(
-                thread, "pending_approval", None
-            )
-        deferred_results = verify_and_build_deferred_results(resume, server_pending)
-    else:
+    if resume is None:
         resolver = definition.attachment_resolver if definition is not None else None
         resolved_files = await resolve_attachments(
             attachments,
@@ -151,94 +149,72 @@ async def prepare_execution[DepsT](
         )
         user_prompt = [prompt or "", *resolved_files] if resolved_files else prompt
 
+    claimed = False
+    saved_pending: Mapping[str, Any] | None = pending_approvals
     if store is not None and thread_id is not None:
         expect_status = "awaiting_approval" if resume is not None else "idle"
         try:
-            await store.claim_run(thread_id, expect_status=expect_status)
+            claimed_rec = await _claim_thread(
+                store,
+                thread_id,
+                expect_status=expect_status,
+                expected_pending_run_id=resume.run_id if resume is not None else None,
+            )
         except Exception as exc:
             if isinstance(exc, AgentRuntimeError):
                 raise
+            if resume is not None:
+                raise AgentRuntimeError(
+                    "approval_invalid", "Thread is not awaiting tool approval for this run."
+                ) from exc
             raise AgentRuntimeError("thread_busy", "Thread already has an active run.") from exc
         claimed = True
-        history = await store.load_history(thread_id)
+        if resume is not None:
+            saved_pending = _extract_pending_dict(claimed_rec)
+            if saved_pending is None:
+                saved_pending = _extract_pending_dict(await store.get_thread(thread_id))
 
-    deps = await _build_deps(definition, context)
+    try:
+        deferred_results = None
+        prior_requests = 0
+        prior_tokens = 0
+        if resume is not None:
+            deferred_results = verify_and_build_deferred_results(resume, saved_pending)
+            if isinstance(saved_pending, Mapping):
+                prior_requests = int(saved_pending.get("turn_requests") or 0)
+                prior_tokens = int(saved_pending.get("turn_tokens") or 0)
+        usage_limits = build_usage_limits(
+            guardrails, used_requests=prior_requests, used_tokens=prior_tokens
+        )
+        history: list[ModelMessage] | None = (
+            await store.load_history(thread_id)
+            if store is not None and thread_id is not None
+            else (list(message_history) if message_history is not None else None)
+        )
+        deps = await _build_deps(definition, context)
+    except BaseException:
+        if claimed:
+            await unwind_claim(
+                store,
+                thread_id,
+                context=context,
+                restore_pending=saved_pending if resume is not None else None,
+            )
+        raise
+
     return PreparedRun(
         agent=agent,
         deps=deps,
         user_prompt=user_prompt,
         model=resolved_model,
-        output_type=with_deferred_output_type(agent),
-        usage_limits=build_usage_limits(guardrails),
+        output_type=with_deferred_output_type(agent, toolsets=toolsets),
+        usage_limits=usage_limits,
         deferred_results=deferred_results,
         history=history,
         run_id=effective_run_id,
         timeout_seconds=guardrails.timeout_seconds,
         emitter=emitter,
         claimed=claimed,
-    )
-
-
-async def finalize_store(
-    store: ThreadStoreProtocol | None,
-    thread_id: str | None,
-    *,
-    run_id: str,
-    run_result: Any,
-) -> AiRunResult:
-    usage = run_result.usage
-    in_tok = int(getattr(usage, "input_tokens", 0) or 0)
-    out_tok = int(getattr(usage, "output_tokens", 0) or 0)
-    reqs = int(getattr(usage, "requests", 0) or 0)
-    new_msgs = list(run_result.new_messages())
-    all_msgs = list(run_result.all_messages())
-    model_name = str(getattr(run_result, "model_name", "") or "")
-
-    if store is not None and thread_id is not None and new_msgs:
-        await store.append_messages(
-            thread_id,
-            run_id=run_id,
-            messages=new_msgs,
-            input_tokens=in_tok,
-            output_tokens=out_tok,
-            model_name=model_name,
-        )
-
-    if isinstance(run_result.output, DeferredToolRequests):
-        pending = extract_pending_approvals(run_result.output, run_id=run_id)
-        if store is not None and thread_id is not None:
-            await store.pause_for_approval(
-                thread_id,
-                pending_approval=serialize_pending_approval(run_id, pending),
-                input_tokens=in_tok,
-                output_tokens=out_tok,
-                requests=reqs,
-            )
-        return AiRunResult(
-            run_id=run_id,
-            output=run_result.output,
-            status="awaiting_approval",
-            input_tokens=in_tok,
-            output_tokens=out_tok,
-            requests=reqs,
-            model_name=model_name,
-            pending_approvals=pending,
-            new_messages=new_msgs,
-            all_messages=all_msgs,
-        )
-
-    if store is not None and thread_id is not None:
-        await store.finish_run(
-            thread_id, input_tokens=in_tok, output_tokens=out_tok, requests=reqs
-        )
-    return AiRunResult(
-        run_id=run_id,
-        output=run_result.output,
-        status="completed",
-        input_tokens=in_tok,
-        output_tokens=out_tok,
-        requests=reqs,
-        model_name=model_name,
-        new_messages=new_msgs,
-        all_messages=all_msgs,
+        prior_turn_requests=prior_requests,
+        prior_turn_tokens=prior_tokens,
     )

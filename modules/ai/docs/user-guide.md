@@ -6,19 +6,24 @@ page lives at `/ai/`. The page and its API both require the `ai.manage`
 permission.
 
 The page is titled **AI**, with the description "Connection settings for the
-chat and embedding providers every module shares." It shows two cards and one
-**Save** button below them. The page configures connections only. What the AI
-is used for (summaries, search, and so on) is up to the modules that use it.
+chat and embedding providers every module shares." It shows four model-slot
+cards (**Chat**, **Fast**, **Vision**, **Embeddings**), **Agent guardrails**,
+**Network**, and one **Save** button below them. The page configures shared
+connections and upper-bound agent limits; domain agents and prompts are defined
+by the modules that register them.
 
-## The two slots
+## The four slots
 
 | Card | Description on the page | Required? |
 |---|---|---|
-| **Chat** | "The model modules use for text generation." | Yes. Modules that generate text fail until it works. |
-| **Embeddings** | "Optional second endpoint for vector embeddings." | No. It starts as **Not configured**, and only modules that need vectors (search, retrieval) use it. |
+| **Chat** | Primary model modules use for text generation and agents. | Yes. Modules that generate text fail until it works. |
+| **Fast** | Optional lower-latency/cheaper chat tier. | No. Falls back to **Chat** when **Not configured**. |
+| **Vision** | Optional multimodal chat tier for image attachments. | No. Falls back to **Chat** when **Not configured**. |
+| **Embeddings** | Optional endpoint for vector embeddings. | No. Starts as **Not configured**; used by search/retrieval modules. |
 
-The two slots are separate because many deployments run chat and embeddings
-on different endpoints, for example two vLLM processes on one GPU host.
+The slots are separate so deployments can route fast classification, vision,
+primary chat, and embeddings to different models or endpoints (for example,
+separate vLLM processes on one GPU host).
 
 ## Fields
 

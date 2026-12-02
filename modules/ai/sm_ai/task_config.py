@@ -10,7 +10,7 @@ from __future__ import annotations
 
 PURGE_EXPIRED_THREADS = "ai.purge_expired_threads"
 
-QUEUE_DEFAULT = "ai"
+QUEUE_DEFAULT = "celery"
 QUEUES = {QUEUE_DEFAULT}
 
 TASK_ROUTES = {
