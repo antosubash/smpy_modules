@@ -17,13 +17,14 @@ from sqlalchemy import ColumnElement, Select, and_, select
 
 from sm_images.core import constants
 from sm_images.core.access import redaction
+from sm_images.core.errors import NotFound
 from sm_images.models import Collection, Image, PromptResult, Rendition
 from sm_images.models.enums import ReviewStatus
 from sm_images.pipeline.steps.caption import CAPTION_STEP_ID
 from sm_images.web.services import cursor as cursors
 from sm_images.web.serving import urls
 
-__all__ = ["gate", "page", "visible", "visible_where"]
+__all__ = ["gate", "get_one", "page", "visible", "visible_where"]
 
 
 def visible(stmt: Select[Any], collection: Collection) -> Select[Any]:
@@ -75,6 +76,30 @@ async def _accepted_captions(db: Any, image_ids: list[Any]) -> dict[Any, str]:
     return out
 
 
+def _item(
+    collection: Collection, image: Image, cut: Rendition, alt: str | None
+) -> dict[str, Any]:
+    return {
+        "id": str(image.id),
+        "width": image.width,
+        "height": image.height,
+        "thumb_url": urls.public_rendition_url(collection, image, cut),
+        "display_url": urls.public_display_url(collection, image),
+        "alt": alt,
+    }
+
+
+async def get_one(db: Any, collection: Collection, image_id: Any) -> dict[str, Any]:
+    """One visible image of a public collection, with its accepted caption if any."""
+    stmt = visible(select(Image, Rendition), collection).where(Image.id == image_id)
+    found = (await db.execute(stmt)).first()
+    if found is None:
+        raise NotFound("image not found")
+    image, cut = found
+    captions = await _accepted_captions(db, [image.id])
+    return _item(collection, image, cut, captions.get(image.id))
+
+
 async def page(
     db: Any,
     collection: Collection,
@@ -90,16 +115,6 @@ async def page(
     rows, token = cursors.cut(list((await db.execute(stmt)).all()), limit, last=lambda row: row[0])
     captions = await _accepted_captions(db, [image.id for image, _ in rows])
     return {
-        "items": [
-            {
-                "id": str(image.id),
-                "width": image.width,
-                "height": image.height,
-                "thumb_url": urls.public_rendition_url(collection, image, cut),
-                "display_url": urls.public_display_url(collection, image),
-                "alt": captions.get(image.id),
-            }
-            for image, cut in rows
-        ],
+        "items": [_item(collection, image, cut, captions.get(image.id)) for image, cut in rows],
         "next_cursor": token,
     }

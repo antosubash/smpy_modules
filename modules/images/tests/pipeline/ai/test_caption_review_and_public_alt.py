@@ -248,3 +248,38 @@ async def test_failed_rerun_of_accepted_caption_can_still_be_withdrawn(client, s
     )
     assert (bad_accept.status_code, bad_accept.json()["code"]) == (409, "review_stale")
 
+
+async def test_public_single_image_endpoint_exposes_only_accepted_caption(client, storage):
+    g = await seed_gallery(client.db_state.session_factory, storage)
+    pub_slug = g.slugs["pub"]
+    img_plain = g.ids["pub.plain"]
+    img_blurred = g.ids["pub.blurred"]
+
+    # Unreviewed caption is withheld on the single-image public route too.
+    await _seed_caption(client.db_state.session_factory, img_plain, "Unreviewed draft.")
+    unrev = await client.get(f"/api/images/public/c/{pub_slug}/images/{img_plain}")
+    assert unrev.status_code == 200, unrev.text
+    assert unrev.json()["alt"] is None
+
+    # Accepted caption is returned for map-opened images beyond the first gallery page.
+    await _seed_caption(
+        client.db_state.session_factory,
+        img_blurred,
+        "A quiet mountain lake.",
+        review_status=ReviewStatus.ACCEPTED,
+        reviewed_data={"caption": "A quiet mountain lake."},
+    )
+    acc = await client.get(f"/api/images/public/c/{pub_slug}/images/{img_blurred}")
+    assert acc.status_code == 200, acc.text
+    assert acc.json()["alt"] == "A quiet mountain lake."
+    assert acc.json()["display_url"] == g.public_url("pub", "blurred", "display")
+
+    # Private collection or unknown image returns 404 with no-store.
+    priv = await client.get(f"/api/images/public/c/{g.slugs['priv']}/images/{g.ids['priv.plain']}")
+    assert priv.status_code == 404
+    assert priv.headers["cache-control"] == "no-store"
+    missing = await client.get(f"/api/images/public/c/{pub_slug}/images/{uuid.uuid4()}")
+    assert missing.status_code == 404
+    assert missing.headers["cache-control"] == "no-store"
+
+

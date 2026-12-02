@@ -110,4 +110,42 @@ describe('PublicGallery alt text', () => {
 
     await view.unmount();
   });
+
+  it('fetches accepted caption alt text for a map-opened image not in loaded items', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith('/images/offpage')) {
+          return Promise.resolve(
+            new Response(JSON.stringify(tile('offpage', 'A lighthouse at dusk.')), { status: 200 }),
+          );
+        }
+        if (url.endsWith('/images/no-caption')) {
+          return Promise.resolve(
+            new Response(JSON.stringify(tile('no-caption', null)), { status: 200 }),
+          );
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ items: [tile('a', 'First tile.')], next_cursor: 'p2' }), {
+            status: 200,
+          }),
+        );
+      }),
+    );
+
+    const view = await mount(<PublicGallery slug="parks" name="Parks" openId="offpage" />);
+    await flush();
+    expect(
+      view.find<HTMLImageElement>('[data-testid="images-lightbox-image"]')?.getAttribute('alt'),
+    ).toBe('A lighthouse at dusk.');
+
+    await view.render(<PublicGallery slug="parks" name="Parks" openId="no-caption" />);
+    await flush();
+    expect(
+      view.find<HTMLImageElement>('[data-testid="images-lightbox-image"]')?.getAttribute('alt'),
+    ).toBe('Parks');
+
+    await view.unmount();
+  });
 });

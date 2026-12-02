@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { listPublicImages, publicDisplayUrl } from '../../utils/api-public';
+import { getPublicImage, listPublicImages, publicDisplayUrl } from '../../utils/api-public';
 import { keys, useT } from '../../utils/i18n';
 import type { PublicImage } from '../../utils/types-public';
 import { Lightbox } from './Lightbox';
@@ -42,6 +42,7 @@ export function PublicGallery({
   const [next, setNext] = useState<string | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [opened, setOpened] = useState<string | null>(null);
+  const [external, setExternal] = useState<{ slug: string; image: PublicImage } | null>(null);
 
   // Aborts every request of the current slug (the first page and each "load
   // more") when the slug changes or the gallery unmounts.
@@ -87,7 +88,26 @@ export function PublicGallery({
     onClosed?.();
   };
   const current = items.find((i) => i.id === shown);
-  const lightboxSrc = shown ? (current?.display_url ?? publicDisplayUrl(slug, shown)) : null;
+  const resolved =
+    current ??
+    (external && external.slug === slug && external.image.id === shown ? external.image : null);
+
+  // A map marker can open an image beyond the loaded gallery pages: fetch its
+  // public tile once so the lightbox still carries its accepted caption alt text.
+  useEffect(() => {
+    if (!shown || current) return;
+    const own = new AbortController();
+    void getPublicImage(slug, shown, own.signal)
+      .then((image) => {
+        if (!own.signal.aborted) setExternal({ slug, image });
+      })
+      .catch(() => {
+        // Keep the display URL and collection-name fallback if metadata lookup fails.
+      });
+    return () => own.abort();
+  }, [slug, shown, current]);
+
+  const lightboxSrc = shown ? (resolved?.display_url ?? publicDisplayUrl(slug, shown)) : null;
 
   // A visitor's broken API shows nothing rather than an error box, except on the
   // collection's own page, where an empty gallery would read as an empty collection.
@@ -132,7 +152,7 @@ export function PublicGallery({
           {t(keys.images.public.load_more)}
         </button>
       )}
-      {lightboxSrc && <Lightbox src={lightboxSrc} alt={current?.alt || name} onClose={close} />}
+      {lightboxSrc && <Lightbox src={lightboxSrc} alt={resolved?.alt || name} onClose={close} />}
     </div>
   );
 }
