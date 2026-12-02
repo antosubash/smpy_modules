@@ -21,6 +21,7 @@ from pydantic_settings import SettingsConfigDict
 from simple_module_core.settings.settings_base import DbBackedSettings
 
 from sm_newsletter.core.headers import check_header_text
+from sm_newsletter.keila.urls import normalise_base_url
 
 __all__ = ["NewsletterSettings"]
 
@@ -78,6 +79,14 @@ class NewsletterSettings(DbBackedSettings):
     always may go to the sender's own address and to active members of the
     campaign's organisation; anything else is refused. One list for the whole
     deployment."""
+
+    keila_default_base_url: str = ""
+    """Default Keila instance base URL shared by organisations that do not set their own."""
+
+    @field_validator("keila_default_base_url")
+    @classmethod
+    def _normalise_keila_url(cls, value: str) -> str:
+        return normalise_base_url(value)
 
     @field_validator("test_send_extra_recipients", mode="before")
     @classmethod

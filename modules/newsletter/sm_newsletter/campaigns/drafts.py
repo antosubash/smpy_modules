@@ -97,6 +97,7 @@ async def update_draft(
     campaign_id: int,
     patch: CampaignPatch,
     roles: Roles,
+    default_base_url: str = "",
 ) -> Campaign:
     current = await require_campaign(
         session, tenant_id=tenant_id, campaign_id=campaign_id, roles=roles
@@ -113,6 +114,7 @@ async def update_draft(
             audience=values.get("audience") or current.audience,
             roles=roles,
             lock=True,
+            default_base_url=default_base_url,
         )
     if "body" in values:
         values["body"] = dump_body(parse_body(values["body"]))

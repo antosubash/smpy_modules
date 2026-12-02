@@ -25,6 +25,7 @@ from sm_newsletter.campaigns.access import (
     readable_lists,
     require_list,
 )
+from sm_newsletter.core import constants
 from sm_newsletter.core.errors import NotFound
 from sm_newsletter.core.errors_audience import InvalidSegment, SegmentInUse, SegmentNameTaken
 from sm_newsletter.models import Campaign, Segment
@@ -132,6 +133,8 @@ async def create_segment(
     list_type_key: str,
     rules: list[Rule],
 ) -> Segment:
+    if list_type_key == constants.KEILA_LIST_KEY:
+        raise InvalidSegment("Keila segments are managed in Keila")
     await check_list(session, tenant_id=tenant_id, type_key=list_type_key, roles=roles)
     filters, _ = await _compile(
         session, tenant_id=tenant_id, list_type_key=list_type_key, rules=rules
@@ -225,6 +228,8 @@ async def delete_segment(
 async def preview(
     session: AsyncSession, *, tenant_id: str, roles: Roles, list_type_key: str, rules: list[Rule]
 ) -> int:
+    if list_type_key == constants.KEILA_LIST_KEY:
+        raise InvalidSegment("Keila segments are managed in Keila")
     await check_list(session, tenant_id=tenant_id, type_key=list_type_key, roles=roles)
     _, count = await _compile(
         session, tenant_id=tenant_id, list_type_key=list_type_key, rules=rules

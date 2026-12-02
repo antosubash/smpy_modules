@@ -112,6 +112,7 @@ include = [
     "modules/newsletter/sm_newsletter/sending/freeze_pages.py",
     "modules/newsletter/sm_newsletter/subscribers/actions.py",
     "modules/newsletter/sm_newsletter/subscribers/browse.py",
+    "modules/newsletter/sm_newsletter/subscribers/keila.py",
     "modules/newsletter/sm_newsletter/subscribers/lift.py",
     "modules/newsletter/sm_newsletter/web/endpoints/audience_api.py",
     "modules/newsletter/sm_newsletter/web/endpoints/campaigns_api.py",

@@ -45,7 +45,13 @@ from simple_module_db import finalize_session
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_newsletter.campaigns.access import Roles, require_campaign
-from sm_newsletter.campaigns.checks import check_campaign_headers, check_headers, check_sender
+from sm_newsletter.campaigns.checks import (
+    check_campaign_headers,
+    check_headers,
+    check_keila_sender,
+    check_sender,
+)
+from sm_newsletter.campaigns.keila_audience import resolve_keila_for_send
 from sm_newsletter.content.blocks import parse_body
 from sm_newsletter.content.context import render_context, test_unsubscribe_url
 from sm_newsletter.content.render import WARN_RELATIVE, RenderInput, personalise, render
@@ -66,6 +72,7 @@ from sm_newsletter.sending import ledger
 from sm_newsletter.sending.budget import admit
 from sm_newsletter.sending.lock import dispatch_lock
 from sm_newsletter.sending.transport import OutgoingMessage, transport_for, unsubscribe_headers
+from sm_newsletter.sending.transport.keila import KeilaTransport
 
 __test__ = False  # a module named test_*, not a pytest test module
 
@@ -133,10 +140,17 @@ async def send_test(
     )
     if campaign.status == "cancelled":
         raise CampaignCancelled()
-    check_sender(settings)
+    if campaign.list_type_key == constants.KEILA_LIST_KEY:
+        keila_cfg = await resolve_keila_for_send(
+            session, tenant_id=tenant_id, default_base_url=settings.keila_default_base_url
+        )
+        check_keila_sender(settings, keila_cfg)
+        transport: Any = KeilaTransport.from_config(keila_cfg)
+    else:
+        check_sender(settings)
+        transport = transport_for(settings)
     check_campaign_headers(campaign)
     message = await _message(app, tenant_id, campaign, settings)
-    transport = transport_for(settings)
     refused = await _refusals(session, tenant_id, recipients, allowed, submitted or {})
     to_send = [r for r in recipients if r not in refused]
     await finalize_session(session)  # no read transaction held while waiting

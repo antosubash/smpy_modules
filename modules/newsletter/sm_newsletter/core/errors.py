@@ -232,6 +232,30 @@ class DispatchBusy(NewsletterError):  # noqa: N818 - the state it refuses
     detail = "Another send is in progress; try again shortly"
 
 
+class InvalidKeilaConfig(NewsletterError):  # noqa: N818 - names the payload
+    status = 422
+    code = "invalid_keila_config"
+    detail = "The Keila configuration is not valid"
+
+
+class KeilaNotConfigured(NewsletterError):  # noqa: N818 - names the state
+    status = 409
+    code = "keila_not_configured"
+    detail = "Keila is not configured for this organisation"
+
+
+class KeilaAuthError(NewsletterError):
+    status = 502
+    code = "keila_auth_failed"
+    detail = "Keila rejected the API key"
+
+
+class KeilaUnavailable(NewsletterError):  # noqa: N818 - names the state
+    status = 502
+    code = "keila_unavailable"
+    detail = "Keila is not available"
+
+
 async def render(request: Request, exc: NewsletterError) -> JSONResponse:
     return JSONResponse({"detail": exc.detail, "code": exc.code}, status_code=exc.status)
 

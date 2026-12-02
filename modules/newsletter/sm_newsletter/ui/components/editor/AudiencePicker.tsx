@@ -23,6 +23,7 @@ import { api, errorMessage } from '../../utils/api';
 import { type AudienceChoice, formatAudience, parseAudience } from '../../utils/audience';
 import { keys, useT } from '../../utils/i18n';
 import type { CampaignDetail, Segment } from '../../utils/types';
+import { KeilaAudiencePicker } from './KeilaAudiencePicker';
 
 const copy = keys.newsletter.audience;
 
@@ -38,7 +39,21 @@ interface Props {
   onUnfinished?: (unfinished: boolean) => void;
 }
 
-export function AudiencePicker({
+export function AudiencePicker(props: Props) {
+  if (props.campaign.list_type_key === 'keila') {
+    return (
+      <KeilaAudiencePicker
+        campaign={props.campaign}
+        readOnly={props.readOnly}
+        onChange={props.onChange}
+        onUnfinished={props.onUnfinished}
+      />
+    );
+  }
+  return <RecordsAudiencePicker {...props} />;
+}
+
+function RecordsAudiencePicker({
   campaign,
   readOnly,
   canCount = true,

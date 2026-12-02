@@ -7,6 +7,7 @@ import { AuthenticatedLayout } from '@simple-module-py/ui/layouts/AuthenticatedL
 import type { SharedProps } from '@simple-module-py/ui/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { KeilaSegmentTable } from '../ui/components/segments/KeilaSegmentTable';
 import { SegmentEditorDialog } from '../ui/components/segments/SegmentEditorDialog';
 import { SegmentTable } from '../ui/components/segments/SegmentTable';
 import { useListFields } from '../ui/hooks/useListFields';
@@ -38,7 +39,8 @@ export default function Segments() {
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Segment | null>(null);
   const [open, setOpen] = useState(false);
-  const { fields, error: fieldsError } = useListFields(listKey);
+  const isKeila = listKey === 'keila';
+  const { fields, error: fieldsError } = useListFields(isKeila ? '' : listKey);
 
   useEffect(() => {
     api
@@ -52,7 +54,7 @@ export default function Segments() {
 
   const reload = useCallback(() => {
     const mine = ++generation.current; // a later request supersedes this one
-    if (!listKey) return;
+    if (!listKey || listKey === 'keila') return;
     api
       .listSegments(listKey)
       .then((s) => {
@@ -75,7 +77,7 @@ export default function Segments() {
       title={t(copy.title)}
       description={t(copy.description)}
       actions={
-        canEdit ? (
+        canEdit && !isKeila ? (
           <Button
             type="button"
             disabled={!ready || !listKey}
@@ -111,35 +113,41 @@ export default function Segments() {
         </NativeSelect>
       </div>
 
-      {items !== null && items.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-8 text-center">
-          <p className="font-medium">{t(copy.empty)}</p>
-        </div>
+      {isKeila ? (
+        <KeilaSegmentTable />
       ) : (
-        items !== null && (
-          <SegmentTable
-            items={items}
-            fields={fields ?? []}
-            canEdit={canEdit}
-            onEdit={(s) => {
-              setEditing(s);
-              setOpen(true);
-            }}
-            onDeleted={reload}
-          />
-        )
-      )}
+        <>
+          {items !== null && items.length === 0 ? (
+            <div className="rounded-lg border border-dashed p-8 text-center">
+              <p className="font-medium">{t(copy.empty)}</p>
+            </div>
+          ) : (
+            items !== null && (
+              <SegmentTable
+                items={items}
+                fields={fields ?? []}
+                canEdit={canEdit}
+                onEdit={(s) => {
+                  setEditing(s);
+                  setOpen(true);
+                }}
+                onDeleted={reload}
+              />
+            )
+          )}
 
-      {ready && canEdit && (
-        <SegmentEditorDialog
-          listKey={listKey}
-          segment={editing}
-          fields={fields}
-          open={open}
-          onOpenChange={setOpen}
-          onSaved={reload}
-          canCount={props.can_count === true}
-        />
+          {ready && canEdit && (
+            <SegmentEditorDialog
+              listKey={listKey}
+              segment={editing}
+              fields={fields}
+              open={open}
+              onOpenChange={setOpen}
+              onSaved={reload}
+              canCount={props.can_count === true}
+            />
+          )}
+        </>
       )}
     </PageShell>
   );

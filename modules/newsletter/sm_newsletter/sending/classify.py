@@ -40,7 +40,7 @@ def _pause(code: str) -> Verdict:
     return Verdict("pause", True, pause_code=code)
 
 
-def classify(result: DeliveryResult) -> Verdict:
+def classify(result: DeliveryResult, *, is_keila: bool = False) -> Verdict:
     outcome = result.outcome
     if outcome == "accepted":
         return Verdict("sent", False)
@@ -48,8 +48,11 @@ def classify(result: DeliveryResult) -> Verdict:
         return Verdict("unknown", False, error_kind=constants.ERROR_OUTCOME_UNKNOWN)
     if outcome == "failed":
         if result.stage == "auth":
-            return _pause(constants.PAUSE_SMTP_AUTH)
+            return _pause(constants.PAUSE_KEILA_AUTH if is_keila else constants.PAUSE_SMTP_AUTH)
         return Verdict("retry", True)
+    if is_keila:
+        # Keila 4xx rejections (400/402/404/422) or invalid recipient fail only this row.
+        return Verdict("fail", False, error_kind=constants.ERROR_INVALID_MESSAGE)
     code = result.code
     if code is None:
         return Verdict("fail", False, error_kind=constants.ERROR_INVALID_MESSAGE)

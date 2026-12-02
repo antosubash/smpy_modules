@@ -6,8 +6,9 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, field_validator
 
-from sm_newsletter.core.constants import MAX_EMAIL_LEN
+from sm_newsletter.core.constants import MAX_EMAIL_LEN, MAX_KEILA_BASE_URL
 from sm_newsletter.core.headers import check_header_text
+from sm_newsletter.keila.urls import normalise_base_url
 from sm_newsletter.web.schemas.addresses import Address, normaliser
 
 # Changing where the relay is, or who logs in to it, clears the stored password:
@@ -53,6 +54,7 @@ class SettingsOut(BaseModel):
     tracking_clicks: bool
     physical_address: str
     test_send_extra_recipients: list[str]
+    keila_default_base_url: str
 
 
 class SettingsSaved(SettingsOut):
@@ -84,6 +86,12 @@ class SettingsUpdate(BaseModel):
         Field(max_length=MAX_EXTRA_TEST_RECIPIENTS),
         BeforeValidator(normaliser("test_send_extra_recipients")),
     ] = None
+    keila_default_base_url: str | None = Field(default=None, max_length=MAX_KEILA_BASE_URL)
+
+    @field_validator("keila_default_base_url")
+    @classmethod
+    def _normalise_keila_url(cls, value: str | None) -> str | None:
+        return None if value is None else normalise_base_url(value)
 
     @field_validator("from_address", "from_name", "reply_to")
     @classmethod

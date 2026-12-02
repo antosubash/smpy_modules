@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sm_newsletter.campaigns.access import Roles
 from sm_newsletter.campaigns.audience import AUDIENCE_ALL, audience_count
 from sm_newsletter.campaigns.lifecycle import SENDING, split_paused
-from sm_newsletter.core import tenancy
+from sm_newsletter.core import constants, tenancy
 from sm_newsletter.core.settings import NewsletterSettings
 from sm_newsletter.models import Campaign, Send
 from sm_newsletter.sending.budget import DAY, MINUTE
@@ -133,13 +133,15 @@ async def estimate(
     (``reads_subscribers`` false) gets no count for a tag or segment audience,
     which would answer questions about subscriber fields, and a finish computed
     on the whole list: an upper bound."""
-    hidden = not reads_subscribers and campaign.audience != AUDIENCE_ALL
+    is_keila = campaign.list_type_key == constants.KEILA_LIST_KEY
+    hidden = not is_keila and not reads_subscribers and campaign.audience != AUDIENCE_ALL
     recipients = await audience_count(
         session,
         tenant_id=tenant_id,
         list_type_key=campaign.list_type_key,
         audience=AUDIENCE_ALL if hidden else campaign.audience,
         roles=roles,
+        default_base_url=settings.keila_default_base_url,
     )
     ahead = await queued_ahead(factory, started_before=None)
     rate = daily_rate(settings)

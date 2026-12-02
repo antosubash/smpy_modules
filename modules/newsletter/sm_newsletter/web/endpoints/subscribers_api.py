@@ -36,19 +36,34 @@ from sm_newsletter.web.schemas.subscribers import (
 
 router = APIRouter(dependencies=[Depends(bind_admin)])
 
-_READ = [
-    Depends(RequiresPermission(constants.PERM_VIEW)),
-    Depends(RequiresPermission(constants.PERM_RECORDS_VIEW)),
-]
-_TAG = [
-    Depends(RequiresPermission(constants.PERM_EDIT)),
-    Depends(RequiresPermission(constants.PERM_RECORDS_VIEW)),
-]
-_STOP = [
-    Depends(RequiresPermission(constants.PERM_MANAGE)),
-    Depends(RequiresPermission(constants.PERM_RECORDS_VIEW)),
-]
+_READ = [Depends(RequiresPermission(constants.PERM_VIEW))]
+_TAG = [Depends(RequiresPermission(constants.PERM_EDIT))]
+_STOP = [Depends(RequiresPermission(constants.PERM_MANAGE))]
 _UUID = re.compile(r"[0-9a-f]{32}")
+
+
+def _keila_default_base_url(request: Request) -> str:
+    return str(getattr(request.app.state, constants.PACKAGE).settings.keila_default_base_url)
+
+
+async def _require_records_view_if_needed(list_type_key: str, request: Request) -> None:
+    if list_type_key != constants.KEILA_LIST_KEY:
+        await RequiresPermission(constants.PERM_RECORDS_VIEW)(request)
+
+
+def _check_id(list_type_key: str, uuid: str) -> None:
+    if list_type_key == constants.KEILA_LIST_KEY:
+        if (
+            not uuid
+            or len(uuid) > constants.MAX_KEILA_ID_LEN
+            or "/" in uuid
+            or "\\" in uuid
+            or any(ord(ch) < 32 or 127 <= ord(ch) < 160 for ch in uuid)
+        ):
+            raise NotFound()
+        return
+    if not _UUID.fullmatch(uuid):
+        raise NotFound()
 
 
 @router.post(
@@ -63,6 +78,7 @@ async def search(
     tenant: str = Depends(bind_admin),
     db: AsyncSession = Depends(get_db),
 ) -> SubscriberPageOut:
+    await _require_records_view_if_needed(list_type_key, request)
     data = parse_payload(SubscriberSearchIn, payload, error=InvalidQuery)
     result = await browsing.browse(
         db,
@@ -75,12 +91,17 @@ async def search(
         segment_id=data.segment,
         offset=data.offset,
         limit=data.limit,
+        keila_segment_id=data.keila_segment,
+        default_base_url=_keila_default_base_url(request),
+    )
+    records_url = (
+        "" if list_type_key == constants.KEILA_LIST_KEY else subscriber_admin_url(list_type_key)
     )
     return SubscriberPageOut(
         items=[SubscriberOut.of(r) for r in result.rows],
         total=result.total,
         counts=result.counts,
-        records_url=subscriber_admin_url(list_type_key),
+        records_url=records_url,
     )
 
 
@@ -96,14 +117,15 @@ async def subscriber(
     tenant: str = Depends(bind_admin),
     db: AsyncSession = Depends(get_db),
 ) -> SubscriberDetailOut:
-    if not _UUID.fullmatch(uuid):
-        raise NotFound()
+    await _require_records_view_if_needed(list_type_key, request)
+    _check_id(list_type_key, uuid)
     found = await browsing.detail(
         db,
         tenant_id=tenant,
         list_type_key=list_type_key,
         uuid=uuid,
         roles=caller_roles(request),
+        default_base_url=_keila_default_base_url(request),
     )
     return SubscriberDetailOut.of(found)
 
@@ -121,9 +143,9 @@ async def tag_subscriber(
     tenant: str = Depends(bind_admin),
     db: AsyncSession = Depends(get_db),
 ) -> SubscriberOut:
+    await _require_records_view_if_needed(list_type_key, request)
     data = parse_payload(SubscriberTagsIn, payload, error=InvalidQuery)
-    if not _UUID.fullmatch(uuid):
-        raise NotFound()
+    _check_id(list_type_key, uuid)
     hit = await actions.set_subscriber_tags(
         request.app,
         db,
@@ -150,9 +172,9 @@ async def unsubscribe_subscriber(
     tenant: str = Depends(bind_admin),
     db: AsyncSession = Depends(get_db),
 ) -> SubscriberOut:
+    await _require_records_view_if_needed(list_type_key, request)
     parse_payload(EmptyIn, payload, error=InvalidQuery)
-    if not _UUID.fullmatch(uuid):
-        raise NotFound()
+    _check_id(list_type_key, uuid)
     hit = await actions.unsubscribe_subscriber(
         request.app,
         db,

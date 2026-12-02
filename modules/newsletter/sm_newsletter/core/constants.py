@@ -114,7 +114,16 @@ REASON_COMPLAINT = "complaint"
 REASON_IMPORTED_CLEANED = "imported_cleaned"
 REASON_UNSUBSCRIBED = "unsubscribed"
 REASONS = (REASON_HARD_BOUNCE, REASON_COMPLAINT, REASON_IMPORTED_CLEANED, REASON_UNSUBSCRIBED)
-SOURCES = ("records_event", "reconcile", "unsubscribe_page", "send", "import", "admin")
+SOURCE_KEILA_RECONCILE = "keila_reconcile"
+SOURCES = (
+    "records_event",
+    "reconcile",
+    "unsubscribe_page",
+    "send",
+    "import",
+    "admin",
+    SOURCE_KEILA_RECONCILE,
+)
 
 # Reasons an admin may lift; a complaint is never lifted.
 LIFTABLE = (REASON_HARD_BOUNCE, REASON_IMPORTED_CLEANED, REASON_UNSUBSCRIBED)
@@ -128,6 +137,11 @@ MAX_EMAIL_LEN = 320
 MAX_FIRST_NAME_LEN = 200
 MAX_SENDER_LEN = 600  # an encoded "Name <address>" header
 MAX_AUDIENCE_LEN = 140  # ``newsletter_campaign.audience``: ``tag:<=100 chars>`` fits
+MAX_KEILA_BASE_URL = 2048
+MAX_KEILA_ID_LEN = 64
+
+KEILA_LIST_KEY = "keila"
+KEILA_SEGMENT_PREFIX = "keila_segment:"
 
 # Why a campaign is paused; ``paused_reason`` stores ``"<code>|<detail>"``,
 # clipped to ``MAX_PAUSED_REASON`` (the column's length).
@@ -135,6 +149,8 @@ MAX_PAUSED_REASON = 1000
 PAUSE_MANUAL = "manual"
 PAUSE_SMTP_REJECTED = "smtp_rejected"
 PAUSE_SMTP_AUTH = "smtp_auth"
+PAUSE_KEILA_AUTH = "keila_auth"
+PAUSE_KEILA_UNAVAILABLE = "keila_unavailable"
 PAUSE_LIST_UNAVAILABLE = "list_unavailable"
 PAUSE_HTTPS_REQUIRED = "https_required"
 """The snapshot's bases are not both ``https://`` and the transport is ``smtp``."""
@@ -145,6 +161,8 @@ PAUSE_CODES = (
     PAUSE_MANUAL,
     PAUSE_SMTP_REJECTED,
     PAUSE_SMTP_AUTH,
+    PAUSE_KEILA_AUTH,
+    PAUSE_KEILA_UNAVAILABLE,
     PAUSE_LIST_UNAVAILABLE,
     PAUSE_HTTPS_REQUIRED,
     PAUSE_AUDIENCE_UNAVAILABLE,

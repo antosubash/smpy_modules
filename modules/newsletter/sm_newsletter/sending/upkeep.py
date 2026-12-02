@@ -187,16 +187,32 @@ async def finish_done(factory: SessionFactory, *, now: datetime) -> int:
 
 
 async def pause_all_sending(
-    factory: SessionFactory, *, code: str, detail: str, now: datetime
+    factory: SessionFactory,
+    *,
+    code: str,
+    detail: str,
+    now: datetime,
+    exclude_keila: bool = False,
 ) -> int:
     """Pause every tenant's ``sending`` campaigns with ``code``; how many moved."""
-    return await _pause(factory, await sending_campaigns(factory), code, detail, now)
+    if not exclude_keila:
+        return await _pause(factory, await sending_campaigns(factory), code, detail, now)
+    stmt = (
+        select(_CAMPAIGN.c.tenant_id, _CAMPAIGN.c.id)
+        .where(
+            _CAMPAIGN.c.status == SENDING,
+            _CAMPAIGN.c.list_type_key != constants.KEILA_LIST_KEY,
+        )
+        .order_by(_CAMPAIGN.c.started_at, _CAMPAIGN.c.id)
+    )
+    return await _pause(factory, await tenant_pairs(factory, stmt), code, detail, now)
 
 
-async def pause_insecure(factory: SessionFactory, *, now: datetime) -> int:
+async def pause_insecure(
+    factory: SessionFactory, *, now: datetime, keila_only: bool = False
+) -> int:
     """Pause (``https_required``) every tenant's ``sending`` campaigns whose
-    snapshot is not ``https://`` on both bases; how many moved. Only for the
-    ``smtp`` transport: the caller decides."""
+    snapshot is not ``https://`` on both bases; how many moved."""
     insecure = [
         ~func.lower(_RENDER.c[column]).startswith("https://")
         for column in ("content_base", "public_base")
@@ -211,6 +227,8 @@ async def pause_insecure(factory: SessionFactory, *, now: datetime) -> int:
         .where(_CAMPAIGN.c.status == SENDING, or_(*insecure))
         .order_by(_CAMPAIGN.c.id)
     )
+    if keila_only:
+        stmt = stmt.where(_CAMPAIGN.c.list_type_key == constants.KEILA_LIST_KEY)
     pairs = await tenant_pairs(factory, stmt)
     return await _pause(factory, pairs, constants.PAUSE_HTTPS_REQUIRED, "", now)
 

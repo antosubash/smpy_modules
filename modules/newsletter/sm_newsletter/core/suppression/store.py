@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -86,6 +87,8 @@ async def suppress_many(
     refresh: bool = True,
     keep_source: bool = False,
     now: datetime | None = None,
+    keila_contact_id: str | None = None,
+    keila_synced_at: datetime | None = None,
 ) -> int:
     """Suppress every address in ``emails``; returns how many rows were *inserted*.
 
@@ -105,9 +108,19 @@ async def suppress_many(
     tenant = _tenant(tenant_id)
     _check_row(reason, source, list_type_key)
     at = clock.utcnow() if now is None else _aware(now, "now")
+    synced_at = None if keila_synced_at is None else _aware(keila_synced_at, "keila_synced_at")
     hashes = sorted(set(_hashes(emails).values()))
     if not hashes:
         return 0
+    extra: dict[str, Any] = {}
+    follow_cols: list[str] = [] if keep_source else ["source"]
+    if keila_contact_id is not None:
+        extra["keila_contact_id"] = keila_contact_id
+        extra["keila_synced_at"] = synced_at
+        follow_cols.extend(["keila_contact_id", "keila_synced_at"])
+    elif synced_at is not None:
+        extra["keila_synced_at"] = synced_at
+        follow_cols.append("keila_synced_at")
     rows = [
         {
             "tenant_id": tenant,
@@ -116,6 +129,7 @@ async def suppress_many(
             "list_type_key": list_type_key,
             "source": source,
             "created_at": at,
+            **extra,
         }
         for h in hashes
     ]
@@ -128,7 +142,7 @@ async def suppress_many(
             rows,
             conflict=_CONFLICT,
             time_column="created_at",
-            follow=() if keep_source else ("source",),
+            follow=tuple(follow_cols),
         )
 
 
@@ -143,6 +157,8 @@ async def suppress(
     refresh: bool = True,
     keep_source: bool = False,
     now: datetime | None = None,
+    keila_contact_id: str | None = None,
+    keila_synced_at: datetime | None = None,
 ) -> bool:
     """Suppress one address; ``True`` if this call inserted its row."""
     count = await suppress_many(
@@ -155,6 +171,8 @@ async def suppress(
         refresh=refresh,
         keep_source=keep_source,
         now=now,
+        keila_contact_id=keila_contact_id,
+        keila_synced_at=keila_synced_at,
     )
     return count == 1
 

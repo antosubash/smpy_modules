@@ -140,7 +140,11 @@
     "save": "Speichern",
     "cancel": "Abbrechen",
     "saving": "Wird gespeichert…",
-    "max_rules": "Höchstens 10 Regeln."
+    "max_rules": "Höchstens 10 Regeln.",
+    "keila_notice": "Segmente werden in Keila verwaltet. Erstellen oder bearbeiten Sie Segmente direkt in Ihrem Keila-Dashboard.",
+    "keila_empty": "Keine Segmente in Keila gefunden.",
+    "keila_id": "Segment-ID",
+    "keila_loading": "Keila-Segmente werden geladen…"
   },
   "subscribers": {
     "title": "Abonnenten",
@@ -186,7 +190,9 @@
       "description": "{email} erhält von keiner Liste mehr Newsletter. Der Widerspruch wird vermerkt; nur eine Aufhebung durch eine Administratorin oder einen Administrator oder eine bestätigte Double-Opt-in-Anmeldung hebt ihn auf.",
       "confirm": "Abmelden",
       "keep": "Behalten"
-    }
+    },
+    "keila_notice_title": "Abonnenten werden in Keila verwaltet",
+    "keila_notice_description": "Die Keila-Integration ist für diese Organisation aktiv. Sehen und verwalten Sie Kontakte direkt in Ihrem Keila-Dashboard."
   },
   "suppressions": {
     "title": "Sperrliste",
@@ -217,7 +223,8 @@
       "unsubscribe_page": "Abmeldeseite",
       "send": "Versand",
       "import": "Import",
-      "admin": "Admin"
+      "admin": "Admin",
+      "keila_reconcile": "Keila-Abgleich"
     },
     "lift": {
       "action": "Aufheben",
@@ -295,7 +302,47 @@
     "saved_notice": "Einstellungen gespeichert.",
     "password_saved_notice": "Passwort gespeichert.",
     "save": "Einstellungen speichern",
-    "saving": "Einstellungen werden gespeichert"
+    "saving": "Einstellungen werden gespeichert",
+    "keila": {
+      "title": "Keila-Integration",
+      "description": "Verbinden Sie eine Keila-Instanz, um Abonnenten, Segmente und den Kampagnenversand in Keila zu verwalten.",
+      "loading": "Keila-Einstellungen werden geladen",
+      "default_base_url": "Systemweite Standard-Keila-URL",
+      "default_base_url_hint": "Wird verwendet, wenn eine Organisation keine eigene Keila-URL festlegt.",
+      "default_base_url_placeholder": "https://keila.example.org",
+      "save_default_url": "Standard-URL speichern",
+      "saving_default_url": "Standard-URL wird gespeichert",
+      "default_url_saved_notice": "Systemweite Standard-Keila-URL gespeichert.",
+      "enabled": "Keila-Integration aktivieren",
+      "base_url": "Abweichende Keila-URL",
+      "base_url_placeholder": "Systemstandard übernehmen ({url})",
+      "base_url_placeholder_empty": "https://keila.example.org",
+      "base_url_hint": "Leer lassen, um die systemweite Standard-URL zu verwenden.",
+      "url_change_clears_api_key": "Wenn Sie die Keila-URL ändern, wird der gespeicherte API-Schlüssel entfernt. Geben Sie ihn danach erneut ein.",
+      "api_key": {
+        "label": "API-Schlüssel",
+        "saved": "Ein API-Schlüssel ist gespeichert.",
+        "not_saved": "Kein API-Schlüssel gespeichert.",
+        "placeholder": "Neuen API-Schlüssel eingeben",
+        "save": "API-Schlüssel speichern",
+        "saving": "API-Schlüssel wird gespeichert",
+        "replace_hint": "Der API-Schlüssel ist nur beschreibbar. Ein neuer ersetzt den gespeicherten.",
+        "saved_notice": "API-Schlüssel gespeichert."
+      },
+      "test": {
+        "button": "Verbindung testen",
+        "testing": "Verbindung wird getestet",
+        "success_one": "Mit Keila verbunden ({count} Absender gefunden).",
+        "success_other": "Mit Keila verbunden ({count} Absender gefunden)."
+      },
+      "sender_id": "Absender",
+      "sender_placeholder": "Absender wählen",
+      "sender_none": "Keine Absender verfügbar. Speichern Sie zuerst einen API-Schlüssel und testen Sie die Verbindung.",
+      "save": "Keila-Einstellungen speichern",
+      "saving": "Keila-Einstellungen werden gespeichert",
+      "saved_notice": "Keila-Einstellungen gespeichert.",
+      "api_key_cleared_notice": "Keila-Einstellungen gespeichert. Der gespeicherte API-Schlüssel wurde entfernt, weil sich die URL geändert hat. Geben Sie ihn erneut ein."
+    }
   },
   "editor": {
     "fallback_title": "Kampagne",
@@ -369,7 +416,12 @@
     "no_tags": "Diese Liste hat noch keine Tags.",
     "no_segments": "Diese Liste hat noch keine Segmente.",
     "segment_missing": "Das gespeicherte Segment existiert nicht mehr. Wählen Sie vor dem Versand eine andere Zielgruppe.",
-    "tag_missing": "Das gespeicherte Tag ist in dieser Liste nicht mehr verfügbar. Wählen Sie vor dem Versand eine andere Zielgruppe."
+    "tag_missing": "Das gespeicherte Tag ist in dieser Liste nicht mehr verfügbar. Wählen Sie vor dem Versand eine andere Zielgruppe.",
+    "keila_all": "Alle aktiven Keila-Kontakte",
+    "keila_segment": "Ein Keila-Segment",
+    "keila_segment_label": "Keila-Segment",
+    "keila_no_segments": "Keine Keila-Segmente verfügbar.",
+    "keila_segment_missing": "Das gespeicherte Keila-Segment existiert nicht mehr. Wählen Sie vor dem Versand eine andere Zielgruppe."
   },
   "blocks": {
     "categories": {
@@ -490,7 +542,11 @@
     "import_no_rows": "Der Import enthält keine Zeilen zum Übernehmen.",
     "import_running": "Ein Import läuft bereits.",
     "list_exists": "Eine Liste mit diesem Schlüssel gibt es bereits.",
-    "invalid_list_key": "Der Listenschlüssel ist ungültig."
+    "invalid_list_key": "Der Listenschlüssel ist ungültig.",
+    "invalid_keila_config": "Die Keila-Konfiguration ist ungültig.",
+    "keila_not_configured": "Keila ist noch nicht konfiguriert. Speichern Sie zuerst eine Keila-URL und einen API-Schlüssel.",
+    "keila_auth_failed": "Keila hat den API-Schlüssel abgelehnt. Prüfen Sie den Schlüssel und versuchen Sie es erneut.",
+    "keila_unavailable": "Keila konnte nicht erreicht werden. Prüfen Sie die URL und versuchen Sie es erneut."
   },
   "errors_field": {
     "subject_required": "Geben Sie vor dem Senden einen Betreff ein.",
@@ -596,7 +652,9 @@
       "smtp_auth": "Der Mailserver hat die Anmeldung verweigert",
       "list_unavailable": "Die Newsletter-Liste ist nicht verfügbar",
       "https_required": "Echte E-Mails brauchen https, aber diese Kampagne wurde mit einer http-Adresse erstellt",
-      "audience_unavailable": "Die Zielgruppe ist nicht mehr verfügbar"
+      "audience_unavailable": "Die Zielgruppe ist nicht mehr verfügbar",
+      "keila_auth": "Keila hat den API-Schlüssel abgelehnt",
+      "keila_unavailable": "Keila ist nicht konfiguriert oder nicht erreichbar"
     }
   },
   "report": {
@@ -739,6 +797,8 @@
       "keep": "Behalten",
       "confirm": "Ja, verwerfen"
     },
-    "status_label": "Status"
+    "status_label": "Status",
+    "keila_notice_title": "Abonnenten werden in Keila verwaltet",
+    "keila_notice_description": "Die Keila-Integration ist für diese Organisation aktiv. Importieren und verwalten Sie Kontakte direkt in Ihrem Keila-Dashboard."
   }
 }

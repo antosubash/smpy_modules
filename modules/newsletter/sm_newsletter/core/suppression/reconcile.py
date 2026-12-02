@@ -30,6 +30,7 @@ import logging
 from collections.abc import Callable
 from datetime import datetime
 
+import httpx
 from simple_module_db import finalize_session
 from sm_records.contracts.newsletter import (
     MAX_SUBSCRIBER_BATCH,
@@ -40,6 +41,7 @@ from sm_records.contracts.newsletter import (
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_newsletter.core.constants import REASON_UNSUBSCRIBED
+from sm_newsletter.core.suppression.reconcile_keila import reconcile_keila
 from sm_newsletter.core.suppression.store import suppress_many
 from sm_newsletter.core.tenancy import tenant_scope
 
@@ -53,7 +55,13 @@ PAGE_SIZE = MAX_SUBSCRIBER_BATCH
 SessionFactory = Callable[[], AsyncSession]
 
 
-async def reconcile_async(session_factory: SessionFactory, *, now: datetime) -> dict[str, int]:
+async def reconcile_async(
+    session_factory: SessionFactory,
+    *,
+    now: datetime,
+    default_base_url: str | None = None,
+    http_transport: httpx.AsyncBaseTransport | None = None,
+) -> dict[str, int]:
     """One pass over every tenant's lists; ``{"lists", "suppressed", "failed"}``.
 
     ``now`` is the ``created_at`` of the rows this pass inserts. A platform
@@ -93,6 +101,14 @@ async def reconcile_async(session_factory: SessionFactory, *, now: datetime) -> 
                         exc_info=True,
                     )
                     failed += 1
+    keila = await reconcile_keila(
+        session_factory,
+        now=now,
+        default_base_url=default_base_url,
+        http_transport=http_transport,
+    )
+    inserted += keila["suppressed"]
+    failed += keila["failed"]
     return {"lists": lists, "suppressed": inserted, "failed": failed}
 
 

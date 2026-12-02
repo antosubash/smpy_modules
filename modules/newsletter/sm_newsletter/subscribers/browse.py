@@ -27,10 +27,11 @@ from sm_newsletter.campaigns.access import Roles, require_list
 from sm_newsletter.campaigns.audience import audience_filters
 from sm_newsletter.core import constants
 from sm_newsletter.core.errors import NotFound
-from sm_newsletter.core.errors_audience import InvalidSegment
+from sm_newsletter.core.errors_audience import InvalidQuery, InvalidSegment
 from sm_newsletter.core.suppression import normalise_email, suppressed
 from sm_newsletter.segments.rules import MAX_TERMS
 from sm_newsletter.subscribers.engagement import Engagement, engagement
+from sm_newsletter.subscribers.keila import keila_browse, keila_get_hit
 from sm_newsletter.subscribers.lift import subscriber_on_list
 from sm_newsletter.subscribers.suppressions import SuppressionRow, lift_block, rows_for_email
 
@@ -131,38 +132,55 @@ async def browse(
     segment_id: int | None,
     offset: int,
     limit: int,
+    keila_segment_id: str | None = None,
+    default_base_url: str = "",
 ) -> BrowseResult:
     await require_list(session, tenant_id=tenant_id, list_type_key=list_type_key, roles=roles)
-    filters = await _filters(
-        session,
-        tenant_id=tenant_id,
-        list_type_key=list_type_key,
-        tag=tag,
-        segment_id=segment_id,
-        roles=roles,
-    )
-    try:
-        page = await browse_subscribers(
+    if list_type_key == constants.KEILA_LIST_KEY:
+        if tag is not None or segment_id is not None:
+            raise InvalidQuery("tag and segment are not supported on Keila lists")
+        hits, total, counts = await keila_browse(
             session,
             tenant_id=tenant_id,
-            type_key=list_type_key,
-            filters=filters,
-            status=status,  # type: ignore[arg-type]
-            search=q,
+            status=status,
+            q=q,
+            keila_segment_id=keila_segment_id,
             offset=offset,
             limit=limit,
+            default_base_url=default_base_url,
         )
-        counts = await subscriber_status_counts(
-            session, tenant_id=tenant_id, type_key=list_type_key, filters=filters, search=q
+    else:
+        if status == "bounced" or keila_segment_id is not None:
+            raise InvalidQuery("status or keila_segment: invalid value")
+        filters = await _filters(
+            session,
+            tenant_id=tenant_id,
+            list_type_key=list_type_key,
+            tag=tag,
+            segment_id=segment_id,
+            roles=roles,
         )
-    except SubscriberFilterError:
-        raise InvalidSegment("filter: refused") from None
+        try:
+            page = await browse_subscribers(
+                session,
+                tenant_id=tenant_id,
+                type_key=list_type_key,
+                filters=filters,
+                status=status,  # type: ignore[arg-type]
+                search=q,
+                offset=offset,
+                limit=limit,
+            )
+            counts = await subscriber_status_counts(
+                session, tenant_id=tenant_id, type_key=list_type_key, filters=filters, search=q
+            )
+        except SubscriberFilterError:
+            raise InvalidSegment("filter: refused") from None
+        hits, total = page.items, page.total
     # Tenant-wide on purpose (TL1): a boolean only, no row detail; see subscribers/suppressions.py.
-    stopped = await stopped_among(
-        session, tenant_id=tenant_id, emails=[h.email for h in page.items]
-    )
-    rows = [SubscriberRow(hit=h, suppressed=is_stopped(h.email, stopped)) for h in page.items]
-    return BrowseResult(rows=rows, total=page.total, counts=counts)
+    stopped = await stopped_among(session, tenant_id=tenant_id, emails=[h.email for h in hits])
+    rows = [SubscriberRow(hit=h, suppressed=is_stopped(h.email, stopped)) for h in hits]
+    return BrowseResult(rows=rows, total=total, counts=counts)
 
 
 async def _confirmed_at(
@@ -174,6 +192,8 @@ async def _confirmed_at(
         return None
     if row.list_type_key == key:
         found = hit if hit.status == "confirmed" and not hit.trashed else None
+    elif row.list_type_key == constants.KEILA_LIST_KEY:
+        found = None
     else:
         found = await subscriber_on_list(
             session, tenant_id=tenant_id, list_type_key=row.list_type_key, email=hit.email
@@ -182,15 +202,28 @@ async def _confirmed_at(
 
 
 async def detail(
-    session: AsyncSession, *, tenant_id: str, list_type_key: str, uuid: str, roles: Roles
+    session: AsyncSession,
+    *,
+    tenant_id: str,
+    list_type_key: str,
+    uuid: str,
+    roles: Roles,
+    default_base_url: str = "",
 ) -> SubscriberDetail:
     await require_list(session, tenant_id=tenant_id, list_type_key=list_type_key, roles=roles)
-    found = await subscribers_by_uuid(
-        session, tenant_id=tenant_id, type_key=list_type_key, uuids=[uuid]
-    )
-    hit = found.get(uuid)
-    if hit is None:
-        raise NotFound()
+    if list_type_key == constants.KEILA_LIST_KEY:
+        hit = await keila_get_hit(
+            session, tenant_id=tenant_id, contact_id=uuid, default_base_url=default_base_url
+        )
+        records_url = ""
+    else:
+        found = await subscribers_by_uuid(
+            session, tenant_id=tenant_id, type_key=list_type_key, uuids=[uuid]
+        )
+        hit = found.get(uuid)
+        if hit is None:
+            raise NotFound()
+        records_url = subscriber_admin_url(list_type_key, uuid)
     rows = await rows_for_email(session, tenant_id=tenant_id, roles=roles, email=hit.email)
     suppressions = []
     for row in rows:
@@ -203,5 +236,5 @@ async def detail(
         suppressed=is_stopped(
             hit.email, await stopped_among(session, tenant_id=tenant_id, emails=[hit.email])
         ),
-        records_url=subscriber_admin_url(list_type_key, uuid),
+        records_url=records_url,
     )

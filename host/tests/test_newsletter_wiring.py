@@ -20,6 +20,7 @@ NEWSLETTER_TABLES = {
     "newsletter_dispatch_lock",
     "newsletter_import",
     "newsletter_import_row",
+    "newsletter_keila_config",
 }
 
 
