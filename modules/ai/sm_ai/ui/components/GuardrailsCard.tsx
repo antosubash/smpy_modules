@@ -49,6 +49,13 @@ const FIELDS: GuardrailField[] = [
     hintKey: keys.ai.guardrails.retention_days_hint,
   },
   {
+    key: 'usage_retention_days',
+    id: 'ai-guardrail-usage-retention-days',
+    min: 0,
+    labelKey: keys.ai.guardrails.usage_retention_days,
+    hintKey: keys.ai.guardrails.usage_retention_days_hint,
+  },
+  {
     key: 'max_attachment_bytes',
     id: 'ai-guardrail-max-attachment-bytes',
     min: 1,

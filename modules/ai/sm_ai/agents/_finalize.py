@@ -4,13 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping
 from typing import Any
 
 from pydantic_ai import CancellationToken, DeferredToolRequests
 
 from sm_ai.agents._runtime_helpers import extract_pending_approvals, serialize_pending_approval
-from sm_ai.agents.types import AiRequestContext, AiRunResult, ThreadStoreProtocol
+from sm_ai.agents.types import (
+    AiRequestContext,
+    AiRunResult,
+    CustomEventEmitter,
+    ThreadStoreProtocol,
+)
 
 
 async def finalize_context_session(session: Any) -> None:
@@ -51,6 +56,63 @@ async def unwind_claim(
         await store.finish_run(thread_id)
 
 
+async def stop_watcher(watcher: asyncio.Task[None] | None) -> None:
+    """Cancel and await a store-cancellation watcher task."""
+    if watcher is not None:
+        watcher.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await watcher
+
+
+async def iter_stream_with_custom_events(
+    stream: AsyncIterator[Any],
+    emitter: CustomEventEmitter,
+) -> AsyncIterator[tuple[str, Any]]:
+    """Yield ``("custom", (name, value))`` and ``("event", event)`` concurrently."""
+    stream_iter = stream.__aiter__()
+
+    async def _next_event() -> Any:
+        return await stream_iter.__anext__()
+
+    next_event: asyncio.Task[Any] | None = None
+    next_custom: asyncio.Task[tuple[str, Any]] | None = None
+    try:
+        while True:
+            if next_event is None:
+                next_event = asyncio.create_task(_next_event())
+            if next_custom is None:
+                next_custom = asyncio.create_task(emitter.get())
+            done, _ = await asyncio.wait(
+                {next_event, next_custom},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if next_custom in done:
+                item = next_custom.result()
+                next_custom = None
+                yield ("custom", item)
+                for extra in emitter.drain_nowait():
+                    yield ("custom", extra)
+            if next_event in done:
+                try:
+                    event = next_event.result()
+                except StopAsyncIteration:
+                    next_event = None
+                    break
+                next_event = None
+                yield ("event", event)
+        for extra in emitter.drain_nowait():
+            yield ("custom", extra)
+    finally:
+        for task in (next_event, next_custom):
+            if task is not None and not task.done():
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, StopAsyncIteration):
+                    await task
+        aclose: Any = getattr(stream_iter, "aclose", None)
+        if aclose is not None:
+            await aclose()
+
+
 async def watch_store_cancellation(
     store: ThreadStoreProtocol,
     thread_id: str,
@@ -76,6 +138,7 @@ async def finalize_store(
     run_result: Any,
     prior_turn_requests: int = 0,
     prior_turn_tokens: int = 0,
+    model_fallback: str = "",
 ) -> AiRunResult:
     await finalize_context_session(context.session)
     raw_usage = getattr(run_result, "usage", None)
@@ -87,7 +150,10 @@ async def finalize_store(
     all_msgs = list(run_result.all_messages())
     response = getattr(run_result, "response", None)
     model_name = str(
-        getattr(response, "model_name", None) or getattr(run_result, "model_name", None) or ""
+        getattr(response, "model_name", None)
+        or getattr(run_result, "model_name", None)
+        or model_fallback
+        or ""
     )
 
     if store is not None and thread_id is not None and new_msgs:

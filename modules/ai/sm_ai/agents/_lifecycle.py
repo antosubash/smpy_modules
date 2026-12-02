@@ -15,6 +15,12 @@ from sm_ai.agents._finalize import (
     finalize_store as finalize_store,
 )
 from sm_ai.agents._finalize import (
+    iter_stream_with_custom_events as iter_stream_with_custom_events,
+)
+from sm_ai.agents._finalize import (
+    stop_watcher as stop_watcher,
+)
+from sm_ai.agents._finalize import (
     unwind_claim as unwind_claim,
 )
 from sm_ai.agents._finalize import (
@@ -64,6 +70,8 @@ class PreparedRun:
     prior_turn_requests: int = 0
     prior_turn_tokens: int = 0
     pending_approval: Mapping[str, Any] | None = None
+    agent_id: str = ""
+    tier: ModelTier = "chat"
 
 
 async def _build_deps[DepsT](
@@ -225,4 +233,8 @@ async def prepare_execution[DepsT](
         prior_turn_requests=prior_requests,
         prior_turn_tokens=prior_tokens,
         pending_approval=saved_pending if resume is not None else None,
+        agent_id=(
+            definition.id if definition is not None else str(getattr(agent, "name", None) or "")
+        ),
+        tier=effective_tier,
     )

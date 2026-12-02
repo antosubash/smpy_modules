@@ -30,6 +30,7 @@ def test_package_root_contains_only_discovery_paths():
         "streaming",
         "threads",
         "ui",
+        "usage",
         "web",
     }
 

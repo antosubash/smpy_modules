@@ -331,3 +331,37 @@ All agent and thread routes require an authenticated user, tenant binding
 | `DELETE /api/ai/threads/{thread_id}` | Hard-delete the thread and cascade `ai_messages`. |
 | `POST /api/ai/threads/{thread_id}/messages` | Stream a new user turn or verified HITL approval resume as TanStack AI SSE (`text/event-stream`). Accepts both `@tanstack/ai-react` `useChat` payloads (discarding prior client messages) and minimal `{ content, attachments, request_metadata }` / `{ resume }` bodies. |
 | `POST /api/ai/threads/{thread_id}/cancel` | Set `cancel_requested_at` on the thread row and signal any local in-process `CancellationToken`. |
+
+### `GET /api/ai/usage?days=30`
+
+Requires `ai.manage` and tenant binding (`sm_ai.core.tenancy.bind_admin`).
+Returns aggregated usage statistics from `ai_usage_events` over the trailing
+`days` window (`1..365`, default `30`), without ever exposing prompt or reply
+text.
+
+```json
+{
+  "days": 30,
+  "calls": 42,
+  "input_tokens": 18400,
+  "output_tokens": 6200,
+  "error_calls": 2,
+  "avg_latency_ms": 640,
+  "by_source": [
+    {"source": "agent:assistant", "calls": 30, "input_tokens": 14000, "output_tokens": 5000, "error_calls": 1, "avg_latency_ms": 710}
+  ],
+  "by_model": [
+    {"model_name": "claude-opus-5", "tier": "chat", "calls": 42, "input_tokens": 18400, "output_tokens": 6200, "error_calls": 2, "avg_latency_ms": 640}
+  ],
+  "by_tenant": [
+    {"tenant_id": "default", "calls": 42, "input_tokens": 18400, "output_tokens": 6200, "error_calls": 2, "avg_latency_ms": 640}
+  ],
+  "by_day": [
+    {"day": "2026-12-02", "calls": 12, "input_tokens": 5100, "output_tokens": 1800, "error_calls": 0, "avg_latency_ms": 590}
+  ]
+}
+```
+
+Events are retained for `AiSettings.usage_retention_days` (default `90`; `0`
+keeps indefinitely) and purged by the periodic retention task alongside idle
+threads.

@@ -71,6 +71,8 @@
     "timeout_seconds_hint": "Bricht einen Durchlauf ab, wenn er länger als angegeben dauert.",
     "retention_days": "Aufbewahrung von Threads (Tage)",
     "retention_days_hint": "Inaktive Threads, die älter als angegeben sind, werden gelöscht. 0 behält sie dauerhaft.",
+    "usage_retention_days": "Aufbewahrung des Nutzungsprotokolls (Tage)",
+    "usage_retention_days_hint": "Nutzungsereignisse, die älter als angegeben sind, werden gelöscht. 0 behält sie dauerhaft.",
     "max_attachment_bytes": "Max. Anhangsgröße (Bytes)",
     "max_attachment_bytes_hint": "Obergrenze pro direkt hochgeladenem Bildanhang.",
     "max_attachments_per_turn": "Max. Anhänge pro Durchlauf",
@@ -115,6 +117,37 @@
     "invalid_output": "Das KI-Modell hat eine unerwartete Antwort geliefert. Bitte versuchen Sie es erneut.",
     "ai_error": "Die KI-Anfrage konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.",
     "dismiss": "Schließen"
+  },
+  "tabs": {
+    "settings": "Einstellungen",
+    "usage": "Nutzung"
+  },
+  "usage": {
+    "title": "KI-Nutzung",
+    "description": "Token-Verbrauch, Aufrufzahlen, Fehler und Latenz über alle Module und Agenten.",
+    "range_days": "Letzte {days} Tage",
+    "refresh": "Aktualisieren",
+    "loading": "Nutzung wird geladen …",
+    "load_failed": "Nutzungsdaten konnten nicht geladen werden",
+    "empty": "In den letzten {days} Tagen wurde keine KI-Nutzung erfasst.",
+    "kpi_calls": "Aufrufe",
+    "kpi_input_tokens": "Eingabe-Token",
+    "kpi_output_tokens": "Ausgabe-Token",
+    "kpi_errors": "Fehler",
+    "kpi_avg_latency": "Ø Latenz",
+    "by_source": "Nach Quelle",
+    "by_model": "Nach Modell",
+    "by_day": "Nach Tag",
+    "col_source": "Quelle",
+    "col_model": "Modell",
+    "col_tier": "Stufe",
+    "col_day": "Tag",
+    "col_calls": "Aufrufe",
+    "col_input_tokens": "Eingabe-Token",
+    "col_output_tokens": "Ausgabe-Token",
+    "col_errors": "Fehler",
+    "col_avg_latency": "Ø Latenz",
+    "ms_unit": "{value} ms"
   },
   "menu": {
     "ai": "KI"

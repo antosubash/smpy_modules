@@ -64,7 +64,7 @@ def _forget() -> None:
     _engine = None
 
 
-def _configured_retention_days() -> int | None:
+def _configured_retention_days(field_name: str = "thread_retention_days") -> int | None:
     from background_tasks import settings_for
 
     from sm_ai.core import constants
@@ -72,7 +72,7 @@ def _configured_retention_days() -> int | None:
 
     try:
         settings = settings_for(AiSettings, constants.PACKAGE)
-        raw = getattr(settings, "thread_retention_days", None)
+        raw = getattr(settings, field_name, None)
         return int(raw) if isinstance(raw, int) else None
     except Exception as exc:
         logger.warning("ai: stored settings unreadable (%s); using defaults", type(exc).__name__)
@@ -81,10 +81,11 @@ def _configured_retention_days() -> int | None:
 
 @shared_task(name=PURGE_EXPIRED_THREADS)
 def purge_expired_threads_task() -> dict[str, int]:
-    """Beat task: purge expired idle threads across all tenants."""
+    """Beat task: purge expired idle threads and usage events across all tenants."""
     from simple_module_db import no_tenant
 
     from sm_ai.threads.retention import purge_expired_threads_all_tenants
+    from sm_ai.usage.retention import purge_expired_usage_all_tenants
 
     try:
         asyncio.get_running_loop()
@@ -96,17 +97,30 @@ def purge_expired_threads_task() -> dict[str, int]:
         )
 
     factory = _worker_session_factory()
-    days = _configured_retention_days()
+    thread_days = _configured_retention_days("thread_retention_days")
+    usage_days = _configured_retention_days("usage_retention_days")
 
     async def _run() -> dict[str, int]:
         with no_tenant():
-            return await purge_expired_threads_all_tenants(factory, older_than_days=days)
+            thread_summary = await purge_expired_threads_all_tenants(
+                factory, older_than_days=thread_days
+            )
+            usage_summary = await purge_expired_usage_all_tenants(
+                factory, older_than_days=usage_days
+            )
+        return {
+            "tenants": thread_summary["tenants"],
+            "deleted": thread_summary["deleted"],
+            "usage_tenants": usage_summary["tenants"],
+            "usage_deleted": usage_summary["deleted"],
+        }
 
     summary = asyncio.run(_run())
     logger.info(
-        "ai.purge_expired_threads: %d tenant(s), %d deleted",
+        "ai.purge_expired_threads: %d tenant(s), %d thread(s) deleted, %d usage event(s) deleted",
         summary["tenants"],
         summary["deleted"],
+        summary["usage_deleted"],
     )
     return summary
 

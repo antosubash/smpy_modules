@@ -11,6 +11,7 @@ export type GuardrailValues = {
   agent_max_tokens: number;
   agent_request_timeout_seconds: number;
   thread_retention_days: number;
+  usage_retention_days: number;
   max_attachment_bytes: number;
   max_attachments_per_turn: number;
 };
@@ -39,6 +40,7 @@ export type AiSettingsOut = {
   agent_max_tokens: number;
   agent_request_timeout_seconds: number;
   thread_retention_days: number;
+  usage_retention_days: number;
   max_attachment_bytes: number;
   max_attachments_per_turn: number;
   allow_private_base_url: boolean;
@@ -192,7 +194,34 @@ export async function testSlot(slot: AiSlot): Promise<TestResult> {
   return postSlot('test', slot);
 }
 
+export type UsageTotals = {
+  calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  error_calls: number;
+  avg_latency_ms: number;
+};
+
+export type UsageSourceBucket = UsageTotals & { source: string };
+export type UsageModelBucket = UsageTotals & { model_name: string; tier: string };
+export type UsageTenantBucket = UsageTotals & { tenant_id: string };
+export type UsageDayBucket = UsageTotals & { day: string };
+
+export type UsageSummaryOut = UsageTotals & {
+  days: number;
+  by_source: UsageSourceBucket[];
+  by_model: UsageModelBucket[];
+  by_tenant: UsageTenantBucket[];
+  by_day: UsageDayBucket[];
+};
+
 /** The model ids the slot's *saved* endpoint serves. */
 export async function listModels(slot: AiSlot): Promise<ModelsResult> {
   return postSlot('models', slot);
+}
+
+/** Aggregated AI usage summary over the trailing ``days`` window. */
+export async function loadUsage(days = 30): Promise<UsageSummaryOut> {
+  const params = new URLSearchParams({ days: String(days) });
+  return checkedJson(await fetch(`${BASE}/usage?${params}`, { credentials: 'same-origin' }));
 }
