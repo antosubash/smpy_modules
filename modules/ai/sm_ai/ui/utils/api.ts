@@ -4,6 +4,17 @@ import { csrfHeaders, isCsrfRefusal } from './csrf';
 import { keys, translate } from './i18n';
 import { isQuotaExceeded, quotaMessage } from './quotaError';
 
+export type AiSlot = 'chat' | 'fast' | 'vision' | 'embedding';
+
+export type GuardrailValues = {
+  agent_max_requests: number;
+  agent_max_tokens: number;
+  agent_request_timeout_seconds: number;
+  thread_retention_days: number;
+  max_attachment_bytes: number;
+  max_attachments_per_turn: number;
+};
+
 export type AiSettingsOut = {
   chat_providers: string[];
   embedding_providers: string[];
@@ -11,11 +22,25 @@ export type AiSettingsOut = {
   chat_model: string;
   chat_base_url: string;
   has_chat_api_key: boolean;
+  fast_provider: string;
+  fast_model: string;
+  fast_base_url: string;
+  has_fast_api_key: boolean;
+  vision_provider: string;
+  vision_model: string;
+  vision_base_url: string;
+  has_vision_api_key: boolean;
   embedding_provider: string;
   embedding_model: string;
   embedding_base_url: string;
   has_embedding_api_key: boolean;
   embedding_dim: number;
+  agent_max_requests: number;
+  agent_max_tokens: number;
+  agent_request_timeout_seconds: number;
+  thread_retention_days: number;
+  max_attachment_bytes: number;
+  max_attachments_per_turn: number;
   allow_private_base_url: boolean;
 };
 
@@ -106,27 +131,41 @@ export async function loadSettings(): Promise<AiSettingsOut> {
   return checkedJson(await fetch(`${BASE}/settings`, { credentials: 'same-origin' }));
 }
 
+export type ExtraSettings = {
+  fast?: SlotValues;
+  vision?: SlotValues;
+  guardrails?: GuardrailValues;
+};
+
+function appendSlot(
+  payload: Record<string, unknown>,
+  prefix: 'chat' | 'fast' | 'vision' | 'embedding',
+  slot: SlotValues,
+) {
+  payload[`${prefix}_provider`] = slot.provider;
+  payload[`${prefix}_model`] = slot.model;
+  payload[`${prefix}_base_url`] = slot.base_url;
+  if (slot.api_key) payload[`${prefix}_api_key`] = slot.api_key;
+  if (slot.clear_key) payload[`clear_${prefix}_api_key`] = true;
+}
+
 export async function saveSettings(
   chat: SlotValues,
   embedding: SlotValues,
   allowPrivateBaseUrl?: boolean,
+  extra?: ExtraSettings,
 ): Promise<AiSettingsOut> {
   const payload: Record<string, unknown> = {
     // Left out (undefined is dropped from the JSON) when the viewer cannot change
     // it; otherwise sent every time: the API asks for settings.edit only on a change.
     allow_private_base_url: allowPrivateBaseUrl,
-    chat_provider: chat.provider,
-    chat_model: chat.model,
-    chat_base_url: chat.base_url,
-    embedding_provider: embedding.provider,
-    embedding_model: embedding.model,
-    embedding_base_url: embedding.base_url,
     embedding_dim: embedding.dim ?? 0,
   };
-  if (chat.api_key) payload.chat_api_key = chat.api_key;
-  if (chat.clear_key) payload.clear_chat_api_key = true;
-  if (embedding.api_key) payload.embedding_api_key = embedding.api_key;
-  if (embedding.clear_key) payload.clear_embedding_api_key = true;
+  appendSlot(payload, 'chat', chat);
+  appendSlot(payload, 'embedding', embedding);
+  if (extra?.fast) appendSlot(payload, 'fast', extra.fast);
+  if (extra?.vision) appendSlot(payload, 'vision', extra.vision);
+  if (extra?.guardrails) Object.assign(payload, extra.guardrails);
   return checkedJson(
     await fetch(`${BASE}/settings`, {
       method: 'PUT',
@@ -138,7 +177,7 @@ export async function saveSettings(
 }
 
 /** A slot action against the *saved* settings. Failure is `ok: false`, not a throw. */
-async function postSlot<T>(path: string, slot: 'chat' | 'embedding'): Promise<T> {
+async function postSlot<T>(path: string, slot: AiSlot): Promise<T> {
   return checkedJson(
     await fetch(`${BASE}/${path}`, {
       method: 'POST',
@@ -149,11 +188,11 @@ async function postSlot<T>(path: string, slot: 'chat' | 'embedding'): Promise<T>
   );
 }
 
-export async function testSlot(slot: 'chat' | 'embedding'): Promise<TestResult> {
+export async function testSlot(slot: AiSlot): Promise<TestResult> {
   return postSlot('test', slot);
 }
 
 /** The model ids the slot's *saved* endpoint serves. */
-export async function listModels(slot: 'chat' | 'embedding'): Promise<ModelsResult> {
+export async function listModels(slot: AiSlot): Promise<ModelsResult> {
   return postSlot('models', slot);
 }

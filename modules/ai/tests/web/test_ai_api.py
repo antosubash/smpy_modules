@@ -42,12 +42,24 @@ class TestGetSettings:
         assert res.status_code == 200
         body = res.json()
         assert body["has_chat_api_key"] is True
+        assert body["has_fast_api_key"] is False
+        assert body["has_vision_api_key"] is False
         assert "chat_api_key" not in body
+        assert "fast_api_key" not in body
+        assert "vision_api_key" not in body
 
     async def test_defaults_visible(self, client):
         body = (await client.get("/api/ai/settings")).json()
         assert body["chat_provider"] == constants.PROVIDER_ANTHROPIC
+        assert body["fast_provider"] == ""
+        assert body["vision_provider"] == ""
         assert body["embedding_provider"] == ""
+        assert body["agent_max_requests"] == 12
+        assert body["agent_max_tokens"] == 32_000
+        assert body["agent_request_timeout_seconds"] == 120
+        assert body["thread_retention_days"] == 90
+        assert body["max_attachment_bytes"] == 4 * 1024 * 1024
+        assert body["max_attachments_per_turn"] == 4
 
     async def test_provider_lists_served(self, client):
         # The dropdowns render from these; the frontend holds no copy.
@@ -87,6 +99,17 @@ class TestBuildChanges:
     def test_empty_update_no_changes(self):
         assert AiService.build_changes(AiSettingsUpdate()) == {}
 
+    @pytest.mark.parametrize("slot", [constants.SLOT_FAST, constants.SLOT_VISION])
+    def test_tier_keys_encrypted_and_clearable(self, monkeypatch, slot):
+        monkeypatch.setenv("SM_SECRET_KEY", SECRET)
+        key_field = f"{slot}_api_key"
+        changes = AiService.build_changes(AiSettingsUpdate(**{key_field: "sk-tier"}))
+        assert changes[key_field].startswith(crypto.ENC_V2)
+        assert crypto.decrypt_value(changes[key_field], key_field) == "sk-tier"
+
+        cleared = AiService.build_changes(AiSettingsUpdate(**{f"clear_{key_field}": True}))
+        assert cleared[key_field] == ""
+
 
 class TestPutSettings:
     async def test_put_applies_changes(self, client):
@@ -121,7 +144,7 @@ class TestSlotRequiresBaseUrl:
     """#164: openai_compatible has no default endpoint, so a blank URL is a 422
     on either slot — judged on the merged result, not only the payload."""
 
-    @pytest.mark.parametrize("slot", [constants.SLOT_CHAT, constants.SLOT_EMBEDDING])
+    @pytest.mark.parametrize("slot", list(constants.TEST_SLOTS))
     async def test_blank_url_rejected(self, client, slot):
         res = await client.put(
             "/api/ai/settings",
@@ -171,9 +194,56 @@ class TestEmbeddingDim:
             assert res.status_code == 200
 
 
+class TestGuardrailsApi:
+    async def test_valid_guardrails_accepted(self, client):
+        res = await client.put(
+            "/api/ai/settings",
+            json={
+                "agent_max_requests": 20,
+                "agent_max_tokens": 64_000,
+                "agent_request_timeout_seconds": 180,
+                "thread_retention_days": 0,
+                "max_attachment_bytes": 2 * 1024 * 1024,
+                "max_attachments_per_turn": 2,
+            },
+        )
+        assert res.status_code == 200
+        assert client.applied == [
+            {
+                "agent_max_requests": 20,
+                "agent_max_tokens": 64_000,
+                "agent_request_timeout_seconds": 180,
+                "thread_retention_days": 0,
+                "max_attachment_bytes": 2 * 1024 * 1024,
+                "max_attachments_per_turn": 2,
+            }
+        ]
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {"agent_max_requests": 0},
+            {"agent_max_tokens": 0},
+            {"agent_request_timeout_seconds": 0},
+            {"thread_retention_days": -1},
+            {"max_attachment_bytes": 0},
+            {"max_attachments_per_turn": 0},
+            {"fast_provider": "watsonx"},
+            {"vision_provider": "watsonx"},
+        ],
+    )
+    async def test_invalid_guardrails_or_tier_provider_rejected(self, client, payload):
+        res = await client.put("/api/ai/settings", json=payload)
+        assert res.status_code == 422
+        assert client.applied == []
+
+
 class TestTestEndpoint:
-    async def test_unconfigured_slot_reports_error(self, client):
-        res = await client.post("/api/ai/test", json={"slot": constants.SLOT_EMBEDDING})
+    @pytest.mark.parametrize(
+        "slot", [constants.SLOT_FAST, constants.SLOT_VISION, constants.SLOT_EMBEDDING]
+    )
+    async def test_unconfigured_slot_reports_error(self, client, slot):
+        res = await client.post("/api/ai/test", json={"slot": slot})
         assert res.status_code == 200
         body = res.json()
         assert body["ok"] is False
@@ -183,12 +253,25 @@ class TestTestEndpoint:
         from sm_ai.connections import resolve
 
         monkeypatch.setattr(
-            resolve, "build_chat_model", lambda settings, model_name=None: TestModel()
+            resolve, "build_chat_model", lambda settings, model_name=None, **kw: TestModel()
         )
         res = await client.post("/api/ai/test", json={"slot": constants.SLOT_CHAT})
         body = res.json()
         assert body["ok"] is True
         assert body["model"] == "claude-opus-5"
+
+    @pytest.mark.parametrize("slot", [constants.SLOT_FAST, constants.SLOT_VISION])
+    async def test_optional_tier_ok_with_test_model(self, client, monkeypatch, slot):
+        from sm_ai.connections import resolve
+
+        setattr(services.current_settings(), f"{slot}_model", f"{slot}-model-1")
+        monkeypatch.setattr(
+            resolve, "build_chat_model", lambda settings, model_name=None, **kw: TestModel()
+        )
+        res = await client.post("/api/ai/test", json={"slot": slot})
+        body = res.json()
+        assert body["ok"] is True
+        assert body["model"] == f"{slot}-model-1"
 
     async def test_unknown_slot_rejected(self, client):
         res = await client.post("/api/ai/test", json={"slot": "video"})

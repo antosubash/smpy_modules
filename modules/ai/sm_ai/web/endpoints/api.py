@@ -78,6 +78,18 @@ async def test_connection(data: AiTestRequest) -> AiTestResult:
                 label = settings.chat_model
                 agent = Agent(resolve.build_chat_model(settings))
                 await agent.run(constants.TEST_PROMPT)
+            elif data.slot == constants.SLOT_FAST:
+                label = settings.fast_model
+                agent = Agent(
+                    resolve.build_chat_model(settings, tier=constants.SLOT_FAST, fallback=False)
+                )
+                await agent.run(constants.TEST_PROMPT)
+            elif data.slot == constants.SLOT_VISION:
+                label = settings.vision_model
+                agent = Agent(
+                    resolve.build_chat_model(settings, tier=constants.SLOT_VISION, fallback=False)
+                )
+                await agent.run(constants.TEST_PROMPT)
             else:
                 label = settings.embedding_model
                 await resolve.build_embedder(settings).embed_query(constants.TEST_PROMPT)

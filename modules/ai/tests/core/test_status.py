@@ -20,22 +20,34 @@ def holder():
 @pytest.mark.parametrize(
     "changes,expected",
     [
-        ({}, {"chat": False, "embedding": False}),
-        ({"chat_api_key": "sk-secret"}, {"chat": True, "embedding": False}),
-        ({"chat_model": "", "chat_api_key": "sk-secret"}, {"chat": False, "embedding": False}),
-        ({"chat_api_key": "enc:v2:broken"}, {"chat": False, "embedding": False}),
+        ({}, {"chat": False, "fast": False, "vision": False, "embedding": False}),
+        (
+            {"chat_api_key": "sk-secret"},
+            {"chat": True, "fast": True, "vision": True, "embedding": False},
+        ),
+        (
+            {"chat_model": "", "chat_api_key": "sk-secret"},
+            {"chat": False, "fast": False, "vision": False, "embedding": False},
+        ),
+        (
+            {"chat_api_key": "enc:v2:broken"},
+            {"chat": False, "fast": False, "vision": False, "embedding": False},
+        ),
         (
             {"chat_provider": "openai_compatible", "chat_base_url": "https://local.example/v1"},
-            {"chat": True, "embedding": False},
+            {"chat": True, "fast": True, "vision": True, "embedding": False},
         ),
-        ({"chat_provider": "openai_compatible"}, {"chat": False, "embedding": False}),
+        (
+            {"chat_provider": "openai_compatible"},
+            {"chat": False, "fast": False, "vision": False, "embedding": False},
+        ),
         (
             {
                 "embedding_provider": "openai",
                 "embedding_model": "embed",
                 "embedding_api_key": "secret",
             },
-            {"chat": False, "embedding": True},
+            {"chat": False, "fast": False, "vision": False, "embedding": True},
         ),
         (
             {
@@ -43,7 +55,23 @@ def holder():
                 "embedding_model": "embed",
                 "embedding_api_key": "secret",
             },
-            {"chat": False, "embedding": False},
+            {"chat": False, "fast": False, "vision": False, "embedding": False},
+        ),
+        (
+            {
+                "chat_api_key": "sk-secret",
+                "fast_provider": "openai",
+                "fast_model": "gpt-4o-mini",
+            },
+            {"chat": True, "fast": False, "vision": True, "embedding": False},
+        ),
+        (
+            {
+                "fast_provider": "openai",
+                "fast_model": "gpt-4o-mini",
+                "fast_api_key": "sk-fast",
+            },
+            {"chat": False, "fast": True, "vision": False, "embedding": False},
         ),
     ],
 )
@@ -72,11 +100,11 @@ async def test_registered_props_are_signed_in_only_and_follow_hot_reload(holder,
     assert "ai" not in props
     request.state.user = SimpleNamespace(id="u")
     await merge_shared_prop_providers(app, request, props)
-    assert props["ai"] == {"chat": False, "embedding": False}
+    assert props["ai"] == {"chat": False, "fast": False, "vision": False, "embedding": False}
     holder.settings = AiSettings(chat_api_key="secret")
     fresh = {}
     await merge_shared_prop_providers(app, request, fresh)
-    assert fresh["ai"] == {"chat": True, "embedding": False}
+    assert fresh["ai"] == {"chat": True, "fast": True, "vision": True, "embedding": False}
     request.state.user = None
     public = {}
     await merge_shared_prop_providers(app, request, public)
@@ -125,7 +153,7 @@ def test_status_can_decrypt_locally_without_exposing_the_key(holder, monkeypatch
 
     monkeypatch.setenv("SM_SECRET_KEY", "test-encryption-secret")
     holder.settings = AiSettings(chat_api_key=crypto.encrypt_value("sk-secret"))
-    assert contracts.status() == {"chat": True, "embedding": False}
+    assert contracts.status() == {"chat": True, "fast": True, "vision": True, "embedding": False}
 
 
 def test_status_uses_worker_settings_without_a_web_holder(db):
@@ -133,4 +161,4 @@ def test_status_uses_worker_settings_without_a_web_holder(db):
 
     services.reset()
     put(db, "sm_ai.chat_api_key", "secret")
-    assert contracts.status() == {"chat": True, "embedding": False}
+    assert contracts.status() == {"chat": True, "fast": True, "vision": True, "embedding": False}

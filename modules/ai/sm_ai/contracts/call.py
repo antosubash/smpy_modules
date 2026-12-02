@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
 from sm_ai.contracts.errors import AiError
+from sm_ai.core.constants import SLOT_CHAT, ModelTier
 
 if TYPE_CHECKING:
     from pydantic_ai import BinaryContent
@@ -36,6 +37,7 @@ async def call[Output](
     *,
     images: Sequence[BinaryContent] = (),
     temperature: float | None = None,
+    tier: ModelTier = SLOT_CHAT,
     model: Model | None = None,
     tenant_id: str | None = None,
     idempotency_key: str | None = None,
@@ -68,6 +70,8 @@ async def call[Output](
     from pydantic_ai.usage import UsageLimits
 
     from sm_ai import contracts
+    from sm_ai.connections import resolve
+    from sm_ai.core import services
 
     in_request = request_charge is not _NOT_CHARGED
     if in_request:
@@ -78,7 +82,12 @@ async def call[Output](
     elif not tenant_id or not idempotency_key or not source:
         raise ValueError("worker calls require tenant_id, idempotency_key and source")
     try:
-        model = model if model is not None else contracts.resolve_model(max_retries=0)
+        if model is None:
+            model = (
+                contracts.resolve_model(max_retries=0)
+                if tier == SLOT_CHAT
+                else resolve.build_chat_model(services.current_settings(), tier=tier, max_retries=0)
+            )
     except AiError as exc:
         raise AiCallError("ai_not_configured") from exc
     if not in_request:

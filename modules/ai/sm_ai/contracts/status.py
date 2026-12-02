@@ -9,16 +9,20 @@ from sm_ai.contracts.errors import AiError
 
 class AiStatus(TypedDict):
     chat: bool
+    fast: bool
+    vision: bool
     embedding: bool
 
 
 def status() -> AiStatus:
     """Whether each slot has usable local connection settings.
 
+    ``fast`` and ``vision`` report effective availability, including automatic
+    fallback to ``chat`` when neither their provider nor model is set.
     This is a UI hint, not a connectivity, model-support or quota probe. Host
     settings hot reload and the worker settings cache apply as for resolution.
     """
-    from sm_ai.connections.resolve import slot_inputs
+    from sm_ai.connections.resolve import effective_chat_slot, slot_inputs
     from sm_ai.core import constants, services
     from sm_ai.core.url_safety import (
         UnsafeURLError,
@@ -45,7 +49,16 @@ def status() -> AiStatus:
             return False
         return True
 
+    chat = configured(constants.SLOT_CHAT, constants.CHAT_PROVIDERS)
+    fast_slot = effective_chat_slot(settings, constants.SLOT_FAST)
+    vision_slot = effective_chat_slot(settings, constants.SLOT_VISION)
     return {
-        "chat": configured(constants.SLOT_CHAT, constants.CHAT_PROVIDERS),
+        "chat": chat,
+        "fast": chat
+        if fast_slot == constants.SLOT_CHAT
+        else configured(fast_slot, constants.CHAT_PROVIDERS),
+        "vision": chat
+        if vision_slot == constants.SLOT_CHAT
+        else configured(vision_slot, constants.CHAT_PROVIDERS),
         "embedding": configured(constants.SLOT_EMBEDDING, constants.EMBEDDING_PROVIDERS),
     }

@@ -22,7 +22,7 @@ from types import ModuleType
 from typing import Final
 
 TARGETS: Final[dict[str, tuple[str, ...]]] = {
-    "sm_ai": ("chat_api_key", "embedding_api_key"),
+    "sm_ai": ("chat_api_key", "fast_api_key", "vision_api_key", "embedding_api_key"),
     "sm_billing": ("stripe_secret_key", "stripe_webhook_secret"),
     "sm_newsletter": ("smtp_password",),
     "sm_records": ("public_submissions_captcha_secret",),

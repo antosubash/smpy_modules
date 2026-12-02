@@ -71,6 +71,46 @@ class TestChatProviders:
         assert model.model_name == "claude-haiku-4-5"
 
 
+class TestOptionalTiers:
+    @pytest.mark.parametrize("tier", [constants.SLOT_FAST, constants.SLOT_VISION])
+    def test_unconfigured_tier_falls_back_to_chat(self, tier):
+        model = resolve.build_chat_model(_chat(), tier=tier)
+        assert isinstance(model, AnthropicModel)
+        assert model.model_name == "claude-opus-5"
+
+    def test_configured_fast_tier_uses_its_own_slot(self):
+        settings = _chat(
+            fast_provider=constants.PROVIDER_OPENAI,
+            fast_model="gpt-4o-mini",
+            fast_api_key=crypto.encrypt_value("sk-fast"),
+        )
+        model = resolve.build_chat_model(settings, tier=constants.SLOT_FAST)
+        assert isinstance(model, OpenAIChatModel)
+        assert model.model_name == "gpt-4o-mini"
+
+    def test_configured_vision_tier_uses_its_own_slot(self):
+        settings = _chat(
+            vision_provider=constants.PROVIDER_GOOGLE,
+            vision_model="gemini-2.5-flash",
+            vision_api_key=crypto.encrypt_value("sk-vision"),
+        )
+        model = resolve.build_chat_model(settings, tier=constants.SLOT_VISION)
+        assert isinstance(model, GoogleModel)
+        assert model.model_name == "gemini-2.5-flash"
+
+    def test_partial_tier_does_not_fall_back(self):
+        settings = _chat(fast_provider=constants.PROVIDER_OPENAI, fast_model="")
+        with pytest.raises(AiNotConfiguredError) as exc:
+            resolve.build_chat_model(settings, tier=constants.SLOT_FAST)
+        assert exc.value.field == "fast_model"
+
+    @pytest.mark.parametrize("tier", [constants.SLOT_FAST, constants.SLOT_VISION])
+    def test_fallback_disabled_raises_when_unconfigured(self, tier):
+        with pytest.raises(AiNotConfiguredError) as exc:
+            resolve.build_chat_model(_chat(), tier=tier, fallback=False)
+        assert exc.value.field == f"{tier}_provider"
+
+
 class TestChatErrors:
     def test_unknown_provider(self):
         with pytest.raises(AiNotConfiguredError) as exc:
