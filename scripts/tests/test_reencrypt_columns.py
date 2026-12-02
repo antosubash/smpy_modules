@@ -51,8 +51,12 @@ def _row(value: str, tenant="t1", row_id="r1") -> rs.ColumnRow:
 
 
 def test_the_column_target_is_listed():
-    assert rs.COLUMN_TARGETS == {"sm_events": ((TABLE, COLUMN),)}
+    assert rs.COLUMN_TARGETS == {
+        "sm_events": ((TABLE, COLUMN),),
+        "sm_newsletter": (("newsletter_keila_config", "api_key_enc"),),
+    }
     assert "sm_events" in rs.packages()
+    assert "sm_newsletter" in rs.packages()
 
 
 def test_column_rows_planned(monkeypatch):

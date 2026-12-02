@@ -17,4 +17,5 @@ export const SOURCE_LABELS: Record<string, string> = {
   send: copy.sources.send,
   import: copy.sources.import,
   admin: copy.sources.admin,
+  keila_reconcile: copy.sources.keila_reconcile,
 };

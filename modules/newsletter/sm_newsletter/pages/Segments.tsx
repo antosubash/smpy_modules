@@ -98,25 +98,25 @@ export default function Segments() {
         </p>
       )}
 
+      <div className="mb-4 flex items-center gap-2">
+        <Label htmlFor="newsletter-segments-list">{t(copy.list_label)}</Label>
+        <NativeSelect
+          id="newsletter-segments-list"
+          value={listKey}
+          onChange={(e) => setListKey(e.target.value)}
+        >
+          {(lists ?? []).map((l) => (
+            <option key={l} value={l}>
+              {l}
+            </option>
+          ))}
+        </NativeSelect>
+      </div>
+
       {isKeila ? (
         <KeilaSegmentTable />
       ) : (
         <>
-          <div className="mb-4 flex items-center gap-2">
-            <Label htmlFor="newsletter-segments-list">{t(copy.list_label)}</Label>
-            <NativeSelect
-              id="newsletter-segments-list"
-              value={listKey}
-              onChange={(e) => setListKey(e.target.value)}
-            >
-              {(lists ?? []).map((l) => (
-                <option key={l} value={l}>
-                  {l}
-                </option>
-              ))}
-            </NativeSelect>
-          </div>
-
           {items !== null && items.length === 0 ? (
             <div className="rounded-lg border border-dashed p-8 text-center">
               <p className="font-medium">{t(copy.empty)}</p>

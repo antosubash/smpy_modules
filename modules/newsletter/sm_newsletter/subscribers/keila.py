@@ -7,18 +7,15 @@ from typing import Any
 
 from simple_module_db import finalize_session
 from sm_records.contracts.newsletter import SubscriberHit
-from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlmodel import col
 
 from sm_newsletter.campaigns.keila_audience import require_keila_client_config
 from sm_newsletter.core import constants
 from sm_newsletter.core.errors import NotFound
 from sm_newsletter.core.errors_audience import NotSubscribed, UnknownSegment
-from sm_newsletter.core.suppression import email_hash, suppress
+from sm_newsletter.core.suppression import suppress
 from sm_newsletter.keila.client import KeilaClient
 from sm_newsletter.keila.types import KeilaContact
-from sm_newsletter.models import Suppression
 
 _TO_KEILA_STATUS: dict[str, str] = {
     "confirmed": "active",
@@ -145,16 +142,8 @@ async def keila_unsubscribe(
         source=constants.SOURCE_ADMIN,
         list_type_key=constants.KEILA_LIST_KEY,
         now=now,
-    )
-    await session.execute(
-        update(Suppression)
-        .where(
-            col(Suppression.tenant_id) == tenant_id,
-            col(Suppression.email_hash) == email_hash(email),
-            col(Suppression.reason) == constants.REASON_UNSUBSCRIBED,
-            col(Suppression.list_type_key) == constants.KEILA_LIST_KEY,
-        )
-        .values(keila_contact_id=contact_id, keila_synced_at=now)
+        keila_contact_id=contact_id,
+        keila_synced_at=now,
     )
     await finalize_session(session)
     return keila_contact_to_hit(updated)

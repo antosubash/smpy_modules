@@ -56,11 +56,13 @@ export default function Subscribers() {
       .catch((e) => setLoadError(errorMessage(e, tRef.current)));
   }, [props.initial_list]);
 
+  const isKeila = listKey === 'keila';
+
   useEffect(() => {
     setSegments([]);
     setOpen(null);
     setLoadError(null);
-    if (!listKey) return;
+    if (!listKey || isKeila) return;
     let live = true;
     api
       .listSegments(listKey)
@@ -69,21 +71,28 @@ export default function Subscribers() {
     return () => {
       live = false;
     };
-  }, [listKey]);
+  }, [listKey, isKeila]);
 
   const tagLabels = Object.fromEntries(
     (fields?.find((f) => f.key === 'tags')?.choices ?? []).map((c) => [c.value, c.label]),
   );
   const { items, total, offset } = list;
   const error = list.error ?? loadError ?? fieldsError;
+  const countOf = (id: string) => (list.counts as Record<string, number | undefined>)[id] ?? 0;
   const tabCount = (id: string) =>
     id === ''
-      ? list.counts.pending + list.counts.confirmed + list.counts.unsubscribed
-      : list.counts[id as keyof typeof list.counts];
+      ? countOf('pending') + countOf('confirmed') + countOf('unsubscribed') + countOf('bounced')
+      : countOf(id);
 
   return (
     <PageShell title={t(copy.title)} description={t(copy.description)}>
       <Head title={t(copy.title)} />
+      {isKeila && (
+        <div className="mb-4 rounded-lg border bg-muted/40 p-3 text-sm">
+          <p className="font-medium">{t(copy.keila_notice_title)}</p>
+          <p className="text-muted-foreground">{t(copy.keila_notice_description)}</p>
+        </div>
+      )}
       {error && (
         <p role="alert" className="mb-4 text-sm text-destructive">
           {error}

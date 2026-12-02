@@ -160,7 +160,10 @@ async def _sync_keila_unsubscribe(
     )
     try:
         async with app.state.sm.db.session_factory() as session:
-            cfg = await resolve_keila_config(session, tenant_id, default_base_url)
+            cfg = await resolve_keila_config(
+                session, tenant_id, default_base_url, refuse_plaintext=True
+            )
+            await finalize_session(session)
         if not (cfg.enabled and cfg.effective_base_url and cfg.api_key):
             return
         async with KeilaClient(cfg.effective_base_url, cfg.api_key) as client:

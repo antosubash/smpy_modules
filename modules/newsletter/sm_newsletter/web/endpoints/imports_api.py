@@ -84,6 +84,8 @@ async def upload(
 ) -> ImportOut:
     key, files = await _read_upload(request)
     try:
+        if key == constants.KEILA_LIST_KEY:
+            raise NotFound()
         await require_list(db, tenant_id=tenant, list_type_key=key, roles=caller_roles(request))
         job = await staging.stage(
             db,

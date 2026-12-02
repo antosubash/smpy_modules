@@ -92,17 +92,26 @@ async def test_clear_default_url_api_keys_clears_inheriting_tenants_only(db_stat
             await update_keila_config(s2, "t2", enabled=True, base_url="https://custom.keila.test")
             await set_keila_api_key(s2, "t2", "k2")
             await s2.commit()
+    async with db_state.session_factory() as s3:
+        with tenant_scope("t3"):
+            await update_keila_config(s3, "t3", enabled=True, base_url="")
+            await set_keila_api_key(s3, "t3", "k3")
+            await s3.commit()
 
     async with db_state.session_factory() as s_clear:
         with tenant_scope("t1"):
             cleared_count = await clear_default_url_api_keys(s_clear)
             await s_clear.commit()
-    assert cleared_count == 1
+    assert cleared_count == 2
 
     async with db_state.session_factory() as s_check1:
         with tenant_scope("t1"):
             c1 = await get_keila_config(s_check1, "t1")
             assert c1 is not None and c1.api_key_enc == ""
+    async with db_state.session_factory() as s_check3:
+        with tenant_scope("t3"):
+            c3 = await get_keila_config(s_check3, "t3")
+            assert c3 is not None and c3.api_key_enc == ""
     async with db_state.session_factory() as s_check2:
         with tenant_scope("t2"):
             c2 = await get_keila_config(s_check2, "t2")

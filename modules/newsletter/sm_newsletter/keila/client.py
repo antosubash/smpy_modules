@@ -168,9 +168,9 @@ class KeilaClient:
         meta = body.get("meta") if isinstance(body.get("meta"), dict) else {}
         return KeilaPage(
             items=items,
-            page=int(meta.get("page", page)),
-            page_count=int(meta.get("page_count", 0)),
-            count=int(meta.get("count", len(items))),
+            page=_meta_int(meta, "page", page),
+            page_count=_meta_int(meta, "page_count", 0),
+            count=_meta_int(meta, "count", len(items)),
         )
 
     async def iter_contacts(
@@ -264,3 +264,15 @@ class KeilaClient:
         data_obj = body.get("data") if isinstance(body.get("data"), dict) else None
         msg_id = str(data_obj["id"]) if data_obj and "id" in data_obj else None
         return KeilaMessageResult(status_code=resp.status_code, message_id=msg_id, raw=data_obj)
+
+
+def _meta_int(meta: dict[str, Any], key: str, default: int) -> int:
+    raw = meta.get(key)
+    if raw is None:
+        return default
+    if isinstance(raw, bool):
+        raise KeilaUnavailable(f"Keila returned non-integer meta.{key}")
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        raise KeilaUnavailable(f"Keila returned non-integer meta.{key}") from None

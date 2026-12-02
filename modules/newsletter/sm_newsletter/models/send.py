@@ -9,7 +9,7 @@ from simple_module_db.models.mixins import MultiTenantMixin
 from sqlalchemy import Index, UniqueConstraint
 from sqlmodel import Field
 
-from sm_newsletter.core.constants import MAX_EMAIL_LEN, MAX_FIRST_NAME_LEN
+from sm_newsletter.core.constants import MAX_EMAIL_LEN, MAX_FIRST_NAME_LEN, MAX_KEILA_ID_LEN
 from sm_newsletter.models._base import Base
 from sm_newsletter.models._cols import STATUS_LEN, big_pk, counter, dt_col, fk
 
@@ -27,7 +27,7 @@ class Send(Base, MultiTenantMixin, table=True):  # ty: ignore[unsupported-base]
 
     id: int | None = big_pk()
     campaign_id: int = fk("newsletter_campaign.id", ondelete="CASCADE")
-    record_uuid: str = Field(max_length=32)
+    record_uuid: str = Field(max_length=MAX_KEILA_ID_LEN)
     email: str = Field(max_length=MAX_EMAIL_LEN)
     first_name: str | None = Field(default=None, max_length=MAX_FIRST_NAME_LEN)
     """Stored at freeze for the worker's ``{{first_name}}`` merge."""

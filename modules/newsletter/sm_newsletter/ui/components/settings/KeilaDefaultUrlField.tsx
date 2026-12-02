@@ -7,7 +7,7 @@ import { errorMessage } from '../../utils/http';
 import { keys, useT } from '../../utils/i18n';
 import { Field } from './FormParts';
 
-const MAX_URL_LEN = 500;
+const MAX_URL_LEN = 2048;
 const FIELD_ID = 'newsletter-keila-default-url';
 
 interface Props {

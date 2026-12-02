@@ -8,7 +8,7 @@ from typing import Any
 from sm_newsletter.core.errors import KeilaUnavailable
 
 
-class KeilaClientError(Exception):
+class KeilaClientError(KeilaUnavailable):
     """A 4xx client/validation rejection from Keila (400, 402, 404, 422)."""
 
     def __init__(self, status_code: int, detail: str) -> None:
@@ -29,6 +29,13 @@ class PlaintextKeilaKey(RuntimeError):  # noqa: N818 - matches PlaintextPassword
     """The stored Keila API key is not encrypted; workers refuse to send it."""
 
 
+def _require_id(raw: dict[str, Any]) -> str:
+    value = raw.get("id")
+    if value is None or not str(value).strip():
+        raise KeilaUnavailable("Keila returned an item without an id")
+    return str(value)
+
+
 @dataclass(frozen=True)
 class KeilaSender:
     id: str
@@ -41,7 +48,7 @@ class KeilaSender:
     @classmethod
     def from_api(cls, raw: dict[str, Any]) -> KeilaSender:
         return cls(
-            id=str(raw["id"]),
+            id=_require_id(raw),
             name=str(raw.get("name") or ""),
             from_email=str(raw.get("from_email") or ""),
             from_name=str(raw.get("from_name") or ""),
@@ -60,7 +67,7 @@ class KeilaSegment:
     def from_api(cls, raw: dict[str, Any]) -> KeilaSegment:
         flt = raw.get("filter")
         return cls(
-            id=str(raw["id"]),
+            id=_require_id(raw),
             name=str(raw.get("name") or ""),
             filter=flt if isinstance(flt, dict) else None,
         )
@@ -82,7 +89,7 @@ class KeilaContact:
     def from_api(cls, raw: dict[str, Any]) -> KeilaContact:
         extra = raw.get("data")
         return cls(
-            id=str(raw["id"]),
+            id=_require_id(raw),
             email=str(raw.get("email") or ""),
             first_name=_opt_str(raw.get("first_name")),
             last_name=_opt_str(raw.get("last_name")),

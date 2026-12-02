@@ -16,10 +16,12 @@ from sm_newsletter.core.errors import (
     KeilaAuthError,
     KeilaNotConfigured,
     KeilaUnavailable,
+    SmtpPasswordUnreadable,
 )
 from sm_newsletter.core.tenancy import bind_admin, bound_tenant
 from sm_newsletter.keila.client import KeilaClient
 from sm_newsletter.keila.config import (
+    ResolvedKeilaConfig,
     resolve_keila_config,
     set_keila_api_key,
     update_keila_config,
@@ -53,7 +55,7 @@ def _default_url(request: Request) -> str:
     return str(request.app.state.sm_newsletter.settings.keila_default_base_url or "")
 
 
-def _settings_out(resolved: Any) -> KeilaSettingsOut:
+def _settings_out(resolved: ResolvedKeilaConfig) -> KeilaSettingsOut:
     return KeilaSettingsOut(
         enabled=resolved.enabled,
         base_url=resolved.base_url,
@@ -105,7 +107,10 @@ async def put_keila_api_key(
 async def test_keila_connection(
     request: Request, db: AsyncSession = Depends(get_db)
 ) -> KeilaTestOut:
-    resolved = await resolve_keila_config(db, bound_tenant(), _default_url(request))
+    try:
+        resolved = await resolve_keila_config(db, bound_tenant(), _default_url(request))
+    except SmtpPasswordUnreadable:
+        return KeilaTestOut(ok=False, senders=[], error_code=KeilaNotConfigured.code)
     if not resolved.effective_base_url or not resolved.api_key:
         return KeilaTestOut(ok=False, senders=[], error_code=KeilaNotConfigured.code)
     try:

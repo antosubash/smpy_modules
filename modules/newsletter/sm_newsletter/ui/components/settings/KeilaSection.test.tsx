@@ -186,6 +186,38 @@ describe('KeilaSection', () => {
     expect(document.body.textContent).toContain(copy.api_key.not_saved);
   });
 
+  it('clears saved API key state when default URL changes for an inheriting tenant', async () => {
+    vi.mocked(keilaApi.getKeilaSettings).mockResolvedValue({
+      ...INITIAL_KEILA,
+      base_url: '',
+      has_api_key: true,
+    });
+    vi.mocked(api.putSettings).mockResolvedValue({
+      transport: 'smtp',
+      smtp_host: 'smtp.example.org',
+      smtp_port: 587,
+      smtp_security: 'starttls',
+      smtp_username: '',
+      has_password: false,
+      from_address: 'news@example.org',
+      from_name: 'News',
+      reply_to: '',
+      daily_limit: 9500,
+      per_minute_limit: 30,
+      tracking_opens: true,
+      tracking_clicks: true,
+      physical_address: '1 Main St',
+      test_send_extra_recipients: [],
+      keila_default_base_url: 'https://new-keila.example',
+      password_cleared: false,
+    });
+    await render({ canWrite: true });
+    await act(async () => typeInto(field(copy.default_base_url), 'https://new-keila.example'));
+    await act(async () => button(copy.save_default_url)?.click());
+    expect(document.body.textContent).toContain(copy.api_key_cleared_notice);
+    expect(document.body.textContent).toContain(copy.api_key.not_saved);
+  });
+
   it('disables inputs and hides write actions when read-only', async () => {
     await render({ canWrite: false });
     for (const el of document.querySelectorAll('input, select')) {

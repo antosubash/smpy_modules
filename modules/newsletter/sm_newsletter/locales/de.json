@@ -223,7 +223,8 @@
       "unsubscribe_page": "Abmeldeseite",
       "send": "Versand",
       "import": "Import",
-      "admin": "Admin"
+      "admin": "Admin",
+      "keila_reconcile": "Keila-Abgleich"
     },
     "lift": {
       "action": "Aufheben",
@@ -651,7 +652,9 @@
       "smtp_auth": "Der Mailserver hat die Anmeldung verweigert",
       "list_unavailable": "Die Newsletter-Liste ist nicht verfügbar",
       "https_required": "Echte E-Mails brauchen https, aber diese Kampagne wurde mit einer http-Adresse erstellt",
-      "audience_unavailable": "Die Zielgruppe ist nicht mehr verfügbar"
+      "audience_unavailable": "Die Zielgruppe ist nicht mehr verfügbar",
+      "keila_auth": "Keila hat den API-Schlüssel abgelehnt",
+      "keila_unavailable": "Keila ist nicht konfiguriert oder nicht erreichbar"
     }
   },
   "report": {

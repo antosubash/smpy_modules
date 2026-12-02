@@ -223,7 +223,8 @@
       "unsubscribe_page": "Unsubscribe page",
       "send": "Send",
       "import": "Import",
-      "admin": "Admin"
+      "admin": "Admin",
+      "keila_reconcile": "Keila sync"
     },
     "lift": {
       "action": "Lift",
@@ -651,7 +652,9 @@
       "smtp_auth": "The mail server refused the login",
       "list_unavailable": "The newsletter list is not available",
       "https_required": "Real mail needs https, but this campaign was rendered with an http address",
-      "audience_unavailable": "The audience is no longer available"
+      "audience_unavailable": "The audience is no longer available",
+      "keila_auth": "Keila rejected the API key",
+      "keila_unavailable": "Keila is not configured or unavailable"
     }
   },
   "report": {

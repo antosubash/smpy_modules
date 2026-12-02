@@ -90,13 +90,16 @@ export default function Import() {
     }
   };
 
-  const isKeila = lists.length === 1 && lists[0] === 'keila';
+  const hasKeila = lists.includes('keila');
+  const recordsLists = lists.filter((l) => l !== 'keila');
+  const effectiveListKey = listKey === 'keila' ? (recordsLists[0] ?? '') : listKey;
+  const isKeilaOnly = hasKeila && recordsLists.length === 0;
 
   return (
     <PageShell title={t(copy.title)} description={t(copy.description)}>
       <Head title={t(copy.title)} />
       <div className="grid gap-4">
-        {isKeila && (
+        {hasKeila && (
           <Step title={t(copy.keila_notice_title)}>
             <p className="text-sm text-muted-foreground">{t(copy.keila_notice_description)}</p>
           </Step>
@@ -108,15 +111,15 @@ export default function Import() {
           </p>
         )}
 
-        {!isKeila && job === null && (
+        {!isKeilaOnly && job === null && (
           <>
             <Step title={t(copy.list_label)}>
-              {lists.length === 0 && (
+              {recordsLists.length === 0 && (
                 <p className="mb-3 text-sm text-muted-foreground">{t(copy.no_lists)}</p>
               )}
               <ListPicker
-                lists={lists}
-                value={listKey}
+                lists={recordsLists}
+                value={effectiveListKey}
                 disabled={busy}
                 onChange={setListKey}
                 onCreated={created}
@@ -124,9 +127,9 @@ export default function Import() {
             </Step>
             <Step title={t(copy.upload_label)}>
               <UploadStep
-                disabled={listKey === ''}
+                disabled={effectiveListKey === ''}
                 busy={busy}
-                onUpload={(files) => void upload(listKey, files)}
+                onUpload={(files) => void upload(effectiveListKey, files)}
               />
             </Step>
           </>

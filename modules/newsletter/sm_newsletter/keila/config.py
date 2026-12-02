@@ -4,12 +4,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from simple_module_db import mark_written
+from simple_module_db.scoping.tenancy import all_tenants as db_all_tenants
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
 from sm_newsletter.core import crypto
 from sm_newsletter.core.errors import InvalidKeilaConfig
+from sm_newsletter.core.tenancy import all_tenants
 from sm_newsletter.keila.types import PlaintextKeilaKey
 from sm_newsletter.keila.urls import normalise_base_url
 from sm_newsletter.models.keila import KeilaConfig
@@ -141,14 +144,17 @@ async def set_keila_api_key(session: AsyncSession, tenant_id: str, api_key: str)
 async def clear_default_url_api_keys(session: AsyncSession) -> int:
     """Clear stored API keys for every tenant inheriting the system default URL.
 
-    Uses a Core table update so it clears across all tenants in one statement
-    inside the caller's transaction when ``keila_default_base_url`` changes.
+    Uses an explicitly unscoped Core table update so it clears across all
+    tenants in one statement inside the caller's transaction when
+    ``keila_default_base_url`` changes.
     """
-    tbl = KeilaConfig.__table__
-    stmt = (
+    tbl = KeilaConfig.__table__  # ty: ignore[unresolved-attribute]  # pyright: ignore[reportAttributeAccessIssue]
+    stmt = all_tenants(
         update(tbl)
         .where(tbl.c.base_url == "", tbl.c.api_key_enc != "")
         .values(api_key_enc="")
     )
-    result = await session.execute(stmt)
+    with db_all_tenants():
+        result = await session.execute(stmt)
+    mark_written(session)
     return int(result.rowcount or 0)

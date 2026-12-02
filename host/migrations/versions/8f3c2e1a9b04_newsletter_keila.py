@@ -51,9 +51,23 @@ def upgrade() -> None:
         batch_op.add_column(
             sa.Column("keila_synced_at", sa.DateTime(timezone=True), nullable=True)
         )
+    with op.batch_alter_table("newsletter_send", schema=None) as batch_op:
+        batch_op.alter_column(
+            "record_uuid",
+            existing_type=sa.String(length=32),
+            type_=sa.String(length=64),
+            existing_nullable=False,
+        )
 
 
 def downgrade() -> None:
+    with op.batch_alter_table("newsletter_send", schema=None) as batch_op:
+        batch_op.alter_column(
+            "record_uuid",
+            existing_type=sa.String(length=64),
+            type_=sa.String(length=32),
+            existing_nullable=False,
+        )
     with op.batch_alter_table("newsletter_suppression", schema=None) as batch_op:
         batch_op.drop_column("keila_synced_at")
         batch_op.drop_column("keila_contact_id")

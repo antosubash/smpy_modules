@@ -13,7 +13,7 @@ import { Field, Section } from './FormParts';
 import { KeilaApiKeyField } from './KeilaApiKeyField';
 import { KeilaDefaultUrlField } from './KeilaDefaultUrlField';
 
-const MAX_URL_LEN = 500;
+const MAX_URL_LEN = 2048;
 
 interface Props {
   canWrite: boolean;
@@ -124,10 +124,18 @@ export function KeilaSection({ canWrite, defaultBaseUrl, onDefaultBaseUrlSaved }
           canWrite={canWrite}
           disabled={saving || testing}
           onSaved={(nextUrl, msg) => {
+            const changed = nextUrl !== defaultUrl;
+            const inherited = saved !== null && saved.base_url === '';
+            const keyCleared = changed && inherited && saved.has_api_key;
             setDefaultUrl(nextUrl);
             onDefaultBaseUrlSaved?.(nextUrl);
+            if (changed && inherited) {
+              setSaved({ ...saved, effective_base_url: nextUrl, has_api_key: false });
+              setHasApiKey(false);
+              setSenders([]);
+            }
             setError(null);
-            setNotice(msg);
+            setNotice(keyCleared ? t(copy.api_key_cleared_notice) : msg);
           }}
           onError={(msg) => {
             setNotice(null);
