@@ -71,6 +71,8 @@
     "timeout_seconds_hint": "Abort an agent turn if it runs longer than this.",
     "retention_days": "Thread retention (days)",
     "retention_days_hint": "Idle threads older than this are purged. Set 0 to keep indefinitely.",
+    "usage_retention_days": "Usage log retention (days)",
+    "usage_retention_days_hint": "Usage events older than this are purged. Set 0 to keep indefinitely.",
     "max_attachment_bytes": "Max attachment size (bytes)",
     "max_attachment_bytes_hint": "Upper limit per inline image attachment.",
     "max_attachments_per_turn": "Max attachments per turn",
@@ -115,6 +117,37 @@
     "invalid_output": "The AI model returned an unexpected response. Try again.",
     "ai_error": "The AI request could not be completed. Try again.",
     "dismiss": "Dismiss"
+  },
+  "tabs": {
+    "settings": "Settings",
+    "usage": "Usage"
+  },
+  "usage": {
+    "title": "AI usage",
+    "description": "Token consumption, call counts, errors and latency across modules and agents.",
+    "range_days": "Last {days} days",
+    "refresh": "Refresh",
+    "loading": "Loading usage…",
+    "load_failed": "Could not load usage data",
+    "empty": "No AI usage recorded in the last {days} days.",
+    "kpi_calls": "Calls",
+    "kpi_input_tokens": "Input tokens",
+    "kpi_output_tokens": "Output tokens",
+    "kpi_errors": "Errors",
+    "kpi_avg_latency": "Avg latency",
+    "by_source": "By source",
+    "by_model": "By model",
+    "by_day": "By day",
+    "col_source": "Source",
+    "col_model": "Model",
+    "col_tier": "Tier",
+    "col_day": "Day",
+    "col_calls": "Calls",
+    "col_input_tokens": "Input tokens",
+    "col_output_tokens": "Output tokens",
+    "col_errors": "Errors",
+    "col_avg_latency": "Avg latency",
+    "ms_unit": "{value} ms"
   },
   "menu": {
     "ai": "AI"

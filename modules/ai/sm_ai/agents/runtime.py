@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
+import time
 from collections.abc import AsyncIterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
@@ -11,7 +11,10 @@ from pydantic_ai import Agent, CancellationToken
 
 from sm_ai.agents._lifecycle import (
     finalize_store,
+    iter_stream_with_custom_events,
     prepare_execution,
+    record_agent_error,
+    stop_watcher,
     unwind_claim,
     watch_store_cancellation,
 )
@@ -33,62 +36,6 @@ if TYPE_CHECKING:
     from pydantic_ai.messages import ModelMessage
     from pydantic_ai.models import Model
     from pydantic_ai.toolsets import AbstractToolset
-
-
-async def _iter_stream_with_custom_events(
-    stream: AsyncIterator[Any],
-    emitter: CustomEventEmitter,
-) -> AsyncIterator[tuple[str, Any]]:
-    """Yield ``("custom", (name, value))`` and ``("event", event)`` concurrently."""
-    stream_iter = stream.__aiter__()
-
-    async def _next_event() -> Any:
-        return await stream_iter.__anext__()
-
-    next_event: asyncio.Task[Any] | None = None
-    next_custom: asyncio.Task[tuple[str, Any]] | None = None
-    try:
-        while True:
-            if next_event is None:
-                next_event = asyncio.create_task(_next_event())
-            if next_custom is None:
-                next_custom = asyncio.create_task(emitter.get())
-            done, _ = await asyncio.wait(
-                {next_event, next_custom},
-                return_when=asyncio.FIRST_COMPLETED,
-            )
-            if next_custom in done:
-                item = next_custom.result()
-                next_custom = None
-                yield ("custom", item)
-                for extra in emitter.drain_nowait():
-                    yield ("custom", extra)
-            if next_event in done:
-                try:
-                    event = next_event.result()
-                except StopAsyncIteration:
-                    next_event = None
-                    break
-                next_event = None
-                yield ("event", event)
-        for extra in emitter.drain_nowait():
-            yield ("custom", extra)
-    finally:
-        for task in (next_event, next_custom):
-            if task is not None and not task.done():
-                task.cancel()
-                with contextlib.suppress(asyncio.CancelledError, StopAsyncIteration):
-                    await task
-        aclose: Any = getattr(stream_iter, "aclose", None)
-        if aclose is not None:
-            await aclose()
-
-
-async def _stop_watcher(watcher: asyncio.Task[None] | None) -> None:
-    if watcher is not None:
-        watcher.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await watcher
 
 
 async def run_agent[DepsT](
@@ -137,6 +84,8 @@ async def run_agent[DepsT](
     watcher: asyncio.Task[None] | None = None
     finalized = False
     restore_pending = prep.pending_approval if resume is not None else None
+    model_fallback = str(getattr(prep.model, "model_name", None) or "")
+    started = time.monotonic()
     try:
         if store is not None and thread_id is not None:
             watcher = asyncio.create_task(
@@ -163,6 +112,10 @@ async def run_agent[DepsT](
             run_result=run_result,
             prior_turn_requests=prep.prior_turn_requests,
             prior_turn_tokens=prep.prior_turn_tokens,
+            agent_id=prep.agent_id,
+            tier=prep.tier,
+            model_fallback=model_fallback,
+            started=started,
         )
         finalized = True
         return result
@@ -170,9 +123,18 @@ async def run_agent[DepsT](
         if prep.claimed and not finalized:
             finalized = True
             await unwind_claim(store, thread_id, context=context, restore_pending=restore_pending)
-        raise normalize_runtime_error(exc) from exc
+        err = normalize_runtime_error(exc)
+        await record_agent_error(
+            agent_id=prep.agent_id,
+            tier=prep.tier,
+            model_name=model_fallback,
+            context=context,
+            err=err,
+            started=started,
+        )
+        raise err from exc
     finally:
-        await _stop_watcher(watcher)
+        await stop_watcher(watcher)
         if prep.claimed and not finalized:
             await unwind_claim(store, thread_id, context=context, restore_pending=restore_pending)
 
@@ -225,6 +187,8 @@ async def stream_agent[DepsT](
     watcher: asyncio.Task[None] | None = None
     finalized = False
     restore_pending = prep.pending_approval if resume is not None else None
+    model_fallback = str(getattr(prep.model, "model_name", None) or "")
+    started = time.monotonic()
 
     try:
         if store is not None and thread_id is not None:
@@ -245,7 +209,7 @@ async def stream_agent[DepsT](
                 cancellation_token=token,
                 toolsets=toolsets,
             ) as stream:
-                async for kind, payload in _iter_stream_with_custom_events(stream, prep.emitter):
+                async for kind, payload in iter_stream_with_custom_events(stream, prep.emitter):
                     if kind == "custom":
                         name, value = payload
                         yield TanStackEventEncoder.custom(name=name, value=value)
@@ -260,6 +224,10 @@ async def stream_agent[DepsT](
                     run_result=stream.result,
                     prior_turn_requests=prep.prior_turn_requests,
                     prior_turn_tokens=prep.prior_turn_tokens,
+                    agent_id=prep.agent_id,
+                    tier=prep.tier,
+                    model_fallback=model_fallback,
+                    started=started,
                 )
                 finalized = True
         finish_reason = "tool_approval" if final.status == "awaiting_approval" else "stop"
@@ -275,8 +243,16 @@ async def stream_agent[DepsT](
             finalized = True
             await unwind_claim(store, thread_id, context=context, restore_pending=restore_pending)
         err = normalize_runtime_error(exc)
+        await record_agent_error(
+            agent_id=prep.agent_id,
+            tier=prep.tier,
+            model_name=model_fallback,
+            context=context,
+            err=err,
+            started=started,
+        )
         yield TanStackEventEncoder.run_error(code=err.code, message=err.message)
     finally:
-        await _stop_watcher(watcher)
+        await stop_watcher(watcher)
         if prep.claimed and not finalized:
             await unwind_claim(store, thread_id, context=context, restore_pending=restore_pending)

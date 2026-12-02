@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
@@ -72,15 +74,38 @@ async def call[Output](
     from sm_ai import contracts
     from sm_ai.connections import resolve
     from sm_ai.core import services
+    from sm_ai.usage.logger import record_usage
 
     in_request = request_charge is not _NOT_CHARGED
     if in_request:
-        if any(
-            value is not None for value in (tenant_id, idempotency_key, source, session_factory)
-        ):
+        if any(value is not None for value in (tenant_id, idempotency_key, session_factory)):
             raise ValueError("request_charge cannot be combined with worker metering")
     elif not tenant_id or not idempotency_key or not source:
         raise ValueError("worker calls require tenant_id, idempotency_key and source")
+
+    eff_source = source or "contracts:call"
+
+    async def _log(
+        outcome: str,
+        *,
+        model_name: str = "",
+        input_tokens: int = 0,
+        output_tokens: int = 0,
+        latency_ms: int = 0,
+    ) -> None:
+        await record_usage(
+            source=eff_source,
+            tier=tier,
+            model_name=model_name,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            latency_ms=latency_ms,
+            outcome=outcome,
+            tenant_id=tenant_id,
+            billing_subject=tenant_id,
+            session_factory=session_factory,
+        )
+
     try:
         if model is None:
             model = (
@@ -89,6 +114,7 @@ async def call[Output](
                 else resolve.build_chat_model(services.current_settings(), tier=tier, max_retries=0)
             )
     except AiError as exc:
+        await _log("ai_not_configured")
         raise AiCallError("ai_not_configured") from exc
     if not in_request:
         # Validated above; these assertions narrow the optional arguments.
@@ -100,19 +126,48 @@ async def call[Output](
             session_factory=session_factory,
         )
         if not admitted:
+            await _log("quota_exceeded", model_name=model.model_name)
             raise AiCallError("quota_exceeded")
     agent = Agent(model, output_type=output_type, retries=0)
     settings: ModelSettings | None = None
     if temperature is not None:
         settings = {"temperature": temperature}
+    started = time.monotonic()
     try:
         result = await agent.run(
             [instruction, *images],
             model_settings=settings,
             usage_limits=UsageLimits(request_limit=1),
         )
+    except asyncio.CancelledError:
+        await _log(
+            "cancelled",
+            model_name=model.model_name,
+            latency_ms=int((time.monotonic() - started) * 1000),
+        )
+        raise
     except UnexpectedModelBehavior as exc:
+        await _log(
+            "invalid_output",
+            model_name=model.model_name,
+            latency_ms=int((time.monotonic() - started) * 1000),
+        )
         raise AiCallError("invalid_output") from exc
     except (ModelAPIError, HttpError, Http2Error, TimeoutError) as exc:
+        await _log(
+            "ai_error",
+            model_name=model.model_name,
+            latency_ms=int((time.monotonic() - started) * 1000),
+        )
         raise AiCallError("ai_error") from exc
+    latency_ms = int((time.monotonic() - started) * 1000)
+    raw_usage = getattr(result, "usage", None)
+    usage = raw_usage() if callable(raw_usage) else raw_usage
+    await _log(
+        "ok",
+        model_name=model.model_name,
+        input_tokens=int(getattr(usage, "input_tokens", 0) or 0),
+        output_tokens=int(getattr(usage, "output_tokens", 0) or 0),
+        latency_ms=latency_ms,
+    )
     return AiCallResult(result.output, model.model_name)

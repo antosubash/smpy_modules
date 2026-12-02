@@ -49,6 +49,10 @@ _GUARDRAIL_BOUNDS: dict[str, tuple[int, int]] = {
         constants.MIN_THREAD_RETENTION_DAYS,
         constants.DEFAULT_THREAD_RETENTION_DAYS,
     ),
+    "usage_retention_days": (
+        constants.MIN_USAGE_RETENTION_DAYS,
+        constants.DEFAULT_USAGE_RETENTION_DAYS,
+    ),
     "max_attachment_bytes": (
         constants.MIN_MAX_ATTACHMENT_BYTES,
         constants.DEFAULT_MAX_ATTACHMENT_BYTES,
@@ -158,6 +162,10 @@ class AiSettings(DbBackedSettings):
     thread_retention_days: int = Field(
         default=constants.DEFAULT_THREAD_RETENTION_DAYS,
         description="Days to retain idle threads (0 keeps indefinitely).",
+    )
+    usage_retention_days: int = Field(
+        default=constants.DEFAULT_USAGE_RETENTION_DAYS,
+        description="Days to retain usage events (0 keeps indefinitely).",
     )
     max_attachment_bytes: int = Field(
         default=constants.DEFAULT_MAX_ATTACHMENT_BYTES,

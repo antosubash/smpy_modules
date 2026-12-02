@@ -34,6 +34,12 @@ provides:
 For conversational agents, `models/thread.py` defines two multi-tenant SQLModel
 tables — `ai_threads` and `ai_messages` — created through the host's Alembic
 migrations and guarded by the fail-closed ORM tenancy hook in `core/tenancy/`.
+Usage telemetry lives in `models/usage.py` (`ai_usage_events`), also guarded by
+the tenancy hook: `usage/logger.py` writes one row best-effort (never storing
+prompt or reply text) from both `sm_ai.contracts.call()` and the agent runtime,
+`usage/queries.py` aggregates totals and breakdowns for `GET /api/ai/usage`, and
+`usage/retention.py` purges expired rows alongside idle threads according to
+`AiSettings.usage_retention_days` (default 90; `0` keeps indefinitely).
 
 ## From the store to a consumer's call
 
@@ -206,11 +212,13 @@ async def index(chunks: list[str]) -> None:
 | `connections/resolve.py` | slot/tier validation (`fast`/`vision` fallback to `chat`) and model / embedder construction |
 | `core/crypto.py` | `enc:v2:` Fernet layer (reads `enc:v1:`), key rotation |
 | `models/thread.py` | `AiThread` and `AiMessage` multi-tenant SQLModel tables |
+| `models/usage.py` | `AiUsageEvent` multi-tenant usage telemetry table (`ai_usage_events`, never stores prompts/replies) |
 | `threads/` | `ThreadStore` protocol, `SqlModelThreadStore`, image-stripping serialization, retention purge |
+| `usage/` | Best-effort usage logger (`record_usage`), summary queries (`query_usage_summary`), retention purge |
 | `agents/` | `AgentRegistry`, `PermissionedToolset`, multimodal attachment resolver, `run_agent`/`stream_agent` |
 | `streaming/` | `TanStackEventEncoder` (AG-UI SSE) and `useChat`/minimal payload parser |
 | `metering/` | `requests.py` (`RequiresAiRequest`, `consume_requests`) and `turns.py` (in-handler turn metering) |
 | `contracts/` | the public surface (`__init__.py`), errors, status, `call()`, API DTOs |
-| `web/endpoints/` | `api.py` (settings, test, models), `agents.py`, `threads.py`, `views.py` (`Ai/Settings`) |
-| `pages/Settings.tsx`, `ui/components/` | Admin Settings UI (`SlotCard.tsx`, `GuardrailsCard.tsx`, `quotaError.ts`) |
+| `web/endpoints/` | `api.py` (settings, test, models), `usage.py` (`GET /api/ai/usage`), `agents.py`, `threads.py`, `views.py` (`Ai/Settings`) |
+| `pages/Settings.tsx`, `ui/components/` | Admin Settings & Usage UI (`SlotCard.tsx`, `GuardrailsCard.tsx`, `UsageTab.tsx`, `quotaError.ts`) |
 | `locales/en.json`, `locales/de.json` | console strings, namespace `ai` |

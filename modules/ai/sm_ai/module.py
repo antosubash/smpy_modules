@@ -93,7 +93,7 @@ class AiModule(ModuleBase):
         """
         from simple_module_hosting.frontend.shared_props import register_inertia_shared_provider
 
-        from sm_ai.core import tenancy
+        from sm_ai.core import services, tenancy
         from sm_ai.metering import requests as metering
         from sm_ai.web.shared_props import ai_shared_props
 
@@ -101,6 +101,8 @@ class AiModule(ModuleBase):
         db = getattr(getattr(app.state, "sm", None), "db", None)
         if (session_class := getattr(db, "sync_session_class", None)) is not None:
             tenancy.install_guard(session_class)
+        if (session_factory := getattr(db, "session_factory", None)) is not None:
+            services.get_app_services(app).session_factory = session_factory
         metering.register_meter(app)
         register_inertia_shared_provider(app, ai_shared_props)
 
@@ -133,6 +135,7 @@ class AiModule(ModuleBase):
         from sm_ai.web.endpoints.agents import router as agents_router
         from sm_ai.web.endpoints.api import router as api
         from sm_ai.web.endpoints.threads import router as threads_router
+        from sm_ai.web.endpoints.usage import router as usage_router
         from sm_ai.web.endpoints.views import router as views
 
         # The write surface can redirect chat_base_url and thereby point the
@@ -143,4 +146,5 @@ class AiModule(ModuleBase):
         api_router.include_router(api, dependencies=csrf)
         api_router.include_router(agents_router, dependencies=csrf)
         api_router.include_router(threads_router, dependencies=csrf)
+        api_router.include_router(usage_router, dependencies=csrf)
         view_router.include_router(views)

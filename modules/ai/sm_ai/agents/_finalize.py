@@ -4,13 +4,22 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from collections.abc import Mapping
+import time
+from collections.abc import AsyncIterator, Mapping
 from typing import Any
 
 from pydantic_ai import CancellationToken, DeferredToolRequests
 
 from sm_ai.agents._runtime_helpers import extract_pending_approvals, serialize_pending_approval
-from sm_ai.agents.types import AiRequestContext, AiRunResult, ThreadStoreProtocol
+from sm_ai.agents.types import (
+    AgentRuntimeError,
+    AiRequestContext,
+    AiRunResult,
+    CustomEventEmitter,
+    ThreadStoreProtocol,
+)
+from sm_ai.core.constants import SLOT_CHAT
+from sm_ai.usage.logger import record_usage
 
 
 async def finalize_context_session(session: Any) -> None:
@@ -51,6 +60,63 @@ async def unwind_claim(
         await store.finish_run(thread_id)
 
 
+async def stop_watcher(watcher: asyncio.Task[None] | None) -> None:
+    """Cancel and await a store-cancellation watcher task."""
+    if watcher is not None:
+        watcher.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await watcher
+
+
+async def iter_stream_with_custom_events(
+    stream: AsyncIterator[Any],
+    emitter: CustomEventEmitter,
+) -> AsyncIterator[tuple[str, Any]]:
+    """Yield ``("custom", (name, value))`` and ``("event", event)`` concurrently."""
+    stream_iter = stream.__aiter__()
+
+    async def _next_event() -> Any:
+        return await stream_iter.__anext__()
+
+    next_event: asyncio.Task[Any] | None = None
+    next_custom: asyncio.Task[tuple[str, Any]] | None = None
+    try:
+        while True:
+            if next_event is None:
+                next_event = asyncio.create_task(_next_event())
+            if next_custom is None:
+                next_custom = asyncio.create_task(emitter.get())
+            done, _ = await asyncio.wait(
+                {next_event, next_custom},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if next_custom in done:
+                item = next_custom.result()
+                next_custom = None
+                yield ("custom", item)
+                for extra in emitter.drain_nowait():
+                    yield ("custom", extra)
+            if next_event in done:
+                try:
+                    event = next_event.result()
+                except StopAsyncIteration:
+                    next_event = None
+                    break
+                next_event = None
+                yield ("event", event)
+        for extra in emitter.drain_nowait():
+            yield ("custom", extra)
+    finally:
+        for task in (next_event, next_custom):
+            if task is not None and not task.done():
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, StopAsyncIteration):
+                    await task
+        aclose: Any = getattr(stream_iter, "aclose", None)
+        if aclose is not None:
+            await aclose()
+
+
 async def watch_store_cancellation(
     store: ThreadStoreProtocol,
     thread_id: str,
@@ -67,6 +133,30 @@ async def watch_store_cancellation(
         return
 
 
+def _agent_source(agent_id: str) -> str:
+    return f"agent:{agent_id}" if agent_id else "agent"
+
+
+async def record_agent_error(
+    *,
+    agent_id: str,
+    tier: str,
+    model_name: str,
+    context: AiRequestContext,
+    err: AgentRuntimeError,
+    started: float,
+) -> None:
+    """Best-effort usage log for a failed or cancelled agent turn."""
+    await record_usage(
+        source=_agent_source(agent_id),
+        tier=tier,
+        model_name=model_name,
+        latency_ms=int((time.monotonic() - started) * 1000),
+        outcome=err.code,
+        tenant_id=context.tenant_id,
+    )
+
+
 async def finalize_store(
     store: ThreadStoreProtocol | None,
     thread_id: str | None,
@@ -76,6 +166,10 @@ async def finalize_store(
     run_result: Any,
     prior_turn_requests: int = 0,
     prior_turn_tokens: int = 0,
+    agent_id: str = "",
+    tier: str = SLOT_CHAT,
+    model_fallback: str = "",
+    started: float | None = None,
 ) -> AiRunResult:
     await finalize_context_session(context.session)
     raw_usage = getattr(run_result, "usage", None)
@@ -87,8 +181,12 @@ async def finalize_store(
     all_msgs = list(run_result.all_messages())
     response = getattr(run_result, "response", None)
     model_name = str(
-        getattr(response, "model_name", None) or getattr(run_result, "model_name", None) or ""
+        getattr(response, "model_name", None)
+        or getattr(run_result, "model_name", None)
+        or model_fallback
+        or ""
     )
+    latency_ms = int((time.monotonic() - started) * 1000) if started is not None else 0
 
     if store is not None and thread_id is not None and new_msgs:
         await store.append_messages(
@@ -115,6 +213,16 @@ async def finalize_store(
                 output_tokens=out_tok,
                 requests=reqs,
             )
+        await record_usage(
+            source=_agent_source(agent_id),
+            tier=tier,
+            model_name=model_name,
+            input_tokens=in_tok,
+            output_tokens=out_tok,
+            latency_ms=latency_ms,
+            outcome="awaiting_approval",
+            tenant_id=context.tenant_id,
+        )
         return AiRunResult(
             run_id=run_id,
             output=run_result.output,
@@ -132,6 +240,16 @@ async def finalize_store(
         await store.finish_run(
             thread_id, input_tokens=in_tok, output_tokens=out_tok, requests=reqs
         )
+    await record_usage(
+        source=_agent_source(agent_id),
+        tier=tier,
+        model_name=model_name,
+        input_tokens=in_tok,
+        output_tokens=out_tok,
+        latency_ms=latency_ms,
+        outcome="ok",
+        tenant_id=context.tenant_id,
+    )
     return AiRunResult(
         run_id=run_id,
         output=run_result.output,

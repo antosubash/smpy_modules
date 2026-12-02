@@ -16,6 +16,7 @@ const defaults: GuardrailValues = {
   agent_max_tokens: 32000,
   agent_request_timeout_seconds: 120,
   thread_retention_days: 90,
+  usage_retention_days: 90,
   max_attachment_bytes: 4194304,
   max_attachments_per_turn: 4,
 };
@@ -45,7 +46,7 @@ describe('GuardrailsCard', () => {
     return { onChange };
   }
 
-  it('renders all six guardrail inputs with current values', async () => {
+  it('renders all seven guardrail inputs with current values', async () => {
     await mount();
     expect(host?.querySelector<HTMLInputElement>('#ai-guardrail-max-requests')?.value).toBe('12');
     expect(host?.querySelector<HTMLInputElement>('#ai-guardrail-max-tokens')?.value).toBe('32000');
@@ -53,6 +54,9 @@ describe('GuardrailsCard', () => {
       '120',
     );
     expect(host?.querySelector<HTMLInputElement>('#ai-guardrail-retention-days')?.value).toBe('90');
+    expect(host?.querySelector<HTMLInputElement>('#ai-guardrail-usage-retention-days')?.value).toBe(
+      '90',
+    );
     expect(host?.querySelector<HTMLInputElement>('#ai-guardrail-max-attachment-bytes')?.value).toBe(
       '4194304',
     );
@@ -81,7 +85,7 @@ describe('GuardrailsCard', () => {
   it('disables inputs while busy', async () => {
     await mount(defaults, vi.fn(), true);
     const inputs = Array.from(host?.querySelectorAll<HTMLInputElement>('input') ?? []);
-    expect(inputs.length).toBe(6);
+    expect(inputs.length).toBe(7);
     expect(inputs.every((i) => i.disabled)).toBe(true);
   });
 });

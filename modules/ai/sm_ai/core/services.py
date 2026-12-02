@@ -52,6 +52,7 @@ class AiServices:
     active_cancellations: dict[str, CancellationToken] = field(default_factory=dict)
     tenancy: Any = None
     tenant_header: str | None = None
+    session_factory: Any = None
 
     def register_cancel_token(self, thread_id: str, token: CancellationToken) -> None:
         """Track an active in-process run's cancellation token for fast-path cancel."""
@@ -111,3 +112,10 @@ def current_settings() -> AiSettings:
     if _current is None:
         return worker_settings.load()
     return _current.settings
+
+
+def current_session_factory() -> Any:
+    """The running host's async session factory, or ``None`` when no host is installed."""
+    if _current is None:
+        return None
+    return _current.session_factory

@@ -14,6 +14,7 @@ _GUARDRAIL_MINS: dict[str, int] = {
     "agent_max_tokens": constants.MIN_AGENT_MAX_TOKENS,
     "agent_request_timeout_seconds": constants.MIN_AGENT_REQUEST_TIMEOUT_SECONDS,
     "thread_retention_days": constants.MIN_THREAD_RETENTION_DAYS,
+    "usage_retention_days": constants.MIN_USAGE_RETENTION_DAYS,
     "max_attachment_bytes": constants.MIN_MAX_ATTACHMENT_BYTES,
     "max_attachments_per_turn": constants.MIN_MAX_ATTACHMENTS_PER_TURN,
 }
@@ -50,6 +51,7 @@ class AiSettingsOut(SQLModel):
     agent_max_tokens: int = constants.DEFAULT_AGENT_MAX_TOKENS
     agent_request_timeout_seconds: int = constants.DEFAULT_AGENT_REQUEST_TIMEOUT_SECONDS
     thread_retention_days: int = constants.DEFAULT_THREAD_RETENTION_DAYS
+    usage_retention_days: int = constants.DEFAULT_USAGE_RETENTION_DAYS
     max_attachment_bytes: int = constants.DEFAULT_MAX_ATTACHMENT_BYTES
     max_attachments_per_turn: int = constants.DEFAULT_MAX_ATTACHMENTS_PER_TURN
     allow_private_base_url: bool = False
@@ -92,6 +94,7 @@ class AiSettingsUpdate(SQLModel):
     agent_max_tokens: int | None = None
     agent_request_timeout_seconds: int | None = None
     thread_retention_days: int | None = None
+    usage_retention_days: int | None = None
     max_attachment_bytes: int | None = None
     max_attachments_per_turn: int | None = None
     allow_private_base_url: bool | None = None

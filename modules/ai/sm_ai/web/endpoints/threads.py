@@ -26,6 +26,7 @@ from sm_ai.streaming.tanstack import (
     encode_stream,
 )
 from sm_ai.threads.protocol import ThreadRecord
+from sm_ai.usage.logger import record_usage
 from sm_ai.web.agent_context import authorize_agent_and_scope, build_request_context
 from sm_ai.web.thread_adapter import (
     SessionThreadStoreAdapter,
@@ -215,6 +216,13 @@ async def post_thread_message(
             request, tenant_id=tenant_id, is_resume=parsed.resume is not None
         )
     except TurnMeteringError as exc:
+        await record_usage(
+            source=f"agent:{definition.id}",
+            tier=definition.tier,
+            outcome="quota_exceeded",
+            tenant_id=tenant_id,
+            session_factory=_session_factory(request),
+        )
         return exc.to_response()
 
     app_services = services.get_app_services(request.app)
