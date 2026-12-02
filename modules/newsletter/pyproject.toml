@@ -45,6 +45,10 @@ events = [
     # floor: 0.0.16 — the first events release, with contracts.cards
     "simple_module_events>=0.0.16,<0.1",
 ]
+ai = [
+    # floor: 0.0.18 - first release exporting call() with tier= and @simple-module-py/ai (#387, #388)
+    "simple_module_ai>=0.0.18,<0.1",
+]
 dev = [
     "aiosmtpd>=1.4.6",
     "pytest>=8.0",
@@ -95,3 +99,4 @@ simple_module_records = { workspace = true }
 simple_module_news = { workspace = true }
 simple_module_pagebuilder = { workspace = true }
 simple_module_events = { workspace = true }
+simple_module_ai = { workspace = true }

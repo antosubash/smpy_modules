@@ -198,6 +198,20 @@ export interface Preview {
   warnings: string[];
 }
 
+export interface SubjectSuggestion {
+  subject: string;
+  preheader: string;
+  model: string;
+}
+
+export interface ArticleDraft {
+  subject: string;
+  preheader: string;
+  intro: string;
+  blocks: Block[];
+  model: string;
+}
+
 /** One recipient's answer. `outcome` is `accepted`, `rejected`, `unknown`,
  *  `failed`, `recipient_not_allowed` or `suppressed`; `code` is `smtp_<reply>`,
  *  `dispatch_busy` or null. The relay's reply text is never sent (#348). */

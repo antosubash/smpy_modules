@@ -14,7 +14,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 
 import type { MetaPatch } from '../../hooks/useCampaignEditor';
 import { keys, useT } from '../../utils/i18n';
-import type { CampaignDetail } from '../../utils/types';
+import type { Block, CampaignDetail } from '../../utils/types';
+import { SuggestFieldSlot } from './aiRegistry';
 
 const copy = keys.newsletter.editor.meta;
 
@@ -60,12 +61,13 @@ export function fieldError(name: MetaField, value: string, valid = true): string
 interface CampaignMetaProps {
   campaign: CampaignDetail;
   readOnly: boolean;
+  body?: Block[];
   onChange: (patch: MetaPatch) => void;
   /** A field's value cannot be saved (true) or was fixed (false). */
   onInvalid?: (field: MetaField, invalid: boolean) => void;
 }
 
-export function CampaignMeta({ campaign, readOnly, onChange, onInvalid }: CampaignMetaProps) {
+export function CampaignMeta({ campaign, readOnly, body, onChange, onInvalid }: CampaignMetaProps) {
   const { t } = useT();
   const idPrefix = useId();
   const [values, setValues] = useState<Record<MetaField, string>>(() => ({
@@ -101,13 +103,33 @@ export function CampaignMeta({ campaign, readOnly, onChange, onInvalid }: Campai
     if (patch) onChange(patch);
   }
 
+  function applySuggestion(name: 'subject' | 'preheader', value: string) {
+    const field = FIELDS.find((f) => f.name === name);
+    const clipped = field ? value.slice(0, field.max) : value;
+    setValues((v) => ({ ...v, [name]: clipped }));
+    const patch = toPatch(name, clipped, true);
+    if (patch) onChange(patch);
+  }
+
   return (
     <section aria-label={t(copy.title)} className="grid gap-3 border-b px-4 py-3 md:grid-cols-5">
       {FIELDS.map((field) => {
         const id = `${idPrefix}-${field.name}`;
         return (
           <div key={field.name} className="space-y-1">
-            <Label htmlFor={id}>{t(field.label)}</Label>
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor={id}>{t(field.label)}</Label>
+              {!readOnly && (field.name === 'subject' || field.name === 'preheader') && body && (
+                <SuggestFieldSlot
+                  field={field.name}
+                  body={body}
+                  subject={values.subject}
+                  preheader={values.preheader}
+                  disabled={readOnly}
+                  onApply={(value) => applySuggestion(field.name as 'subject' | 'preheader', value)}
+                />
+              )}
+            </div>
             <Input
               id={id}
               type={field.type ?? 'text'}
