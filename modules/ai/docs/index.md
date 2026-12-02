@@ -24,6 +24,7 @@ Start with the document that matches what you are trying to do.
 |---|---|
 | An administrator connecting the app to a provider | [user-guide.md](user-guide.md) |
 | A developer building agents, toolsets, threads, or TanStack AI chat UIs | [agents.md](agents.md) |
+| A developer extending `simple_module_ai` (all 14 extension points + best practices) | [extending.md](extending.md) |
 | A developer calling the settings/agents/threads API, or using AI from another module | [api-reference.md](api-reference.md) |
 | An operator installing it, configuring it headlessly, or answering "why does the AI say it isn't configured?" | [operations.md](operations.md) |
 | A developer changing the module or building a module on top of it | [architecture.md](architecture.md) |
