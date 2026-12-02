@@ -8,17 +8,17 @@ import pytest
 from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
 from sm_ai.core.tenancy import TenantUnbound, tenant_scope
 from sm_ai.models.thread import AiThread
-from sm_ai.threads import (
+from sm_ai.threads.protocol import (
     THREAD_STATUS_AWAITING_APPROVAL,
     THREAD_STATUS_IDLE,
     THREAD_STATUS_RUNNING,
     PendingApproval,
     PendingToolCall,
-    SqlModelThreadStore,
     ThreadBusyError,
     ThreadNotFoundError,
     ThreadStore,
 )
+from sm_ai.threads.store import SqlModelThreadStore
 from sqlmodel import select
 
 

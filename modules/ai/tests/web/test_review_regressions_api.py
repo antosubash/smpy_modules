@@ -144,6 +144,38 @@ async def test_invalid_attachments_return_422_and_refund_charge() -> None:
         assert detail["status"] == "idle"
 
 
+async def test_valid_inline_png_with_media_type_alias_succeeds_without_refund() -> None:
+    usage = FakeBillingUsage(limit=10)
+    settings = AiSettings(max_attachment_bytes=1024, max_attachments_per_turn=2)
+    async with agent_api_app(billing_usage=usage, ai_settings=settings) as (app, client):
+        register_agent(
+            app,
+            AgentDefinition(
+                id="chat",
+                title="Chat",
+                agent=Agent(TestModel(custom_output_text="seen")),
+                deps_factory=lambda c: c,
+            ),
+        )
+        h = user_headers("u1", tenant="t1")
+        tid = (await client.post("/api/ai/threads", json={"agent_id": "chat"}, headers=h)).json()[
+            "id"
+        ]
+        resp = await client.post(
+            f"/api/ai/threads/{tid}/messages",
+            json={
+                "content": "describe image",
+                "attachments": [{"kind": "inline", "mediaType": "image/png", "data": _PNG_1X1_B64}],
+            },
+            headers=h,
+        )
+        assert resp.status_code == 200, resp.text
+        events = parse_sse_events(resp.text)
+        assert events[-1]["type"] == "RUN_FINISHED"
+        assert usage.used == 1
+        assert usage.refunds == []
+
+
 async def test_approval_metadata_persists_across_reload() -> None:
     async def _stream_fn(
         _m: list[ModelMessage], _i: AgentInfo

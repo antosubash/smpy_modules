@@ -94,6 +94,22 @@ def test_minimal_payload_and_resume_variants() -> None:
     assert resume_camel.resume.decisions == {"tc-9": True}
 
 
+def test_inline_attachment_accepts_media_type_aliases() -> None:
+    for key in ("media_type", "mediaType", "mimeType"):
+        parsed = parse_turn_payload(
+            {
+                "content": "describe",
+                "attachments": [
+                    {"kind": "inline", key: "image/png", "data": "iVBORw0KGgo="},
+                ],
+            }
+        )
+        assert len(parsed.attachments) == 1
+        assert parsed.attachments[0].kind == "inline"
+        assert parsed.attachments[0].media_type == "image/png"
+        assert parsed.attachments[0].data_base64 == "iVBORw0KGgo="
+
+
 def test_empty_or_invalid_payloads_raise() -> None:
     with pytest.raises(PayloadValidationError):
         parse_turn_payload({})

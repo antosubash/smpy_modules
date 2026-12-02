@@ -39,7 +39,9 @@ def _parse_attachment(raw: Any) -> AttachmentInput:
             raise PayloadValidationError("Reference attachment requires a non-empty 'ref'.")
         return AttachmentInput(kind="ref", ref=ref, filename=_opt_str(raw.get("filename")))
     if kind in ("inline", "image"):
-        media_type = str(raw.get("media_type") or raw.get("mimeType") or "").strip()
+        media_type = str(
+            raw.get("media_type") or raw.get("mediaType") or raw.get("mimeType") or ""
+        ).strip()
         data = str(raw.get("data") or raw.get("data_base64") or raw.get("source") or "").strip()
         return AttachmentInput(
             kind="inline",

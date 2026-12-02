@@ -136,6 +136,7 @@ async def run_agent[DepsT](
     token = cancellation_token or CancellationToken()
     watcher: asyncio.Task[None] | None = None
     finalized = False
+    restore_pending = prep.pending_approval if resume is not None else None
     try:
         if store is not None and thread_id is not None:
             watcher = asyncio.create_task(
@@ -167,12 +168,12 @@ async def run_agent[DepsT](
     except Exception as exc:
         if prep.claimed and not finalized:
             finalized = True
-            await unwind_claim(store, thread_id, context=context)
+            await unwind_claim(store, thread_id, context=context, restore_pending=restore_pending)
         raise normalize_runtime_error(exc) from exc
     finally:
         await _stop_watcher(watcher)
         if prep.claimed and not finalized:
-            await unwind_claim(store, thread_id, context=context)
+            await unwind_claim(store, thread_id, context=context, restore_pending=restore_pending)
 
 
 async def stream_agent[DepsT](
@@ -222,6 +223,7 @@ async def stream_agent[DepsT](
     token = cancellation_token or CancellationToken()
     watcher: asyncio.Task[None] | None = None
     finalized = False
+    restore_pending = prep.pending_approval if resume is not None else None
 
     try:
         if store is not None and thread_id is not None:
@@ -269,10 +271,10 @@ async def stream_agent[DepsT](
     except Exception as exc:
         if prep.claimed and not finalized:
             finalized = True
-            await unwind_claim(store, thread_id, context=context)
+            await unwind_claim(store, thread_id, context=context, restore_pending=restore_pending)
         err = normalize_runtime_error(exc)
         yield TanStackEventEncoder.run_error(code=err.code, message=err.message)
     finally:
         await _stop_watcher(watcher)
         if prep.claimed and not finalized:
-            await unwind_claim(store, thread_id, context=context)
+            await unwind_claim(store, thread_id, context=context, restore_pending=restore_pending)

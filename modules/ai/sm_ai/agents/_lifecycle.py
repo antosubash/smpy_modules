@@ -63,6 +63,7 @@ class PreparedRun:
     claimed: bool
     prior_turn_requests: int = 0
     prior_turn_tokens: int = 0
+    pending_approval: Mapping[str, Any] | None = None
 
 
 async def _build_deps[DepsT](
@@ -150,9 +151,13 @@ async def prepare_execution[DepsT](
         user_prompt = [prompt or "", *resolved_files] if resolved_files else prompt
 
     claimed = False
+    claimed_rec: Any = None
     saved_pending: Mapping[str, Any] | None = pending_approvals
+    pre_claim_pending: Mapping[str, Any] | None = None
     if store is not None and thread_id is not None:
         expect_status = "awaiting_approval" if resume is not None else "idle"
+        if resume is not None:
+            pre_claim_pending = _extract_pending_dict(await store.get_thread(thread_id))
         try:
             claimed_rec = await _claim_thread(
                 store,
@@ -169,12 +174,12 @@ async def prepare_execution[DepsT](
                 ) from exc
             raise AgentRuntimeError("thread_busy", "Thread already has an active run.") from exc
         claimed = True
-        if resume is not None:
+
+    try:
+        if store is not None and thread_id is not None and resume is not None:
             saved_pending = _extract_pending_dict(claimed_rec)
             if saved_pending is None:
                 saved_pending = _extract_pending_dict(await store.get_thread(thread_id))
-
-    try:
         deferred_results = None
         prior_requests = 0
         prior_tokens = 0
@@ -198,7 +203,9 @@ async def prepare_execution[DepsT](
                 store,
                 thread_id,
                 context=context,
-                restore_pending=saved_pending if resume is not None else None,
+                restore_pending=(
+                    (saved_pending or pre_claim_pending) if resume is not None else None
+                ),
             )
         raise
 
@@ -217,4 +224,5 @@ async def prepare_execution[DepsT](
         claimed=claimed,
         prior_turn_requests=prior_requests,
         prior_turn_tokens=prior_tokens,
+        pending_approval=saved_pending if resume is not None else None,
     )

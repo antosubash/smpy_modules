@@ -177,7 +177,10 @@ charge keeps it, since the provider may have billed the call.
 
 ## HTTP API — `/api/ai`
 
-Every route requires the `ai.manage` permission. `PUT` and `POST` also need
+Settings, probe and model-discovery routes (`/api/ai/settings`, `/api/ai/test`,
+`/api/ai/models`) require the `ai.manage` permission; agent and thread routes
+below use an authenticated principal plus per-agent permissions/roles (see
+[agents.md](agents.md)). `PUT` and `POST` also need
 the session's CSRF token in an `X-CSRF-Token` header. The check is the
 framework's `RequiresCsrf`, the one billing, news, records and pagebuilder use,
 so one token serves every module. The settings view (`GET /ai/`) shares it as
@@ -251,8 +254,9 @@ curl -X PUT https://app.example.com/api/ai/settings \
 
 ### `POST /api/ai/test`
 
-Request `{"slot": "chat"}` or `{"slot": "embedding"}`; any other slot is a
-`422`. Makes one real call through the **saved** settings: a chat run of
+Request `{"slot": "chat"}`, `{"slot": "fast"}`, `{"slot": "vision"}` or
+`{"slot": "embedding"}`; any other slot is a `422`. Makes one real call through
+the **saved** settings: a chat run of
 "Reply with the single word: ok", or an `embed_query` of the same text, with a
 30-second limit.
 
@@ -291,8 +295,9 @@ diagnosing the provider.
 
 ### `POST /api/ai/models`
 
-Request `{"slot": "chat"}` or `{"slot": "embedding"}`; any other slot is a
-`422`. Lists the model ids the slot's **saved** endpoint serves, through the
+Request `{"slot": "chat"}`, `{"slot": "fast"}`, `{"slot": "vision"}` or
+`{"slot": "embedding"}`; any other slot is a `422`. Lists the model ids the
+slot's **saved** endpoint serves, through the
 provider's own SDK: `models.list()` for `openai` and `openai_compatible`, and
 for `anthropic`; for `google`, the models whose supported actions include
 `generateContent` (chat) or `embedContent` (embedding), without the `models/`

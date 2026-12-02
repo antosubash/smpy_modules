@@ -8,13 +8,9 @@ import pytest
 from pydantic_ai.messages import ModelRequest, UserPromptPart
 from sm_ai.core.tenancy import tenant_scope
 from sm_ai.models.thread import AiThread
-from sm_ai.threads import (
-    PendingApproval,
-    PendingToolCall,
-    SqlModelThreadStore,
-    purge_expired_threads,
-    purge_expired_threads_all_tenants,
-)
+from sm_ai.threads.protocol import PendingApproval, PendingToolCall
+from sm_ai.threads.retention import purge_expired_threads, purge_expired_threads_all_tenants
+from sm_ai.threads.store import SqlModelThreadStore
 from sqlalchemy import update
 from sqlmodel import col
 
