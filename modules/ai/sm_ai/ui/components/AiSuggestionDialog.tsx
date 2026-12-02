@@ -10,7 +10,7 @@ import {
 import { Label } from '@simple-module-py/ui/components/ui/label';
 import { Textarea } from '@simple-module-py/ui/components/ui/textarea';
 import { Loader2, RefreshCw } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { keys, useT } from '../utils/i18n';
 import { AiQuotaError } from './AiQuotaError';
@@ -66,10 +66,37 @@ export function AiSuggestionDialog({
   const s = keys.ai.suggestion;
   const fieldId = useId();
   const [draft, setDraft] = useState(suggestion);
+  const openerRef = useRef<HTMLElement | null>(null);
+  const prevLoadingRef = useRef(loading);
+  const hasError = error !== null && error !== undefined && error !== '';
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body) {
+      openerRef.current = active;
+    }
+  }, [open]);
 
   useEffect(() => {
     if (open) setDraft(suggestion);
   }, [suggestion, open]);
+
+  useEffect(() => {
+    if (open && prevLoadingRef.current && !loading && !hasError) {
+      setDraft(suggestion);
+    }
+    prevLoadingRef.current = loading;
+  }, [open, loading, hasError, suggestion]);
+
+  const handleCloseAutoFocus = (event: Event) => {
+    const target = openerRef.current;
+    openerRef.current = null;
+    if (target?.isConnected) {
+      event.preventDefault();
+      target.focus();
+    }
+  };
 
   const handleDiscard = () => {
     onDiscard?.();
@@ -84,14 +111,14 @@ export function AiSuggestionDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent className={className}>
+      <DialogContent className={className} onCloseAutoFocus={handleCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{title ?? t(s.title)}</DialogTitle>
           <DialogDescription>{description ?? t(s.description)}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3" aria-busy={loading || undefined}>
-          {error !== null && error !== undefined && error !== '' && <AiQuotaError error={error} />}
+          {hasError && <AiQuotaError error={error} />}
 
           {loading ? (
             <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">

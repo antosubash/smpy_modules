@@ -21,6 +21,24 @@ function findButton(label: string): HTMLButtonElement | undefined {
   );
 }
 
+function OpenerHarness({ onDiscard }: { onDiscard: () => void }) {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <>
+      <button type="button" id="ai-opener" onClick={() => setOpen(true)}>
+        Open suggestion
+      </button>
+      <AiSuggestionDialog
+        open={open}
+        onOpenChange={setOpen}
+        suggestion="Draft text"
+        onAccept={vi.fn()}
+        onDiscard={onDiscard}
+      />
+    </>
+  );
+}
+
 describe('AiSuggestionDialog', () => {
   let root: Root | undefined;
   let host: HTMLDivElement | undefined;
@@ -141,5 +159,60 @@ describe('AiSuggestionDialog', () => {
     expect(alert).not.toBeNull();
     expect(alert?.textContent).toContain('AI quota reached');
     expect(alert?.textContent).toContain('AI requests limit reached (5/5).');
+  });
+
+  it('restores focus to the opener button when Discard is clicked', async () => {
+    const onDiscard = vi.fn();
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => {
+      root?.render(<OpenerHarness onDiscard={onDiscard} />);
+    });
+
+    const opener = host.querySelector<HTMLButtonElement>('#ai-opener');
+    expect(opener).not.toBeNull();
+    await act(async () => {
+      opener?.focus();
+      opener?.click();
+    });
+
+    const discardBtn = findButton('Discard');
+    expect(discardBtn).toBeDefined();
+    await act(async () => {
+      discardBtn?.click();
+    });
+
+    expect(onDiscard).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('resets stale user edits when regeneration completes with identical suggestion text', async () => {
+    const props = {
+      open: true,
+      onOpenChange: vi.fn(),
+      suggestion: 'Suggestion A',
+      onAccept: vi.fn(),
+      onRegenerate: vi.fn(),
+      loading: false,
+    };
+    await mount(props);
+
+    const textarea = document.body.querySelector<HTMLTextAreaElement>('textarea');
+    expect(textarea?.value).toBe('Suggestion A');
+    await act(async () => {
+      if (textarea) setTextareaValue(textarea, 'User edit B');
+    });
+    expect(textarea?.value).toBe('User edit B');
+
+    await act(async () => {
+      root?.render(<AiSuggestionDialog {...props} loading />);
+    });
+    await act(async () => {
+      root?.render(<AiSuggestionDialog {...props} loading={false} suggestion="Suggestion A" />);
+    });
+
+    const refreshed = document.body.querySelector<HTMLTextAreaElement>('textarea');
+    expect(refreshed?.value).toBe('Suggestion A');
   });
 });
