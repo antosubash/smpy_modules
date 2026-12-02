@@ -27,6 +27,23 @@ class TestDefaults:
         assert s.embedding_model == ""
         assert s.embedding_dim == 0
 
+    def test_optional_tiers_and_guardrails_defaults(self):
+        s = AiSettings()
+        assert s.fast_provider == ""
+        assert s.fast_model == ""
+        assert s.fast_base_url == ""
+        assert s.fast_api_key == ""
+        assert s.vision_provider == ""
+        assert s.vision_model == ""
+        assert s.vision_base_url == ""
+        assert s.vision_api_key == ""
+        assert s.agent_max_requests == 12
+        assert s.agent_max_tokens == 32_000
+        assert s.agent_request_timeout_seconds == 120
+        assert s.thread_retention_days == 90
+        assert s.max_attachment_bytes == 4 * 1024 * 1024
+        assert s.max_attachments_per_turn == 4
+
 
 class TestNoEnvironment:
     """DB-backed only (#124): an ``SM_AI_*`` variable or a ``.env`` is dead."""
@@ -81,6 +98,29 @@ class TestStoredEmbeddingDim:
         assert AiSettings(embedding_dim=1536).embedding_dim == 1536
 
 
+class TestStoredGuardrails:
+    @pytest.mark.parametrize(
+        "field,bad,expected",
+        [
+            ("agent_max_requests", 0, 12),
+            ("agent_max_tokens", -10, 32_000),
+            ("agent_request_timeout_seconds", 0, 120),
+            ("thread_retention_days", -1, 90),
+            ("max_attachment_bytes", 0, 4 * 1024 * 1024),
+            ("max_attachments_per_turn", 0, 4),
+        ],
+    )
+    def test_out_of_bounds_guardrail_falls_back_to_default(self, caplog, field, bad, expected):
+        with caplog.at_level("WARNING", logger="sm_ai.core.settings"):
+            s = AiSettings(**{field: bad, "chat_model": "kept"})
+        assert getattr(s, field) == expected
+        assert s.chat_model == "kept"
+        assert field in caplog.text
+
+    def test_zero_retention_days_is_allowed(self):
+        assert AiSettings(thread_retention_days=0).thread_retention_days == 0
+
+
 class TestHolder:
     def test_current_settings_without_install_hydrates_lazily(self, monkeypatch):
         # No host registered the module (a Celery worker, #100): settings come
@@ -112,6 +152,8 @@ class TestReadDto:
             chat_model="claude-opus-5",
             chat_base_url="",
             has_chat_api_key=False,
+            fast_provider=" OpenAI ",
+            vision_provider=" Google ",
             embedding_provider="",
             embedding_model="",
             embedding_base_url="",
@@ -119,4 +161,6 @@ class TestReadDto:
             embedding_dim=0,
         )
         assert out.chat_provider == "anthropic"
+        assert out.fast_provider == "openai"
+        assert out.vision_provider == "google"
         assert out.embedding_provider == ""

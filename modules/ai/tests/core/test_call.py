@@ -167,3 +167,28 @@ async def test_unexpected_consumer_error_propagates(provider):
     provider["answer"] = RuntimeError("consumer bug")
     with pytest.raises(RuntimeError, match="consumer bug"):
         await contracts.call("hello", str, **worker())
+
+
+@pytest.mark.parametrize("tier", ["fast", "vision"])
+async def test_tier_argument_resolves_requested_tier(provider, monkeypatch, tier):
+    from sm_ai.connections import resolve
+    from sm_ai.core import services
+    from sm_ai.core.settings import AiSettings
+
+    seen = []
+
+    def fake_build(settings, model_name=None, *, tier="chat", max_retries=None, fallback=True):
+        seen.append((tier, max_retries))
+        return FunctionModel(
+            lambda messages, info: ModelResponse(parts=[TextPart("ok")]),
+            model_name=f"tier-{tier}",
+        )
+
+    services.install(services.AiServices(AiSettings()))
+    try:
+        monkeypatch.setattr(resolve, "build_chat_model", fake_build)
+        result = await contracts.call("hi", str, tier=tier, **worker())
+        assert (result.output, result.model_name) == ("ok", f"tier-{tier}")
+        assert seen == [(tier, 0)]
+    finally:
+        services.reset()

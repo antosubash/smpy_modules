@@ -26,6 +26,17 @@ if TYPE_CHECKING:
     from sm_ai.core.settings import AiSettings
 
 
+def effective_chat_slot(settings: AiSettings, tier: constants.ModelTier) -> str:
+    """Resolve ``fast``/``vision`` to ``chat`` when both provider and model are blank."""
+    if (
+        tier in constants.OPTIONAL_CHAT_TIERS
+        and not getattr(settings, f"{tier}_provider").strip()
+        and not getattr(settings, f"{tier}_model").strip()
+    ):
+        return constants.SLOT_CHAT
+    return tier
+
+
 def slot_inputs(
     settings: AiSettings,
     slot: str,
@@ -36,13 +47,13 @@ def slot_inputs(
 ) -> tuple[str, str, str, str]:
     """Validate one slot's settings; returns (provider_id, model, key, base_url).
 
-    The single validation path for both slots — provider membership, model
+    The single validation path for all slots — provider membership, model
     presence, key decryption, and the openai_compatible base_url requirement
     (with the placeholder-key substitution) live here once.
     """
     provider_id = getattr(settings, f"{slot}_provider").strip().lower()
-    if not provider_id and slot == constants.SLOT_EMBEDDING:
-        raise AiNotConfiguredError("embedding_provider", "The embedding slot is not configured.")
+    if not provider_id and slot in (constants.SLOT_EMBEDDING, *constants.OPTIONAL_CHAT_TIERS):
+        raise AiNotConfiguredError(f"{slot}_provider", f"The {slot} slot is not configured.")
     if provider_id not in allowed:
         hint = (
             "Anthropic does not offer an embeddings API."
@@ -72,20 +83,29 @@ def slot_inputs(
 
 
 def build_chat_model(
-    settings: AiSettings, model_name: str | None = None, *, max_retries: int | None = None
+    settings: AiSettings,
+    model_name: str | None = None,
+    *,
+    tier: constants.ModelTier = constants.SLOT_CHAT,
+    max_retries: int | None = None,
+    fallback: bool = True,
 ) -> Model:
-    """A ready chat model for the configured provider.
+    """A ready chat model for the configured provider and tier.
 
+    ``tier`` selects ``chat``, ``fast``, or ``vision``; when ``fallback=True``
+    (default) and ``fast``/``vision`` has both provider and model blank, it
+    transparently falls back to ``chat``.
     ``model_name`` overrides the configured name for same-endpoint
     multi-model setups (e.g. a vision and a text model on one vLLM server).
     ``max_retries`` sets the provider SDK's own transport retries (``None``:
     the SDK default). A caller that meters each call passes ``0``, so one
     charge is at most one provider request.
     """
+    slot = effective_chat_slot(settings, tier) if fallback else tier
     provider_id, name, key, base_url = slot_inputs(
-        settings, constants.SLOT_CHAT, constants.CHAT_PROVIDERS, model_name
+        settings, slot, constants.CHAT_PROVIDERS, model_name
     )
-    endpoint = _endpoint_kwargs(settings, constants.SLOT_CHAT, base_url)
+    endpoint = _endpoint_kwargs(settings, slot, base_url)
 
     if provider_id in (constants.PROVIDER_OPENAI, constants.PROVIDER_OPENAI_COMPATIBLE):
         return _openai_chat(name, endpoint, key, max_retries)

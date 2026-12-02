@@ -25,16 +25,44 @@ from __future__ import annotations
 
 import logging
 
-from pydantic import Field, field_validator
+from pydantic import Field, ValidationInfo, field_validator
 from simple_module_core.settings.settings_base import DbBackedSettings
 
 from sm_ai.core import constants
 
 logger = logging.getLogger(__name__)
 
+_GUARDRAIL_BOUNDS: dict[str, tuple[int, int]] = {
+    "agent_max_requests": (
+        constants.MIN_AGENT_MAX_REQUESTS,
+        constants.DEFAULT_AGENT_MAX_REQUESTS,
+    ),
+    "agent_max_tokens": (
+        constants.MIN_AGENT_MAX_TOKENS,
+        constants.DEFAULT_AGENT_MAX_TOKENS,
+    ),
+    "agent_request_timeout_seconds": (
+        constants.MIN_AGENT_REQUEST_TIMEOUT_SECONDS,
+        constants.DEFAULT_AGENT_REQUEST_TIMEOUT_SECONDS,
+    ),
+    "thread_retention_days": (
+        constants.MIN_THREAD_RETENTION_DAYS,
+        constants.DEFAULT_THREAD_RETENTION_DAYS,
+    ),
+    "max_attachment_bytes": (
+        constants.MIN_MAX_ATTACHMENT_BYTES,
+        constants.DEFAULT_MAX_ATTACHMENT_BYTES,
+    ),
+    "max_attachments_per_turn": (
+        constants.MIN_MAX_ATTACHMENTS_PER_TURN,
+        constants.DEFAULT_MAX_ATTACHMENTS_PER_TURN,
+    ),
+}
+
 
 class AiSettings(DbBackedSettings):
-    """Connection configuration for the chat and embedding slots."""
+    """Connection configuration for the chat, fast, vision and embedding slots,
+    plus agent guardrails."""
 
     # --- chat slot ---
     chat_provider: str = Field(
@@ -49,6 +77,50 @@ class AiSettings(DbBackedSettings):
         description="Endpoint URL. Required for openai_compatible; optional override otherwise.",
     )
     chat_api_key: str = Field(
+        default="", description="Provider API key. Save it on /ai/ to store it encrypted."
+    )
+
+    # --- fast slot (optional — falls back to chat when provider & model are blank) ---
+    fast_provider: str = Field(
+        default="",
+        description=(
+            "Fast tier provider: anthropic, openai, google or openai_compatible. "
+            "Empty: falls back to chat."
+        ),
+    )
+    fast_model: str = Field(
+        default="",
+        description=(
+            "Bare fast model name, no provider prefix. Empty with no provider falls back to chat."
+        ),
+    )
+    fast_base_url: str = Field(
+        default="",
+        description="Endpoint URL. Required for openai_compatible; optional override otherwise.",
+    )
+    fast_api_key: str = Field(
+        default="", description="Provider API key. Save it on /ai/ to store it encrypted."
+    )
+
+    # --- vision slot (optional — falls back to chat when provider & model are blank) ---
+    vision_provider: str = Field(
+        default="",
+        description=(
+            "Vision tier provider: anthropic, openai, google or openai_compatible. "
+            "Empty: falls back to chat."
+        ),
+    )
+    vision_model: str = Field(
+        default="",
+        description=(
+            "Bare vision model name, no provider prefix. Empty with no provider falls back to chat."
+        ),
+    )
+    vision_base_url: str = Field(
+        default="",
+        description="Endpoint URL. Required for openai_compatible; optional override otherwise.",
+    )
+    vision_api_key: str = Field(
         default="", description="Provider API key. Save it on /ai/ to store it encrypted."
     )
 
@@ -69,6 +141,32 @@ class AiSettings(DbBackedSettings):
     )
     # Consumer-visible: vector stores fix their width to it.
     embedding_dim: int = Field(default=0, description="Embedding vector width.")
+
+    # --- agent guardrails ---
+    agent_max_requests: int = Field(
+        default=constants.DEFAULT_AGENT_MAX_REQUESTS,
+        description="Maximum LLM round-trips per agent turn.",
+    )
+    agent_max_tokens: int = Field(
+        default=constants.DEFAULT_AGENT_MAX_TOKENS,
+        description="Maximum total tokens per agent turn.",
+    )
+    agent_request_timeout_seconds: int = Field(
+        default=constants.DEFAULT_AGENT_REQUEST_TIMEOUT_SECONDS,
+        description="Per-turn agent timeout in seconds.",
+    )
+    thread_retention_days: int = Field(
+        default=constants.DEFAULT_THREAD_RETENTION_DAYS,
+        description="Days to retain idle threads (0 keeps indefinitely).",
+    )
+    max_attachment_bytes: int = Field(
+        default=constants.DEFAULT_MAX_ATTACHMENT_BYTES,
+        description="Maximum size in bytes for each inline image attachment.",
+    )
+    max_attachments_per_turn: int = Field(
+        default=constants.DEFAULT_MAX_ATTACHMENTS_PER_TURN,
+        description="Maximum number of image attachments per user turn.",
+    )
 
     # --- network (#347) ---
     allow_private_base_url: bool = Field(
@@ -91,4 +189,20 @@ class AiSettings(DbBackedSettings):
         if value < constants.MIN_EMBEDDING_DIM:
             logger.warning("Ignoring stored embedding_dim=%d: it must be >= 0.", value)
             return 0
+        return value
+
+    @field_validator(*_GUARDRAIL_BOUNDS)
+    @classmethod
+    def _stored_guardrail_tolerated(cls, value: int, info: ValidationInfo) -> int:
+        field_name = info.field_name or ""
+        minimum, default = _GUARDRAIL_BOUNDS[field_name]
+        if value < minimum:
+            logger.warning(
+                "Ignoring stored %s=%d: it must be >= %d; using default %d.",
+                field_name,
+                value,
+                minimum,
+                default,
+            )
+            return default
         return value

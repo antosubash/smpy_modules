@@ -1,15 +1,18 @@
 # simple_module_ai
 
-AI base module for [SimpleModule](https://docs.py.simplemodule.dev) apps: one
-provider-configurable service layer (chat + embeddings) that every other
-module shares, with DB-backed settings, encrypted keys and an admin page.
+AI base module for [SimpleModule](https://docs.py.simplemodule.dev) apps: a
+provider-configurable service layer (`chat`, `fast`, `vision`, and `embeddings`
+slots) with DB-backed settings, encrypted keys, an admin page, and a shared
+Pydantic AI agent platform (registry, permissioned toolsets, multi-tenant thread
+store, HITL tool approvals, and TanStack AI / AG-UI SSE streaming).
 
-The module owns **connection** configuration — provider, endpoint, key, model
-name. Consuming modules own **behaviour** — agents, prompts, temperature,
-retries, streaming.
+The module owns **connection configuration** and the **shared agent runtime**.
+Consuming modules own domain **behaviour** — agent instructions, domain tools,
+and UI integration.
 
 **Full documentation** lives in [`docs/`](docs/index.md):
 [user guide](docs/user-guide.md) (the AI settings page),
+[agents](docs/agents.md) (registering agents, toolsets, threads, and streaming),
 [API reference](docs/api-reference.md) (the `sm_ai.contracts` API and the HTTP
 routes), [operations](docs/operations.md) (install, settings, key rotation,
 troubleshooting) and
@@ -22,7 +25,9 @@ pip install simple_module_ai
 ```
 
 Add `simple_module_ai` to your host's dependencies; it is discovered at boot
-via the `simple_module` entry point. There are no tables and no migrations.
+via the `simple_module` entry point. Run an Alembic migration (`alembic upgrade
+head`) to create its two multi-tenant thread tables (`ai_threads` and
+`ai_messages`).
 
 ## Usage (consuming from another module)
 
@@ -82,8 +87,11 @@ into a translated message, and this module's API client uses it. See
 
 ## Settings
 
-Two slots — chat and embeddings — each with provider (`anthropic`, `openai`,
-`google`, `openai_compatible`), model, base URL and API key. The
+Four slots — `chat`, `fast`, `vision`, and `embeddings` — each with provider
+(`anthropic`, `openai`, `google`, `openai_compatible`; `embeddings` excludes
+`anthropic`), model, base URL and API key, plus platform-wide agent guardrails
+(max requests, max tokens, timeout, thread retention days, attachment limits).
+Unconfigured `fast` and `vision` tiers transparently fall back to `chat`. The
 `openai_compatible` provider covers vLLM, Ollama and LM Studio (base URL
 required; a blank key is replaced by a protocol-satisfying placeholder).
 
@@ -108,8 +116,13 @@ host read the same settings themselves, re-reading at most once a minute.
 |---|---|
 | `GET /ai/` | admin settings page |
 | `GET`/`PUT /api/ai/settings` | read (secrets masked) / update |
-| `POST /api/ai/test` | probe the chat or embedding slot |
+| `POST /api/ai/test` | probe the chat, fast, vision, or embedding slot |
 | `POST /api/ai/models` | list the model ids the slot's saved endpoint serves (first 500, sorted) |
+| `GET /api/ai/agents` | list registered agents permitted for the current user |
+| `GET`/`POST /api/ai/threads` | list or create server-owned conversation threads |
+| `GET`/`DELETE /api/ai/threads/{thread_id}` | read thread history & pending approvals / delete thread |
+| `POST /api/ai/threads/{thread_id}/messages` | run a turn or resume HITL approval (TanStack AI SSE stream) |
+| `POST /api/ai/threads/{thread_id}/cancel` | request cooperative cancellation of an active run |
 
 Writes require the framework's `X-CSRF-Token` header bound to the session (the
 admin page sends it automatically; it is the framework's `csrfToken` shared prop).

@@ -21,6 +21,8 @@ if TYPE_CHECKING:
 
 _CLEAR_FLAGS = {
     "clear_chat_api_key": "chat_api_key",
+    "clear_fast_api_key": "fast_api_key",
+    "clear_vision_api_key": "vision_api_key",
     "clear_embedding_api_key": "embedding_api_key",
 }
 
@@ -40,6 +42,8 @@ class AiService:
         return AiSettingsOut(
             **s.model_dump(exclude=set(constants.SECRET_FIELDS)),
             has_chat_api_key=bool(s.chat_api_key),
+            has_fast_api_key=bool(s.fast_api_key),
+            has_vision_api_key=bool(s.vision_api_key),
             has_embedding_api_key=bool(s.embedding_api_key),
         )
 

@@ -6,7 +6,7 @@ bare literal — see scripts/check_hardcoded_strings.py.
 
 from __future__ import annotations
 
-from typing import Final
+from typing import Final, Literal
 
 PACKAGE: Final = "sm_ai"
 # Namespace the console strings in ``locales/en.json`` are registered under.
@@ -27,6 +27,11 @@ HOST_SETTINGS_PACKAGE: Final = "host"
 HOST_SECRET_FIELD: Final = "secret_key"  # noqa: S105 - a settings field name, not a secret
 
 ROUTE_PREFIX_API: Final = "/api/ai"
+ROUTE_AGENTS: Final = "/agents"
+ROUTE_THREADS: Final = "/threads"
+ROUTE_THREAD_BY_ID: Final = "/threads/{thread_id}"
+ROUTE_THREAD_MESSAGES: Final = "/threads/{thread_id}/messages"
+ROUTE_THREAD_CANCEL: Final = "/threads/{thread_id}/cancel"
 VIEW_PREFIX: Final = "/ai"
 MENU_URL: Final = f"{VIEW_PREFIX}/"
 MENU_LABEL: Final = "AI"
@@ -80,13 +85,36 @@ MIN_EMBEDDING_DIM: Final = 0
 # Providers with no default endpoint: their slot is unusable without a base URL.
 PROVIDERS_NEEDING_BASE_URL: Final = frozenset({PROVIDER_OPENAI_COMPATIBLE})
 
+ModelTier = Literal["chat", "fast", "vision"]
+
 SLOT_CHAT: Final = "chat"
+SLOT_FAST: Final = "fast"
+SLOT_VISION: Final = "vision"
 SLOT_EMBEDDING: Final = "embedding"
-TEST_SLOTS: Final = (SLOT_CHAT, SLOT_EMBEDDING)
+CHAT_TIERS: Final = (SLOT_CHAT, SLOT_FAST, SLOT_VISION)
+OPTIONAL_CHAT_TIERS: Final = (SLOT_FAST, SLOT_VISION)
+TEST_SLOTS: Final = (SLOT_CHAT, SLOT_FAST, SLOT_VISION, SLOT_EMBEDDING)
 TEST_PROMPT: Final = "Reply with the single word: ok"
 TEST_TIMEOUT_SECONDS: Final = 30
 
-SECRET_FIELDS: Final = frozenset({"chat_api_key", "embedding_api_key"})
+SECRET_FIELDS: Final = frozenset(
+    {"chat_api_key", "fast_api_key", "vision_api_key", "embedding_api_key"}
+)
+
+# Agent guardrail defaults and lower bounds (API rejects lower; AiSettings
+# tolerates lower stored values by falling back to the default).
+DEFAULT_AGENT_MAX_REQUESTS: Final = 12
+MIN_AGENT_MAX_REQUESTS: Final = 1
+DEFAULT_AGENT_MAX_TOKENS: Final = 32_000
+MIN_AGENT_MAX_TOKENS: Final = 1
+DEFAULT_AGENT_REQUEST_TIMEOUT_SECONDS: Final = 120
+MIN_AGENT_REQUEST_TIMEOUT_SECONDS: Final = 1
+DEFAULT_THREAD_RETENTION_DAYS: Final = 90
+MIN_THREAD_RETENTION_DAYS: Final = 0
+DEFAULT_MAX_ATTACHMENT_BYTES: Final = 4 * 1024 * 1024
+MIN_MAX_ATTACHMENT_BYTES: Final = 1
+DEFAULT_MAX_ATTACHMENTS_PER_TURN: Final = 4
+MIN_MAX_ATTACHMENTS_PER_TURN: Final = 1
 
 # Usage metering (#99): the billing counter every AI request charges, and the
 # label its usage screens show, from this module's catalogue. The key is a
@@ -104,6 +132,8 @@ BILLING_TOO_OLD: Final = (
     "(sm_billing.contracts.RequiresQuota); upgrade billing (the `billing` extra) or uninstall it"
 )
 BILLING_METERS_ATTR: Final = "billing_meters"
+BILLING_USAGE_ATTR: Final = "billing_usage"
 BILLING_PACKAGE: Final = "sm_billing"
 BILLING_USAGE_MODULE: Final = "sm_billing.contracts.metering"
 """Where billing's ``usage_meter`` lives: its entry for code with no app (workers)."""
+IDEMPOTENCY_HEADER: Final = "Idempotency-Key"

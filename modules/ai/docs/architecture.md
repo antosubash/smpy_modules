@@ -5,18 +5,19 @@ Design record: `docs/superpowers/specs/2026-08-19-ai-module-design.md`
 
 ## Boundary
 
-**The module resolves connections; consumers own behaviour.** It decides which
-provider, endpoint, key and model name a call uses. Temperature, max tokens,
-thinking toggles, system prompts, embedding instruction prefixes, retries,
-timeouts and streaming belong in the consuming module's `Agent` or call site.
-The module has no action registry, no usage or cost tracking, no vector store
-and no per-module model overrides. Keep it that way. The `model_name`
-argument to `resolve_model` is the one escape hatch, for several models
-served by one endpoint.
+**The module owns connections and the shared agent runtime; consumers own domain
+behaviour.** `simple_module_ai` resolves provider, endpoint, key, and model name
+across four slots (`chat`, `fast`, `vision`, `embedding`), and supplies the
+app-scoped `AgentRegistry`, `PermissionedToolset`, server-side `ThreadStore`
+(`ai_threads` / `ai_messages`), HITL tool-approval lifecycle, guardrails, and
+TanStack AI / AG-UI SSE streaming. Consuming modules own their `Agent`
+instructions, domain tools, model parameters (such as temperature), and UI
+integration. The `model_name` argument to `resolve_model` remains an escape
+hatch for serving several models from one endpoint.
 
-## No tables
+## Storage: settings store + thread tables
 
-`AiSettings` (`settings.py`) is registered with the framework settings
+`AiSettings` (`core/settings.py`) is registered with the framework settings
 module's `register_module_settings` (`module.py`, `register_settings`). That
 provides:
 
@@ -24,18 +25,15 @@ provides:
 - hydration at lifespan start: `AiSettings(**db_overrides)`. `AiSettings`
   is a `DbBackedSettings`, which drops pydantic-settings' env, `.env` and
   secrets sources, as pagebuilder, news and billing do, so a field with no
-  row is its default. Until #124 it kept an `SM_AI_` env and cwd-relative
-  `.env` fallback, which let a worker started from another directory see a
-  different provider than the web host. Nothing is read while booting, so no
-  field needs a restart;
+  row is its default. Nothing is read while booting, so no field needs a
+  restart;
 - hot reload on save through `settings.module_settings.reload.apply_changes_and_reload`,
   which validates, writes the changed fields, swaps `.settings` and publishes
   `SettingsReloaded`.
 
-The alternative, an `ai_settings` table, would make every host write an
-Alembic revision to adopt a *base* module for a handful of key-value pairs.
-The cost of this approach is that encrypted keys show up as opaque strings in
-the generic settings screen.
+For conversational agents, `models/thread.py` defines two multi-tenant SQLModel
+tables — `ai_threads` and `ai_messages` — created through the host's Alembic
+migrations and guarded by the fail-closed ORM tenancy hook in `core/tenancy/`.
 
 ## From the store to a consumer's call
 
@@ -200,16 +198,19 @@ async def index(chunks: list[str]) -> None:
 
 | File | Responsibility |
 |---|---|
-| `module.py` | framework hooks: settings registration, secret provider, permission, menu, routes, middleware |
-| `settings.py` | `AiSettings`: the nine DB-backed fields |
-| `services.py` | `AiServices` and the module-global holder |
-| `worker_settings.py` | lazy, TTL-cached hydration where no host registered the module (workers) |
-| `resolve.py` | slot validation and model / embedder construction |
-| `crypto.py` | `enc:v2:` Fernet layer (reads `enc:v1:`), key rotation |
-| `service.py`, `deps.py` | read with secrets masked; build and apply changes |
-| `csrf.py` | the deprecated `sm_ai.csrf` alias's target, until 0.0.17; shares nothing |
-| `metering.py` | `ai.requests`: registers the meter with an installed billing, and `RequiresAiRequest` (billing's `RequiresQuota`, or a no-op without billing) |
-| `contracts/` | the public surface (`__init__.py`), errors, API DTOs |
-| `endpoints/` | `api.py` (settings, test), `views.py` (`Ai/Settings`) |
-| `pages/Settings.tsx`, `components/SlotCard.tsx`, `utils/` | the settings page (only real Inertia pages under `pages/`); `utils/quotaError.ts` renders billing's 402 |
-| `locales/en.json` | console strings, namespace `ai` |
+| `module.py` | framework hooks: settings registration, secret provider, tenancy guard, permission, menu, routes |
+| `core/settings.py` | `AiSettings`: model tiers (`chat`, `fast`, `vision`, `embedding`), guardrails, network policy |
+| `core/services.py` | `AiServices` (`settings`, `agent_registry`, `thread_store`, `active_cancellations`) and global holder |
+| `core/tenancy/` | fail-closed ORM tenancy guard and request binding (`bind_admin`, `tenant_scope`) |
+| `core/worker_settings.py` | lazy, TTL-cached hydration where no host registered the module (workers) |
+| `connections/resolve.py` | slot/tier validation (`fast`/`vision` fallback to `chat`) and model / embedder construction |
+| `core/crypto.py` | `enc:v2:` Fernet layer (reads `enc:v1:`), key rotation |
+| `models/thread.py` | `AiThread` and `AiMessage` multi-tenant SQLModel tables |
+| `threads/` | `ThreadStore` protocol, `SqlModelThreadStore`, image-stripping serialization, retention purge |
+| `agents/` | `AgentRegistry`, `PermissionedToolset`, multimodal attachment resolver, `run_agent`/`stream_agent` |
+| `streaming/` | `TanStackEventEncoder` (AG-UI SSE) and `useChat`/minimal payload parser |
+| `metering/` | `requests.py` (`RequiresAiRequest`, `consume_requests`) and `turns.py` (in-handler turn metering) |
+| `contracts/` | the public surface (`__init__.py`), errors, status, `call()`, API DTOs |
+| `web/endpoints/` | `api.py` (settings, test, models), `agents.py`, `threads.py`, `views.py` (`Ai/Settings`) |
+| `pages/Settings.tsx`, `ui/components/` | Admin Settings UI (`SlotCard.tsx`, `GuardrailsCard.tsx`, `quotaError.ts`) |
+| `locales/en.json`, `locales/de.json` | console strings, namespace `ai` |

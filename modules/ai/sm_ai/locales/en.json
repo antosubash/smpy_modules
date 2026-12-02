@@ -13,6 +13,10 @@
   "slots": {
     "chat_title": "Chat",
     "chat_description": "The model modules use for text generation.",
+    "fast_title": "Fast",
+    "fast_description": "Optional low-latency model for quick helpers. Falls back to Chat when not configured.",
+    "vision_title": "Vision",
+    "vision_description": "Optional multimodal model for image inspection. Falls back to Chat when not configured.",
     "embedding_title": "Embeddings",
     "embedding_description": "Optional second endpoint for vector embeddings."
   },
@@ -55,6 +59,22 @@
     "unauthorised": "The endpoint refused the API key (HTTP {status}).",
     "http_error": "The endpoint answered with an error (HTTP {status}).",
     "other": "The call failed. The server log has the details."
+  },
+  "guardrails": {
+    "title": "Agent guardrails",
+    "description": "Limits applied to every agent turn and thread history.",
+    "max_requests": "Max requests per turn",
+    "max_requests_hint": "Maximum LLM round-trips allowed in a single agent turn.",
+    "max_tokens": "Max tokens per turn",
+    "max_tokens_hint": "Maximum total tokens consumed across a single agent turn.",
+    "timeout_seconds": "Turn timeout (seconds)",
+    "timeout_seconds_hint": "Abort an agent turn if it runs longer than this.",
+    "retention_days": "Thread retention (days)",
+    "retention_days_hint": "Idle threads older than this are purged. Set 0 to keep indefinitely.",
+    "max_attachment_bytes": "Max attachment size (bytes)",
+    "max_attachment_bytes_hint": "Upper limit per inline image attachment.",
+    "max_attachments_per_turn": "Max attachments per turn",
+    "max_attachments_per_turn_hint": "Maximum number of images attached to one user message."
   },
   "network": {
     "title": "Network",

@@ -37,9 +37,11 @@ slot and build the object. Provider and authentication failures surface later,
 when you call the provider (`agent.run()`, `embed_documents()` and so on), as
 whatever exception Pydantic AI raises.
 
-### `resolve_model(model_name: str | None = None, *, max_retries: int | None = None) -> pydantic_ai.models.Model`
+### `resolve_model(model_name: str | None = None, *, tier: ModelTier = "chat", max_retries: int | None = None) -> pydantic_ai.models.Model`
 
-`max_retries` sets the provider SDK's own transport retries on the client it
+`tier` selects `"chat"`, `"fast"`, or `"vision"`. When `"fast"` or `"vision"`
+has neither provider nor model configured, it transparently falls back to
+`"chat"`. `max_retries` sets the provider SDK's own transport retries on the client it
 builds (OpenAI and OpenAI-compatible, Anthropic: the client's `max_retries`;
 Google: `HttpRetryOptions(attempts=max_retries + 1)`). `None` keeps the SDK
 default. A caller that meters each call with `consume_requests` passes `0`,
@@ -175,7 +177,10 @@ charge keeps it, since the provider may have billed the call.
 
 ## HTTP API — `/api/ai`
 
-Every route requires the `ai.manage` permission. `PUT` and `POST` also need
+Settings, probe and model-discovery routes (`/api/ai/settings`, `/api/ai/test`,
+`/api/ai/models`) require the `ai.manage` permission; agent and thread routes
+below use an authenticated principal plus per-agent permissions/roles (see
+[agents.md](agents.md)). `PUT` and `POST` also need
 the session's CSRF token in an `X-CSRF-Token` header. The check is the
 framework's `RequiresCsrf`, the one billing, news, records and pagebuilder use,
 so one token serves every module. The settings view (`GET /ai/`) shares it as
@@ -249,8 +254,9 @@ curl -X PUT https://app.example.com/api/ai/settings \
 
 ### `POST /api/ai/test`
 
-Request `{"slot": "chat"}` or `{"slot": "embedding"}`; any other slot is a
-`422`. Makes one real call through the **saved** settings: a chat run of
+Request `{"slot": "chat"}`, `{"slot": "fast"}`, `{"slot": "vision"}` or
+`{"slot": "embedding"}`; any other slot is a `422`. Makes one real call through
+the **saved** settings: a chat run of
 "Reply with the single word: ok", or an `embed_query` of the same text, with a
 30-second limit.
 
@@ -289,8 +295,9 @@ diagnosing the provider.
 
 ### `POST /api/ai/models`
 
-Request `{"slot": "chat"}` or `{"slot": "embedding"}`; any other slot is a
-`422`. Lists the model ids the slot's **saved** endpoint serves, through the
+Request `{"slot": "chat"}`, `{"slot": "fast"}`, `{"slot": "vision"}` or
+`{"slot": "embedding"}`; any other slot is a `422`. Lists the model ids the
+slot's **saved** endpoint serves, through the
 provider's own SDK: `models.list()` for `openai` and `openai_compatible`, and
 for `anthropic`; for `google`, the models whose supported actions include
 `generateContent` (chat) or `embedContent` (embedding), without the `models/`
@@ -308,3 +315,19 @@ Ids are sorted and de-duplicated. At most 500 are returned; `truncated` is
 list carries no capability information, so an `openai`/`openai_compatible`
 embedding slot lists every model the endpoint serves. Failures follow the
 `/test` contract: `200` with `ok: false`, 30-second limit, same logging.
+
+## Agent & Thread HTTP API — `/api/ai`
+
+All agent and thread routes require an authenticated user, tenant binding
+(`sm_ai.core.tenancy.bind_admin`), and `RequiresCsrf()` on write methods. See
+[agents.md](agents.md) for full details and examples.
+
+| Method & Path | Purpose |
+|---|---|
+| `GET /api/ai/agents` | List registered agents permitted for the current user (`id`, `title`, `tier`, `available`). |
+| `GET /api/ai/threads` | List the current user's threads (filterable by `agent_id`, `scope_type`, `scope_id`; paginated via `limit`/`offset`). |
+| `POST /api/ai/threads` | Create a new thread (enforces agent permissions and optional `authorize_scope`). |
+| `GET /api/ai/threads/{thread_id}` | Return thread metadata, UI-formatted message history, cumulative usage, and pending approval interrupts. |
+| `DELETE /api/ai/threads/{thread_id}` | Hard-delete the thread and cascade `ai_messages`. |
+| `POST /api/ai/threads/{thread_id}/messages` | Stream a new user turn or verified HITL approval resume as TanStack AI SSE (`text/event-stream`). Accepts both `@tanstack/ai-react` `useChat` payloads (discarding prior client messages) and minimal `{ content, attachments, request_metadata }` / `{ resume }` bodies. |
+| `POST /api/ai/threads/{thread_id}/cancel` | Set `cancel_requested_at` on the thread row and signal any local in-process `CancellationToken`. |

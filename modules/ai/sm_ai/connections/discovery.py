@@ -30,6 +30,8 @@ _GOOGLE_PREFIX = "models/"
 # generateContent and the embedding slot embedContent.
 _GOOGLE_ACTION = {
     constants.SLOT_CHAT: "generateContent",
+    constants.SLOT_FAST: "generateContent",
+    constants.SLOT_VISION: "generateContent",
     constants.SLOT_EMBEDDING: "embedContent",
 }
 
@@ -44,7 +46,7 @@ async def list_models(settings: AiSettings, slot: str) -> list[str]:
     — the endpoint turns both into an ``ok: false`` result.
     """
     allowed = (
-        constants.CHAT_PROVIDERS if slot == constants.SLOT_CHAT else constants.EMBEDDING_PROVIDERS
+        constants.CHAT_PROVIDERS if slot in constants.CHAT_TIERS else constants.EMBEDDING_PROVIDERS
     )
     provider_id, _, key, base_url = resolve.slot_inputs(
         settings, slot, allowed, require_model=False

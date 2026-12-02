@@ -14,8 +14,11 @@
 
    It pulls in `simple_module_settings` (declared in `depends_on`),
    `pydantic-ai-slim[anthropic,openai,google]` and `cryptography`.
-2. Nothing to migrate. The module has no tables; its values live in the
-   settings module's store, which the host already migrates.
+2. Run the host's database migration (`alembic upgrade head` / `make migrate`).
+   Settings live in the shared settings store, while server-side agent
+   conversations use two multi-tenant tables defined in `sm_ai.models.thread`:
+   `ai_threads` and `ai_messages`. Consuming hosts must generate/apply an
+   Alembic migration that creates both tables.
 3. Make sure `SM_SECRET_KEY` is set (`make env` generates one into `.env`).
    Saving a key fails without it.
 4. Start the app. The module is discovered through its `simple_module` entry
@@ -30,15 +33,31 @@
 | `chat_model` | `claude-opus-5` | bare model name, no provider prefix |
 | `chat_base_url` | `""` | required for `openai_compatible` (a save without one is a `422`); an optional proxy/gateway override otherwise |
 | `chat_api_key` | `""` | stored `enc:v2:…` when saved through the AI page |
+| `fast_provider` | `""` | optional fast tier (`""` falls back to `chat`); same providers as chat |
+| `fast_model` | `""` | |
+| `fast_base_url` | `""` | as for chat |
+| `fast_api_key` | `""` | as for chat |
+| `vision_provider` | `""` | optional vision tier (`""` falls back to `chat`); same providers as chat |
+| `vision_model` | `""` | |
+| `vision_base_url` | `""` | as for chat |
+| `vision_api_key` | `""` | as for chat |
 | `embedding_provider` | `""` | `""` = not configured; `openai`, `google`, `openai_compatible` |
 | `embedding_model` | `""` | |
 | `embedding_base_url` | `""` | as for chat |
 | `embedding_api_key` | `""` | as for chat |
 | `embedding_dim` | `0` | vector width; `0` = not set. A negative stored value (only `set_setting.py` can write one) is read as `0` with a warning |
+| `agent_max_requests` | `12` | per-turn model request cap for agent runs (≥ 1) |
+| `agent_max_tokens` | `32000` | per-turn total token cap for agent runs (≥ 1) |
+| `agent_request_timeout_seconds` | `120` | per-turn wall-clock timeout in seconds (≥ 1) |
+| `thread_retention_days` | `90` | idle thread retention in days (`0` disables retention purge) |
+| `max_attachment_bytes` | `4194304` | max size per multimodal attachment in bytes (≥ 1) |
+| `max_attachments_per_turn` | `4` | max attachments per user turn (≥ 1) |
 | `allow_private_base_url` | `false` | allow a base URL on a private or local address (Ollama, an in-network gateway); see [Base URLs and the network](#base-urls-and-the-network). Changing it on the AI page needs `settings.edit` |
 
-Out of scope by design: temperature, max tokens, prompts, retries, timeouts
-and streaming. Each consuming module sets those on its own `Agent` or call.
+Per-agent prompts, model parameters (such as temperature), tools, and domain
+logic belong in each consuming module's `Agent` / `AgentDefinition`. The
+settings above set the platform-wide connection slots and upper-bound agent
+guardrails.
 
 ### Where a value comes from
 

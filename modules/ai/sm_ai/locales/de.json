@@ -13,6 +13,10 @@
   "slots": {
     "chat_title": "Chat",
     "chat_description": "Das Modell, das Module für die Textgenerierung verwenden.",
+    "fast_title": "Schnell",
+    "fast_description": "Optionales Modell mit geringer Latenz für schnelle Hilfsfunktionen. Fällt auf Chat zurück, wenn nicht konfiguriert.",
+    "vision_title": "Vision",
+    "vision_description": "Optionales multimodales Modell zur Bildanalyse. Fällt auf Chat zurück, wenn nicht konfiguriert.",
     "embedding_title": "Embeddings",
     "embedding_description": "Optionaler zweiter Endpunkt für Vektor-Embeddings."
   },
@@ -55,6 +59,22 @@
     "unauthorised": "Der Endpunkt hat den API-Schlüssel abgelehnt (HTTP {status}).",
     "http_error": "Der Endpunkt hat mit einem Fehler geantwortet (HTTP {status}).",
     "other": "Der Aufruf ist fehlgeschlagen. Details stehen im Server-Log."
+  },
+  "guardrails": {
+    "title": "Agenten-Leitplanken",
+    "description": "Grenzen für jeden Agenten-Durchlauf und den Gesprächsverlauf.",
+    "max_requests": "Max. Anfragen pro Durchlauf",
+    "max_requests_hint": "Maximale Anzahl an LLM-Aufrufen in einem einzelnen Durchlauf.",
+    "max_tokens": "Max. Token pro Durchlauf",
+    "max_tokens_hint": "Maximale Gesamtanzahl an Token in einem einzelnen Durchlauf.",
+    "timeout_seconds": "Zeitlimit pro Durchlauf (Sekunden)",
+    "timeout_seconds_hint": "Bricht einen Durchlauf ab, wenn er länger als angegeben dauert.",
+    "retention_days": "Aufbewahrung von Threads (Tage)",
+    "retention_days_hint": "Inaktive Threads, die älter als angegeben sind, werden gelöscht. 0 behält sie dauerhaft.",
+    "max_attachment_bytes": "Max. Anhangsgröße (Bytes)",
+    "max_attachment_bytes_hint": "Obergrenze pro direkt hochgeladenem Bildanhang.",
+    "max_attachments_per_turn": "Max. Anhänge pro Durchlauf",
+    "max_attachments_per_turn_hint": "Maximale Anzahl an Bildern pro Benutzernachricht."
   },
   "network": {
     "title": "Netzwerk",

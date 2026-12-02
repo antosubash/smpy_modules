@@ -4,10 +4,19 @@ explicit removal."""
 
 from __future__ import annotations
 
-from pydantic import field_validator
+from pydantic import ValidationInfo, field_validator
 from sqlmodel import SQLModel
 
 from sm_ai.core import constants
+
+_GUARDRAIL_MINS: dict[str, int] = {
+    "agent_max_requests": constants.MIN_AGENT_MAX_REQUESTS,
+    "agent_max_tokens": constants.MIN_AGENT_MAX_TOKENS,
+    "agent_request_timeout_seconds": constants.MIN_AGENT_REQUEST_TIMEOUT_SECONDS,
+    "thread_retention_days": constants.MIN_THREAD_RETENTION_DAYS,
+    "max_attachment_bytes": constants.MIN_MAX_ATTACHMENT_BYTES,
+    "max_attachments_per_turn": constants.MIN_MAX_ATTACHMENTS_PER_TURN,
+}
 
 
 class AiSettingsOut(SQLModel):
@@ -24,14 +33,28 @@ class AiSettingsOut(SQLModel):
     chat_model: str
     chat_base_url: str
     has_chat_api_key: bool
+    fast_provider: str = ""
+    fast_model: str = ""
+    fast_base_url: str = ""
+    has_fast_api_key: bool = False
+    vision_provider: str = ""
+    vision_model: str = ""
+    vision_base_url: str = ""
+    has_vision_api_key: bool = False
     embedding_provider: str
     embedding_model: str
     embedding_base_url: str
     has_embedding_api_key: bool
     embedding_dim: int
+    agent_max_requests: int = constants.DEFAULT_AGENT_MAX_REQUESTS
+    agent_max_tokens: int = constants.DEFAULT_AGENT_MAX_TOKENS
+    agent_request_timeout_seconds: int = constants.DEFAULT_AGENT_REQUEST_TIMEOUT_SECONDS
+    thread_retention_days: int = constants.DEFAULT_THREAD_RETENTION_DAYS
+    max_attachment_bytes: int = constants.DEFAULT_MAX_ATTACHMENT_BYTES
+    max_attachments_per_turn: int = constants.DEFAULT_MAX_ATTACHMENTS_PER_TURN
     allow_private_base_url: bool = False
 
-    @field_validator("chat_provider", "embedding_provider")
+    @field_validator("chat_provider", "fast_provider", "vision_provider", "embedding_provider")
     @classmethod
     def _normalize_provider(cls, value: str) -> str:
         # Env-seeded values may be mixed-case ("Anthropic"): resolve.py and
@@ -49,12 +72,28 @@ class AiSettingsUpdate(SQLModel):
     chat_base_url: str | None = None
     chat_api_key: str | None = None
     clear_chat_api_key: bool = False
+    fast_provider: str | None = None
+    fast_model: str | None = None
+    fast_base_url: str | None = None
+    fast_api_key: str | None = None
+    clear_fast_api_key: bool = False
+    vision_provider: str | None = None
+    vision_model: str | None = None
+    vision_base_url: str | None = None
+    vision_api_key: str | None = None
+    clear_vision_api_key: bool = False
     embedding_provider: str | None = None
     embedding_model: str | None = None
     embedding_base_url: str | None = None
     embedding_api_key: str | None = None
     clear_embedding_api_key: bool = False
     embedding_dim: int | None = None
+    agent_max_requests: int | None = None
+    agent_max_tokens: int | None = None
+    agent_request_timeout_seconds: int | None = None
+    thread_retention_days: int | None = None
+    max_attachment_bytes: int | None = None
+    max_attachments_per_turn: int | None = None
     allow_private_base_url: bool | None = None
     """Needs ``settings.edit`` as well as ``ai.manage`` to change (#347)."""
 
@@ -69,6 +108,18 @@ class AiSettingsUpdate(SQLModel):
         value = value.strip().lower()
         if value not in constants.CHAT_PROVIDERS:
             raise ValueError(f"chat_provider must be one of {constants.CHAT_PROVIDERS}")
+        return value
+
+    @field_validator("fast_provider", "vision_provider")
+    @classmethod
+    def _optional_chat_provider_known(cls, value: str | None, info: ValidationInfo) -> str | None:
+        if value is None:
+            return value
+        value = value.strip().lower()
+        if value != "" and value not in constants.CHAT_PROVIDERS:
+            raise ValueError(
+                f"{info.field_name} must be empty or one of {constants.CHAT_PROVIDERS}"
+            )
         return value
 
     @field_validator("embedding_provider")
@@ -98,6 +149,17 @@ class AiSettingsUpdate(SQLModel):
     def _dim_non_negative(cls, value: int | None) -> int | None:
         if value is not None and value < constants.MIN_EMBEDDING_DIM:
             raise ValueError(f"embedding_dim must be >= {constants.MIN_EMBEDDING_DIM}")
+        return value
+
+    @field_validator(*_GUARDRAIL_MINS)
+    @classmethod
+    def _guardrail_in_bounds(cls, value: int | None, info: ValidationInfo) -> int | None:
+        if value is None:
+            return value
+        field_name = info.field_name or ""
+        minimum = _GUARDRAIL_MINS[field_name]
+        if value < minimum:
+            raise ValueError(f"{field_name} must be >= {minimum}")
         return value
 
 

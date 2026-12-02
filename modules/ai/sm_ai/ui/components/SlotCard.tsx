@@ -197,7 +197,7 @@ export function SlotCard({
             )}
           </div>
         </div>
-        {optionalSlot && (
+        {optionalSlot && values.dim !== undefined && (
           <div className="space-y-2">
             <Label htmlFor={`${idPrefix}-dim`}>{t(c.vector_dimension)}</Label>
             <Input
