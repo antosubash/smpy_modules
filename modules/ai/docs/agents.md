@@ -8,8 +8,7 @@ human-in-the-loop (HITL) tool approvals, usage guardrails, turn metering, and
 TanStack AI (AG-UI) SSE streaming.
 
 For a complete catalogue of all 14 extension points, security invariants, and
-best practices — backed by the runnable `examples/geowiki_demo/` sample module —
-see [extending.md](extending.md).
+best practices, see [extending.md](extending.md).
 
 ## 1. Registering an agent (`AgentRegistry`)
 

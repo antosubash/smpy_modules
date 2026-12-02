@@ -3,30 +3,26 @@
 This guide documents **every extension point** `simple_module_ai` exposes to consuming
 SimpleModules, along with production best practices and security invariants.
 
-Every pattern below is implemented end-to-end in the runnable sample module
-[`examples/geowiki_demo/`](../../../examples/geowiki_demo/README.md), which mounts at
-`/geowiki-demo/` in the demo host.
-
 ---
 
 ## Extension map
 
-| # | Extension point | Contract import (`sm_ai.contracts`) | Where it lives in `examples/geowiki_demo` |
+| # | Extension point | Contract import (`sm_ai.contracts`) | Purpose |
 |---|---|---|---|
-| 1 | Module dependency & startup registration | `AgentDefinition`, `register_agent` | `geowiki_demo/module.py`, `agents/assistant.py` |
-| 2 | Model tier routing (`chat` / `fast` / `vision`) | `resolve_model(tier=...)`, `AgentDefinition.tier` | `agents/assistant.py`, `agents/helpers.py` |
-| 3 | Per-request dependencies & client metadata | `AiRequestContext`, `AgentDefinition.deps_factory` | `agents/deps.py` |
-| 4 | Dynamic per-turn system instructions | Pydantic AI `@agent.instructions` + `RunContext` | `agents/assistant.py` |
-| 5 | Scope authorization (`scope_type`, `scope_id`) | `AgentDefinition.authorize_scope` | `agents/deps.py` |
-| 6 | Permission- & role-gated toolsets | `PermissionedToolset`, `ToolPolicy` | `agents/tools.py` |
-| 7 | Human-in-the-loop (HITL) approvals | `ToolPolicy(requires_approval=True)`, `ApprovalDecision` | `agents/tools.py`, `ui/components/ChatPanel.tsx` |
-| 8 | Live custom AG-UI SSE events | `CustomEventEmitter` (`ctx.custom_events.emit`) | `agents/tools.py`, `ui/components/ChatPanel.tsx` |
-| 9 | Server-side attachment references | `AgentDefinition.attachment_resolver`, `AttachmentInput` | `agents/deps.py`, `ui/components/ChatPanel.tsx` |
-| 10 | Single-call structured output (`fast` / `vision`) | `call(..., tier=..., output_type=...)`, `RequiresAiRequest` | `agents/helpers.py`, `web/api.py` |
-| 11 | Embeddings & vector dimension | `resolve_embedder()`, `embedding_dim()` | `agents/helpers.py`, `web/api.py` |
-| 12 | Headless / Celery worker agent execution | `run_agent(...)`, `stream_agent(...)`, `consume_requests(...)` | `tests/test_geowiki_demo.py` |
-| 13 | Slot availability & graceful degradation | `status()`, Inertia `ai` shared prop | `web/views.py`, `pages/Workspace.tsx` |
-| 14 | Per-agent guardrails & thread lifecycle | `max_requests`, `max_tokens`, `/api/ai/threads` | `agents/assistant.py`, `ui/utils/api.ts` |
+| 1 | Module dependency & startup registration | `AgentDefinition`, `register_agent` | Register domain agents on `app.state.sm_ai` during `on_startup` |
+| 2 | Model tier routing (`chat` / `fast` / `vision`) | `resolve_model(tier=...)`, `AgentDefinition.tier` | Route workloads to the right admin-configured model slot |
+| 3 | Per-request dependencies & client metadata | `AiRequestContext`, `AgentDefinition.deps_factory` | Inject typed per-request deps and validate untrusted UI hints |
+| 4 | Dynamic per-turn system instructions | Pydantic AI `@agent.instructions` + `RunContext` | Combine static prompt + live turn context in one system message |
+| 5 | Scope authorization (`scope_type`, `scope_id`) | `AgentDefinition.authorize_scope` | Enforce domain-resource access on thread create, read, and resume |
+| 6 | Permission- & role-gated toolsets | `PermissionedToolset`, `ToolPolicy` | Filter unauthorized tools from LLM schemas and re-check at runtime |
+| 7 | Human-in-the-loop (HITL) approvals | `ToolPolicy(requires_approval=True)`, `ApprovalDecision` | Pause high-impact tool calls until a user explicitly approves/denies |
+| 8 | Live custom AG-UI SSE events | `CustomEventEmitter` (`ctx.custom_events.emit`) | Push real-time UI updates (map highlights, overlays, row updates) |
+| 9 | Server-side attachment references | `AgentDefinition.attachment_resolver`, `AttachmentInput` | Resolve & authorize opaque domain refs into `BinaryContent` |
+| 10 | Single-call structured output (`fast` / `vision`) | `call(..., tier=..., output_type=...)`, `RequiresAiRequest` | Run one metered structured call without a conversation thread |
+| 11 | Embeddings & vector dimension | `resolve_embedder()`, `embedding_dim()` | Generate vectors matching the configured embedding model width |
+| 12 | Headless / Celery worker agent execution | `run_agent(...)`, `stream_agent(...)`, `consume_requests(...)` | Run agents outside HTTP requests and deterministically in tests |
+| 13 | Slot availability & graceful degradation | `status()`, Inertia `ai` shared prop | Detect configured slots and fall back gracefully when unset |
+| 14 | Per-agent guardrails & thread lifecycle | `max_requests`, `max_tokens`, `/api/ai/threads` | Clamp budgets per agent, enforce CSRF, and support cancellation |
 
 ---
 
@@ -41,13 +37,13 @@ from fastapi import FastAPI
 from simple_module_core.modules.module import ModuleBase, ModuleMeta
 from sm_ai.contracts import AgentDefinition, register_agent
 
-class GeoWikiDemoModule(ModuleBase):
+class FieldReviewModule(ModuleBase):
     meta = ModuleMeta(
-        name="GeoWikiDemo",
-        route_prefix="/api/geowiki-demo",
-        view_prefix="/geowiki-demo",
+        name="FieldReview",
+        route_prefix="/api/field-review",
+        view_prefix="/field-review",
         depends_on=["Ai"],
-        version="0.0.17",
+        version="0.1.0",
         i18n_audience="admin",
         requires_framework=">=1.0,<2.0",
     )
@@ -59,7 +55,7 @@ class GeoWikiDemoModule(ModuleBase):
 **Best practices:**
 - Never store agents or domain state in module-level process globals. `register_agent(app, ...)`
   stores definitions on `app.state.sm_ai` so multiple test apps stay isolated.
-- Namespace agent IDs as `<module>.<name>` (e.g. `geowiki_demo.assistant`).
+- Namespace agent IDs as `<module>.<name>` (e.g. `field_review.assistant`).
 
 ---
 
@@ -84,22 +80,20 @@ the typed `deps` object injected into every Pydantic AI tool via `RunContext[MyD
 
 ```python
 @dataclass(slots=True)
-class GeoWikiDeps:
+class FieldDeps:
     ai_context: AiRequestContext
-    store: GeoWikiStore
     campaign_id: str
-    active_parcel_id: str | None = None
+    active_item_id: str | None = None
     viewport: dict[str, Any] | None = None
 
-async def build_deps(ctx: AiRequestContext) -> GeoWikiDeps:
+async def build_deps(ctx: AiRequestContext) -> FieldDeps:
     meta = ctx.request_metadata or {}
-    raw_parcel = meta.get("active_parcel_id")
-    active_parcel_id = str(raw_parcel).strip() if isinstance(raw_parcel, str) and raw_parcel else None
-    return GeoWikiDeps(
+    raw_item = meta.get("active_item_id")
+    active_item_id = str(raw_item).strip() if isinstance(raw_item, str) and raw_item else None
+    return FieldDeps(
         ai_context=ctx,
-        store=get_store(app),
-        campaign_id=ctx.scope_id or "evotrain-2026",
-        active_parcel_id=active_parcel_id,
+        campaign_id=ctx.scope_id or "default",
+        active_item_id=active_item_id,
     )
 ```
 
@@ -115,14 +109,14 @@ async def build_deps(ctx: AiRequestContext) -> GeoWikiDeps:
 ## 4. Dynamic per-turn instructions
 
 Use a single `@agent.instructions` function to combine your static domain prompt with per-turn
-context (selected parcel, campaign ID, locale) from `RunContext[MyDeps]`:
+context (selected item, campaign ID, locale) from `RunContext[MyDeps]`:
 
 ```python
 @agent.instructions
-def active_parcel_context(ctx: RunContext[GeoWikiDeps]) -> str:
+def active_context(ctx: RunContext[FieldDeps]) -> str:
     parts = [_SYSTEM_INSTRUCTIONS, f"Active campaign: {ctx.deps.campaign_id}."]
-    if ctx.deps.active_parcel_id:
-        parts.append(f"The user currently has parcel {ctx.deps.active_parcel_id} selected.")
+    if ctx.deps.active_item_id:
+        parts.append(f"The user currently has item {ctx.deps.active_item_id} selected.")
     return "\n\n".join(parts)
 ```
 
@@ -135,7 +129,7 @@ def active_parcel_context(ctx: RunContext[GeoWikiDeps]) -> str:
 
 ## 5. Enforce domain scope authorization (`authorize_scope`)
 
-Threads can be scoped to a domain resource (`scope_type="campaign"`, `scope_id="evotrain-2026"`).
+Threads can be scoped to a domain resource (`scope_type="campaign"`, `scope_id="campaign-2026"`).
 Provide `authorize_scope(ctx, scope_type, scope_id) -> bool` on `AgentDefinition`.
 
 ```python
@@ -165,14 +159,14 @@ Wrap any Pydantic AI `FunctionToolset` (or `AbstractToolset`) in `PermissionedTo
 gated = PermissionedToolset(
     wrapped=tools,
     policies={
-        "list_campaign_parcels": ToolPolicy(permissions=("geowiki_demo.label",)),
+        "list_items": ToolPolicy(permissions=("field_review.label",)),
         "submit_annotation": ToolPolicy(
-            permissions=("geowiki_demo.label",),
+            permissions=("field_review.label",),
             requires_approval=True,
             approval_metadata={"action": "submit_annotation", "risk": "medium"},
         ),
         "accept_annotation": ToolPolicy(
-            permissions=("geowiki_demo.review",),
+            permissions=("field_review.review",),
             requires_approval=True,
             approval_metadata={"action": "accept_annotation", "risk": "high"},
         ),
@@ -222,13 +216,13 @@ updating a table row) during streaming without waiting for the final text respon
 ```python
 emitter = ctx.deps.ai_context.custom_events
 if emitter is not None:
-    await emitter.emit("map.highlight", {"parcelId": parcel.id, "lat": parcel.lat, "lon": parcel.lon})
+    await emitter.emit("map.highlight", {"itemId": item.id, "lat": item.lat, "lon": item.lon})
 ```
 
 The SSE stream interleaves these immediately as AG-UI `CUSTOM` frames:
 
 ```json
-{"type": "CUSTOM", "name": "map.highlight", "value": {"parcelId": "P-42", "lat": 48.0674, "lon": 16.3571}}
+{"type": "CUSTOM", "name": "map.highlight", "value": {"itemId": "P-42", "lat": 48.0674, "lon": 16.3571}}
 ```
 
 ---
@@ -236,14 +230,14 @@ The SSE stream interleaves these immediately as AG-UI `CUSTOM` frames:
 ## 9. Server-side attachment references (`attachment_resolver`)
 
 Never trust client-supplied URLs or file paths. Instead, let the frontend send an opaque domain
-reference such as `{"type": "ref", "ref": "parcel:P-42/sentinel2"}` and resolve + authorize it
+reference such as `{"type": "ref", "ref": "item:42/preview"}` and resolve + authorize it
 server-side in `AgentDefinition.attachment_resolver`:
 
 ```python
-async def resolve_parcel_attachment(ctx: AiRequestContext, ref: str) -> BinaryContent:
-    parcel_id = parse_parcel_ref(ref)  # raises ValueError on invalid format
-    parcel = await load_authorized_parcel(ctx, parcel_id)
-    return BinaryContent(data=render_sentinel2_png(parcel), media_type="image/png")
+async def resolve_item_attachment(ctx: AiRequestContext, ref: str) -> BinaryContent:
+    item_id = parse_item_ref(ref)  # raises ValueError on invalid format
+    item = await load_authorized_item(ctx, item_id)
+    return BinaryContent(data=item.preview_png_bytes, media_type="image/png")
 ```
 
 **Privacy & storage:** `simple_module_ai` enforces `max_attachment_bytes` and
@@ -258,19 +252,22 @@ For non-conversational AI actions (one-click classification, summarization, patc
 `sm_ai.contracts.call(...)` instead of a full thread:
 
 ```python
-@router.post("/parcels/{parcel_id}/quick-classify")
+@router.post("/items/{item_id}/quick-classify")
 async def quick_classify(
-    parcel_id: str,
+    item_id: str,
     charge: Any = RequiresAiRequest(),
 ) -> dict[str, Any]:
     result = await call(
-        f"Classify parcel {parcel_id} ...",
+        f"Classify item {item_id} ...",
         QuickClassification,
         tier="fast",
         request_charge=charge,
     )
     return {"model": result.model_name, "classification": result.output.model_dump()}
 ```
+
+Note that `RequiresAiRequest()` already returns a FastAPI `Depends(...)` object — pass it directly
+as the default value (`charge: Any = RequiresAiRequest()`), not wrapped in another `Depends(...)`.
 
 For vision tasks, pass `images=[BinaryContent(data=png_bytes, media_type="image/png")]` and
 `tier="vision"`. See [single-call.md](single-call.md) for worker metering (`tenant_id`,
@@ -304,7 +301,9 @@ for fast, deterministic coverage without network calls.
 
 ## 13. Graceful degradation (`status()` & shared props)
 
-- Server-side: call `sm_ai.contracts.status()` to check `{"chat": bool, "fast": bool, "vision": bool, "embedding": bool}` before rendering AI controls or scheduling background jobs.
+- Server-side: call `sm_ai.contracts.status()` to check
+  `{"chat": bool, "fast": bool, "vision": bool, "embedding": bool}` before rendering AI controls or
+  scheduling background jobs.
 - Client-side: check the `ai` shared prop or pass slot booleans from your Inertia view so buttons
   link administrators to `/ai/` when no provider is configured yet.
 
