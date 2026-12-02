@@ -23,6 +23,7 @@ SimpleModules, along with production best practices and security invariants.
 | 12 | Headless / Celery worker agent execution | `run_agent(...)`, `stream_agent(...)`, `consume_requests(...)` | Run agents outside HTTP requests and deterministically in tests |
 | 13 | Slot availability & graceful degradation | `status()`, Inertia `ai` shared prop | Detect configured slots and fall back gracefully when unset |
 | 14 | Per-agent guardrails & thread lifecycle | `max_requests`, `max_tokens`, `/api/ai/threads` | Clamp budgets per agent, enforce CSRF, and support cancellation |
+| 15 | Frontend UI primitives | `@simple-module-py/ai` | Reuse `useAiStatus`, `AiAssistButton`, `AiSuggestionDialog`, and `AiQuotaError` |
 
 ---
 
@@ -322,3 +323,31 @@ for fast, deterministic coverage without network calls.
 - **Keep files modular & i18n-complete:** Use named constants, keep files under 300 lines, set
   `i18n_audience="admin"` for console-only modules, and keep `locales/en.json` and `locales/de.json`
   in parity.
+
+---
+
+## 15. Frontend UI primitives (`@simple-module-py/ai`)
+
+Consuming modules can import shared AI UI building blocks from the package root
+`@simple-module-py/ai` (never deep paths inside `sm_ai/ui/`, enforced by
+`scripts/check_ts_imports.py`):
+
+- **`useAiStatus()`** — reads Inertia's `ai` shared prop (`{ chat, fast, vision, embedding }`)
+  and returns all-`false` defaults when the prop is absent.
+- **`AiAssistButton`** — sparkle trigger button gated by `tier` (`"chat" | "fast" | "vision"`,
+  default `"chat"`). Set `whenUnavailable="hide"` (default) to omit the button or `"disable"` to
+  render it disabled with a localized title when the slot is unconfigured.
+- **`AiSuggestionDialog`** — modal dialog for reviewing, editing, regenerating, and accepting or
+  discarding an AI suggestion, with built-in loading and `AiQuotaError` error rendering.
+- **`AiQuotaError` & `parseAiError`** — parses HTTP `402` `quota_exceeded` envelopes and
+  `AiCallError` codes (`ai_not_configured`, `invalid_output`, `ai_error`) into localized copy and
+  renders an accessible `role="alert"` banner.
+
+```tsx
+import {
+  AiAssistButton,
+  AiQuotaError,
+  AiSuggestionDialog,
+  useAiStatus,
+} from '@simple-module-py/ai';
+```

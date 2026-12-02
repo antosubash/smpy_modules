@@ -94,6 +94,28 @@
     "exceeded": "Grenze für {meter} erreicht ({used}/{limit}); wird am {date} zurückgesetzt.",
     "exceeded_no_reset": "Grenze für {meter} erreicht ({used}/{limit})."
   },
+  "assist": {
+    "label": "KI-Hilfe",
+    "unavailable": "KI ist für diese Aktion nicht konfiguriert"
+  },
+  "suggestion": {
+    "title": "KI-Vorschlag",
+    "description": "Prüfen und bearbeiten Sie den Vorschlag, bevor Sie ihn übernehmen.",
+    "field_label": "Vorschlag",
+    "loading": "Vorschlag wird erstellt …",
+    "accept": "Übernehmen",
+    "discard": "Verwerfen",
+    "regenerate": "Neu generieren"
+  },
+  "errors": {
+    "title": "KI-Anfrage fehlgeschlagen",
+    "quota_title": "KI-Kontingent erreicht",
+    "quota_exceeded": "Das Kontingent für KI-Anfragen in diesem Zeitraum ist erschöpft.",
+    "not_configured": "KI ist nicht konfiguriert. Bitten Sie eine Administratorin oder einen Administrator, einen Anbieter in den KI-Einstellungen einzurichten.",
+    "invalid_output": "Das KI-Modell hat eine unerwartete Antwort geliefert. Bitte versuchen Sie es erneut.",
+    "ai_error": "Die KI-Anfrage konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.",
+    "dismiss": "Schließen"
+  },
   "menu": {
     "ai": "KI"
   }
