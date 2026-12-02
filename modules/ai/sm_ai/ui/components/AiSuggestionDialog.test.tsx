@@ -184,7 +184,9 @@ describe('AiSuggestionDialog', () => {
     });
 
     expect(onDiscard).toHaveBeenCalledTimes(1);
-    expect(document.activeElement).toBe(opener);
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(opener);
+    });
   });
 
   it('resets stale user edits when regeneration completes with identical suggestion text', async () => {

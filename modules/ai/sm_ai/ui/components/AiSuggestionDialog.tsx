@@ -70,11 +70,30 @@ export function AiSuggestionDialog({
   const prevLoadingRef = useRef(loading);
   const hasError = error !== null && error !== undefined && error !== '';
 
+  const restoreOpenerFocus = () => {
+    const target = openerRef.current;
+    openerRef.current = null;
+    if (target?.isConnected) {
+      target.focus();
+    }
+  };
+
   useLayoutEffect(() => {
-    if (!open) return;
-    const active = document.activeElement;
-    if (active instanceof HTMLElement && active !== document.body) {
-      openerRef.current = active;
+    if (open) {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && active !== document.body) {
+        openerRef.current = active;
+      }
+      return;
+    }
+    if (openerRef.current) {
+      queueMicrotask(() => {
+        const target = openerRef.current;
+        openerRef.current = null;
+        if (target?.isConnected) {
+          target.focus();
+        }
+      });
     }
   }, [open]);
 
@@ -90,11 +109,9 @@ export function AiSuggestionDialog({
   }, [open, loading, hasError, suggestion]);
 
   const handleCloseAutoFocus = (event: Event) => {
-    const target = openerRef.current;
-    openerRef.current = null;
-    if (target?.isConnected) {
+    if (openerRef.current?.isConnected) {
       event.preventDefault();
-      target.focus();
+      restoreOpenerFocus();
     }
   };
 
