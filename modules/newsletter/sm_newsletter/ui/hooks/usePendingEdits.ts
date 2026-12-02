@@ -32,10 +32,10 @@ export function useEditorKeys() {
   const [canvasKey, setCanvasKey] = useState(0);
   const [metaSync, setMetaSync] = useState<DraftMetaSync | null>(null);
 
-  const bumpAll = useCallback((clearMetaSync = false) => {
+  const bumpAll = useCallback(() => {
     setReloadKey((k) => k + 1);
     setCanvasKey((k) => k + 1);
-    if (clearMetaSync) setMetaSync(null);
+    setMetaSync(null);
   }, []);
 
   const bumpCanvas = useCallback((meta?: MetaPatch) => {

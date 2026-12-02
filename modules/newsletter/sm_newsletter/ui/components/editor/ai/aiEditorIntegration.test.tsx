@@ -142,4 +142,69 @@ describe('CampaignMeta AI suggestion sanitization and draft sync', () => {
       preheader: 'Digest Preheader',
     });
   });
+
+  it('clears metaSync on card refresh so remounted CampaignMeta keeps manual edits', async () => {
+    const base = campaign(2);
+    vi.mocked(api.getCampaign).mockResolvedValue(base);
+    vi.mocked(api.patchCampaign).mockResolvedValue({
+      ...base,
+      revision: 3,
+      subject: 'Manually Edited Subject',
+      preheader: 'Digest Preheader',
+      body: [
+        { type: 'ArticleCard', props: { id: 'card1', source_id: 1, title: 'Old', url: '/a' } },
+      ],
+    });
+    vi.mocked(api.refreshCard).mockResolvedValue({
+      ...base,
+      revision: 4,
+      subject: 'Manually Edited Subject',
+      preheader: 'Digest Preheader',
+      body: [
+        { type: 'ArticleCard', props: { id: 'card1', source_id: 1, title: 'New', url: '/a' } },
+      ],
+    });
+
+    root = createRoot(document.body.appendChild(document.createElement('div')));
+    await act(async () => root.render(createElement(EditorHarness)));
+
+    // 1. Accept AI draft
+    await act(async () => {
+      latestEditor.applyDraft(
+        [{ type: 'ArticleCard', props: { id: 'card1', source_id: 1, title: 'Old', url: '/a' } }],
+        { subject: 'AI Draft Subject', preheader: 'Digest Preheader' },
+      );
+    });
+    expect(latestEditor.metaSync?.subject).toBe('AI Draft Subject');
+
+    // 2. Manually edit subject, then trigger card refresh (which bumps reloadKey via bumpAll)
+    await act(async () => {
+      latestEditor.saveMeta({ subject: 'Manually Edited Subject' });
+    });
+    await act(async () => {
+      await latestEditor.refresh('card1');
+    });
+
+    // 3. metaSync must be cleared so remounting CampaignMeta shows the manual edit, not AI draft
+    expect(latestEditor.metaSync).toBeNull();
+    expect(latestEditor.campaign?.subject).toBe('Manually Edited Subject');
+
+    // Mount CampaignMeta with the post-refresh props to verify rendered input value
+    act(() => root.unmount());
+    document.body.innerHTML = '';
+    root = createRoot(document.body.appendChild(document.createElement('div')));
+    await act(async () =>
+      root.render(
+        createElement(CampaignMeta, {
+          key: latestEditor.reloadKey,
+          campaign: latestEditor.campaign as NonNullable<typeof latestEditor.campaign>,
+          readOnly: false,
+          metaSync: latestEditor.metaSync,
+          onChange: () => {},
+        }),
+      ),
+    );
+    const subjectInput = document.querySelectorAll<HTMLInputElement>('input')[1];
+    expect(subjectInput.value).toBe('Manually Edited Subject');
+  });
 });

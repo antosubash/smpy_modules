@@ -245,7 +245,7 @@ export function useCampaignEditor(id: number) {
     setError(null);
     setStatus('idle');
     await load();
-    bumpAll(true);
+    bumpAll();
   }, [bumpAll, edits, load]);
 
   /** Apply an accepted AI draft into editor state without remounting meta/audience forms. */
