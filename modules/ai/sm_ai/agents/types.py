@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
 
-from sm_ai.contracts.errors import AiError
+from sm_ai.core.errors import AiError
 
 if TYPE_CHECKING:
     from pydantic_ai import Agent, BinaryContent

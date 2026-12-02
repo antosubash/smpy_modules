@@ -7,6 +7,17 @@ name the module they affect.
 
 ### Added
 
+- **ai: extensible agentic backend, multi-tier models, Thread Store, and TanStack AI SSE streaming**.
+  Added optional `fast` and `vision` model tiers (with automatic fallback to `chat`),
+  agent usage guardrails (`agent_max_requests`, `agent_max_tokens`,
+  `agent_request_timeout_seconds`, `thread_retention_days`, attachment limits),
+  and unified Admin Settings UI cards; added fail-closed multi-tenant
+  `ai_threads`/`ai_messages` tables with image-stripping serialization and
+  retention cleanup (`purge_expired_threads` + optional Celery beat task);
+  added `AgentRegistry`, `PermissionedToolset`, Pydantic AI 2.x
+  `run_agent`/`stream_agent` with HITL tool approvals, zero-dep
+  `TanStackEventEncoder`, in-handler turn metering (free on verified HITL
+  resumes), and `/api/ai/agents` + `/api/ai/threads/*` HTTP/SSE endpoints.
 - **host: install optional framework modules** (#403). Mounted
   `simple_module_api_tokens`, `simple_module_audit_log`, `simple_module_mail`,
   `simple_module_feature_flags`, and `simple_module_site_lock` (`==0.0.51`) in

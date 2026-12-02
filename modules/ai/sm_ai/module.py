@@ -1,9 +1,8 @@
-"""AI base module — connection configuration and the resolve service layer.
+"""AI module — model tier resolution, agent runtime, thread store, and settings UI.
 
-Provides no AI features of its own. Other modules depend on it for
-``sm_ai.contracts`` (resolve_model / resolve_embedder) and its settings page;
-consumers own agents, prompts and behaviour. There are no tables and no
-migrations: configuration lives in the shared settings store.
+Consuming modules register agents via ``sm_ai.contracts.register_agent`` or call
+inline helpers via ``resolve_model`` / ``resolve_embedder`` / ``call``. Server-side
+threads live in ``ai_threads`` and ``ai_messages`` behind the fail-closed tenancy guard.
 """
 
 from __future__ import annotations
@@ -88,15 +87,20 @@ class AiModule(ModuleBase):
         crypto.set_secret_provider(_live_secret)
 
     async def on_startup(self, app: FastAPI) -> None:
-        """Register ``ai.requests`` with billing's meter registry, if billing runs.
+        """Configure tenancy + fail-closed ORM guard, register billing meter, and wire UI props.
 
         Billing is optional: without it nothing is metered (see ``metering``).
         """
         from simple_module_hosting.frontend.shared_props import register_inertia_shared_provider
 
+        from sm_ai.core import tenancy
         from sm_ai.metering import requests as metering
         from sm_ai.web.shared_props import ai_shared_props
 
+        tenancy.configure(app)
+        db = getattr(getattr(app.state, "sm", None), "db", None)
+        if (session_class := getattr(db, "sync_session_class", None)) is not None:
+            tenancy.install_guard(session_class)
         metering.register_meter(app)
         register_inertia_shared_provider(app, ai_shared_props)
 
@@ -126,12 +130,17 @@ class AiModule(ModuleBase):
     def register_routes(self, api_router: APIRouter, view_router: APIRouter) -> None:
         from simple_module_hosting.auth.csrf import RequiresCsrf
 
+        from sm_ai.web.endpoints.agents import router as agents_router
         from sm_ai.web.endpoints.api import router as api
+        from sm_ai.web.endpoints.threads import router as threads_router
         from sm_ai.web.endpoints.views import router as views
 
         # The write surface can redirect chat_base_url and thereby point the
         # stored provider key at an attacker's server. So the framework's CSRF
         # check runs on every write. The token reaches the screen as the
         # framework's ``csrfToken`` shared prop (#342).
-        api_router.include_router(api, dependencies=[Depends(RequiresCsrf())])
+        csrf = [Depends(RequiresCsrf())]
+        api_router.include_router(api, dependencies=csrf)
+        api_router.include_router(agents_router, dependencies=csrf)
+        api_router.include_router(threads_router, dependencies=csrf)
         view_router.include_router(views)

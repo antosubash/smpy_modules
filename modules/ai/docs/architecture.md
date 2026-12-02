@@ -200,16 +200,19 @@ async def index(chunks: list[str]) -> None:
 
 | File | Responsibility |
 |---|---|
-| `module.py` | framework hooks: settings registration, secret provider, permission, menu, routes, middleware |
-| `settings.py` | `AiSettings`: the nine DB-backed fields |
-| `services.py` | `AiServices` and the module-global holder |
-| `worker_settings.py` | lazy, TTL-cached hydration where no host registered the module (workers) |
-| `resolve.py` | slot validation and model / embedder construction |
-| `crypto.py` | `enc:v2:` Fernet layer (reads `enc:v1:`), key rotation |
-| `service.py`, `deps.py` | read with secrets masked; build and apply changes |
-| `csrf.py` | the deprecated `sm_ai.csrf` alias's target, until 0.0.17; shares nothing |
-| `metering.py` | `ai.requests`: registers the meter with an installed billing, and `RequiresAiRequest` (billing's `RequiresQuota`, or a no-op without billing) |
-| `contracts/` | the public surface (`__init__.py`), errors, API DTOs |
-| `endpoints/` | `api.py` (settings, test), `views.py` (`Ai/Settings`) |
-| `pages/Settings.tsx`, `components/SlotCard.tsx`, `utils/` | the settings page (only real Inertia pages under `pages/`); `utils/quotaError.ts` renders billing's 402 |
-| `locales/en.json` | console strings, namespace `ai` |
+| `module.py` | framework hooks: settings registration, secret provider, tenancy guard, permission, menu, routes |
+| `core/settings.py` | `AiSettings`: model tiers (`chat`, `fast`, `vision`, `embedding`), guardrails, network policy |
+| `core/services.py` | `AiServices` (`settings`, `agent_registry`, `thread_store`, `active_cancellations`) and global holder |
+| `core/tenancy/` | fail-closed ORM tenancy guard and request binding (`bind_admin`, `tenant_scope`) |
+| `core/worker_settings.py` | lazy, TTL-cached hydration where no host registered the module (workers) |
+| `connections/resolve.py` | slot/tier validation (`fast`/`vision` fallback to `chat`) and model / embedder construction |
+| `core/crypto.py` | `enc:v2:` Fernet layer (reads `enc:v1:`), key rotation |
+| `models/thread.py` | `AiThread` and `AiMessage` multi-tenant SQLModel tables |
+| `threads/` | `ThreadStore` protocol, `SqlModelThreadStore`, image-stripping serialization, retention purge |
+| `agents/` | `AgentRegistry`, `PermissionedToolset`, multimodal attachment resolver, `run_agent`/`stream_agent` |
+| `streaming/` | `TanStackEventEncoder` (AG-UI SSE) and `useChat`/minimal payload parser |
+| `metering/` | `requests.py` (`RequiresAiRequest`, `consume_requests`) and `turns.py` (in-handler turn metering) |
+| `contracts/` | the public surface (`__init__.py`), errors, status, `call()`, API DTOs |
+| `web/endpoints/` | `api.py` (settings, test, models), `agents.py`, `threads.py`, `views.py` (`Ai/Settings`) |
+| `pages/Settings.tsx`, `ui/components/` | Admin Settings UI (`SlotCard.tsx`, `GuardrailsCard.tsx`, `quotaError.ts`) |
+| `locales/en.json`, `locales/de.json` | console strings, namespace `ai` |

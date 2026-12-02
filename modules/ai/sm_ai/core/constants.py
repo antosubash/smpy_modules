@@ -27,6 +27,11 @@ HOST_SETTINGS_PACKAGE: Final = "host"
 HOST_SECRET_FIELD: Final = "secret_key"  # noqa: S105 - a settings field name, not a secret
 
 ROUTE_PREFIX_API: Final = "/api/ai"
+ROUTE_AGENTS: Final = "/agents"
+ROUTE_THREADS: Final = "/threads"
+ROUTE_THREAD_BY_ID: Final = "/threads/{thread_id}"
+ROUTE_THREAD_MESSAGES: Final = "/threads/{thread_id}/messages"
+ROUTE_THREAD_CANCEL: Final = "/threads/{thread_id}/cancel"
 VIEW_PREFIX: Final = "/ai"
 MENU_URL: Final = f"{VIEW_PREFIX}/"
 MENU_LABEL: Final = "AI"
@@ -127,6 +132,8 @@ BILLING_TOO_OLD: Final = (
     "(sm_billing.contracts.RequiresQuota); upgrade billing (the `billing` extra) or uninstall it"
 )
 BILLING_METERS_ATTR: Final = "billing_meters"
+BILLING_USAGE_ATTR: Final = "billing_usage"
 BILLING_PACKAGE: Final = "sm_billing"
 BILLING_USAGE_MODULE: Final = "sm_billing.contracts.metering"
 """Where billing's ``usage_meter`` lives: its entry for code with no app (workers)."""
+IDEMPOTENCY_HEADER: Final = "Idempotency-Key"

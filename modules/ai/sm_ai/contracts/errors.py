@@ -3,9 +3,14 @@ this file sits at the bottom of the dependency graph."""
 
 from __future__ import annotations
 
+from sm_ai.core.errors import AiError
 
-class AiError(Exception):
-    """Base class for AI module errors."""
+__all__ = [
+    "AiBaseUrlRefusedError",
+    "AiError",
+    "AiKeyUnreadableError",
+    "AiNotConfiguredError",
+]
 
 
 class AiNotConfiguredError(AiError):

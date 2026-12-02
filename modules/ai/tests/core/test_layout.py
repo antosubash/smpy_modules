@@ -11,15 +11,24 @@ from sm_ai.module import AiModule
 
 def test_package_root_contains_only_discovery_paths():
     root = Path(contracts.__file__).parents[1]
-    assert {p.name for p in root.glob("*.py")} == {"__init__.py", "module.py"}
+    assert {p.name for p in root.glob("*.py")} == {
+        "__init__.py",
+        "module.py",
+        "task_config.py",
+        "tasks.py",
+    }
     dirs = [p for p in root.iterdir() if p.is_dir() and p.name != "__pycache__"]
     assert {p.name for p in dirs} == {
+        "agents",
         "connections",
         "contracts",
         "core",
         "locales",
         "metering",
+        "models",
         "pages",
+        "streaming",
+        "threads",
         "ui",
         "web",
     }
