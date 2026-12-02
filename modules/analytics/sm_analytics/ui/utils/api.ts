@@ -1,6 +1,13 @@
 import { currentCsrfToken } from '@simple-module-py/ui/lib/csrf-token';
 import { keys, translate } from './i18n';
-import type { Filters, GeoStatus, Property, PropertyInput, Report } from './types';
+import type {
+  Filters,
+  GeoStatus,
+  Property,
+  PropertyInput,
+  Report,
+  ReportSummaryResult,
+} from './types';
 import { validationMessage } from './validationMessage';
 
 const BASE = '/api/analytics';
@@ -10,6 +17,7 @@ export class ApiError extends Error {
     public readonly status: number,
     message: string,
     public readonly fieldErrors: Record<string, string> = {},
+    public readonly body?: unknown,
   ) {
     super(message);
   }
@@ -45,9 +53,11 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       throw new ApiError(401, translate(keys.analytics.session_expired));
     }
     let detail = '';
+    let body: unknown;
     const fieldErrors: Record<string, string> = {};
     try {
       const data = await response.json();
+      body = data;
       if (typeof data.detail === 'string') detail = data.detail;
       else if (response.status === 422 && Array.isArray(data.detail)) {
         const messages: string[] = [];
@@ -67,7 +77,12 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     } catch {
       /* Never display HTML from an upstream error. */
     }
-    throw new ApiError(response.status, detail || translate(keys.analytics.error), fieldErrors);
+    throw new ApiError(
+      response.status,
+      detail || translate(keys.analytics.error),
+      fieldErrors,
+      body,
+    );
   }
   return response.status === 204 ? (undefined as T) : response.json();
 }
@@ -89,4 +104,21 @@ export const loadReport = (id: string, filters: Filters, signal?: AbortSignal) =
       .map(([key, value]) => [key, value === '__unknown__' ? '' : value]),
   );
   return request<Report>(`/properties/${encodeURIComponent(id)}/report?${query}`, { signal });
+};
+export const summariseReport = (
+  id: string,
+  filters: Filters,
+  locale?: string,
+  signal?: AbortSignal,
+) => {
+  const payload: Record<string, string> = {};
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== '') payload[key] = value === '__unknown__' ? '' : value;
+  }
+  if (locale) payload.locale = locale;
+  return request<ReportSummaryResult>(`/properties/${encodeURIComponent(id)}/report/summary`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+    signal,
+  });
 };

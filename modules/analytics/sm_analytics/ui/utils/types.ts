@@ -53,3 +53,9 @@ export type GeoStatus = {
   status: string;
   age_days: number | null;
 };
+export type ReportSummaryResult = {
+  summary: string;
+  model: string;
+  period: { start: string; end: string };
+  previous_period: { start: string; end: string } | null;
+};
