@@ -143,6 +143,7 @@ async def run_agent[DepsT](
                 watch_store_cancellation(store, thread_id, token, cancel_poll_interval)
             )
         async with asyncio.timeout(prep.timeout_seconds):
+            restore_pending = None
             run_result = await prep.agent.run(
                 prep.user_prompt,
                 deps=prep.deps,
@@ -232,6 +233,7 @@ async def stream_agent[DepsT](
             )
         yield TanStackEventEncoder.run_started(thread_id=eff_thread_id, run_id=prep.run_id)
         async with asyncio.timeout(prep.timeout_seconds):
+            restore_pending = None
             async with prep.agent.run_stream_events(
                 prep.user_prompt,
                 deps=prep.deps,
