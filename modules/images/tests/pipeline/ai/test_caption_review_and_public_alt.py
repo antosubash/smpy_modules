@@ -164,3 +164,87 @@ async def test_caption_tenant_isolation_in_public_gallery(client, storage):
     )
     assert (await _alt_by_id(client, g.slugs["pub"]))[str(img_plain)] is None
     assert EDITOR
+
+
+async def test_failed_rerun_of_accepted_caption_can_still_be_withdrawn(client, storage):
+    from sqlalchemy import update
+
+    g = await seed_gallery(client.db_state.session_factory, storage)
+    pub_cid = str(g.ids["pub"])
+    pub_slug = g.slugs["pub"]
+    img_plain = g.ids["pub.plain"]
+
+    rid = await _seed_caption(
+        client.db_state.session_factory,
+        img_plain,
+        "A stone bridge in fog.",
+        review_status=ReviewStatus.ACCEPTED,
+        reviewed_data={"caption": "A stone bridge in fog."},
+    )
+    # Simulate a failed rerun: status becomes FAILED while the accepted verdict is retained.
+    async with client.db_state.session_factory() as s:
+        await s.execute(
+            update(PromptResult)
+            .where(PromptResult.id == rid)
+            .values(status=StepStatus.FAILED, error="ai_error: timeout")
+        )
+        await s.commit()
+
+    # The retained caption is still visible publicly and remains in the accepted review queue.
+    assert (await _alt_by_id(client, pub_slug))[str(img_plain)] == "A stone bridge in fog."
+    q = await client.get(
+        f"{BASE}/collections/{pub_cid}/review?status=accepted", headers=headers(OWNER)
+    )
+    assert q.status_code == 200, q.text
+    (item,) = q.json()["items"]
+    assert item["id"] == rid
+
+    # Rejecting withdraws the retained caption from the public gallery.
+    rejected = await client.post(
+        f"{BASE}/prompt-results/{rid}/review",
+        json={"action": "reject", "version": item["version"]},
+        headers=headers(OWNER),
+    )
+    assert rejected.status_code == 200, rejected.text
+    assert rejected.json()["item"]["review_status"] == "rejected"
+    assert (await _alt_by_id(client, pub_slug))[str(img_plain)] is None
+
+    # A failed result without a retained verdict is excluded from the queue and cannot be accepted.
+    q_after = await client.get(
+        f"{BASE}/collections/{pub_cid}/review?status=all", headers=headers(OWNER)
+    )
+    assert q_after.json()["items"] == []
+    retry_accept = await client.post(
+        f"{BASE}/prompt-results/{rid}/review",
+        json={"action": "accept", "version": rejected.json()["item"]["version"]},
+        headers=headers(OWNER),
+    )
+    assert (retry_accept.status_code, retry_accept.json()["code"]) == (409, "review_stale")
+
+    # A failed retained row whose model output is empty cannot be accepted either.
+    empty_rid = await _seed_caption(
+        client.db_state.session_factory,
+        g.ids["pub.blurred"],
+        "Temporary.",
+        review_status=ReviewStatus.CORRECTED,
+        reviewed_data={"caption": "Manual alt text."},
+    )
+    async with client.db_state.session_factory() as s:
+        await s.execute(
+            update(PromptResult)
+            .where(PromptResult.id == empty_rid)
+            .values(status=StepStatus.FAILED, result_data=None, result_text=None)
+        )
+        await s.commit()
+    (empty_item,) = (
+        await client.get(
+            f"{BASE}/collections/{pub_cid}/review?status=corrected", headers=headers(OWNER)
+        )
+    ).json()["items"]
+    bad_accept = await client.post(
+        f"{BASE}/prompt-results/{empty_rid}/review",
+        json={"action": "accept", "version": empty_item["version"]},
+        headers=headers(OWNER),
+    )
+    assert (bad_accept.status_code, bad_accept.json()["code"]) == (409, "review_stale")
+

@@ -149,7 +149,15 @@ async def apply(
     prompt = found[1]
     if locked is None:
         raise NotFound("result not found")
-    if locked.status is not StepStatus.COMPLETED or version_of(locked) != version:
+    retained = locked.status is StepStatus.FAILED and locked.review_status in (
+        ReviewStatus.ACCEPTED,
+        ReviewStatus.CORRECTED,
+    )
+    has_output = locked.result_data is not None or locked.result_text is not None
+    can_review = locked.status is StepStatus.COMPLETED or (
+        retained and (action != "accept" or has_output)
+    )
+    if not can_review or version_of(locked) != version:
         raise Conflict("the result changed since it was loaded", code=codes.CODE_REVIEW_STALE)
     reviewed = _corrected(locked, prompt, data) if action == "correct" else None
     if reviewed is not None and max_bytes is not None and encoded_size(reviewed) > max_bytes:

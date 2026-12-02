@@ -83,6 +83,10 @@ async def page(
     in_collection = (Prompt.collection_id == collection.id) | (
         PromptResult.step.is_not(None) & (Image.collection_id == collection.id)
     )
+    reviewable = (PromptResult.status == StepStatus.COMPLETED) | (
+        (PromptResult.status == StepStatus.FAILED)
+        & PromptResult.review_status.in_((ReviewStatus.ACCEPTED, ReviewStatus.CORRECTED))
+    )
     stmt = (
         select(PromptResult, Prompt)
         .outerjoin(Prompt, Prompt.id == PromptResult.prompt_id)
@@ -90,7 +94,7 @@ async def page(
         .outerjoin(Group, Group.id == PromptResult.group_id)
         .where(
             in_collection,
-            PromptResult.status == StepStatus.COMPLETED,
+            reviewable,
             (PromptResult.image_id.is_(None)) | (Image.is_deleted.is_(False)),
             (PromptResult.group_id.is_(None)) | (Group.collection_id == collection.id),
         )

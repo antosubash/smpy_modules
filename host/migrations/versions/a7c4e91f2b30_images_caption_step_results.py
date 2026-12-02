@@ -41,6 +41,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute(sa.text("DELETE FROM images_prompt_result WHERE prompt_id IS NULL"))
     op.drop_index("uq_images_prompt_result_step_image", table_name="images_prompt_result")
     with op.batch_alter_table("images_prompt_result") as batch:
         batch.drop_constraint("ck_images_prompt_result_source", type_="check")
