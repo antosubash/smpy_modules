@@ -44,6 +44,7 @@ async def call[Output](
     tenant_id: str | None = None,
     idempotency_key: str | None = None,
     source: str | None = None,
+    billing_subject: str | None = None,
     session_factory: Any = None,
     request_charge: object = _NOT_CHARGED,
 ) -> AiCallResult[Output]:
@@ -69,7 +70,7 @@ async def call[Output](
     from pydantic_ai import Agent
     from pydantic_ai.exceptions import ModelAPIError, UnexpectedModelBehavior
     from pydantic_ai.settings import ModelSettings
-    from pydantic_ai.usage import UsageLimits
+    from pydantic_ai.usage import RunUsage, UsageLimits
     from simple_module_db.models.listeners import current_tenant_id
 
     from sm_ai import contracts
@@ -91,14 +92,14 @@ async def call[Output](
     # preserving billing_subject accurately.
     if tenant_id is not None and tenant_id.startswith("user:"):
         data_tenant_id: str | None = current_tenant_id.get() or DEFAULT_TENANT
-        eff_billing_subject: str | None = tenant_id
+        eff_billing_subject: str | None = billing_subject or tenant_id
     elif in_request:
         data_tenant_id = None
         raw_subject = getattr(request_charge, "subject", None)
-        eff_billing_subject = str(raw_subject) if raw_subject else None
+        eff_billing_subject = billing_subject or (str(raw_subject) if raw_subject else None)
     else:
         data_tenant_id = tenant_id
-        eff_billing_subject = tenant_id
+        eff_billing_subject = billing_subject or tenant_id
 
     async def _log(
         outcome: str,
@@ -147,17 +148,21 @@ async def call[Output](
     settings: ModelSettings | None = None
     if temperature is not None:
         settings = {"temperature": temperature}
+    run_usage = RunUsage()
     started = time.monotonic()
     try:
         result = await agent.run(
             [instruction, *images],
             model_settings=settings,
+            usage=run_usage,
             usage_limits=UsageLimits(request_limit=1),
         )
     except asyncio.CancelledError:
         await _log(
             "cancelled",
             model_name=model.model_name,
+            input_tokens=run_usage.input_tokens,
+            output_tokens=run_usage.output_tokens,
             latency_ms=int((time.monotonic() - started) * 1000),
         )
         raise
@@ -165,6 +170,8 @@ async def call[Output](
         await _log(
             "invalid_output",
             model_name=model.model_name,
+            input_tokens=run_usage.input_tokens,
+            output_tokens=run_usage.output_tokens,
             latency_ms=int((time.monotonic() - started) * 1000),
         )
         raise AiCallError("invalid_output") from exc
@@ -172,6 +179,8 @@ async def call[Output](
         await _log(
             "ai_error",
             model_name=model.model_name,
+            input_tokens=run_usage.input_tokens,
+            output_tokens=run_usage.output_tokens,
             latency_ms=int((time.monotonic() - started) * 1000),
         )
         raise AiCallError("ai_error") from exc

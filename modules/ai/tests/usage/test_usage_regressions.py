@@ -20,7 +20,8 @@ from sm_ai.agents.types import AgentDefinition, AgentRuntimeError, AiRequestCont
 from sm_ai.core import services
 from sm_ai.core.settings import AiSettings
 from sm_ai.core.tenancy import install_guard, tenant_scope
-from sm_ai.models import AiUsageEvent, Base
+from sm_ai.models import AiThread, AiUsageEvent, Base
+from sm_ai.threads.retention import purge_expired_threads_all_tenants
 from sm_ai.usage import (
     purge_expired_usage_all_tenants,
     query_usage_summary,
@@ -62,12 +63,26 @@ async def test_strict_tenancy_allows_cross_tenant_summary_and_retention(tmp_path
                             created_at=now - timedelta(days=1),
                         )
                     )
+                    session.add(
+                        AiThread(
+                            tenant_id=tid,
+                            user_id="u1",
+                            agent_id="a1",
+                            status="idle",
+                            updated_at=now - timedelta(days=100),
+                        )
+                    )
                     await session.commit()
 
         async with state.session_factory() as session:
             summary = await query_usage_summary(session, days=30, cross_tenant=True, now=now)
         assert summary.calls == 2
         assert {b.tenant_id for b in summary.by_tenant} == {"acme", "beta"}
+
+        purged_threads = await purge_expired_threads_all_tenants(
+            state.session_factory, older_than_days=90, now=now
+        )
+        assert purged_threads == {"tenants": 2, "deleted": 2}
 
         purged = await purge_expired_usage_all_tenants(
             state.session_factory, older_than_days=90, now=now

@@ -15,7 +15,12 @@ def _agent_source(agent_id: str) -> str:
 
 
 def _model_name(prep: Any, fallback: str = "") -> str:
-    return fallback or str(getattr(prep.model, "model_name", None) or "")
+    if fallback:
+        return fallback
+    raw = prep.model if prep.model is not None else getattr(prep.agent, "model", None)
+    if isinstance(raw, str):
+        return raw
+    return str(getattr(raw, "model_name", None) or "")
 
 
 async def record_agent_usage(

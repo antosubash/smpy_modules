@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any
 
+from simple_module_db import no_tenant
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
@@ -84,9 +85,12 @@ async def purge_expired_threads_all_tenants(
     if days <= 0:
         return {"tenants": 0, "deleted": 0}
 
-    async with session_factory() as session:
-        stmt = all_tenants(select(col(AiThread.tenant_id)).distinct())
-        tenants = list((await session.execute(stmt)).scalars().all())
+    with no_tenant():
+        async with session_factory() as session:
+            stmt = all_tenants(select(col(AiThread.tenant_id)).distinct()).execution_options(
+                all_tenants=True
+            )
+            tenants = list((await session.execute(stmt)).scalars().all())
 
     deleted = 0
     for tenant_id in tenants:

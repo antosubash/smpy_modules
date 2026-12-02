@@ -123,18 +123,18 @@ async def run_agent[DepsT](
             model_fallback=model_fallback,
         )
         finalized = True
-        usage_recorded = True
         await record_agent_usage(prep, result=result, context=context, started=started)
+        usage_recorded = True
         return result
     except Exception as exc:
         if prep.claimed and not finalized:
             finalized = True
             await unwind_claim(store, thread_id, context=context, restore_pending=restore_pending)
         err = normalize_runtime_error(exc)
-        usage_recorded = True
         await record_agent_error(
             prep, context=context, err=err, started=started, run_usage=run_usage
         )
+        usage_recorded = True
         raise err from exc
     finally:
         await stop_watcher(watcher)
@@ -238,8 +238,8 @@ async def stream_agent[DepsT](
             model_fallback=model_fallback,
         )
         finalized = True
-        usage_recorded = True
         await record_agent_usage(prep, result=final, context=context, started=started)
+        usage_recorded = True
         finish_reason = "tool_approval" if final.status == "awaiting_approval" else "stop"
         yield TanStackEventEncoder.run_finished(
             thread_id=eff_thread_id,
@@ -253,10 +253,10 @@ async def stream_agent[DepsT](
             finalized = True
             await unwind_claim(store, thread_id, context=context, restore_pending=restore_pending)
         err = normalize_runtime_error(exc)
-        usage_recorded = True
         await record_agent_error(
             prep, context=context, err=err, started=started, run_usage=run_usage
         )
+        usage_recorded = True
         yield TanStackEventEncoder.run_error(code=err.code, message=err.message)
     finally:
         await stop_watcher(watcher)
