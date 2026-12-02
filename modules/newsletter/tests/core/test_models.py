@@ -35,6 +35,7 @@ TABLES = {
     "newsletter_suppression_lift",
     "newsletter_import",
     "newsletter_import_row",
+    "newsletter_keila_config",
     LOCK_TABLE,
 }
 

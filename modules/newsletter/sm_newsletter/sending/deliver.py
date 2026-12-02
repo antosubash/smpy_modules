@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Literal
 
@@ -48,6 +48,7 @@ from sm_newsletter.sending.compose import compose
 from sm_newsletter.sending.due import next_due
 from sm_newsletter.sending.lock import HeldLock
 from sm_newsletter.sending.transport import DeliveryResult, OutgoingMessage, TransportSession
+from sm_newsletter.sending.transport.keila import KEILA_CONTACT_ID_HEADER
 from sm_newsletter.tracking.rewrite import TRACKING_OFF, Tracking
 
 __all__ = ["KIND", "Step", "deliver_one"]
@@ -100,7 +101,10 @@ async def deliver_one(
             if found is None:
                 await session.rollback()
                 return None
-            if require_https and not bases_https(found[2].content_base, found[2].public_base):
+            is_keila = found[1] == constants.KEILA_LIST_KEY
+            if (require_https or is_keila) and not bases_https(
+                found[2].content_base, found[2].public_base
+            ):
                 await session.rollback()  # end the read before any write
                 await _pause(session, tenant_id, campaign_id, constants.PAUSE_HTTPS_REQUIRED, clock)
                 return Step(False, _INSECURE)
@@ -142,12 +146,13 @@ async def _deliver(
         await rows.skip(session, row, status=status)
         await finalize_session(session)
         return Step(False, _SKIP)
+    is_keila = list_key == constants.KEILA_LIST_KEY
     try:
         message = compose(
             render,
             row,
             secret=secret,
-            list_unsubscribe=list_unsubscribe,
+            list_unsubscribe=False if is_keila else list_unsubscribe,
             tracking=tracking,
             links=links,
         )
@@ -156,11 +161,16 @@ async def _deliver(
         await rows.record(session, row, _INVALID, refused, now=clock())
         await finalize_session(session)
         return Step(False, _INVALID)
+    if is_keila:
+        message = replace(
+            message,
+            headers={**message.headers, KEILA_CONTACT_ID_HEADER: row.record_uuid},
+        )
     await lock.renew()
     attempt = await _reserve(session, lock, tenant_id, campaign_id, row, clock)
     if attempt is None:  # the claim lost: the row or the campaign moved
         return None
-    return await _send(session, smtp, attempt, row, message, clock)
+    return await _send(session, smtp, attempt, row, message, clock, is_keila=is_keila)
 
 
 async def _ineligible(
@@ -169,6 +179,10 @@ async def _ineligible(
     """Why ``row`` must not be sent any more, or ``None``. The list gone (the
     type deleted, or no longer a list) is about the campaign, not the
     subscriber: :data:`_LIST_GONE`, and the campaign pauses as freeze's does."""
+    if list_key == constants.KEILA_LIST_KEY:
+        if await suppressed(session, tenant_id=tenant_id, emails=[row.email]):
+            return "suppressed"
+        return None
     if list_key not in await subscription_lists(session, tenant_id=tenant_id):
         return _LIST_GONE
     try:
@@ -224,10 +238,12 @@ async def _send(
     row: Send,
     message: OutgoingMessage,
     clock: Clock,
+    *,
+    is_keila: bool = False,
 ) -> Step:
     result = await smtp.send(message)
     await ledger.close_attempt(session, attempt, result)
-    verdict = classify(result)
+    verdict = classify(result, is_keila=is_keila)
     await rows.record(session, row, verdict, result, now=clock())
     await finalize_session(session)
     return Step(True, verdict)

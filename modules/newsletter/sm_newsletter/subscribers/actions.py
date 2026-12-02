@@ -32,6 +32,7 @@ from sm_newsletter.core.errors import NotFound
 from sm_newsletter.core.errors_audience import InvalidQuery, NotSubscribed, UnknownTag
 from sm_newsletter.core.suppression import suppress
 from sm_newsletter.subscribers.browse import SubscriberRow, is_stopped, stopped_among
+from sm_newsletter.subscribers.keila import keila_unsubscribe
 
 __all__ = ["MAX_TAG_VALUES", "row_of", "set_subscriber_tags", "unsubscribe_subscriber"]
 
@@ -84,6 +85,8 @@ async def set_subscriber_tags(
     roles: Roles,
 ) -> SubscriberHit:
     await require_list(session, tenant_id=tenant_id, list_type_key=list_type_key, roles=roles)
+    if list_type_key == constants.KEILA_LIST_KEY:
+        raise UnknownTag()
     _checked(add)
     _checked(remove)
     choices = await _choices(session, tenant_id, list_type_key)
@@ -121,6 +124,16 @@ async def unsubscribe_subscriber(
     """Records' opt-out and the tenant-wide suppression, in one transaction (G14).
     :class:`NotSubscribed` when records wrote nothing for a live subscriber."""
     await require_list(session, tenant_id=tenant_id, list_type_key=list_type_key, roles=roles)
+    if list_type_key == constants.KEILA_LIST_KEY:
+        pkg = getattr(app.state, constants.PACKAGE, None)
+        default_base_url = pkg.settings.keila_default_base_url if pkg is not None else ""
+        return await keila_unsubscribe(
+            session,
+            tenant_id=tenant_id,
+            contact_id=uuid,
+            now=now,
+            default_base_url=default_base_url,
+        )
     try:
         wrote = await unsubscribe(
             session,

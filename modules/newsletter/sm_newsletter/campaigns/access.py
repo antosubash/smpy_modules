@@ -18,7 +18,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
-from sm_newsletter.core.errors import ListForbidden, NotFound, UnknownList
+from sm_newsletter.core.constants import KEILA_LIST_KEY
+from sm_newsletter.core.errors import KeilaNotConfigured, ListForbidden, NotFound, UnknownList
+from sm_newsletter.keila.config import get_keila_config
 from sm_newsletter.models import Campaign
 
 MAX_ID = 2**31 - 1
@@ -34,20 +36,40 @@ Roles = Sequence[str] | CallerRoles | None
 """What records' ``can_read_list`` takes; ``None`` is no caller (a worker)."""
 
 
+async def _keila_enabled(session: AsyncSession, tenant_id: str) -> bool:
+    cfg = await get_keila_config(session, tenant_id)
+    return cfg is not None and cfg.enabled
+
+
+async def _can_read(
+    session: AsyncSession, *, tenant_id: str, type_key: str, roles: Roles
+) -> bool:
+    if type_key == KEILA_LIST_KEY:
+        return await _keila_enabled(session, tenant_id)
+    return await can_read_list(session, tenant_id=tenant_id, type_key=type_key, roles=roles)
+
+
 async def readable_lists(session: AsyncSession, *, tenant_id: str, roles: Roles) -> list[str]:
     """The tenant's newsletter lists this caller may read, sorted."""
     keys = await subscription_lists(session, tenant_id=tenant_id)
-    return [
+    out = [
         key
         for key in keys
         if await can_read_list(session, tenant_id=tenant_id, type_key=key, roles=roles)
     ]
+    if await _keila_enabled(session, tenant_id) and KEILA_LIST_KEY not in out:
+        out = sorted([KEILA_LIST_KEY, *out])
+    return out
 
 
 async def check_list(session: AsyncSession, *, tenant_id: str, type_key: str, roles: Roles) -> None:
     """Refuse a list a campaign is about to be put on: 422 ``unknown_list`` when
     the tenant has no such list, 403 ``list_forbidden`` when it is narrowed
-    past this caller."""
+    past this caller, or 409 ``keila_not_configured`` for an unconfigured Keila list."""
+    if type_key == KEILA_LIST_KEY:
+        if not await _keila_enabled(session, tenant_id):
+            raise KeilaNotConfigured()
+        return
     if type_key not in await subscription_lists(session, tenant_id=tenant_id):
         raise UnknownList()
     if not await can_read_list(session, tenant_id=tenant_id, type_key=type_key, roles=roles):
@@ -67,7 +89,7 @@ async def require_campaign(
         .execution_options(populate_existing=True)
     )
     campaign = (await session.execute(stmt)).scalars().first()
-    if campaign is None or not await can_read_list(
+    if campaign is None or not await _can_read(
         session, tenant_id=tenant_id, type_key=campaign.list_type_key, roles=roles
     ):
         raise NotFound()
@@ -79,6 +101,10 @@ async def require_list(
 ) -> None:
     """:class:`NotFound` unless ``list_type_key`` is one of the tenant's lists
     this caller may read: a missing, unreadable or non-list key answers alike."""
+    if list_type_key == KEILA_LIST_KEY:
+        if not await _keila_enabled(session, tenant_id):
+            raise NotFound()
+        return
     # One list's check, not `readable_lists`' (a records lookup for every list of the tenant).
     if list_type_key not in await subscription_lists(session, tenant_id=tenant_id):
         raise NotFound()

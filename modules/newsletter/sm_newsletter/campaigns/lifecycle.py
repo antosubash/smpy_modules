@@ -28,10 +28,12 @@ from sm_newsletter.campaigns.audience import audience_filters
 from sm_newsletter.campaigns.checks import (
     check_campaign_headers,
     check_https,
+    check_keila_sender,
     check_no_capability_fields,
     check_scheduled_at,
     check_sender,
 )
+from sm_newsletter.campaigns.keila_audience import resolve_keila_for_send
 from sm_newsletter.campaigns.snapshot import build_render, drop_render, store_render
 from sm_newsletter.campaigns.transition import apply_transition, transition
 from sm_newsletter.content.blocks import parse_body
@@ -94,10 +96,23 @@ async def schedule(
     if campaign.revision != expected_revision:
         raise StaleCampaign()
     await check_list(session, tenant_id=tenant_id, type_key=campaign.list_type_key, roles=roles)
+    is_keila = campaign.list_type_key == constants.KEILA_LIST_KEY
     key = {"tenant_id": tenant_id, "list_type_key": campaign.list_type_key}
-    filters = await audience_filters(session, **key, audience=campaign.audience, roles=roles)
-    await filter_count(session, **key, filters=filters)  # G6: what records cannot answer, now
-    check_sender(settings)
+    filters = await audience_filters(
+        session,
+        **key,
+        audience=campaign.audience,
+        roles=roles,
+        default_base_url=settings.keila_default_base_url,
+    )
+    if is_keila:
+        keila_cfg = await resolve_keila_for_send(
+            session, tenant_id=tenant_id, default_base_url=settings.keila_default_base_url
+        )
+        check_keila_sender(settings, keila_cfg)
+    else:
+        await filter_count(session, **key, filters=filters)  # G6: what records cannot answer, now
+        check_sender(settings)
     check_campaign_headers(campaign)
     if not campaign.subject.strip():
         raise InvalidCampaign("subject: required")
@@ -107,7 +122,7 @@ async def schedule(
     snap = build_render(settings, campaign, ctx, tenant_id=tenant_id, now=now)
     snap.render.audience_filters = filters
     when = check_scheduled_at(scheduled_at, now)
-    check_https(settings, ctx)
+    check_https(settings, ctx, is_keila=is_keila)
     check_no_capability_fields(campaign)
     values = {"status": SCHEDULED, "scheduled_at": when, "updated_at": now, **_FENCE}
     scheduled = await apply_transition(

@@ -90,17 +90,25 @@ export default function Import() {
     }
   };
 
+  const isKeila = lists.length === 1 && lists[0] === 'keila';
+
   return (
     <PageShell title={t(copy.title)} description={t(copy.description)}>
       <Head title={t(copy.title)} />
       <div className="grid gap-4">
+        {isKeila && (
+          <Step title={t(copy.keila_notice_title)}>
+            <p className="text-sm text-muted-foreground">{t(copy.keila_notice_description)}</p>
+          </Step>
+        )}
+
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}
 
-        {job === null && (
+        {!isKeila && job === null && (
           <>
             <Step title={t(copy.list_label)}>
               {lists.length === 0 && (

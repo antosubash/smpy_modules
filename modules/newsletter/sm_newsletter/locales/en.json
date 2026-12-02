@@ -140,7 +140,11 @@
     "save": "Save",
     "cancel": "Cancel",
     "saving": "Saving…",
-    "max_rules": "At most 10 rules."
+    "max_rules": "At most 10 rules.",
+    "keila_notice": "Segments are managed in Keila. Create or edit segments directly in your Keila dashboard.",
+    "keila_empty": "No segments found in Keila.",
+    "keila_id": "Segment ID",
+    "keila_loading": "Loading Keila segments…"
   },
   "subscribers": {
     "title": "Subscribers",
@@ -186,7 +190,9 @@
       "description": "{email} will receive no newsletters from any list. An opt-out is recorded; only a lift by an administrator or a confirmed double opt-in clears it.",
       "confirm": "Unsubscribe",
       "keep": "Keep"
-    }
+    },
+    "keila_notice_title": "Subscribers are managed in Keila",
+    "keila_notice_description": "Keila integration is active for this organisation. View and manage contacts directly in your Keila dashboard."
   },
   "suppressions": {
     "title": "Suppressions",
@@ -295,7 +301,47 @@
     "saved_notice": "Settings saved.",
     "password_saved_notice": "Password saved.",
     "save": "Save settings",
-    "saving": "Saving settings"
+    "saving": "Saving settings",
+    "keila": {
+      "title": "Keila integration",
+      "description": "Connect to a Keila instance to manage subscribers, segments and campaign delivery in Keila.",
+      "loading": "Loading Keila settings",
+      "default_base_url": "System default Keila URL",
+      "default_base_url_hint": "Used when a tenant does not set its own Keila URL.",
+      "default_base_url_placeholder": "https://keila.example.org",
+      "save_default_url": "Save default URL",
+      "saving_default_url": "Saving default URL",
+      "default_url_saved_notice": "System default Keila URL saved.",
+      "enabled": "Enable Keila integration",
+      "base_url": "Keila URL override",
+      "base_url_placeholder": "Inherit system default ({url})",
+      "base_url_placeholder_empty": "https://keila.example.org",
+      "base_url_hint": "Leave empty to use the system default URL.",
+      "url_change_clears_api_key": "Changing the Keila URL removes the saved API key. Enter it again afterwards.",
+      "api_key": {
+        "label": "API key",
+        "saved": "An API key is saved.",
+        "not_saved": "No API key is saved.",
+        "placeholder": "Enter a new API key",
+        "save": "Save API key",
+        "saving": "Saving API key",
+        "replace_hint": "The API key is write-only. Entering a new one replaces the saved one.",
+        "saved_notice": "API key saved."
+      },
+      "test": {
+        "button": "Test connection",
+        "testing": "Testing connection",
+        "success_one": "Connected to Keila ({count} sender found).",
+        "success_other": "Connected to Keila ({count} senders found)."
+      },
+      "sender_id": "Sender",
+      "sender_placeholder": "Choose a sender",
+      "sender_none": "No senders available. Save an API key and test the connection first.",
+      "save": "Save Keila settings",
+      "saving": "Saving Keila settings",
+      "saved_notice": "Keila settings saved.",
+      "api_key_cleared_notice": "Keila settings saved. The saved API key was removed because the URL changed. Enter it again."
+    }
   },
   "editor": {
     "fallback_title": "Campaign",
@@ -369,7 +415,12 @@
     "no_tags": "This list has no tags yet.",
     "no_segments": "This list has no segments yet.",
     "segment_missing": "The saved segment no longer exists. Choose another audience before sending.",
-    "tag_missing": "The saved tag is no longer available on this list. Choose another audience before sending."
+    "tag_missing": "The saved tag is no longer available on this list. Choose another audience before sending.",
+    "keila_all": "All active Keila contacts",
+    "keila_segment": "A Keila segment",
+    "keila_segment_label": "Keila segment",
+    "keila_no_segments": "No Keila segments available.",
+    "keila_segment_missing": "The saved Keila segment no longer exists. Choose another audience before sending."
   },
   "blocks": {
     "categories": {
@@ -490,7 +541,11 @@
     "import_no_rows": "The import has no rows to apply.",
     "import_running": "An import is already running.",
     "list_exists": "A list with that key already exists.",
-    "invalid_list_key": "The list key is not valid."
+    "invalid_list_key": "The list key is not valid.",
+    "invalid_keila_config": "The Keila configuration is not valid.",
+    "keila_not_configured": "Keila is not configured yet. Save a Keila URL and API key first.",
+    "keila_auth_failed": "Keila rejected the API key. Check the key and try again.",
+    "keila_unavailable": "Keila could not be reached. Check the URL and try again."
   },
   "errors_field": {
     "subject_required": "Add a subject before sending.",
@@ -739,6 +794,8 @@
       "keep": "Keep it",
       "confirm": "Yes, discard"
     },
-    "status_label": "Status"
+    "status_label": "Status",
+    "keila_notice_title": "Subscribers are managed in Keila",
+    "keila_notice_description": "Keila integration is active for this organisation. Import and manage contacts directly in your Keila dashboard."
   }
 }

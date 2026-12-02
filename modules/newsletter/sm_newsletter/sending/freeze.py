@@ -31,6 +31,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
+import httpx
 from simple_module_db import finalize_session
 from simple_module_db.models.listeners import TenantIsolationError, current_tenant_id
 from sm_records.contracts.newsletter import iter_subscribers, subscription_lists
@@ -53,6 +54,7 @@ from sm_newsletter.sending.freeze_fence import (
     pause_unavailable,
     update_campaign,
 )
+from sm_newsletter.sending.freeze_keila import write_keila_pages
 from sm_newsletter.sending.freeze_pages import (
     PAGE,
     QUEUED,
@@ -95,7 +97,13 @@ _LOST = FreezeResult(started=False, queued=0, suppressed=0)
 
 
 async def start_due(
-    factory: SessionFactory, *, now: datetime, clock: Clock = utcnow, require_https: bool = False
+    factory: SessionFactory,
+    *,
+    now: datetime,
+    clock: Clock = utcnow,
+    require_https: bool = False,
+    default_base_url: str = "",
+    keila_transport: httpx.AsyncBaseTransport | None = None,
 ) -> int:
     """Freeze every due campaign; how many moved to ``sending``. With
     ``require_https`` (the ``smtp`` transport) an insecure snapshot pauses instead.
@@ -116,6 +124,8 @@ async def start_due(
                 now=now,
                 clock=clock,
                 require_https=require_https,
+                default_base_url=default_base_url,
+                keila_transport=keila_transport,
             )
         except Exception as exc:
             # The class only: a database error's text (and traceback) carries
@@ -139,19 +149,22 @@ async def freeze(
     now: datetime,
     clock: Clock = utcnow,
     require_https: bool = False,
+    default_base_url: str = "",
+    keila_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FreezeResult:
     """Freeze one campaign's audience and start it (S18, under the fence):
     ``now`` is the due cutoff the claim re-checks and ``started_at``; the
-    lease is reckoned from ``clock()``. With ``require_https`` a snapshot
-    whose bases are not both ``https://`` pauses the campaign from
-    ``scheduled`` (``https_required``, nothing frozen) under the claim."""
+    lease is reckoned from ``clock()``. With ``require_https`` (or for a Keila
+    campaign) a snapshot whose bases are not both ``https://`` pauses the
+    campaign from ``scheduled`` (``https_required``, nothing frozen)."""
     with tenant_scope(tenant_id):
         async with factory() as session:
             claim = await claim_freeze(
                 session, tenant_id=tenant_id, campaign_id=campaign_id, now=clock(), due_by=now
             )
+            is_keila = claim is not None and claim.list_type_key == constants.KEILA_LIST_KEY
             insecure = False
-            if claim is not None and require_https:
+            if claim is not None and (require_https or is_keila):
                 insecure = not bases_https(claim.content_base, claim.public_base)
             if claim is not None and insecure:
                 logger.warning("newsletter: campaign %s of %s needs https", campaign_id, tenant_id)
@@ -161,6 +174,19 @@ async def freeze(
             await finalize_session(session)
         if claim is None or insecure:
             return _LOST
+        if is_keila:
+            if not await write_keila_pages(
+                factory,
+                tenant_id,
+                campaign_id,
+                claim,
+                now=now,
+                clock=clock,
+                default_base_url=default_base_url,
+                http_transport=keila_transport,
+            ):
+                return _LOST
+            return await _publish(factory, tenant_id, campaign_id, claim, now, clock)
         # Only what the claim read: its list and audience belong to its generation.
         list_key, filters = claim.list_type_key, claim.audience_filters
         async with factory() as session:

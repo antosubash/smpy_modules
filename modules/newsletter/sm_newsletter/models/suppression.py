@@ -15,7 +15,7 @@ from simple_module_db.models.mixins import MultiTenantMixin
 from sqlalchemy import Index, UniqueConstraint
 from sqlmodel import Field
 
-from sm_newsletter.core.constants import MAX_TYPE_KEY_LEN
+from sm_newsletter.core.constants import MAX_KEILA_ID_LEN, MAX_TYPE_KEY_LEN
 from sm_newsletter.models._base import Base
 from sm_newsletter.models._cols import STATUS_LEN, big_pk, dt_col
 
@@ -38,6 +38,8 @@ class Suppression(Base, MultiTenantMixin, table=True):  # ty: ignore[unsupported
     created_at: datetime = dt_col(nullable=False)
     """Refreshed by a repeat opt-out or bounce; compared with a confirmation's
     time, so a row older than the confirmation is the one it clears."""
+    keila_contact_id: str | None = Field(default=None, max_length=MAX_KEILA_ID_LEN)
+    keila_synced_at: datetime | None = dt_col()
 
 
 class SuppressionLift(Base, MultiTenantMixin, table=True):  # ty: ignore[unsupported-base]

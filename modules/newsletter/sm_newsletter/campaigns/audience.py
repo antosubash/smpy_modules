@@ -19,7 +19,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from sm_newsletter.campaigns.access import MAX_ID, Roles
-from sm_newsletter.core.constants import TAGS_FIELD
+from sm_newsletter.campaigns.keila_audience import keila_audience_count, keila_audience_filters
+from sm_newsletter.core.constants import (
+    KEILA_LIST_KEY,
+    KEILA_SEGMENT_PREFIX,
+    MAX_KEILA_ID_LEN,
+    TAGS_FIELD,
+)
 from sm_newsletter.core.errors_audience import (
     InvalidAudience,
     SegmentListMismatch,
@@ -38,9 +44,10 @@ _CANONICAL_ID = re.compile(r"[1-9][0-9]*")
 
 @dataclass(frozen=True)
 class Audience:
-    kind: Literal["all", "tag", "segment"]
+    kind: Literal["all", "tag", "segment", "keila_segment"]
     tag: str | None = None
     segment_id: int | None = None
+    keila_segment_id: str | None = None
 
 
 def _control(text: str) -> bool:
@@ -64,6 +71,17 @@ def parse_audience(raw: str) -> Audience:
         if segment_id > MAX_ID:
             raise InvalidAudience()
         return Audience("segment", segment_id=segment_id)
+    if raw.startswith(KEILA_SEGMENT_PREFIX):
+        seg_id = raw[len(KEILA_SEGMENT_PREFIX) :]
+        if (
+            not seg_id
+            or len(seg_id) > MAX_KEILA_ID_LEN
+            or _control(seg_id)
+            or "/" in seg_id
+            or "\\" in seg_id
+        ):
+            raise InvalidAudience()
+        return Audience("keila_segment", keila_segment_id=seg_id)
     raise InvalidAudience()
 
 
@@ -115,8 +133,9 @@ async def audience_filters(
     audience: str,
     roles: Roles,
     lock: bool = False,
+    default_base_url: str = "",
 ) -> list[str]:
-    """The records filter terms for ``audience`` on ``list_type_key``: none for
+    """The filter terms for ``audience`` on ``list_type_key``: none for
     the whole list. 422 ``unknown_tag``, ``unknown_segment`` or
     ``segment_list_mismatch`` when the list cannot answer it. ``roles`` is the
     caller (callers have already checked ``list_type_key`` is readable): a
@@ -124,8 +143,18 @@ async def audience_filters(
     missing one. ``lock`` takes the segment's row lock (a draft PATCH, so a
     concurrent ``delete_segment`` cannot miss the draft; a no-op on SQLite)."""
     parsed = parse_audience(audience)
+    if list_type_key == KEILA_LIST_KEY:
+        return await keila_audience_filters(
+            session,
+            tenant_id=tenant_id,
+            kind=parsed.kind,
+            keila_segment_id=parsed.keila_segment_id,
+            default_base_url=default_base_url,
+        )
     if parsed.kind == "all":
         return []
+    if parsed.kind == "keila_segment":
+        raise InvalidAudience()
     key = {"tenant_id": tenant_id, "list_type_key": list_type_key}
     if parsed.kind == "tag":
         assert parsed.tag is not None
@@ -137,10 +166,25 @@ async def audience_filters(
 
 
 async def audience_count(
-    session: AsyncSession, *, tenant_id: str, list_type_key: str, audience: str, roles: Roles
+    session: AsyncSession,
+    *,
+    tenant_id: str,
+    list_type_key: str,
+    audience: str,
+    roles: Roles,
+    default_base_url: str = "",
 ) -> int:
     """Confirmed subscribers of ``list_type_key`` in ``audience`` (suppressions
     not subtracted); 422 ``invalid_segment`` when records refuses a term."""
+    if list_type_key == KEILA_LIST_KEY:
+        parsed = parse_audience(audience)
+        return await keila_audience_count(
+            session,
+            tenant_id=tenant_id,
+            kind=parsed.kind,
+            keila_segment_id=parsed.keila_segment_id,
+            default_base_url=default_base_url,
+        )
     filters = await audience_filters(
         session, tenant_id=tenant_id, list_type_key=list_type_key, audience=audience, roles=roles
     )

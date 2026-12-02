@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_newsletter.core import constants, crypto
 from sm_newsletter.core.settings import NewsletterSettings
+from sm_newsletter.keila.config import clear_default_url_api_keys
 from sm_newsletter.web.schemas.settings import SERVER_FIELDS, SettingsOut
 
 # Arbitrary fixed key for the Postgres advisory lock that orders settings writes.
@@ -101,6 +102,8 @@ async def update_settings(app: FastAPI, db: AsyncSession, changes: dict[str, Any
             await apply_changes_and_reload(
                 app, app.state.sm.event_bus, store, package=constants.PACKAGE, changes=changed
             )
+        if "keila_default_base_url" in changed:
+            await clear_default_url_api_keys(db)
         if moved:
             # Unconditional DML inside this transaction: it runs under the writer
             # lock and sees the latest commit, so a password another process

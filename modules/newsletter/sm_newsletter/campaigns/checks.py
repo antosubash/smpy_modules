@@ -9,9 +9,15 @@ from datetime import datetime, timedelta
 
 from sm_newsletter.content.merge import check_no_capability
 from sm_newsletter.content.render import RenderContext
-from sm_newsletter.core.errors import HttpsRequired, InvalidCampaign, SenderNotConfigured
+from sm_newsletter.core.errors import (
+    HttpsRequired,
+    InvalidCampaign,
+    KeilaNotConfigured,
+    SenderNotConfigured,
+)
 from sm_newsletter.core.headers import check_header_text
 from sm_newsletter.core.settings import NewsletterSettings
+from sm_newsletter.keila.config import ResolvedKeilaConfig
 from sm_newsletter.models import Campaign
 
 
@@ -22,6 +28,19 @@ def check_sender(settings: NewsletterSettings) -> None:
     for field in required:
         if not (getattr(settings, field) or "").strip():
             raise SenderNotConfigured(f"{field} is not set")
+    for field in ("from_name", "from_address", "reply_to"):
+        try:
+            check_header_text(getattr(settings, field) or "", field=field)
+        except ValueError as exc:
+            raise SenderNotConfigured(str(exc)) from None
+
+
+def check_keila_sender(settings: NewsletterSettings, keila_cfg: ResolvedKeilaConfig) -> None:
+    """Verify Keila config is enabled and complete, and footer/header fields are valid."""
+    if not keila_cfg.is_ready:
+        raise KeilaNotConfigured()
+    if not (settings.physical_address or "").strip():
+        raise SenderNotConfigured("physical_address is not set")
     for field in ("from_name", "from_address", "reply_to"):
         try:
             check_header_text(getattr(settings, field) or "", field=field)
@@ -65,12 +84,17 @@ def bases_https(*bases: str) -> bool:
     return all(base.lower().startswith("https://") for base in bases)
 
 
-def check_https(settings: NewsletterSettings, ctx: RenderContext) -> None:
+def check_https(
+    settings: NewsletterSettings, ctx: RenderContext, *, is_keila: bool = False
+) -> None:
     """Amendment A6: real mail carries capability links, so both bases are
-    ``https://`` on the SMTP transport. The console transport allows ``http://``.
-    The transport can change after scheduling, so the dispatcher checks the
-    stored snapshot again before SMTP delivery (``sending.upkeep.pause_insecure``)."""
-    if settings.transport == "smtp" and not bases_https(ctx.content_base, ctx.public_base):
+    ``https://`` on the SMTP transport and for Keila sends. The console
+    transport allows ``http://`` for non-Keila lists. The transport can change
+    after scheduling, so the dispatcher checks the stored snapshot again before
+    SMTP delivery (``sending.upkeep.pause_insecure``)."""
+    if (settings.transport == "smtp" or is_keila) and not bases_https(
+        ctx.content_base, ctx.public_base
+    ):
         raise HttpsRequired()
 
 

@@ -32,6 +32,7 @@ const INITIAL: SettingsOut = {
   tracking_clicks: false,
   physical_address: '1 Main St',
   test_send_extra_recipients: [],
+  keila_default_base_url: '',
 };
 
 function typeInto(el: HTMLInputElement, value: string) {

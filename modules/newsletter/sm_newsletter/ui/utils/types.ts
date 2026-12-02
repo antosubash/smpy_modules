@@ -223,6 +223,7 @@ export interface SettingsOut {
   tracking_clicks: boolean;
   physical_address: string;
   test_send_extra_recipients: string[];
+  keila_default_base_url: string;
 }
 
 export type SettingsUpdate = Partial<Omit<SettingsOut, 'has_password'>>;

@@ -115,8 +115,16 @@ async def patch_campaign(
     db: AsyncSession = Depends(get_db),
 ) -> CampaignDetail:
     patch = parse_payload(CampaignPatch, payload)
+    default_base_url: str = getattr(
+        request.app.state, constants.PACKAGE
+    ).settings.keila_default_base_url
     campaign = await drafts.update_draft(
-        db, tenant_id=tenant, campaign_id=campaign_id, patch=patch, roles=caller_roles(request)
+        db,
+        tenant_id=tenant,
+        campaign_id=campaign_id,
+        patch=patch,
+        roles=caller_roles(request),
+        default_base_url=default_base_url,
     )
     return CampaignDetail.model_validate(campaign)
 

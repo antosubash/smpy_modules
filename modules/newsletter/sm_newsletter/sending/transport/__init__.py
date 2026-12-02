@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from sm_newsletter.sending.transport.base import DeliveryResult, Transport, TransportSession
 from sm_newsletter.sending.transport.console import ConsoleTransport
+from sm_newsletter.sending.transport.keila import KeilaTransport
 from sm_newsletter.sending.transport.message import (
     OutgoingMessage,
     build_mime,
@@ -21,6 +22,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "DeliveryResult",
+    "KeilaTransport",
     "OutgoingMessage",
     "Transport",
     "TransportSession",

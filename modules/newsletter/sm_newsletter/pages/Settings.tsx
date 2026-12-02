@@ -5,6 +5,7 @@ import { AuthenticatedLayout } from '@simple-module-py/ui/layouts/AuthenticatedL
 import type { SharedProps } from '@simple-module-py/ui/types';
 import { useEffect, useState } from 'react';
 
+import { KeilaSection } from '../ui/components/settings/KeilaSection';
 import { SettingsForm } from '../ui/components/settings/SettingsForm';
 import { api, errorMessage } from '../ui/utils/api';
 import { keys, useT } from '../ui/utils/i18n';
@@ -44,7 +45,18 @@ export default function Settings() {
           <Skeleton className="h-64 w-full max-w-3xl" />
         </div>
       )}
-      {settings && <SettingsForm initial={settings} canWrite={props.can_write === true} />}
+      {settings && (
+        <div className="grid gap-6">
+          <SettingsForm initial={settings} canWrite={props.can_write === true} />
+          <KeilaSection
+            canWrite={props.can_write === true}
+            defaultBaseUrl={settings.keila_default_base_url}
+            onDefaultBaseUrlSaved={(url) =>
+              setSettings((prev) => (prev ? { ...prev, keila_default_base_url: url } : prev))
+            }
+          />
+        </div>
+      )}
     </PageShell>
   );
 }
