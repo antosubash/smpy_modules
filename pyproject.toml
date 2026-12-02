@@ -91,6 +91,7 @@ include = [
     "modules/records/sm_records/events_extensions.py",
     "modules/records/sm_records/integrations/events",
     "modules/news/news/integrations/pagebuilder.py",
+    "modules/pagebuilder/pagebuilder/media/ai_alt_text.py",
     "modules/newsletter/sm_newsletter/campaigns/access.py",
     "modules/newsletter/sm_newsletter/campaigns/audience.py",
     "modules/newsletter/sm_newsletter/content/integrations",

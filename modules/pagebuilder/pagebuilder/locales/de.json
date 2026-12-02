@@ -30,6 +30,9 @@
     "save": "Speichern",
     "saved_toast": "Gespeichert",
     "saving": "Wird gespeichert …",
+    "suggest_alt": "Vorschlagen",
+    "suggest_alt_description": "Prüfen oder bearbeiten Sie den vorgeschlagenen Alternativtext. Nichts wird gespeichert, bis Sie auf Speichern klicken.",
+    "suggest_alt_title": "Alternativtext vorschlagen",
     "title": "Medium",
     "unsaved": "Nicht gespeicherte Änderungen"
   },
@@ -1083,6 +1086,22 @@
     "unfiled": "Nicht zugeordnet",
     "uploaded_one": "{count} Datei hochgeladen.",
     "uploaded_other": "{count} Dateien hochgeladen."
+  },
+  "media_ai": {
+    "apply_selected": "Ausgewählte speichern ({count})",
+    "applying": "Wird gespeichert …",
+    "bulk_button": "Fehlende Alternativtexte vorschlagen",
+    "bulk_description": "Erzeugt Alternativtext-Vorschläge für Bilder ohne Alternativtext. Sie können jeden Vorschlag vor dem Speichern prüfen und bearbeiten.",
+    "bulk_title": "Fehlende Alternativtexte vorschlagen",
+    "cancel": "Abbrechen",
+    "close": "Schließen",
+    "empty": "Alle passenden Bilder haben bereits einen Alternativtext.",
+    "language": "Inhaltssprache",
+    "progress": "Verarbeite {processed} von {total} …",
+    "saved_toast_one": "Alternativtext für {count} Bild gespeichert.",
+    "saved_toast_other": "Alternativtext für {count} Bilder gespeichert.",
+    "save_failed": "Ein oder mehrere Alternativtexte konnten nicht gespeichert werden.",
+    "start": "Vorschläge erzeugen"
   },
   "media_filters": {
     "max_kb": "Max. KB",

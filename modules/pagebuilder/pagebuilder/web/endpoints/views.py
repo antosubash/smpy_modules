@@ -233,6 +233,7 @@ async def admin_media(
         _PAGE_MEDIA,
         {
             "initial": payload.model_dump(mode="json"),
+            **_locale_props(),
         },
     )
 
@@ -245,4 +246,4 @@ async def admin_media_detail(asset_id: int, inertia: InertiaDep) -> InertiaRespo
     client-side because editing the alt text has to re-check the usage — the
     two travel together, and a full Inertia round trip per keystroke would not.
     """
-    return await inertia.render(_PAGE_MEDIA_DETAIL, {"asset_id": asset_id})
+    return await inertia.render(_PAGE_MEDIA_DETAIL, {"asset_id": asset_id, **_locale_props()})

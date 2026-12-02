@@ -11,6 +11,7 @@ from fastapi import APIRouter
 
 from pagebuilder.web.endpoints.api import (
     layout,
+    media_ai,
     media_detail,
     pages,
     revisions,
@@ -25,6 +26,8 @@ router.include_router(workflow.router)
 router.include_router(revisions.router)
 router.include_router(layout.router)
 router.include_router(snapshots.router)
+# Before media_detail/uploads so literal `/uploads/suggest-alt-text/bulk` wins.
+router.include_router(media_ai.router)
 # Before uploads so its literal `/uploads/{id}/checked` wins the match.
 router.include_router(media_detail.router)
 router.include_router(uploads.router)

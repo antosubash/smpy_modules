@@ -113,7 +113,7 @@ async function errorFrom(response: Response): Promise<HttpError> {
         parsed.detail,
         response.status,
         typeof parsed.code === 'string' ? parsed.code : undefined,
-        parsed.code === 'media_in_use' ? parsed : undefined,
+        parsed.code === 'media_in_use' || response.status === 402 ? parsed : undefined,
       );
     }
     // FastAPI's 422 sends a *list* of Pydantic errors. Without this the author
