@@ -115,7 +115,7 @@ export function PublicGallery({
           >
             <img
               src={image.thumb_url}
-              alt={t(keys.images.public.image_alt, { index: index + 1, name })}
+              alt={image.alt || t(keys.images.public.image_alt, { index: index + 1, name })}
               loading="lazy"
               className="size-full object-cover"
             />
@@ -132,7 +132,7 @@ export function PublicGallery({
           {t(keys.images.public.load_more)}
         </button>
       )}
-      {lightboxSrc && <Lightbox src={lightboxSrc} alt={name} onClose={close} />}
+      {lightboxSrc && <Lightbox src={lightboxSrc} alt={current?.alt || name} onClose={close} />}
     </div>
   );
 }

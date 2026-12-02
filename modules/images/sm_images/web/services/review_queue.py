@@ -13,7 +13,7 @@ from sqlalchemy import select
 
 from sm_images.models import Collection, Group, Image, Prompt, PromptResult
 from sm_images.models.enums import ReviewStatus, StepStatus
-from sm_images.pipeline.ai.review import version_of
+from sm_images.pipeline.ai.review import step_label, step_schema, version_of
 from sm_images.web.schemas.review import ReviewItemOut
 from sm_images.web.services import present
 
@@ -21,7 +21,7 @@ __all__ = ["item_out", "items_out", "page"]
 
 
 async def items_out(
-    db: Any, collection: Collection, pairs: list[tuple[PromptResult, Prompt]]
+    db: Any, collection: Collection, pairs: list[tuple[PromptResult, Prompt | None]]
 ) -> list[ReviewItemOut]:
     """Rows as queue items: one query for the images, one for the groups."""
     image_ids = {r.image_id for r, _ in pairs if r.image_id is not None}
@@ -36,7 +36,11 @@ async def items_out(
         names = dict((await db.execute(stmt)).all())
     out = []
     for row, prompt in pairs:
-        stale = row.prompt_revision is not None and row.prompt_revision != prompt.revision
+        stale = (
+            prompt is not None
+            and row.prompt_revision is not None
+            and row.prompt_revision != prompt.revision
+        )
         extra: dict[str, Any] = {}
         if row.image_id in shown:
             pic = shown[row.image_id]
@@ -50,8 +54,10 @@ async def items_out(
                     "history": list(row.history or []),
                     "stale": stale,
                     "version": version_of(row),
-                    "prompt_name": prompt.name,
-                    "output_schema": prompt.output_schema,
+                    "prompt_name": prompt.name if prompt is not None else step_label(row.step),
+                    "output_schema": (
+                        prompt.output_schema if prompt is not None else step_schema(row.step)
+                    ),
                     **extra,
                 }
             )
@@ -60,7 +66,7 @@ async def items_out(
 
 
 async def item_out(
-    db: Any, collection: Collection, row: PromptResult, prompt: Prompt
+    db: Any, collection: Collection, row: PromptResult, prompt: Prompt | None
 ) -> ReviewItemOut:
     return (await items_out(db, collection, [(row, prompt)]))[0]
 
@@ -74,13 +80,16 @@ async def page(
     limit: int,
     after: int | None,
 ) -> tuple[list[ReviewItemOut], int | None]:
+    in_collection = (Prompt.collection_id == collection.id) | (
+        PromptResult.step.is_not(None) & (Image.collection_id == collection.id)
+    )
     stmt = (
         select(PromptResult, Prompt)
-        .join(Prompt, Prompt.id == PromptResult.prompt_id)
+        .outerjoin(Prompt, Prompt.id == PromptResult.prompt_id)
         .outerjoin(Image, Image.id == PromptResult.image_id)
         .outerjoin(Group, Group.id == PromptResult.group_id)
         .where(
-            Prompt.collection_id == collection.id,
+            in_collection,
             PromptResult.status == StepStatus.COMPLETED,
             (PromptResult.image_id.is_(None)) | (Image.is_deleted.is_(False)),
             (PromptResult.group_id.is_(None)) | (Group.collection_id == collection.id),

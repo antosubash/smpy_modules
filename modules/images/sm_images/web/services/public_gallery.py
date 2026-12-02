@@ -17,7 +17,9 @@ from sqlalchemy import ColumnElement, Select, and_, select
 
 from sm_images.core import constants
 from sm_images.core.access import redaction
-from sm_images.models import Collection, Image, Rendition
+from sm_images.models import Collection, Image, PromptResult, Rendition
+from sm_images.models.enums import ReviewStatus
+from sm_images.pipeline.steps.caption import CAPTION_STEP_ID
 from sm_images.web.services import cursor as cursors
 from sm_images.web.serving import urls
 
@@ -53,6 +55,26 @@ def visible_where(stmt: Select[Any], where: ColumnElement[bool]) -> Select[Any]:
     ).where(Image.is_deleted.is_(False), where)
 
 
+async def _accepted_captions(db: Any, image_ids: list[Any]) -> dict[Any, str]:
+    """Reviewed (accepted or corrected) captions for ``image_ids``; unreviewed
+    and rejected captions are never returned to the public surface."""
+    if not image_ids:
+        return {}
+    stmt = select(PromptResult.image_id, PromptResult.reviewed_data).where(
+        PromptResult.step == CAPTION_STEP_ID,
+        PromptResult.image_id.in_(image_ids),
+        PromptResult.review_status.in_((ReviewStatus.ACCEPTED, ReviewStatus.CORRECTED)),
+        PromptResult.reviewed_data.is_not(None),
+    )
+    out: dict[Any, str] = {}
+    for image_id, reviewed in (await db.execute(stmt)).all():
+        if isinstance(reviewed, dict):
+            text = reviewed.get("caption")
+            if isinstance(text, str) and text.strip():
+                out[image_id] = text.strip()
+    return out
+
+
 async def page(
     db: Any,
     collection: Collection,
@@ -66,6 +88,7 @@ async def page(
         stmt = stmt.where(cursors.seek(Image.created_at, Image.id, cursor))
     stmt = stmt.order_by(Image.created_at.desc(), Image.id.desc()).limit(limit + 1)
     rows, token = cursors.cut(list((await db.execute(stmt)).all()), limit, last=lambda row: row[0])
+    captions = await _accepted_captions(db, [image.id for image, _ in rows])
     return {
         "items": [
             {
@@ -74,6 +97,7 @@ async def page(
                 "height": image.height,
                 "thumb_url": urls.public_rendition_url(collection, image, cut),
                 "display_url": urls.public_display_url(collection, image),
+                "alt": captions.get(image.id),
             }
             for image, cut in rows
         ],

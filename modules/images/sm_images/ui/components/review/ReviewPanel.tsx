@@ -66,7 +66,7 @@ export function ReviewPanel({
         <h3 className="text-sm font-medium">{t(keys.images.review.model_output)}</h3>
         <ResultView
           kind="prompt_result"
-          id={item.prompt_id}
+          id={item.prompt_id ?? item.step ?? ''}
           label={item.prompt_name}
           output={output}
           run={null}
@@ -78,7 +78,7 @@ export function ReviewPanel({
           <h3 className="text-sm font-medium">{t(keys.images.review.reviewed_value)}</h3>
           <ResultView
             kind="prompt_result"
-            id={item.prompt_id}
+            id={item.prompt_id ?? item.step ?? ''}
             label={item.prompt_name}
             output={item.reviewed_data}
             run={null}
