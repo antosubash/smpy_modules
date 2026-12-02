@@ -1,7 +1,7 @@
 """ai threads
 
 Revision ID: fdf54f5adbb9
-Revises: 37a5a0f0faab
+Revises: 8f3c2e1a9b04
 Create Date: 2026-12-02 11:41:14.759174
 """
 
@@ -12,7 +12,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "fdf54f5adbb9"
-down_revision: str | None = "37a5a0f0faab"
+down_revision: str | None = "8f3c2e1a9b04"
 branch_labels: str | Sequence[str] | None = ("ai",)
 depends_on: str | Sequence[str] | None = None
 
