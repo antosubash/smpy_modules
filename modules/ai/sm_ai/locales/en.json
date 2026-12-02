@@ -94,6 +94,28 @@
     "exceeded": "{meter} limit reached ({used}/{limit}); resets {date}.",
     "exceeded_no_reset": "{meter} limit reached ({used}/{limit})."
   },
+  "assist": {
+    "label": "AI assist",
+    "unavailable": "AI is not configured for this action"
+  },
+  "suggestion": {
+    "title": "AI suggestion",
+    "description": "Review and edit the suggestion before applying it.",
+    "field_label": "Suggestion",
+    "loading": "Generating suggestion…",
+    "accept": "Accept",
+    "discard": "Discard",
+    "regenerate": "Regenerate"
+  },
+  "errors": {
+    "title": "AI request failed",
+    "quota_title": "AI quota reached",
+    "quota_exceeded": "AI request quota reached for this period.",
+    "not_configured": "AI is not configured. Ask an administrator to configure a provider in AI settings.",
+    "invalid_output": "The AI model returned an unexpected response. Try again.",
+    "ai_error": "The AI request could not be completed. Try again.",
+    "dismiss": "Dismiss"
+  },
   "menu": {
     "ai": "AI"
   }
