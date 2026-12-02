@@ -59,14 +59,14 @@ class FieldReviewModule(ModuleBase):
 
 ---
 
-## 2. Choose the right model tier (`chat`, `fast`, `vision`, `embeddings`)
+## 2. Choose the right model tier (`chat`, `fast`, `vision`) or `embedding` slot
 
 `simple_module_ai` exposes four admin-configured slots in `/ai/`:
 
-- **`chat`** — primary conversational & tool-calling model (`AgentDefinition(tier="chat")`).
-- **`fast`** — low-latency / lower-cost model for autocomplete, tagging, quick classification.
-- **`vision`** — multimodal model for image/patch inspection.
-- **`embeddings`** — vector model (`resolve_embedder()`, `embedding_dim()`).
+- **`chat`** — primary conversational & tool-calling tier (`AgentDefinition(tier="chat")`).
+- **`fast`** — low-latency / lower-cost tier for autocomplete, tagging, quick classification (`tier="fast"`).
+- **`vision`** — multimodal tier for image/patch inspection (`tier="vision"`).
+- **`embedding`** — vector slot accessed via `resolve_embedder()` and `embedding_dim()` (not `tier=`).
 
 **Fallback rule:** If an administrator leaves `fast` or `vision` unconfigured, `resolve_model(tier=...)`
 and `call(..., tier=...)` transparently fall back to `chat`. Your module does not need fallback boilerplate.
