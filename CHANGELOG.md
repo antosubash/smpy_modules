@@ -5,9 +5,19 @@ name the module they affect.
 
 ## 0.0.19 (unreleased)
 
-0.0.18 reached PyPI for every module but was never tagged: its release stopped
-when the new `smpy_pagebuilder_remote` package could not be published. 0.0.19
-carries the same changes without that package.
+### Removed
+
+- **pagebuilder_remote: dropped before its first release.** The
+  `smpy_pagebuilder_remote` CLI provider (#478) is removed. PageBuilder's admin
+  API accepts API tokens, so `simple_module_remote` already generates a command
+  for each token-capable operation; the curated
+  pull/push/diff commands are dropped with it.
+
+## 0.0.18
+
+All nine `simple_module_*` packages are on PyPI. The release stopped before
+tagging because the new `smpy_pagebuilder_remote` upload failed; `v0.0.18` was
+tagged afterwards on the staged commit the packages were built from.
 
 ### Added
 
@@ -58,11 +68,6 @@ carries the same changes without that package.
 
 ### Removed
 
-- **pagebuilder_remote: dropped before its first release.** The
-  `smpy_pagebuilder_remote` CLI provider (#478) is removed. PageBuilder's admin
-  API accepts API tokens, so `simple_module_remote` already generates a command
-  for each token-capable operation; the curated pull/push/diff commands are not
-  needed yet.
 - **ai, billing, news, pagebuilder, records: remove expired 0.0.14 moved-path
   aliases** (#319, #337). Deleted the `core/moved_paths.{py,json}` import hooks
   and tables, `install(__name__)` calls, `#319` `__getattr__`/`__all__`/`__path__`
