@@ -138,3 +138,27 @@ export const restoreLayoutRevision = (revisionId: number, token?: string | null)
     method: 'POST',
     body: noteBody(null, token),
   });
+
+export type SeoSuggestField = 'meta_title' | 'meta_description';
+
+export interface SeoSuggestRequest {
+  field: SeoSuggestField;
+  page_id?: number | null;
+  title?: string | null;
+  locale?: string | null;
+  draft_data?: Record<string, unknown> | null;
+}
+
+export interface SeoSuggestResponse {
+  suggestion: string;
+  field: SeoSuggestField;
+  locale: string;
+  model: string;
+}
+
+export const suggestPageSeo = (body: SeoSuggestRequest, signal?: AbortSignal) =>
+  request<SeoSuggestResponse>('/pages/suggest-seo', {
+    method: 'POST',
+    body: JSON.stringify(body),
+    signal,
+  });

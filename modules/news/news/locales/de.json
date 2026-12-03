@@ -186,7 +186,12 @@
     "index_label": "Indexierung durch Suchmaschinen erlauben",
     "index_help": "Ist die Option aus, wird {directive} gesendet und der Artikel aus der Sitemap entfernt. Er bleibt für alle mit dem Link lesbar.",
     "save": "Sucheinstellungen speichern",
-    "saved_toast": "Sucheinstellungen gespeichert"
+    "saved_toast": "Sucheinstellungen gespeichert",
+    "suggest": "Vorschlagen",
+    "suggest_description": "Prüfen oder bearbeiten Sie den Vorschlag, bevor Sie ihn in den Entwurf übernehmen. Es wird erst gespeichert, wenn Sie den Artikel speichern.",
+    "suggest_title_heading": "Vorgeschlagene SEO-Überschrift",
+    "suggest_meta_description_heading": "Vorgeschlagene Meta-Beschreibung",
+    "suggest_excerpt_heading": "Vorgeschlagene Zusammenfassung & Auszug"
   },
   "history": {
     "heading": "Verlauf",

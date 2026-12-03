@@ -1,9 +1,10 @@
 /** SEO metadata: title, description, social image, canonical, indexing, JSON-LD. */
 
-import type { ReactNode } from 'react';
+import { type ReactNode, useId } from 'react';
 
 import { keys, useT } from '../../utils/i18n';
 import { DESCRIPTION_LIMIT, SeoPreview, TITLE_LIMIT } from './SeoPreview';
+import { SeoAiAssistSlot } from './seoAiSlot';
 
 interface Props {
   metaTitle: string;
@@ -24,6 +25,11 @@ interface Props {
   slug: string;
   publicPrefix: string;
   host: string;
+  /** Context passed to the optional AI SEO suggestion slot (#392). */
+  pageId?: number | null;
+  locale?: string;
+  draftData?: Record<string, unknown>;
+  disabled?: boolean;
   /** Rendered inside the same grid, spanning both columns. */
   schedule: ReactNode;
 }
@@ -64,18 +70,38 @@ export function SeoSettingsPanel({
   slug,
   publicPrefix,
   host,
+  pageId = null,
+  locale = 'en',
+  draftData = {},
+  disabled = false,
   schedule,
 }: Props) {
   const { t } = useT();
+  const metaTitleId = useId();
+  const metaDescId = useId();
   return (
     <div className="grid grid-cols-1 gap-5 text-sm lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <label className="flex flex-col gap-1">
-          <span className="flex items-baseline justify-between">
-            <span className="font-medium">{t(keys.pagebuilder.seo.meta_title)}</span>
-            <Counter value={metaTitle.length} limit={TITLE_LIMIT} />
-          </span>
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor={metaTitleId} className="font-medium">
+              {t(keys.pagebuilder.seo.meta_title)}
+            </label>
+            <span className="flex items-center gap-2">
+              <SeoAiAssistSlot
+                field="meta_title"
+                pageId={pageId}
+                title={pageTitle}
+                locale={locale}
+                draftData={draftData}
+                disabled={disabled}
+                onApply={onMetaTitleChange}
+              />
+              <Counter value={metaTitle.length} limit={TITLE_LIMIT} />
+            </span>
+          </div>
           <input
+            id={metaTitleId}
             type="text"
             value={metaTitle}
             onChange={(e) => onMetaTitleChange(e.target.value)}
@@ -86,14 +112,28 @@ export function SeoSettingsPanel({
           <span className="text-xs text-muted-foreground">
             {t(keys.pagebuilder.seo.meta_title_help)}
           </span>
-        </label>
+        </div>
 
-        <label className="flex flex-col gap-1">
-          <span className="flex items-baseline justify-between">
-            <span className="font-medium">{t(keys.pagebuilder.seo.meta_description)}</span>
-            <Counter value={metaDescription.length} limit={DESCRIPTION_LIMIT} />
-          </span>
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor={metaDescId} className="font-medium">
+              {t(keys.pagebuilder.seo.meta_description)}
+            </label>
+            <span className="flex items-center gap-2">
+              <SeoAiAssistSlot
+                field="meta_description"
+                pageId={pageId}
+                title={pageTitle}
+                locale={locale}
+                draftData={draftData}
+                disabled={disabled}
+                onApply={onMetaDescriptionChange}
+              />
+              <Counter value={metaDescription.length} limit={DESCRIPTION_LIMIT} />
+            </span>
+          </div>
           <textarea
+            id={metaDescId}
             value={metaDescription}
             onChange={(e) => onMetaDescriptionChange(e.target.value)}
             maxLength={500}
@@ -101,7 +141,7 @@ export function SeoSettingsPanel({
             placeholder={t(keys.pagebuilder.seo.meta_description_placeholder)}
             className="rounded border px-2 py-1"
           />
-        </label>
+        </div>
 
         <label className="flex flex-col gap-1">
           <span className="font-medium">{t(keys.pagebuilder.seo.social_image)}</span>
