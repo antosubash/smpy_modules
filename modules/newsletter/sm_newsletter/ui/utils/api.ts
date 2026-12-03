@@ -3,6 +3,7 @@
 
 import { read, send, write } from './http';
 import type {
+  ArticleDraft,
   Block,
   CampaignDetail,
   CampaignPage,
@@ -24,6 +25,7 @@ import type {
   SettingsOut,
   SettingsSaved,
   SettingsUpdate,
+  SubjectSuggestion,
   Subscriber,
   SubscriberDetail,
   SubscriberPage,
@@ -67,6 +69,12 @@ export const api = {
   preview: (id: number) => read<Preview>(`/campaigns/${id}/preview`),
   previewUnsaved: (b: { subject: string; preheader: string; body: Block[] }) =>
     send<Preview>('/preview', 'POST', b),
+  suggestSubject: (
+    b: { body: Block[]; subject?: string; preheader?: string },
+    signal?: AbortSignal,
+  ) => send<SubjectSuggestion>('/ai/suggest-subject', 'POST', b, signal),
+  draftFromArticles: (b: { article_ids: number[]; tone?: string }, signal?: AbortSignal) =>
+    send<ArticleDraft>('/ai/draft-from-articles', 'POST', b, signal),
   testSend: (id: number, recipients: string[]) =>
     send<{ results: TestSendResult[] }>(`/campaigns/${id}/test-send`, 'POST', { recipients }),
   sendCampaign: (id: number, b: { expected_revision: number; scheduled_at: string | null }) =>

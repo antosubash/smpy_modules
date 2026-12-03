@@ -47,6 +47,8 @@ EXPECTED = {
     ("DELETE", f"{API}/campaigns/{{campaign_id}}"),
     ("GET", f"{API}/campaigns/{{campaign_id}}/preview"),
     ("POST", f"{API}/preview"),
+    ("POST", f"{API}/ai/suggest-subject"),
+    ("POST", f"{API}/ai/draft-from-articles"),
     ("POST", f"{API}/campaigns/{{campaign_id}}/cards/refresh"),
     ("POST", f"{API}/campaigns/{{campaign_id}}/test-send"),
     ("POST", f"{API}/campaigns/{{campaign_id}}/send"),

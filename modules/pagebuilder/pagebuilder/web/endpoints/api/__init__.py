@@ -10,6 +10,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from pagebuilder.web.endpoints.api import (
+    ai_seo,
     layout,
     media_ai,
     media_detail,
@@ -21,6 +22,8 @@ from pagebuilder.web.endpoints.api import (
 )
 
 router = APIRouter()
+# Before pages so literal `/pages/suggest-seo` wins over `/pages/{page_id}`.
+router.include_router(ai_seo.router)
 router.include_router(pages.router)
 router.include_router(workflow.router)
 router.include_router(revisions.router)

@@ -150,6 +150,10 @@ export function PageInspectorDrawer({
           metaTitle={form.metaTitle}
           onMetaTitleChange={form.setMetaTitle}
           pageTitle={form.title}
+          pageId={form.pageId}
+          locale={form.locale}
+          draftData={form.data as unknown as Record<string, unknown>}
+          disabled={busy}
           slug={form.effectiveSlug}
           publicPrefix={publicPrefix}
           host={typeof window === 'undefined' ? 'example.org' : window.location.host}

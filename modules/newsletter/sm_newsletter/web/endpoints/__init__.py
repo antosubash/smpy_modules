@@ -9,6 +9,7 @@ def build_api_router() -> APIRouter:
     """Every admin API router in one; ``module.register_routes`` wraps it in the
     CSRF check. A new API router is added here, nowhere else."""
     from sm_newsletter.web.endpoints import (
+        ai_api,
         audience_api,
         campaigns_api,
         cards_api,
@@ -28,6 +29,7 @@ def build_api_router() -> APIRouter:
 
     router = APIRouter()
     for sub in (
+        ai_api.router,
         settings_api.router,
         campaigns_api.router,
         cards_api.router,

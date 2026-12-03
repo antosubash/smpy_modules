@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends
 from simple_module_hosting.auth.csrf import RequiresCsrf
 
 from news.core.tenancy import bind_admin
+from news.web.endpoints.api.ai_seo import router as ai_seo_router
 from news.web.endpoints.api.article_tags import router as article_tags_router
 from news.web.endpoints.api.articles import router as articles_router
 from news.web.endpoints.api.body import router as body_router
@@ -34,6 +35,7 @@ from news.web.endpoints.api.workflow import router as workflow_router
 # ``news.csrf``.
 router = APIRouter(dependencies=[Depends(bind_admin), Depends(RequiresCsrf())])
 router.include_router(articles_router)
+router.include_router(ai_seo_router)
 router.include_router(article_tags_router)
 router.include_router(body_router)
 router.include_router(categories_router)

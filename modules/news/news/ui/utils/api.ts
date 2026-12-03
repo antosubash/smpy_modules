@@ -222,6 +222,31 @@ export const saveArticleBody = (
 export const listArticleRevisions = (id: number, signal?: AbortSignal) =>
   read<RevisionRead[]>(`/articles/${id}/revisions`, signal);
 
+export type NewsSeoSuggestField = 'seo_title' | 'meta_description' | 'excerpt';
+
+export interface ArticleSeoSuggestResponse {
+  suggestion: string;
+  field: NewsSeoSuggestField;
+  locale: string;
+  model: string;
+}
+
+export const suggestArticleSeo = (
+  articleId: number,
+  body: {
+    field: NewsSeoSuggestField;
+    title?: string | null;
+    draft_data?: Record<string, unknown> | null;
+  },
+  signal?: AbortSignal,
+) =>
+  write<ArticleSeoSuggestResponse>(
+    `/articles/${articleId}/suggest-seo`,
+    'POST',
+    body,
+    signal,
+  ) as Promise<ArticleSeoSuggestResponse>;
+
 /** "2d ago", "in 15d", "today" — the list's relative time.
  *
  * Rendered from the date part only, in UTC, for the same reason
