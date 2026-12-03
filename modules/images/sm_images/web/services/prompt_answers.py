@@ -33,15 +33,19 @@ async def answers(
         return {}
     stmt = select(
         PromptResult.prompt_id,
+        PromptResult.step,
         PromptResult.result_data,
         PromptResult.reviewed_data,
         PromptResult.result_text,
     ).where(PromptResult.image_id == image.id)
     out: dict[str, dict[str, Any]] = {}
-    for pid, data, reviewed, text in (await db.execute(stmt)).all():
+    for pid, step, data, reviewed, text in (await db.execute(stmt)).all():
         if data is None and reviewed is None and text is None:
             continue
-        out[f"{PROMPT_PREFIX}{pid}"] = {
+        key = f"{PROMPT_PREFIX}{pid}" if pid is not None else step
+        if not key:
+            continue
+        out[key] = {
             "data": reviewed if reviewed is not None else data,
             "text": text,
         }

@@ -57,7 +57,8 @@ export type Preset = {
  *  output of the last run that worked: it is the previous result, not this one. */
 export type PromptResult = {
   id: number;
-  prompt_id: string;
+  prompt_id: string | null;
+  step?: string | null;
   image_id: string | null;
   group_id: string | null;
   status: string;

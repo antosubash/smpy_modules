@@ -131,6 +131,23 @@ async def public_images(
     return body
 
 
+@router.get("/c/{slug}/images/{image_id}")
+async def public_image(
+    request: Request,
+    response: Response,
+    image_id: uuid.UUID,
+    collection: Public,
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """One public gallery tile (including accepted caption alt text), for a
+    map-opened image that is not yet in the paginated gallery list."""
+    body = await public_gallery.get_one(db, collection, image_id)
+    response.headers["Cache-Control"] = cache.cache_headers(
+        request, collection, cache.DISPLAY, twin=True
+    )
+    return body
+
+
 @get_and_head(router, "/stats")
 async def public_stat(
     request: Request,

@@ -28,18 +28,14 @@ def utc_day(dialect: str, column):
     return func.date(func.timezone("UTC", column) if dialect == "postgresql" else column)
 
 
-async def report(
-    db: AsyncSession,
+def _report_criteria(
     tenant: str,
     prop: AnalyticsProperty,
     *,
     start: date,
     end: date,
-    now: datetime | None = None,
     filters: dict | None = None,
-) -> dict:
-    # shortcut: raw history scans; add daily rollups when long-range reports need low latency.
-    now = now or datetime.now(UTC)
+) -> list:
     begin = datetime.combine(start, datetime.min.time(), UTC)
     finish = datetime.combine(end + timedelta(days=1), datetime.min.time(), UTC)
     criteria = [
@@ -51,6 +47,21 @@ async def report(
     for key, value in (filters or {}).items():
         if key in {"path", "event", "country", "region", "city"} and value is not None:
             criteria.append(getattr(E, "name" if key == "event" else key) == value)
+    return criteria
+
+
+async def report_aggregates(
+    db: AsyncSession,
+    tenant: str,
+    prop: AnalyticsProperty,
+    *,
+    start: date,
+    end: date,
+    filters: dict | None = None,
+) -> dict:
+    """Compute bounded SQL aggregates (totals, daily series, breakdowns) without event rows."""
+    # shortcut: raw history scans; add daily rollups when long-range reports need low latency.
+    criteria = _report_criteria(tenant, prop, start=start, end=end, filters=filters)
     pageviews = func.coalesce(func.sum(case((E.kind == "pageview", 1), else_=0)), 0)
     events = func.coalesce(func.sum(case((E.kind == "event", 1), else_=0)), 0)
     row = (
@@ -111,15 +122,29 @@ async def report(
         breakdowns[f"property:{key}"] = [
             {"value": str(v), "label": str(v), "count": n} for v, n in rows
         ]
+    return {"totals": totals, "series": series, "breakdowns": breakdowns}
+
+
+async def report(
+    db: AsyncSession,
+    tenant: str,
+    prop: AnalyticsProperty,
+    *,
+    start: date,
+    end: date,
+    now: datetime | None = None,
+    filters: dict | None = None,
+) -> dict:
+    now = now or datetime.now(UTC)
+    aggregates = await report_aggregates(db, tenant, prop, start=start, end=end, filters=filters)
+    criteria = _report_criteria(tenant, prop, start=start, end=end, filters=filters)
     recent_criteria = [*criteria, E.created_at >= now - timedelta(minutes=5)]
     active = await db.scalar(select(func.count(func.distinct(E.visitor))).where(*recent_criteria))
     recent = (
         await db.scalars(select(E).where(*recent_criteria).order_by(E.created_at.desc()).limit(50))
     ).all()
     return {
-        "totals": totals,
-        "series": series,
-        "breakdowns": breakdowns,
+        **aggregates,
         "recent": {
             "visitors": active,
             "events": [

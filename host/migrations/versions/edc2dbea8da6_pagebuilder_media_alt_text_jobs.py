@@ -1,7 +1,7 @@
 """pagebuilder media alt text jobs
 
 Revision ID: edc2dbea8da6
-Revises: 9c4e7a2b1d80
+Revises: a7c4e91f2b30
 Create Date: 2026-12-03 00:56:05.342867
 """
 
@@ -13,7 +13,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = 'edc2dbea8da6'
-down_revision: str | None = '9c4e7a2b1d80'
+down_revision: str | None = 'a7c4e91f2b30'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

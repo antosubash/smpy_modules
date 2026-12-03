@@ -624,7 +624,10 @@
       "integer_invalid": "Enter a whole number."
     },
     "image": "Image",
-    "group": "Group"
+    "group": "Group",
+    "steps": {
+      "caption": "Caption"
+    }
   },
   "meters": {
     "storage_bytes": "Image storage"

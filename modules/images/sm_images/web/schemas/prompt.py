@@ -106,7 +106,8 @@ class PromptRunOut(BaseModel):
 
 class PromptResultOut(BaseModel):
     id: int
-    prompt_id: uuid.UUID
+    prompt_id: uuid.UUID | None
+    step: str | None = None
     image_id: uuid.UUID | None
     group_id: uuid.UUID | None
     status: StepStatus
