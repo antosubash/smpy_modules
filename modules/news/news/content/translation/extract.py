@@ -57,10 +57,11 @@ TRANSLATABLE_PROP_KEYS: frozenset[str] = frozenset(
     }
 )
 
-# Block types whose `rows`/`items` hold structured non-prose data or code.
-_SKIP_BLOCK_TYPES: frozenset[str] = frozenset({"Code", "Divider", "Embed"})
+# Block types whose props carry no translatable prose.
+_SKIP_BLOCK_TYPES: frozenset[str] = frozenset({"Divider", "Embed"})
 _BLOCK_SKIP_KEYS: dict[str, frozenset[str]] = {
     "Chart": frozenset({"series"}),
+    "Code": frozenset({"code", "language"}),
     "Gallery": frozenset({"images"}),
     "Audio": frozenset({"poster", "url"}),
     "Video": frozenset({"poster", "url"}),

@@ -26,17 +26,28 @@ const COME_DOWN_ID = 'article-unpublish-at';
 export function ScheduleCard({
   articleId,
   writeArticle,
+  onDirtyChange,
 }: {
   articleId: number;
   writeArticle: ArticleWrite;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const { t } = useT();
   const mounted = useMountedRef();
   const copy = keys.news.schedule;
   const [publishAt, setPublishAt] = useState('');
   const [unpublishAt, setUnpublishAt] = useState('');
+  const [baseline, setBaseline] = useState({ publishAt: '', unpublishAt: '' });
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+
+  const dirty = publishAt !== baseline.publishAt || unpublishAt !== baseline.unpublishAt;
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   // Its own load, because these two live on the *detail* shape rather than the
   // listing one the screen already holds — deliberately, so a reader is never
@@ -46,8 +57,13 @@ export function ScheduleCard({
     void getArticleDetail(articleId, controller.signal)
       .then((detail) => {
         if (controller.signal.aborted) return;
-        setPublishAt(toLocalInput(detail.publish_at));
-        setUnpublishAt(toLocalInput(detail.unpublish_at));
+        const next = {
+          publishAt: toLocalInput(detail.publish_at),
+          unpublishAt: toLocalInput(detail.unpublish_at),
+        };
+        setPublishAt(next.publishAt);
+        setUnpublishAt(next.unpublishAt);
+        setBaseline(next);
       })
       // Empty fields are the same as no schedule, which is the common case; a
       // failed read must not put an error box on a working editor.
@@ -68,6 +84,7 @@ export function ScheduleCard({
         }),
       );
       if (!ok) return;
+      setBaseline({ publishAt, unpublishAt });
       setSaved(true);
       toast.success(t(copy.saved_toast));
     } catch (e) {

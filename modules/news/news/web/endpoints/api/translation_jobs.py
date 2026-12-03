@@ -126,10 +126,14 @@ async def start_translate_article_draft(
         )
 
     target = await ArticlesService(db).get_article(article_id)
-    if target.status == ArticleStatus.PUBLISHED:
+    if target.status != ArticleStatus.DRAFT:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="published_target",
+            detail=(
+                "published_target"
+                if target.status == ArticleStatus.PUBLISHED
+                else "non_draft_target"
+            ),
         )
     payload = body or TranslateArticleDraftRequest()
     source, source_locale = await _resolve_source_article(db, target, payload.source_article_id)

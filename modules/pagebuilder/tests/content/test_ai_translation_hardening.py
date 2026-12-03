@@ -187,6 +187,13 @@ async def test_published_target_refused_and_mutated_markdown_rejected(
     assert bad.json()["status"] == "failed"
     assert bad.json()["error_code"] == "invalid_output"
 
+    # Submitting for review refuses translate-draft with 409 non_draft_target.
+    sub = await bilingual_client.post(f"{API}/{sibling['id']}/submit")
+    assert sub.status_code == 200
+    sub_refused = await bilingual_client.post(f"{API}/{sibling['id']}/translate-draft", json={})
+    assert sub_refused.status_code == 409
+    assert sub_refused.json()["detail"] == "non_draft_target"
+
     # Publishing the sibling makes translate-draft return 409 published_target.
     pub = await bilingual_client.post(f"{API}/{sibling['id']}/publish")
     assert pub.status_code == 200

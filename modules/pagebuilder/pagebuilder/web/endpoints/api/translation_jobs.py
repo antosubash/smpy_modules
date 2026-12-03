@@ -126,10 +126,14 @@ async def start_translate_draft(
         )
 
     target = await PagesService(db).get_page(page_id)
-    if target.status == PageStatus.PUBLISHED:
+    if target.status != PageStatus.DRAFT:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="published_target",
+            detail=(
+                "published_target"
+                if target.status == PageStatus.PUBLISHED
+                else "non_draft_target"
+            ),
         )
     payload = body or TranslateDraftRequest()
     source, source_locale = await _resolve_source_page(db, target, payload.source_page_id)

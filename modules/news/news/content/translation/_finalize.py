@@ -106,14 +106,18 @@ async def finalize_job(
             )
             return "failed"
 
-        if article.status == ArticleStatus.PUBLISHED:
+        if article.status != ArticleStatus.DRAFT:
             await db.rollback()
             await fail_job(
                 db,
                 tenant_id=tenant_id,
                 job_id=job_id,
                 version=state["version"],
-                code="published_target",
+                code=(
+                    "published_target"
+                    if article.status == ArticleStatus.PUBLISHED
+                    else "non_draft_target"
+                ),
             )
             return "failed"
 
@@ -148,7 +152,7 @@ async def finalize_job(
                 NewsArticle.id == article_id,
                 NewsArticle.tenant_id == tenant_id,
                 NOT_TRASHED,
-                NewsArticle.status != ArticleStatus.PUBLISHED,
+                NewsArticle.status == ArticleStatus.DRAFT,
                 updated_guard,
             )
             .values(**values)

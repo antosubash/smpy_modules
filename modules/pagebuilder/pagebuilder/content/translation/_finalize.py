@@ -103,14 +103,18 @@ async def finalize_job(
             )
             return "failed"
 
-        if page.status == PageStatus.PUBLISHED:
+        if page.status != PageStatus.DRAFT:
             await db.rollback()
             await fail_job(
                 db,
                 tenant_id=tenant_id,
                 job_id=job_id,
                 version=state["version"],
-                code="published_target",
+                code=(
+                    "published_target"
+                    if page.status == PageStatus.PUBLISHED
+                    else "non_draft_target"
+                ),
             )
             return "failed"
 
@@ -149,7 +153,7 @@ async def finalize_job(
                 Page.id == page_id,
                 Page.tenant_id == tenant_id,
                 NOT_TRASHED,
-                Page.status != PageStatus.PUBLISHED,
+                Page.status == PageStatus.DRAFT,
                 updated_guard,
             )
             .values(**values)

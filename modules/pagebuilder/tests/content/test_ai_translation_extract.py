@@ -152,6 +152,22 @@ def test_markdown_protection_masks_code_and_urls_and_rejects_mutations() -> None
         unmask_markdown(translated.replace("[[CODE_0]]", ""), tokens)
 
 
+def test_markdown_protection_handles_nested_parentheses_in_url() -> None:
+    text = "Open [manual](https://docs.example/(en)/guide) for details."
+    masked, tokens = mask_markdown(text)
+    assert masked == "Open [manual]([[URL_0]]) for details."
+    assert tokens == [["[[URL_0]]", "https://docs.example/(en)/guide"]]
+    assert "/guide" not in masked
+
+    restored = unmask_markdown("Öffne [Handbuch]([[URL_0]]) für Details.", tokens)
+    assert restored == "Öffne [Handbuch](https://docs.example/(en)/guide) für Details."
+
+    with pytest.raises(ValueError, match="missing or altered"):
+        unmask_markdown(
+            "Öffne [Handbuch](https://docs.example/(en)/Anleitung) für Details.", tokens
+        )
+
+
 def test_oversized_10k_markdown_field_splits_within_budget_and_round_trips() -> None:
     para = (
         "This is a paragraph with [a link](https://example.org/doc) and `code_id` "

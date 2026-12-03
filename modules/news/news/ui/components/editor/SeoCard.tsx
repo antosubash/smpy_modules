@@ -34,10 +34,12 @@ export function SeoCard({
   articleId,
   writeArticle,
   mediaPicker = false,
+  onDirtyChange,
 }: {
   articleId: number;
   writeArticle: ArticleWrite;
   mediaPicker?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const { t } = useT();
   const mounted = useMountedRef();
@@ -46,18 +48,43 @@ export function SeoCard({
   const [image, setImage] = useState('');
   const [canonical, setCanonical] = useState('');
   const [indexed, setIndexed] = useState(true);
+  const [baseline, setBaseline] = useState({
+    description: '',
+    image: '',
+    canonical: '',
+    indexed: true,
+  });
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+
+  const dirty =
+    description !== baseline.description ||
+    image !== baseline.image ||
+    canonical !== baseline.canonical ||
+    indexed !== baseline.indexed;
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   useEffect(() => {
     const controller = new AbortController();
     void getArticleDetail(articleId, controller.signal)
       .then((detail) => {
         if (controller.signal.aborted) return;
-        setDescription(detail.meta_description ?? '');
-        setImage(detail.og_image ?? '');
-        setCanonical(detail.canonical_url ?? '');
-        setIndexed(detail.index_in_search);
+        const next = {
+          description: detail.meta_description ?? '',
+          image: detail.og_image ?? '',
+          canonical: detail.canonical_url ?? '',
+          indexed: detail.index_in_search,
+        };
+        setDescription(next.description);
+        setImage(next.image);
+        setCanonical(next.canonical);
+        setIndexed(next.indexed);
+        setBaseline(next);
       })
       .catch(() => {});
     return () => controller.abort();
@@ -76,6 +103,7 @@ export function SeoCard({
         }),
       );
       if (!ok) return;
+      setBaseline({ description, image, canonical, indexed });
       setSaved(true);
       toast.success(t(copy.saved_toast));
     } catch (e) {

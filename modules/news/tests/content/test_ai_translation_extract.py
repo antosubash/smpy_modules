@@ -101,6 +101,51 @@ def test_news_markdown_protection_rejects_mutated_placeholders() -> None:
         unmask_markdown(masked.replace("[[URL_0]]", "https://mutated.example"), tokens)
 
 
+def test_news_markdown_protection_handles_nested_parentheses_in_url() -> None:
+    text = "See [manual](https://docs.example/(en)/guide) now."
+    masked, tokens = mask_markdown(text)
+    assert masked == "See [manual]([[URL_0]]) now."
+    assert tokens == [["[[URL_0]]", "https://docs.example/(en)/guide"]]
+    assert "/guide" not in masked
+
+    restored = unmask_markdown("Siehe [Handbuch]([[URL_0]]) jetzt.", tokens)
+    assert restored == "Siehe [Handbuch](https://docs.example/(en)/guide) jetzt."
+
+    with pytest.raises(ValueError, match="missing or altered"):
+        unmask_markdown("Siehe [Handbuch](https://docs.example/(en)/Anleitung) jetzt.", tokens)
+
+
+def test_news_code_block_translates_caption_while_preserving_code_and_language() -> None:
+    draft_data = {
+        "content": [
+            {
+                "type": "Code",
+                "props": {
+                    "id": "code-1",
+                    "code": "const x = 42;",
+                    "language": "typescript",
+                    "caption": "Example snippet",
+                },
+            }
+        ],
+        "root": {"props": {}},
+    }
+    extracted = extract_article_draft(title="Post", meta_description=None, draft_data=draft_data)
+    assert "Example snippet" in extracted.strings
+    assert "const x = 42;" not in extracted.strings
+    assert "typescript" not in extracted.strings
+
+    applied = apply_article_draft(
+        {"title": "Post", "meta_description": None, "draft_data": deepcopy(draft_data)},
+        extracted.paths,
+        [f"DE:{s}" for s in extracted.strings],
+    )
+    code_props = applied["draft_data"]["content"][0]["props"]
+    assert code_props["caption"] == "DE:Example snippet"
+    assert code_props["code"] == "const x = 42;"
+    assert code_props["language"] == "typescript"
+
+
 def test_news_oversized_10k_markdown_field_splits_and_round_trips() -> None:
     para = "News body with [source](https://example.org/s) and `ref_1` text. " * 6
     big_field = "\n\n".join(f"Part {i}: {para}" for i in range(30))

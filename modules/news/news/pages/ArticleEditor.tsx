@@ -3,7 +3,7 @@ import { PageShell } from '@simple-module-py/ui/components/PageShell';
 import { Button } from '@simple-module-py/ui/components/ui/button';
 import { Skeleton } from '@simple-module-py/ui/components/ui/skeleton';
 import { AuthenticatedLayout } from '@simple-module-py/ui/layouts/AuthenticatedLayout';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { editorStatus } from '../ui/components/articleStatus';
 
 import { ArticleDangerZone } from '../ui/components/editor/ArticleDangerZone';
@@ -43,6 +43,8 @@ export default function ArticleEditor() {
   const { article_id, preview_url } = props;
   const canPublish = props.auth?.permissions?.includes('news.publish') ?? false;
   const locales = props.locales ?? [];
+  const [seoDirty, setSeoDirty] = useState(false);
+  const [scheduleDirty, setScheduleDirty] = useState(false);
 
   const {
     article,
@@ -218,7 +220,7 @@ export default function ArticleEditor() {
             <ArticleTranslations
               article={article}
               locales={locales}
-              dirty={dirty}
+              dirty={dirty || seoDirty || scheduleDirty}
               onError={setError}
               onTranslated={() => void load()}
             />
@@ -227,12 +229,19 @@ export default function ArticleEditor() {
           {/* Only for someone who may actually publish. The route is behind
               `news.publish`, so showing it to an author who may write but not
               publish would be offering a control that answers 403. */}
-          {canPublish && <ScheduleCard articleId={article_id} writeArticle={writeArticle} />}
+          {canPublish && (
+            <ScheduleCard
+              articleId={article_id}
+              writeArticle={writeArticle}
+              onDirtyChange={setScheduleDirty}
+            />
+          )}
 
           <SeoCard
             articleId={article_id}
             writeArticle={writeArticle}
             mediaPicker={props.media_picker}
+            onDirtyChange={setSeoDirty}
           />
           <HistoryCard articleId={article_id} writeArticle={writeArticle} />
         </aside>

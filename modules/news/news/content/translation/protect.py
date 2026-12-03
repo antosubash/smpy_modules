@@ -6,18 +6,69 @@ import re
 
 _FENCED_CODE = re.compile(r"(```[\s\S]*?```|~~~[\s\S]*?~~~)")
 _INLINE_CODE = re.compile(r"`[^`\n]+`")
-_MD_LINK_TARGET = re.compile(r"(\]\()([^)\s]+)")
 _PLACEHOLDER = re.compile(r"\[\[(?:CODE|URL)_\d+\]\]")
 _PARA_BREAK = re.compile(r"(\n\n+)")
 _SENTENCE_BREAK = re.compile(r"(?<=[.!?])(\s+)")
 _SPACE_BREAK = re.compile(r"(\s+)")
 
 
+def _mask_markdown_links(text: str, tokens: list[list[str]]) -> str:
+    """Mask Markdown link/image URL targets ``](url)`` supporting balanced parentheses."""
+    out: list[str] = []
+    pos = 0
+    n = len(text)
+    url_idx = 0
+
+    while pos < n:
+        marker = text.find("](", pos)
+        if marker == -1:
+            out.append(text[pos:])
+            break
+        out.append(text[pos : marker + 2])
+        i = marker + 2
+        while i < n and text[i] in " \t":
+            out.append(text[i])
+            i += 1
+        start = i
+        if i < n and text[i] == "<":
+            i += 1
+            while i < n and text[i] != ">":
+                if text[i] == "\\" and i + 1 < n:
+                    i += 2
+                else:
+                    i += 1
+            if i < n and text[i] == ">":
+                i += 1
+        else:
+            depth = 0
+            while i < n:
+                ch = text[i]
+                if ch == "\\" and i + 1 < n:
+                    i += 2
+                    continue
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    if depth == 0:
+                        break
+                    depth -= 1
+                elif ch in " \t\r\n" and depth == 0:
+                    break
+                i += 1
+        dest = text[start:i]
+        if dest:
+            placeholder = f"[[URL_{url_idx}]]"
+            url_idx += 1
+            tokens.append([placeholder, dest])
+            out.append(placeholder)
+        pos = i
+    return "".join(out)
+
+
 def mask_markdown(text: str) -> tuple[str, list[list[str]]]:
     """Replace fenced code, inline code, and Markdown link targets with stable placeholders."""
     tokens: list[list[str]] = []
     code_idx = 0
-    url_idx = 0
 
     def _sub_code(match: re.Match[str]) -> str:
         nonlocal code_idx
@@ -26,16 +77,9 @@ def mask_markdown(text: str) -> tuple[str, list[list[str]]]:
         tokens.append([placeholder, match.group(0)])
         return placeholder
 
-    def _sub_url(match: re.Match[str]) -> str:
-        nonlocal url_idx
-        placeholder = f"[[URL_{url_idx}]]"
-        url_idx += 1
-        tokens.append([placeholder, match.group(2)])
-        return f"{match.group(1)}{placeholder}"
-
     masked = _FENCED_CODE.sub(_sub_code, text)
     masked = _INLINE_CODE.sub(_sub_code, masked)
-    masked = _MD_LINK_TARGET.sub(_sub_url, masked)
+    masked = _mask_markdown_links(masked, tokens)
     return masked, tokens
 
 

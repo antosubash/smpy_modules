@@ -9,6 +9,7 @@ import {
   registerArticleTranslateDraftControl,
   resetNewsAiSlots,
 } from '../../utils/aiSlots';
+import { SeoCard } from './SeoCard';
 import { TranslateArticleDraftControl } from './TranslateArticleDraftControl';
 
 (globalThis as unknown as { React: unknown }).React = React;
@@ -25,6 +26,22 @@ function jsonResponse(body: unknown, status = 200): Response {
     status,
     headers: { 'Content-Type': 'application/json' },
   });
+}
+
+function SeoDirtyHarness({ onTranslated }: { onTranslated: () => void }) {
+  const [seoDirty, setSeoDirty] = React.useState(false);
+  return (
+    <>
+      <ArticleTranslateDraftSlot
+        articleId={4}
+        targetLocale="de"
+        dirty={seoDirty}
+        onTranslated={onTranslated}
+        pollIntervalMs={50}
+      />
+      <SeoCard articleId={4} writeArticle={async () => true} onDirtyChange={setSeoDirty} />
+    </>
+  );
 }
 
 describe('TranslateArticleDraftControl dirty guard and expectedUpdatedAt', () => {
@@ -149,5 +166,82 @@ describe('TranslateArticleDraftControl dirty guard and expectedUpdatedAt', () =>
         ?.click();
     });
     expect(onTranslated).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps reload banner when SeoCard becomes dirty during a translation job', async () => {
+    vi.useFakeTimers();
+    registerArticleTranslateDraftControl(TranslateArticleDraftControl);
+    pageProps = { ai: { chat: true } };
+    const onTranslated = vi.fn();
+
+    const fetchMock = vi.fn((url: string) => {
+      if (url.includes('/translate-draft')) {
+        return Promise.resolve(
+          jsonResponse(
+            {
+              id: 77,
+              article_id: 4,
+              target_locale: 'de',
+              status: 'running',
+              total_chunks: 1,
+              completed_chunks: 0,
+              error_code: null,
+              error_detail: null,
+              model_name: null,
+            },
+            202,
+          ),
+        );
+      }
+      if (url.includes('/translation-jobs/77')) {
+        return Promise.resolve(
+          jsonResponse({
+            id: 77,
+            article_id: 4,
+            target_locale: 'de',
+            status: 'completed',
+            total_chunks: 1,
+            completed_chunks: 1,
+            error_code: null,
+            error_detail: null,
+            model_name: 'chat-1',
+          }),
+        );
+      }
+      return Promise.resolve(
+        jsonResponse({
+          id: 4,
+          meta_description: 'Initial summary',
+          og_image: '',
+          canonical_url: '',
+          index_in_search: true,
+        }),
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await mount(<SeoDirtyHarness onTranslated={onTranslated} />);
+
+    await act(async () => {
+      host
+        ?.querySelector<HTMLButtonElement>('[data-testid="article-translate-draft-button"]')
+        ?.click();
+    });
+
+    // Edit SeoCard summary while translation is running.
+    const textarea = host?.querySelector<HTMLTextAreaElement>('#article-meta-description');
+    expect(textarea).not.toBeNull();
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+      setter?.call(textarea, 'Unsaved SEO summary edit');
+      textarea?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+
+    expect(onTranslated).not.toHaveBeenCalled();
+    expect(host?.querySelector('[data-testid="article-translate-draft-ready"]')).not.toBeNull();
   });
 });
