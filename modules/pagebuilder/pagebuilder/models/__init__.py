@@ -8,6 +8,7 @@ name — while each file stays inside the repo's 300-line cap. Import from
 
 from __future__ import annotations
 
+from pagebuilder.models._alt_job import MediaAltTextJob
 from pagebuilder.models._base import PAGE_TABLE, Base
 from pagebuilder.models._layout import Layout, LayoutRevision
 from pagebuilder.models._media import MediaAsset
@@ -35,6 +36,7 @@ __all__ = [
     "ImportStatus",
     "Layout",
     "LayoutRevision",
+    "MediaAltTextJob",
     "MediaAsset",
     "Page",
     "PageRedirect",

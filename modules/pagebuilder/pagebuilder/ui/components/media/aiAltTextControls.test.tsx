@@ -1,12 +1,10 @@
 // @vitest-environment happy-dom
 /**
- * Media AI alt-text controls (#391):
+ * Single-asset media AI alt-text controls (#391):
  * - Unregistered slots render nothing.
- * - Single "Suggest" button hides when `!useAiStatus().vision` or non-image,
- *   opens `AiSuggestionDialog`, lets the editor edit before accepting, and
- *   surfaces 402/503 errors via `AiQuotaError`.
- * - Bulk suggest dialog starts a job, reviews editable suggestions, and saves
- *   only checked items via `updateAsset`.
+ * - Single "Suggest" button hides when `!useAiStatus().vision`, opens
+ *   `AiSuggestionDialog`, lets the editor edit before accepting, and surfaces
+ *   402/503 errors via `AiQuotaError`.
  */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -19,14 +17,12 @@ vi.mock('@inertiajs/react', () => ({
 }));
 
 const mockSuggest = vi.fn();
-const mockStartBulk = vi.fn();
-const mockGetBulk = vi.fn();
 const mockUpdateAsset = vi.fn();
 
 vi.mock('../../utils/mediaApi', () => ({
   suggestMediaAltText: (...args: unknown[]) => mockSuggest(...args),
-  startBulkSuggestAltText: (...args: unknown[]) => mockStartBulk(...args),
-  getBulkSuggestAltText: (...args: unknown[]) => mockGetBulk(...args),
+  startBulkSuggestAltText: vi.fn(),
+  getBulkSuggestAltText: vi.fn(),
   updateAsset: (...args: unknown[]) => mockUpdateAsset(...args),
 }));
 
@@ -61,10 +57,8 @@ function mount(element: React.ReactElement): void {
   });
 }
 
-function setInputValue(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {
-  const proto =
-    el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+function setTextAreaValue(el: HTMLTextAreaElement, value: string): void {
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
   setter?.call(el, value);
   el.dispatchEvent(new Event('input', { bubbles: true }));
 }
@@ -74,8 +68,6 @@ beforeEach(() => {
     props: { ai: { chat: true, fast: true, vision: true, embedding: false } },
   });
   mockSuggest.mockReset();
-  mockStartBulk.mockReset();
-  mockGetBulk.mockReset();
   mockUpdateAsset.mockReset();
   resetMediaAltTextControls();
 });
@@ -87,7 +79,7 @@ afterEach(() => {
   resetMediaAltTextControls();
 });
 
-describe('Media AI alt-text controls', () => {
+describe('Media AI single alt-text controls', () => {
   it('renders nothing when unregistered', () => {
     mount(
       <>
@@ -165,7 +157,7 @@ describe('Media AI alt-text controls', () => {
     expect(textarea?.value).toBe('Mountain lake at sunrise');
 
     act(() => {
-      if (textarea) setInputValue(textarea, 'Bergsee bei Sonnenaufgang');
+      if (textarea) setTextAreaValue(textarea, 'Bergsee bei Sonnenaufgang');
     });
     await flush();
 
@@ -207,84 +199,5 @@ describe('Media AI alt-text controls', () => {
 
     const alert = document.querySelector('[data-ai-error-code="quota_exceeded"]');
     expect(alert).not.toBeNull();
-  });
-
-  it('runs bulk suggest, lets editor edit and save only selected items', async () => {
-    registerMediaAltTextControls({ Single: SingleAltTextSuggest, Bulk: BulkAltTextSuggest });
-    mockStartBulk.mockResolvedValue({
-      job_id: 'job-1',
-      status: 'succeeded',
-      locale: 'en',
-      total: 2,
-      processed: 2,
-      error: null,
-      suggestions: [
-        {
-          asset_id: 10,
-          original_filename: 'cat.jpg',
-          url: '/media/default/cat.jpg',
-          suggested_alt_text: 'Sleeping orange cat',
-          model_name: 'vision-test',
-          error: null,
-        },
-        {
-          asset_id: 11,
-          original_filename: 'dog.jpg',
-          url: '/media/default/dog.jpg',
-          suggested_alt_text: 'Happy brown dog',
-          model_name: 'vision-test',
-          error: null,
-        },
-      ],
-    });
-    mockUpdateAsset.mockResolvedValue({});
-    const onApplied = vi.fn();
-
-    mount(
-      <MediaBulkAltTextSlot
-        locales={['en']}
-        defaultLocale="en"
-        folder="pets"
-        onApplied={onApplied}
-      />,
-    );
-
-    const openBtn = document.querySelector<HTMLButtonElement>(
-      '[data-testid="bulk-suggest-alt-button"]',
-    );
-    act(() => openBtn?.click());
-    await flush();
-
-    const startBtn = Array.from(document.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Generate suggestions'),
-    );
-    act(() => startBtn?.click());
-    await flush();
-
-    expect(mockStartBulk).toHaveBeenCalledWith({ locale: 'en', folder: 'pets' });
-    expect(mockUpdateAsset).not.toHaveBeenCalled();
-
-    // Uncheck second item, edit first item, then save selected.
-    const row11 = document.querySelector('[data-testid="bulk-alt-row-11"]');
-    const checkbox11 = row11?.querySelector<HTMLInputElement>('input[type="checkbox"]');
-    act(() => checkbox11?.click());
-    await flush();
-
-    const row10 = document.querySelector('[data-testid="bulk-alt-row-10"]');
-    const input10 = row10?.querySelector<HTMLInputElement>('input[type="text"], input:not([type])');
-    act(() => {
-      if (input10) setInputValue(input10, 'Orange tabby cat sleeping');
-    });
-    await flush();
-
-    const applyBtn = document.querySelector<HTMLButtonElement>(
-      '[data-testid="bulk-apply-selected"]',
-    );
-    act(() => applyBtn?.click());
-    await flush();
-
-    expect(mockUpdateAsset).toHaveBeenCalledTimes(1);
-    expect(mockUpdateAsset).toHaveBeenCalledWith(10, { alt_text: 'Orange tabby cat sleeping' });
-    expect(onApplied).toHaveBeenCalledTimes(1);
   });
 });

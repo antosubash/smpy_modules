@@ -29,25 +29,15 @@ import {
   startBulkSuggestAltText,
   updateAsset,
 } from '../../utils/mediaApi';
-import { HttpError } from '../../utils/request';
 import type { BulkAltTextSuggestProps } from './aiAltTextRegistry';
 import {
   BulkAltTextReviewList,
   type EditableAltTextItem,
+  toAiErrorInput,
   toEditableItems,
 } from './aiBulkAltTextList';
 
 const POLL_INTERVAL_MS = 1500;
-
-function toAiErrorInput(err: unknown): unknown {
-  if (err instanceof HttpError) {
-    return {
-      status: err.status,
-      body: err.data ?? { detail: err.message, code: err.code },
-    };
-  }
-  return err;
-}
 
 export function BulkAltTextSuggest({
   locales,
@@ -67,6 +57,7 @@ export function BulkAltTextSuggest({
   const [error, setError] = useState<unknown>(null);
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const sessionRef = useRef(0);
 
   useEffect(() => {
     setLocale(defaultLocale);
@@ -81,24 +72,30 @@ export function BulkAltTextSuggest({
     abortRef.current = null;
   }, []);
 
-  useEffect(() => stopPolling, [stopPolling]);
+  useEffect(
+    () => () => {
+      sessionRef.current += 1;
+      stopPolling();
+    },
+    [stopPolling],
+  );
 
-  const pollJob = useCallback(async (jobId: string) => {
+  const pollJob = useCallback(async (jobId: string, session: number) => {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     try {
       const next = await getBulkSuggestAltText(jobId, controller.signal);
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || sessionRef.current !== session) return;
       setJob(next);
       if (next.status === 'queued' || next.status === 'running') {
-        pollTimerRef.current = setTimeout(() => void pollJob(jobId), POLL_INTERVAL_MS);
+        pollTimerRef.current = setTimeout(() => void pollJob(jobId, session), POLL_INTERVAL_MS);
       } else {
         setItems(toEditableItems(next.suggestions));
         if (next.error) setError(next.error);
       }
     } catch (err) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || sessionRef.current !== session) return;
       setError(toAiErrorInput(err));
     }
   }, []);
@@ -109,6 +106,7 @@ export function BulkAltTextSuggest({
 
   const handleOpenChange = (next: boolean) => {
     if (!next) {
+      sessionRef.current += 1;
       stopPolling();
       setJob(null);
       setItems([]);
@@ -121,25 +119,33 @@ export function BulkAltTextSuggest({
 
   const handleStart = async () => {
     stopPolling();
+    const session = ++sessionRef.current;
+    const controller = new AbortController();
+    abortRef.current = controller;
     setStarting(true);
     setError(null);
     setItems([]);
     try {
-      const started = await startBulkSuggestAltText({
-        locale,
-        folder: folder === null ? undefined : folder,
-      });
+      const started = await startBulkSuggestAltText(
+        { locale, folder: folder === null ? undefined : folder },
+        controller.signal,
+      );
+      if (controller.signal.aborted || sessionRef.current !== session) return;
       setJob(started);
       if (started.status === 'queued' || started.status === 'running') {
-        pollTimerRef.current = setTimeout(() => void pollJob(started.job_id), POLL_INTERVAL_MS);
+        pollTimerRef.current = setTimeout(
+          () => void pollJob(started.job_id, session),
+          POLL_INTERVAL_MS,
+        );
       } else {
         setItems(toEditableItems(started.suggestions));
         if (started.error) setError(started.error);
       }
     } catch (err) {
+      if (controller.signal.aborted || sessionRef.current !== session) return;
       setError(toAiErrorInput(err));
     } finally {
-      setStarting(false);
+      if (sessionRef.current === session) setStarting(false);
     }
   };
 

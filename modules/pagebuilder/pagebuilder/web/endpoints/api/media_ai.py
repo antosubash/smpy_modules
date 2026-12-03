@@ -23,6 +23,7 @@ from pagebuilder.media import ai_alt_text, media_usage
 from pagebuilder.media.ai_alt_text import (
     AI_NOT_CONFIGURED,
     ai_request_dependency,
+    resolve_request_billing_subject,
     resolve_target_locale,
     suggest_for_asset,
 )
@@ -86,11 +87,14 @@ async def start_bulk_suggest_alt_text(
         else:
             unfiled_only = True
 
+    tenant_id = _active_tenant_id()
+    billing_subject = resolve_request_billing_subject(request, fallback=tenant_id)
     session_factory = request.app.state.sm.db.session_factory
     return await launch_bulk_suggest(
         session_factory=session_factory,
         db=db,
-        tenant_id=_active_tenant_id(),
+        tenant_id=tenant_id,
+        billing_subject=billing_subject,
         locale=locale,
         media_root=media.storage_root,
         media_url_prefix=media.settings.media_url_prefix,
@@ -111,7 +115,7 @@ async def get_bulk_suggest_alt_text(
 ) -> BulkAltTextJobRead:
     """Read status and reviewable suggestions for a tenant's bulk alt-text job."""
     response.headers["Cache-Control"] = _NO_STORE
-    job = await get_bulk_job(db, tenant_id=_active_tenant_id(), job_id=job_id)
+    job = await get_bulk_job(db, job_id=job_id)
     if job is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bulk job not found")
     return job

@@ -2,10 +2,10 @@
 
 ``simple_module_ai`` is an optional extra: nothing here imports it at module
 scope, so pagebuilder installs and serves normally without it. Every model call
-goes through ``sm_ai.contracts.call`` with ``tier="vision"`` and sends the
-asset's thumbnail (never a huge raw original). Neither the single-asset helper
-nor the bulk runner mutates ``MediaAsset.alt_text``; the editor reviews, edits
-and explicitly saves every suggestion.
+goes through ``sm_ai.contracts.call`` with ``tier="vision"`` and sends a
+metadata-free thumbnail derivative (never raw original bytes). Neither the
+single-asset helper nor the bulk runner mutates ``MediaAsset.alt_text``; the
+editor reviews, edits and explicitly saves every suggestion.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, HTTPException, status
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from pagebuilder.core import locales
 from pagebuilder.media.media_files import tenant_media_dir
@@ -37,8 +37,7 @@ RASTER_IMAGE_TYPES: frozenset[str] = frozenset(
 
 #: Target minimum thumbnail width for legible vision inspection (e.g. ``w640``).
 _PREFERRED_MIN_WIDTH = 512
-#: Fallback in-memory resize cap when an image has no generated thumbnail variant.
-_FALLBACK_MAX_BYTES = 1024 * 1024
+#: Max edge when generating an on-the-fly derivative for assets without variants.
 _FALLBACK_MAX_EDGE = 1024
 
 _ERROR_STATUS: dict[str, int] = {
@@ -50,7 +49,7 @@ _ERROR_STATUS: dict[str, int] = {
 
 
 class UnsupportedMediaError(ValueError):
-    """Raised when an asset is not a raster image suitable for vision alt text."""
+    """Raised when an asset is not a decodable raster image for vision alt text."""
 
 
 def is_ai_installed() -> bool:
@@ -72,6 +71,19 @@ def ai_request_dependency() -> Any:
     from sm_ai.contracts import RequiresAiRequest
 
     return RequiresAiRequest()
+
+
+def resolve_request_billing_subject(request: Any, *, fallback: str) -> str:
+    """Resolve the canonical billing subject for a request scheduling background AI work.
+
+    In per-user billing mode this returns ``user:<uuid>`` so bulk jobs charge
+    the initiating user's allowance instead of the data tenant.
+    """
+    if not is_ai_installed():
+        return fallback
+    from sm_ai.contracts import resolve_billing_subject
+
+    return resolve_billing_subject(request, fallback=fallback)
 
 
 def resolve_target_locale(
@@ -130,18 +142,33 @@ def _pick_variant(variants: dict[str, Any], folder: Path) -> tuple[Path, str] | 
     return path, content_type
 
 
-def _downscale_image(source: Path) -> tuple[bytes, str]:
-    """Resize a large original without variants in memory to a compact WebP."""
-    with Image.open(source) as img:
-        copy = img.convert("RGBA" if "A" in img.mode else "RGB")
-        copy.thumbnail((_FALLBACK_MAX_EDGE, _FALLBACK_MAX_EDGE), Image.Resampling.LANCZOS)
-        buf = io.BytesIO()
-        copy.save(buf, format="WEBP", quality=82, method=4)
-        return buf.getvalue(), "image/webp"
+def _encode_vision_derivative(source: Path) -> tuple[bytes, str]:
+    """Decode *source* with Pillow and re-encode a bounded, metadata-free WebP.
+
+    Never returns raw original bytes so embedded EXIF/GPS/comment chunks cannot
+    leak to an external vision provider even for small images without variants.
+    """
+    try:
+        with Image.open(source) as img:
+            transposed = ImageOps.exif_transpose(img)
+            converted = transposed.convert("RGBA" if "A" in transposed.mode else "RGB")
+            converted.thumbnail((_FALLBACK_MAX_EDGE, _FALLBACK_MAX_EDGE), Image.Resampling.LANCZOS)
+            buf = io.BytesIO()
+            converted.save(buf, format="WEBP", quality=82, method=4)
+            return buf.getvalue(), "image/webp"
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as exc:
+        raise UnsupportedMediaError(
+            "Image could not be decoded for alt text suggestion"
+        ) from exc
 
 
 def read_vision_thumbnail(asset: MediaAsset, media_root: Path) -> tuple[bytes, str]:
-    """Read thumbnail bytes + MIME type for *asset*, refusing non-image assets."""
+    """Read metadata-free thumbnail bytes + MIME type for *asset*.
+
+    Uses a pre-generated WebP thumbnail variant when available; otherwise
+    always decodes and re-encodes a bounded, metadata-free WebP derivative.
+    Refuses non-image or corrupt files with :class:`UnsupportedMediaError`.
+    """
     if asset.content_type not in RASTER_IMAGE_TYPES:
         raise UnsupportedMediaError(
             f"Asset content type {asset.content_type!r} does not support alt text suggestions"
@@ -155,12 +182,7 @@ def read_vision_thumbnail(asset: MediaAsset, media_root: Path) -> tuple[bytes, s
     original = folder / asset.filename
     if not original.is_file():
         raise FileNotFoundError(f"Media file not found on disk: {asset.filename}")
-    if original.stat().st_size > _FALLBACK_MAX_BYTES:
-        try:
-            return _downscale_image(original)
-        except (UnidentifiedImageError, OSError, ValueError):
-            pass
-    return original.read_bytes(), asset.content_type
+    return _encode_vision_derivative(original)
 
 
 def build_alt_text_prompt(locale: str) -> str:
@@ -234,11 +256,16 @@ async def suggest_for_asset_worker(
     *,
     media_root: Path,
     locale: str,
-    tenant_id: str,
+    billing_subject: str,
     idempotency_key: str,
     session_factory: Any,
 ) -> tuple[str, str]:
-    """Suggest alt text for one asset in a background task (metered per asset)."""
+    """Suggest alt text for one asset in a background task (metered per asset).
+
+    *billing_subject* is either the tenant id (tenant billing mode) or
+    ``user:<uuid>`` (per-user billing mode); ``sm_ai.contracts.call`` keeps
+    usage logging on the bound data tenant while charging *billing_subject*.
+    """
     data, media_type = await asyncio.to_thread(read_vision_thumbnail, asset, media_root)
 
     from pydantic_ai import BinaryContent
@@ -250,7 +277,7 @@ async def suggest_for_asset_worker(
         images=[BinaryContent(data=data, media_type=media_type)],
         temperature=0.2,
         tier=AI_TIER_VISION,
-        tenant_id=tenant_id,
+        tenant_id=billing_subject,
         idempotency_key=idempotency_key,
         source=AI_SOURCE_BULK,
         session_factory=session_factory,

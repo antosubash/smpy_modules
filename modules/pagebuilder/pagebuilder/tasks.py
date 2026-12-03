@@ -93,6 +93,7 @@ def bulk_suggest_alt_text(
     locale: str,
     run_id: str,
     *,
+    billing_subject: str | None = None,
     folder: str | None = None,
     unfiled_only: bool = False,
     limit: int = 50,
@@ -119,6 +120,7 @@ def bulk_suggest_alt_text(
         run_bulk_suggest_alt_text_async(
             factory,
             tenant_id=tenant_id,
+            billing_subject=billing_subject,
             locale=locale,
             run_id=run_id,
             media_root=media_root,

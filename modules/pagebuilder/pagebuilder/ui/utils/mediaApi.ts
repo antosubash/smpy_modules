@@ -174,10 +174,12 @@ export const suggestMediaAltText = (
 /** Start a background bulk alt-text suggestion job for images missing alt text. */
 export const startBulkSuggestAltText = (
   body: { locale?: string; folder?: string | null; limit?: number } = {},
+  signal?: AbortSignal,
 ) =>
   request<BulkAltTextJobRead>('/uploads/suggest-alt-text/bulk', {
     method: 'POST',
     body: JSON.stringify(body),
+    signal,
   });
 
 /** Poll status and reviewable suggestions for a bulk alt-text job. */

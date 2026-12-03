@@ -4,6 +4,17 @@ import { parseAiError } from '@simple-module-py/ai';
 import { Input } from '@simple-module-py/ui/components/ui/input';
 
 import type { BulkAltTextItem } from '../../utils/mediaApi';
+import { HttpError } from '../../utils/request';
+
+export function toAiErrorInput(err: unknown): unknown {
+  if (err instanceof HttpError) {
+    return {
+      status: err.status,
+      body: err.data ?? { detail: err.message, code: err.code },
+    };
+  }
+  return err;
+}
 
 export interface EditableAltTextItem extends BulkAltTextItem {
   draft: string;

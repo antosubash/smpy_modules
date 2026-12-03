@@ -178,6 +178,85 @@ class TestSuggestAltTextSingle:
         assert resp.status_code == 503
         assert resp.json()["detail"] == "ai_not_configured"
 
+    async def test_strips_metadata_from_small_original_without_variants(
+        self, tmp_path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Small originals with no pre-generated variants are always re-encoded without EXIF."""
+        exif = Image.Exif()
+        exif[0x010E] = "SECRET-GPS-MARKER-XYZ"
+        img = Image.new("RGB", (64, 64), color=(10, 20, 30))
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", exif=exif.tobytes())
+        raw_jpeg = buf.getvalue()
+        assert b"SECRET-GPS-MARKER-XYZ" in raw_jpeg
+
+        sent_payloads: list[tuple[bytes, str]] = []
+
+        async def fake_call(instruction, output_type, **kwargs):
+            content = kwargs["images"][0]
+            sent_payloads.append((content.data, content.media_type))
+            return AiCallResult(output="Dark blue square", model_name="vision-test")
+
+        monkeypatch.setattr("sm_ai.contracts.call", fake_call)
+
+        async for client in _client_fixture(
+            tmp_path, requires_auth=True, csrf_protect=False, inject_user=True
+        ):
+            app = client._transport.app  # type: ignore[union-attr]
+            tdir = tmp_path / "media" / "default"
+            tdir.mkdir(parents=True, exist_ok=True)
+            (tdir / "small.jpg").write_bytes(raw_jpeg)
+            async with app.state.sm.db.session_factory() as db:
+                asset = MediaAsset(
+                    filename="small.jpg",
+                    original_filename="small.jpg",
+                    content_type="image/jpeg",
+                    size_bytes=len(raw_jpeg),
+                    variants={},
+                )
+                db.add(asset)
+                await db.commit()
+                await db.refresh(asset)
+                asset_id = asset.id
+
+            resp = await client.post(f"{API}/uploads/{asset_id}/suggest-alt-text", json={})
+            assert resp.status_code == 200, resp.text
+            assert len(sent_payloads) == 1
+            sent_bytes, sent_type = sent_payloads[0]
+            assert sent_type == "image/webp"
+            assert sent_bytes != raw_jpeg
+            assert b"SECRET-GPS-MARKER-XYZ" not in sent_bytes
+
+    async def test_corrupt_image_returns_422_without_calling_ai(
+        self, tmp_path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        mock_call = AsyncMock()
+        monkeypatch.setattr("sm_ai.contracts.call", mock_call)
+
+        async for client in _client_fixture(
+            tmp_path, requires_auth=True, csrf_protect=False, inject_user=True
+        ):
+            app = client._transport.app  # type: ignore[union-attr]
+            tdir = tmp_path / "media" / "default"
+            tdir.mkdir(parents=True, exist_ok=True)
+            (tdir / "broken.jpg").write_bytes(b"\xff\xd8\xffcorrupt-not-a-valid-jpeg")
+            async with app.state.sm.db.session_factory() as db:
+                asset = MediaAsset(
+                    filename="broken.jpg",
+                    original_filename="broken.jpg",
+                    content_type="image/jpeg",
+                    size_bytes=27,
+                    variants={},
+                )
+                db.add(asset)
+                await db.commit()
+                await db.refresh(asset)
+                asset_id = asset.id
+
+            resp = await client.post(f"{API}/uploads/{asset_id}/suggest-alt-text", json={})
+            assert resp.status_code == 422
+            mock_call.assert_not_awaited()
+
     async def test_auth_enforced(self, client: AsyncClient) -> None:
         unauth = await client.post(f"{API}/uploads/1/suggest-alt-text", json={})
         assert unauth.status_code == 401
