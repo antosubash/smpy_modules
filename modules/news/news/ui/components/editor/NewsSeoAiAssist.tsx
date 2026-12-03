@@ -43,6 +43,7 @@ export function NewsSeoAiAssist({
   articleId,
   field,
   title,
+  label,
   disabled = false,
   onApply,
 }: NewsSeoAiAssistProps) {
@@ -133,7 +134,7 @@ export function NewsSeoAiAssist({
         whenUnavailable="hide"
         size="xs"
         variant="ghost"
-        label={t(s.suggest)}
+        label={label ?? t(s.suggest)}
         disabled={disabled}
         loading={loading}
         onClick={handleOpen}

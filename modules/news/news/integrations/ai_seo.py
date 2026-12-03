@@ -49,45 +49,57 @@ _FIELD_GUIDANCE: dict[NewsSeoField, str] = {
 
 _MAX_BODY_CHARS = 12_000
 
-_SKIP_KEYS: frozenset[str] = frozenset(
+#: Prose keys in Puck block props and nested item dicts.
+#: Layout/enum/URL/style keys (e.g. ``gap``, ``align``, ``columns``, ``variant``,
+#: ``size``, ``href``, ``src``, ``id``) are deliberately excluded so layout-only
+#: blocks never bypass the empty-body check, while nested lists/dicts under ANY
+#: key (such as ``columns[].content``, ``grid``, ``row``, ``container``, ``items``)
+#: are always traversed recursively.
+_PROSE_KEYS: frozenset[str] = frozenset(
     {
-        "id",
-        "type",
-        "href",
-        "url",
-        "src",
-        "image",
-        "imageUrl",
-        "backgroundImage",
-        "og_image",
-        "variant",
-        "align",
-        "alignment",
-        "size",
-        "spacing",
-        "color",
-        "bgColor",
-        "textColor",
-        "columns",
-        "aspectRatio",
-        "level",
-        "target",
-        "rel",
-        "className",
-        "style",
-        "slug",
-        "icon",
-        "layout",
-        "orientation",
-        "width",
-        "height",
-        "padding",
-        "margin",
-        "theme",
-        "mode",
-        "provider",
-        "embedUrl",
-        "videoUrl",
+        "title",
+        "subtitle",
+        "heading",
+        "subheading",
+        "eyebrow",
+        "text",
+        "body",
+        "content",
+        "description",
+        "summary",
+        "excerpt",
+        "caption",
+        "quote",
+        "attribution",
+        "author",
+        "label",
+        "markdown",
+        "html",
+        "richText",
+        "rich_text",
+        "lead",
+        "kicker",
+        "alt",
+        "imageAlt",
+        "credit",
+        "headers",
+        "rows",
+        "items",
+        "question",
+        "answer",
+        "bio",
+        "role",
+        "name",
+        "tagline",
+        "ctaLabel",
+        "buttonText",
+        "buttonLabel",
+        "primaryLabel",
+        "secondaryLabel",
+        "beforeLabel",
+        "afterLabel",
+        "successTitle",
+        "successBody",
     }
 )
 
@@ -136,19 +148,18 @@ def _clean_fragment(raw: str) -> str:
     return _WS_RE.sub(" ", _CONTROL_RE.sub(" ", text)).strip()
 
 
-def _walk_prose(value: object) -> Iterator[str]:
+def _walk_prose(value: object, *, key: str | None = None) -> Iterator[str]:
     if isinstance(value, str):
-        cleaned = _clean_fragment(value)
-        if cleaned:
-            yield cleaned
+        if key in _PROSE_KEYS:
+            cleaned = _clean_fragment(value)
+            if cleaned:
+                yield cleaned
     elif isinstance(value, list):
         for item in value:
-            yield from _walk_prose(item)
+            yield from _walk_prose(item, key=key)
     elif isinstance(value, dict):
-        for key, item in value.items():
-            if key in _SKIP_KEYS:
-                continue
-            yield from _walk_prose(item)
+        for child_key, item in value.items():
+            yield from _walk_prose(item, key=child_key)
 
 
 def extract_draft_prose(draft_data: dict[str, Any] | None) -> str:

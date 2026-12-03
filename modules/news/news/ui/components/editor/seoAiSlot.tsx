@@ -17,6 +17,7 @@ export interface NewsSeoAiAssistProps {
   articleId: number;
   field: NewsSeoAiField;
   title?: string;
+  label?: string;
   disabled?: boolean;
   onApply: (value: string) => void;
 }

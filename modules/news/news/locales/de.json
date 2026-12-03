@@ -188,6 +188,8 @@
     "save": "Sucheinstellungen speichern",
     "saved_toast": "Sucheinstellungen gespeichert",
     "suggest": "Vorschlagen",
+    "suggest_description_btn": "Beschreibung vorschlagen",
+    "suggest_excerpt_btn": "Auszug vorschlagen",
     "suggest_description": "Prüfen oder bearbeiten Sie den Vorschlag, bevor Sie ihn in den Entwurf übernehmen. Es wird erst gespeichert, wenn Sie den Artikel speichern.",
     "suggest_title_heading": "Vorgeschlagene SEO-Überschrift",
     "suggest_meta_description_heading": "Vorgeschlagene Meta-Beschreibung",

@@ -226,3 +226,49 @@ async def test_tenant_isolation(editor_client, monkeypatch):
         json={"field": "excerpt"},
     )
     assert res.status_code == 404
+
+
+async def test_layout_only_body_rejected_and_nested_columns_extracted(editor_client, monkeypatch):
+    created = await editor_client.post(
+        "/api/news/articles",
+        json={"title": "Layout Test", "slug": "layout-test"},
+    )
+    assert created.status_code == 201
+    article_id = created.json()["id"]
+
+    mock_call = AsyncMock(return_value=AiCallResult(output="Nested excerpt", model_name="fast-1"))
+    monkeypatch.setattr("sm_ai.contracts.call", mock_call)
+
+    # Layout-only draft with enum props like gap="md" / columns="3" must 422 before AI call.
+    layout_only = {
+        "content": [{"type": "Grid", "props": {"columns": "3", "gap": "md", "grid": []}}],
+        "root": {"props": {}},
+    }
+    r_empty = await editor_client.post(
+        f"/api/news/articles/{article_id}/suggest-seo",
+        json={"field": "meta_description", "draft_data": layout_only},
+    )
+    assert r_empty.status_code == 422
+    mock_call.assert_not_awaited()
+
+    # Nested columns[].content prose is extracted properly.
+    nested_columns = {
+        "content": [
+            {
+                "type": "Columns",
+                "props": {
+                    "gap": "md",
+                    "columns": [
+                        {"content": [{"type": "Paragraph", "props": {"text": "Nested body text."}}]}
+                    ],
+                },
+            }
+        ],
+        "root": {"props": {}},
+    }
+    r_ok = await editor_client.post(
+        f"/api/news/articles/{article_id}/suggest-seo",
+        json={"field": "meta_description", "draft_data": nested_columns},
+    )
+    assert r_ok.status_code == 200
+    assert "Nested body text." in mock_call.await_args.args[0]
