@@ -219,7 +219,18 @@
     "creating": "Wird erstellt …",
     "add": "Übersetzung hinzufügen",
     "empty_response": "Die Übersetzung wurde erstellt, aber nicht zurückgegeben.",
-    "failed": "Die Übersetzung konnte nicht erstellt werden."
+    "failed": "Die Übersetzung konnte nicht erstellt werden.",
+    "ai_translate_draft": "Entwurf übersetzen",
+    "ai_draft_note": "Übersetzt die Vorlage nur in diesen Entwurf – er wird nicht veröffentlicht.",
+    "ai_starting": "Übersetzung wird gestartet …",
+    "ai_progress": "Wird übersetzt … ({completed}/{total})",
+    "ai_poll_error": "Verbindung beim Prüfen des Übersetzungsfortschritts verloren.",
+    "ai_retry": "Erneut versuchen",
+    "ai_conflict": "Dieser Entwurf wurde während der Übersetzung geändert. Laden Sie den Artikel neu und versuchen Sie es erneut.",
+    "ai_save_first": "Speichern Sie Ihre Änderungen, bevor Sie diesen Entwurf übersetzen.",
+    "ai_ready_reload": "Übersetzung fertig – neu laden, um den aktualisierten Entwurf zu sehen.",
+    "ai_reload_button": "Entwurf neu laden",
+    "ai_published_target": "Veröffentlichte Artikel können nicht durch eine Entwurfsübersetzung überschrieben werden. Nehmen Sie ihn zuerst offline."
   },
   "tag_input": {
     "remove": "Schlagwort {tag} entfernen",

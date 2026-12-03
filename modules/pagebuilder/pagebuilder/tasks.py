@@ -15,7 +15,7 @@ from typing import Any
 from celery import shared_task
 from celery.signals import worker_process_init
 
-from pagebuilder.task_config import BULK_SUGGEST_ALT_TEXT
+from pagebuilder.task_config import BULK_SUGGEST_ALT_TEXT, TRANSLATE_DRAFT
 
 logger = logging.getLogger(__name__)
 
@@ -131,6 +131,38 @@ def bulk_suggest_alt_text(
             on_progress=_report_progress,
         )
     )
+
+
+@shared_task(name=TRANSLATE_DRAFT)
+def translate_draft(tenant_id: str, job_id: int) -> str:
+    """Run page translation ``job_id`` to completion for ``tenant_id``."""
+    from simple_module_db import current_tenant_id, no_tenant
+
+    from pagebuilder.content.translation.runner import run_translation_job_async
+
+    bound = current_tenant_id.get()
+    if bound is not None and bound != tenant_id:
+        raise RuntimeError(
+            f"pagebuilder.translate_draft refuses tenant {tenant_id!r} "
+            f"while tenant {bound!r} is already bound"
+        )
+
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError(
+            "pagebuilder.translate_draft starts its own event loop and cannot run on a running one"
+        )
+
+    factory = _worker_session_factory()
+
+    async def _run() -> str:
+        with no_tenant():
+            return await run_translation_job_async(factory, tenant_id=tenant_id, job_id=job_id)
+
+    return asyncio.run(_run())
 
 
 @worker_process_init.connect(weak=False, dispatch_uid="pagebuilder.forget_parent_runtime")

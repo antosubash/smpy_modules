@@ -112,6 +112,24 @@ def embedding_dim() -> int:
     return dim
 
 
+def billing_subject_for_request(request: object, fallback_tenant_id: str) -> str:
+    """Resolve the billing subject for ``request`` (``user:<id>`` in user mode, else tenant).
+
+    Falls back to ``fallback_tenant_id`` when ``simple_module_billing`` is absent
+    or cannot resolve a subject for the request.
+    """
+    from sm_ai.metering.requests import billing_installed
+
+    if billing_installed():
+        from sm_billing.contracts import subject_for_request
+
+        try:
+            return subject_for_request(request)
+        except Exception:
+            return fallback_tenant_id
+    return fallback_tenant_id
+
+
 __all__ = [
     "METER_REQUESTS",
     "AgentDefinition",
@@ -142,6 +160,7 @@ __all__ = [
     "ThreadStore",
     "ToolPermissionError",
     "ToolPolicy",
+    "billing_subject_for_request",
     "call",
     "consume_requests",
     "embedding_dim",

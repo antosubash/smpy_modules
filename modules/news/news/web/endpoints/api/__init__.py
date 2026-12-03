@@ -19,6 +19,7 @@ from news.web.endpoints.api.categories import router as categories_router
 from news.web.endpoints.api.search import router as search_router
 from news.web.endpoints.api.stats import router as stats_router
 from news.web.endpoints.api.tags import router as tags_router
+from news.web.endpoints.api.translation_jobs import router as translation_jobs_router
 from news.web.endpoints.api.translations import router as translations_router
 from news.web.endpoints.api.workflow import router as workflow_router
 
@@ -42,6 +43,7 @@ router.include_router(categories_router)
 router.include_router(search_router)
 router.include_router(stats_router)
 router.include_router(tags_router)
+router.include_router(translation_jobs_router)
 router.include_router(translations_router)
 router.include_router(workflow_router)
 

@@ -10,7 +10,9 @@ from news.module import NewsModule
 
 def test_package_root_contains_only_discovery_paths():
     root = Path(news.__file__).parent
-    assert {p.name for p in root.glob("*.py")} == {"__init__.py", "module.py"}
+    assert {p.name for p in root.glob("*.py")} == {
+        "__init__.py", "module.py", "task_config.py", "tasks.py",
+    }
     dirs = [p for p in root.iterdir() if p.is_dir() and p.name != "__pycache__"]
     assert {p.name for p in dirs} == {
         "content", "contracts", "core", "integrations", "locales", "models", "pages",

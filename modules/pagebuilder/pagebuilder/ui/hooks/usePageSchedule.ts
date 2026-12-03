@@ -18,6 +18,8 @@ export interface PageSchedule {
   setPublishAt: (value: string | null) => void;
   unpublishAt: string | null;
   setUnpublishAt: (value: string | null) => void;
+  /** True when draft schedule inputs differ from the last accepted server schedule. */
+  dirty: boolean;
   scheduleError: string | null;
   handleSaveSchedule: () => Promise<void>;
   handleClearSchedule: () => Promise<void>;
@@ -90,11 +92,16 @@ export function usePageSchedule({ form, setBusy, setMessage }: Params): PageSche
     }
   };
 
+  const dirty =
+    fromLocalInput(publishAt) !== fromLocalInput(form.publishAt) ||
+    fromLocalInput(unpublishAt) !== fromLocalInput(form.unpublishAt);
+
   return {
     publishAt,
     setPublishAt,
     unpublishAt,
     setUnpublishAt,
+    dirty,
     scheduleError,
     handleSaveSchedule,
     handleClearSchedule,
