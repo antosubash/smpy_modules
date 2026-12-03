@@ -32,6 +32,7 @@ _TABLES = {
     "pagebuilder_snapshots",
     "pagebuilder_snapshot_media",
     "pagebuilder_pending_imports",
+    "pagebuilder_translation_jobs",
 }
 
 

@@ -26,6 +26,7 @@ from pagebuilder.models._snapshot import (
     SnapshotMedia,
     SnapshotSource,
 )
+from pagebuilder.models._translation_job import PageTranslationJob
 
 __all__ = [
     "NOT_TRASHED",
@@ -40,6 +41,7 @@ __all__ = [
     "PageRedirect",
     "PageRevision",
     "PageStatus",
+    "PageTranslationJob",
     "PendingImport",
     "RevisionEvent",
     "SnapshotMedia",

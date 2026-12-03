@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { TranslateDraftSlot } from '../../utils/aiSlots';
 import type { PageStatus, PageTranslationRead } from '../../utils/api';
 import { keys, useT } from '../../utils/i18n';
 import { localeLabel, publicPath } from '../../utils/locale';
@@ -20,6 +21,8 @@ interface Props {
   onError: (message: string | null) => void;
   /** The page is gone (deleted elsewhere, #448): a translation of it cannot be started. */
   disabled?: boolean;
+  /** Optional hook called after an AI translation draft finishes writing. */
+  onTranslated?: () => void;
 }
 
 // Catalogue keys, resolved where the rows render — a module-scope constant
@@ -51,10 +54,13 @@ export function TranslationsPanel({
   publicPrefix,
   onError,
   disabled = false,
+  onTranslated,
 }: Props) {
   const { t } = useT();
   const [busyLocale, setBusyLocale] = useState<string | null>(null);
   const bySlugLocale = new Map(translations.map((entry) => [entry.locale, entry]));
+  const hasSibling =
+    pageId !== null && translations.some((entry) => entry.id !== pageId && !entry.trashed);
 
   // A page that has never been saved has no id to hang a group off, so there
   // is nothing to translate yet. Said plainly rather than by disabling a row
@@ -150,6 +156,17 @@ export function TranslationsPanel({
           );
         })}
       </ul>
+      {hasSibling && (
+        <TranslateDraftSlot
+          pageId={pageId}
+          targetLocale={locale}
+          disabled={disabled}
+          onTranslated={
+            onTranslated ??
+            (() => router.visit(`/pagebuilder/${pageId}/edit`, { preserveState: false }))
+          }
+        />
+      )}
     </div>
   );
 }

@@ -215,7 +215,12 @@ export default function ArticleEditor() {
           {/* Only on a multilingual site: a panel listing one language is a
               panel that answers a question nobody asked. */}
           {locales.length > 1 && (
-            <ArticleTranslations article={article} locales={locales} onError={setError} />
+            <ArticleTranslations
+              article={article}
+              locales={locales}
+              onError={setError}
+              onTranslated={() => void load()}
+            />
           )}
 
           {/* Only for someone who may actually publish. The route is behind

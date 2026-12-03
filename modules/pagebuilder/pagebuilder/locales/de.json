@@ -1372,6 +1372,13 @@
   },
   "translations": {
     "add": "Übersetzung hinzufügen",
+    "ai_conflict": "Dieser Entwurf wurde während der Übersetzung geändert. Laden Sie die Seite neu und versuchen Sie es erneut.",
+    "ai_draft_note": "Übersetzt die Vorlage nur in diesen Entwurf – er wird nicht veröffentlicht.",
+    "ai_poll_error": "Verbindung beim Prüfen des Übersetzungsfortschritts verloren.",
+    "ai_progress": "Wird übersetzt … ({completed}/{total})",
+    "ai_retry": "Erneut versuchen",
+    "ai_starting": "Übersetzung wird gestartet …",
+    "ai_translate_draft": "Entwurf übersetzen",
     "creating": "Wird erstellt …",
     "editing": "In Bearbeitung",
     "failed": "Die Übersetzung konnte nicht erstellt werden.",

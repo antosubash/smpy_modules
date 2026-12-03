@@ -73,6 +73,8 @@ dev = ["pytest>=8.0", "pytest-asyncio>=0.24", "simple_module_test>=0.0.36,<0.1"]
 # ``pagebuilder.contracts.media_usage``, first released in 0.0.18.
 # floor: 0.0.18 — contracts.media_usage (#452); contracts.site (#336), layout_props (#443) since 0.0.16; bundle/public since 0.0.13.
 pagebuilder = ["simple_module_pagebuilder>=0.0.18,<0.1"]
+# floor: 0.0.18 - first release exporting call() with tier= and @simple-module-py/ai (#387, #388)
+ai = ["simple_module_ai>=0.0.18,<0.1"]
 
 [build-system]
 requires = ["hatchling"]
@@ -110,3 +112,4 @@ pythonpath = ["tests"]
 # tool config, so the published wheel still carries the range above.
 [tool.uv.sources]
 simple_module_pagebuilder = { workspace = true }
+simple_module_ai = { workspace = true }

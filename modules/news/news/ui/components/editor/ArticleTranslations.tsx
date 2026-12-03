@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
+import { ArticleTranslateDraftSlot } from '../../utils/aiSlots';
 import {
   type ArticleRead,
   type ArticleStatus,
@@ -24,6 +25,8 @@ interface Props {
   /** Every language the site publishes in. */
   locales: string[];
   onError: (message: string | null) => void;
+  /** Called once an AI translation draft finishes so the editor reloads the article. */
+  onTranslated?: () => void;
 }
 
 /**
@@ -38,7 +41,7 @@ interface Props {
  * facts about the story rather than about the language it is told in, so the
  * server copies them across; a form that asked would invite them to drift.
  */
-export function ArticleTranslations({ article, locales, onError }: Props) {
+export function ArticleTranslations({ article, locales, onError, onTranslated }: Props) {
   const { t } = useT();
   const copy = keys.news.translations;
   const [siblings, setSiblings] = useState<ArticleRead[] | null>(null);
@@ -140,6 +143,17 @@ export function ArticleTranslations({ article, locales, onError }: Props) {
           );
         })}
       </ul>
+      {siblings !== null && siblings.some((entry) => entry.id !== article.id) && (
+        <ArticleTranslateDraftSlot
+          articleId={article.id}
+          targetLocale={article.locale}
+          expectedUpdatedAt={article.updated_at}
+          onTranslated={
+            onTranslated ??
+            (() => router.visit(`/admin/news/${article.id}`, { preserveState: false }))
+          }
+        />
+      )}
     </div>
   );
 }
