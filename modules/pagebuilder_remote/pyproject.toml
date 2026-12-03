@@ -1,6 +1,6 @@
 [project]
 name = "smpy_pagebuilder_remote"
-version = "0.0.17"
+version = "0.0.18"
 description = "Curated remote CLI commands for simple_module_pagebuilder"
 readme = "README.md"
 license = "MIT"
