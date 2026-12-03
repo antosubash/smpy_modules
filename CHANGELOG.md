@@ -3,7 +3,21 @@
 One version covers every package in this repo (releases are lockstep). Entries
 name the module they affect.
 
-## 0.0.18 (unreleased)
+## 0.0.19 (unreleased)
+
+### Removed
+
+- **pagebuilder_remote: dropped before its first release.** The
+  `smpy_pagebuilder_remote` CLI provider (#478) is removed. PageBuilder's admin
+  API accepts API tokens, so `simple_module_remote` already generates a command
+  for each token-capable operation; the curated
+  pull/push/diff commands are dropped with it.
+
+## 0.0.18
+
+All nine `simple_module_*` packages are on PyPI. The release stopped before
+tagging because the new `smpy_pagebuilder_remote` upload failed; `v0.0.18` was
+tagged afterwards on the staged commit the packages were built from.
 
 ### Added
 
@@ -33,12 +47,6 @@ name the module they affect.
   both page and external references unless `?force=true` is passed, and the
   Media Library delete dialog lists sibling references with a force-delete
   confirmation.
-- **pagebuilder_remote: curated `simple_module_remote` CLI provider** (#478).
-  New client-only distribution `smpy_pagebuilder_remote` depending only on
-  `simple-module-remote>=0.0.51,<0.1`, registering `pagebuilder` under
-  `simple_module_remote.commands` with `pages list`, `pages pull`, `pages push`
-  (with block-level Puck diff and `--dry-run`), `pages publish`, and
-  `media upload`.
 - **newsletter: third-party runtime dependency notices** (#422). Documented
   `cryptography`, `pydantic-settings`, `aiosmtplib`, `email-validator`, and
   `Babel` with their licenses in `modules/newsletter/NOTICE` and added a wheel
