@@ -3097,6 +3097,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+ai = [
+    { name = "simple-module-ai" },
+]
 dev = [
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -3112,6 +3115,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24" },
+    { name = "simple-module-ai", marker = "extra == 'ai'", editable = "modules/ai" },
     { name = "simple-module-core", specifier = ">=0.0.50,<0.1" },
     { name = "simple-module-db", specifier = ">=0.0.44,<0.1" },
     { name = "simple-module-hosting", specifier = ">=0.0.50,<0.1" },
@@ -3119,7 +3123,7 @@ requires-dist = [
     { name = "simple-module-settings", specifier = ">=0.0.44,<0.1" },
     { name = "simple-module-test", marker = "extra == 'dev'", specifier = ">=0.0.44,<0.1" },
 ]
-provides-extras = ["geoip", "dev"]
+provides-extras = ["geoip", "ai", "dev"]
 
 [[package]]
 name = "simple-module-api-tokens"
