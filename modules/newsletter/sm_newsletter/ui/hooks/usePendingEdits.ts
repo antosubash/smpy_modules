@@ -10,7 +10,7 @@
  * so callbacks can depend on it without being rebuilt.
  */
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 
 import type { Block, CampaignDetail } from '../utils/types';
 
@@ -18,6 +18,39 @@ import type { Block, CampaignDetail } from '../utils/types';
 export type MetaPatch = Partial<
   Pick<CampaignDetail, 'name' | 'subject' | 'preheader' | 'from_name' | 'reply_to' | 'audience'>
 >;
+
+/** Subject/preheader applied from an accepted AI draft without remounting the form. */
+export interface DraftMetaSync {
+  seq: number;
+  subject?: string;
+  preheader?: string;
+}
+
+/** Remount keys for the editor: `reloadKey` resets forms + canvas, `canvasKey` resets only Puck. */
+export function useEditorKeys() {
+  const [reloadKey, setReloadKey] = useState(0);
+  const [canvasKey, setCanvasKey] = useState(0);
+  const [metaSync, setMetaSync] = useState<DraftMetaSync | null>(null);
+
+  const bumpAll = useCallback(() => {
+    setReloadKey((k) => k + 1);
+    setCanvasKey((k) => k + 1);
+    setMetaSync(null);
+  }, []);
+
+  const bumpCanvas = useCallback((meta?: MetaPatch) => {
+    if (meta && Object.keys(meta).length > 0) {
+      setMetaSync((prev) => ({
+        seq: (prev?.seq ?? 0) + 1,
+        subject: meta.subject,
+        preheader: meta.preheader,
+      }));
+    }
+    setCanvasKey((k) => k + 1);
+  }, []);
+
+  return { reloadKey, canvasKey, metaSync, bumpAll, bumpCanvas };
+}
 
 interface PendingEdits {
   /** The next save's body: complete, and different from the saved one. */
