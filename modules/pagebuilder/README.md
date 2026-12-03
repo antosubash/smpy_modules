@@ -375,7 +375,7 @@ View routes remain browser-only.
 
 ## Remote CLI
 
-The companion package `smpy_pagebuilder_remote` (`modules/pagebuilder_remote/`)
-ships curated `simple_module_remote` commands for listing, pulling, diffing and
-pushing draft JSON, publishing pages, and uploading media without installing
-server-side dependencies. See `modules/pagebuilder_remote/README.md`.
+A project CLI built on the framework's `simple_module_remote` generates one
+command per token-capable operation from the host's OpenAPI schema, so every
+PageBuilder admin API route above is reachable from the CLI with a scoped token;
+no PageBuilder-specific CLI package is needed.
