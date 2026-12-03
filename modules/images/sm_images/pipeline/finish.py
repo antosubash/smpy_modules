@@ -48,6 +48,7 @@ logger = logging.getLogger(__name__)
 JPEG = "image/jpeg"
 EXIF = "exif"
 RENDITIONS = "renditions"
+REVIEWED_STEPS = frozenset({"caption"})
 
 
 @dataclass
@@ -218,7 +219,7 @@ async def complete_step(
             await db.rollback()
             requeue = ok  # still ours: only the display fence failed
         else:
-            if prompt:
+            if prompt or loaded.step in REVIEWED_STEPS:
                 from sm_images.pipeline.ai.results import record_prompt_run
 
                 await record_prompt_run(db, loaded, outcome, writes)

@@ -51,11 +51,18 @@ def _load_classify_step() -> None:
     register_classify()  # only when the [ai] extra (the ai module, Pydantic AI) is installed
 
 
+def _load_caption_step() -> None:
+    from sm_images.pipeline.steps.caption import register_caption
+
+    register_caption()  # only when the [ai] extra (the ai module, Pydantic AI) is installed
+
+
 _BUILTIN_LOADERS: list[Callable[[], None]] = [
     _load_builtin_steps,
     _load_quality_step,
     _load_anonymize_step,
     _load_classify_step,
+    _load_caption_step,
 ]
 """Callables that ``register_builtin`` the reserved-id steps, run before plugins."""
 

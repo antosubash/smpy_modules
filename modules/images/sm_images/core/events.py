@@ -72,7 +72,7 @@ def result_reviewed(
     return PromptResultReviewed(
         tenant_id=bound_tenant(),
         collection_id=str(collection_id),
-        prompt_id=str(row.prompt_id),
+        prompt_id=str(row.prompt_id) if row.prompt_id is not None else (row.step or ""),
         result_id=int(row.id or 0),
         image_id=str(row.image_id) if row.image_id else None,
         group_id=str(row.group_id) if row.group_id else None,

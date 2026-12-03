@@ -115,6 +115,15 @@
     "export_help": "Aktuellen Bericht herunterladen: Summen, täglicher Traffic und bis zu 50 Zeilen je Aufschlüsselung. Zeitraum und Filter sind enthalten.",
     "export_failed": "CSV-Export fehlgeschlagen. Bitte erneut versuchen."
   },
+  "summary": {
+    "button": "Zusammenfassen",
+    "loading": "Wird zusammengefasst…",
+    "title": "Berichtszusammenfassung",
+    "compared_to": "{start} – {end} im Vergleich zu {prev_start} – {prev_end}",
+    "period_only": "{start} – {end}",
+    "regenerate": "Neu erstellen",
+    "dismiss": "Zusammenfassung schließen"
+  },
   "pageview": "Seitenaufruf",
   "recent_empty": "Keine Aktivität in den letzten fünf Minuten.",
   "session_expired": "Ihre Sitzung ist abgelaufen. Sie werden zur Anmeldung weitergeleitet…",

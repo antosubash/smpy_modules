@@ -147,12 +147,13 @@ describe('ImageGallery render', () => {
   const Render = ImageGalleryBlock.render as unknown as (
     p: ImageGalleryProps,
   ) => React.ReactElement;
-  const tile = (id: string) => ({
+  const tile = (id: string, alt: string | null = null) => ({
     id,
     width: 8,
     height: 8,
     thumb_url: `/api/images/public/c/trees/images/${id}/r/small?v=1`,
     display_url: `/api/images/public/c/trees/images/${id}/display?v=1`,
+    alt,
   });
 
   it('renders the public thumbnails of the chosen collection, limited to count', async () => {
@@ -187,5 +188,19 @@ describe('ImageGallery render', () => {
     await flush();
     expect(gone.host.innerHTML).toBe('');
     await gone.unmount();
+  });
+
+  it('uses accepted captions as alt text and falls back when absent', async () => {
+    stubFetch({
+      'GET /api/images/public/c/trees/images': {
+        items: [tile('a', 'An oak tree in autumn foliage.'), tile('b', null)],
+        next_cursor: null,
+      },
+    });
+    const view = await mount(<Render {...props} />);
+    await flush();
+    const alts = view.all<HTMLImageElement>('img').map((i) => i.getAttribute('alt'));
+    expect(alts).toEqual(['An oak tree in autumn foliage.', 'Image 2 of trees']);
+    await view.unmount();
   });
 });
