@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from sm_chat.contracts.types import ChatProvider
 
 _STATE_ATTR: Final = "sm_chat_providers"
-_PROVIDER_ID_RE: Final = re.compile(r"^[a-z][a-z0-9_-]{0,47}$")
+_PROVIDER_ID_RE: Final = re.compile(r"^[a-z](?:[a-z0-9_-]{0,46}[a-z0-9])?$")
 
 
 def _providers_map(app: FastAPI) -> dict[str, ChatProvider]:

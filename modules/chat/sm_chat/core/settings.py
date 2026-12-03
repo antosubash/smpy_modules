@@ -33,10 +33,12 @@ class ChatSettings(DbBackedSettings):
     max_requests: int = Field(
         default=constants.DEFAULT_MAX_REQUESTS,
         description="Maximum LLM round-trips per assistant turn (clamped to AI global limits).",
+        json_schema_extra={"requires_restart": True},
     )
     max_tokens: int = Field(
         default=constants.DEFAULT_MAX_TOKENS,
         description="Maximum total tokens per assistant turn (clamped to AI global limits).",
+        json_schema_extra={"requires_restart": True},
     )
 
     @field_validator(*_GUARDRAIL_BOUNDS)

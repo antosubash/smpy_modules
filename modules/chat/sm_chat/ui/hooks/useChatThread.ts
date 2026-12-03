@@ -168,6 +168,7 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
     async (text: string, requestMetadata?: ChatRequestMetadata) => {
       const trimmed = text.trim();
       if (!trimmed || streaming) return;
+      selectionGenRef.current += 1;
       setError(null);
 
       let threadId = activeThreadRef.current;
@@ -211,10 +212,9 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
       const threadId = activeThreadRef.current;
       if (!threadId || streaming) return;
 
-      const previousPending = pendingApprovalsRef.current;
       const { remaining, ready } = stageApprovalDecision(
         stagedDecisionsRef.current,
-        previousPending,
+        pendingApprovalsRef.current,
         approval,
         approved,
         denialReason,
@@ -222,7 +222,7 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
       setPendingApprovals(remaining);
       if (!ready) return;
 
-      const gen = selectionGenRef.current;
+      const gen = ++selectionGenRef.current;
       const assistantMsgId = nextId('assistant');
       setMessages((prev) => [...prev, { id: assistantMsgId, role: 'assistant', content: '' }]);
 
@@ -233,7 +233,7 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
         keys.chat.errors.approval_failed,
       );
       if (!ok && selectionGenRef.current === gen && activeThreadRef.current === threadId) {
-        const restored = await reloadPendingApprovals(getThread, threadId, previousPending);
+        const restored = await reloadPendingApprovals(getThread, threadId, ready.batchItems);
         if (selectionGenRef.current === gen && activeThreadRef.current === threadId) {
           setPendingApprovals(restored);
         }

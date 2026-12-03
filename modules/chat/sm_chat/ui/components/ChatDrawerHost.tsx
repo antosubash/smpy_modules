@@ -33,7 +33,18 @@ type PageState = {
   chat?: ChatSharedProp;
   locale?: string;
   csrfToken?: string;
+  principalKey: string;
 };
+
+function extractPrincipalKey(props: Record<string, unknown>, enabled: boolean): string {
+  if (!enabled) return 'anon';
+  const auth = props.auth as { user?: { id?: unknown; email?: unknown } } | undefined;
+  const user = auth?.user;
+  const userId = String(user?.id ?? user?.email ?? 'auth');
+  const tenant = props.tenant as { id?: unknown; slug?: unknown } | undefined;
+  const tenantId = String(tenant?.id ?? tenant?.slug ?? props.tenant_id ?? 'default');
+  return `${userId}:${tenantId}`;
+}
 
 function extractPageState(page: InertiaPageLike): PageState {
   const props = page.props ?? {};
@@ -50,6 +61,7 @@ function extractPageState(page: InertiaPageLike): PageState {
     chat,
     locale: i18n?.locale,
     csrfToken,
+    principalKey: extractPrincipalKey(props, Boolean(chat?.enabled)),
   };
 }
 
@@ -59,10 +71,7 @@ function isChatRoute(url: string): boolean {
 }
 
 export function ChatDrawerHost({ initialPage }: ChatDrawerHostProps) {
-  const { t } = useT();
   const [page, setPage] = useState<PageState>(() => extractPageState(initialPage));
-  const [open, setOpen] = useState(false);
-  const [hasOpened, setHasOpened] = useState(false);
 
   useEffect(() => {
     const onPage = (event: unknown) => {
@@ -77,8 +86,16 @@ export function ChatDrawerHost({ initialPage }: ChatDrawerHostProps) {
     };
   }, []);
 
-  const canShow =
-    Boolean(page.chat?.enabled && page.chat?.drawer_enabled) && !isChatRoute(page.url);
+  if (!page.chat?.enabled || !page.chat?.drawer_enabled) return null;
+  return <ChatDrawerSession key={page.principalKey} page={page} />;
+}
+
+function ChatDrawerSession({ page }: { page: PageState }) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  const [hasOpened, setHasOpened] = useState(false);
+
+  const canShow = !isChatRoute(page.url);
 
   useEffect(() => {
     if (!canShow) return;

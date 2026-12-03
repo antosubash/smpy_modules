@@ -184,6 +184,7 @@ export function applyChunkToMessage(msg: ChatMessage, chunk: SseChunk): ChatMess
 export type StagedApprovalEntry = {
   decisions: Record<string, boolean>;
   denialReasons: Record<string, string>;
+  batchItems: PendingApprovalItem[];
 };
 
 export type StagedApprovalMap = Record<string, StagedApprovalEntry>;
@@ -199,7 +200,11 @@ export function stageApprovalDecision(
   approved: boolean,
   denialReason?: string,
 ): { remaining: PendingApprovalItem[]; ready?: StagedApprovalEntry } {
-  const entry = staged[approval.runId] ?? { decisions: {}, denialReasons: {} };
+  const entry = staged[approval.runId] ?? {
+    decisions: {},
+    denialReasons: {},
+    batchItems: pending.filter((item) => item.runId === approval.runId),
+  };
   entry.decisions[approval.toolCallId] = approved;
   const trimmed = denialReason?.trim();
   if (!approved && trimmed) entry.denialReasons[approval.toolCallId] = trimmed;
