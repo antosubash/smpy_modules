@@ -19,6 +19,7 @@ from pagebuilder.models import MediaAltTextJob
 
 TERMINAL_STATUSES = frozenset({"succeeded", "failed"})
 LEASE_TTL = timedelta(seconds=120)
+LEASE_HEARTBEAT_SECONDS = 30.0
 _CAS_RETRIES = 5
 
 
@@ -245,3 +246,26 @@ async def finish_job(
     async with session_factory() as db:
         job = await db.get(MediaAltTextJob, run_id)
         return job_summary(job) if job is not None else empty
+
+
+async def renew_job_lease(
+    session_factory: Any,
+    *,
+    run_id: str,
+    tenant_id: str,
+    lease_owner: str,
+) -> bool:
+    """Extend ``lease_until`` while *lease_owner* still owns the running job."""
+    async with session_factory() as db:
+        stmt = (
+            update(MediaAltTextJob)
+            .where(col(MediaAltTextJob.id) == run_id)
+            .where(col(MediaAltTextJob.tenant_id) == tenant_id)
+            .where(col(MediaAltTextJob.status) == "running")
+            .where(col(MediaAltTextJob.lease_owner) == lease_owner)
+            .values(lease_until=utcnow() + LEASE_TTL)
+            .execution_options(synchronize_session=False)
+        )
+        res = await db.execute(stmt)
+        await db.commit()
+        return bool(res.rowcount == 1)

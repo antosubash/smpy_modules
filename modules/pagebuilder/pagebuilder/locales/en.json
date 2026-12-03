@@ -1097,6 +1097,7 @@
     "close": "Close",
     "empty": "All matching images already have alt text.",
     "language": "Content language",
+    "language_auto": "Auto (page language)",
     "progress": "Processing {processed} of {total}…",
     "retry": "Retry",
     "saved_toast_one": "Saved alt text for {count} image.",

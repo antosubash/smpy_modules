@@ -1097,6 +1097,7 @@
     "close": "Schließen",
     "empty": "Alle passenden Bilder haben bereits einen Alternativtext.",
     "language": "Inhaltssprache",
+    "language_auto": "Automatisch (Seitensprache)",
     "progress": "Verarbeite {processed} von {total} …",
     "retry": "Erneut versuchen",
     "saved_toast_one": "Alternativtext für {count} Bild gespeichert.",

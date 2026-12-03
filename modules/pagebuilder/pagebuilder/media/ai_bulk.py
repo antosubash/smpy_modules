@@ -7,6 +7,8 @@ calling the vision provider, and NEVER overwrites ``MediaAsset.alt_text``.
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -26,10 +28,12 @@ from pagebuilder.media.ai_alt_text import (
     suggest_for_asset_worker,
 )
 from pagebuilder.media.ai_bulk_store import (
+    LEASE_HEARTBEAT_SECONDS,
     acquire_job_lease,
     claim_asset,
     finish_job,
     record_item,
+    renew_job_lease,
 )
 from pagebuilder.media.media_files import media_url
 from pagebuilder.models import MediaAsset
@@ -139,36 +143,69 @@ async def run_bulk_suggest_alt_text_async(
                 "error": None,
             }
 
-        top_error: str | None = None
-        for asset in assets:
-            asset_id = asset.id or 0
-            if not await claim_asset(
-                session_factory,
-                run_id=run_id,
-                tenant_id=tenant_id,
-                lease_owner=lease_owner,
-                asset_id=asset_id,
-            ):
-                continue
+        async def _heartbeat() -> None:
+            while True:
+                await asyncio.sleep(LEASE_HEARTBEAT_SECONDS)
+                try:
+                    alive = await renew_job_lease(
+                        session_factory,
+                        run_id=run_id,
+                        tenant_id=tenant_id,
+                        lease_owner=lease_owner,
+                    )
+                    if not alive:
+                        return
+                except Exception:
+                    return
 
-            item = BulkAltTextItem(
-                asset_id=asset_id,
-                original_filename=asset.original_filename,
-                url=media_url(media_url_prefix, asset.filename, asset.tenant_id),
-            )
-            try:
-                suggested, model_name = await suggest_for_asset_worker(
-                    asset,
-                    media_root=media_root,
-                    locale=locale,
-                    billing_subject=eff_subject,
-                    idempotency_key=f"pb:media-alt:{run_id}:{asset_id}",
-                    session_factory=session_factory,
+        top_error: str | None = None
+        heartbeat_task = asyncio.create_task(_heartbeat())
+        try:
+            for asset in assets:
+                asset_id = asset.id or 0
+                if not await claim_asset(
+                    session_factory,
+                    run_id=run_id,
+                    tenant_id=tenant_id,
+                    lease_owner=lease_owner,
+                    asset_id=asset_id,
+                ):
+                    continue
+
+                item = BulkAltTextItem(
+                    asset_id=asset_id,
+                    original_filename=asset.original_filename,
+                    url=media_url(media_url_prefix, asset.filename, asset.tenant_id),
                 )
-                item.suggested_alt_text = suggested
-                item.model_name = model_name
-            except AiCallError as exc:
-                item.error = exc.code
+                try:
+                    suggested, model_name = await suggest_for_asset_worker(
+                        asset,
+                        media_root=media_root,
+                        locale=locale,
+                        billing_subject=eff_subject,
+                        idempotency_key=f"pb:media-alt:{run_id}:{asset_id}",
+                        session_factory=session_factory,
+                    )
+                    item.suggested_alt_text = suggested
+                    item.model_name = model_name
+                except AiCallError as exc:
+                    item.error = exc.code
+                    prog = await record_item(
+                        session_factory,
+                        run_id=run_id,
+                        tenant_id=tenant_id,
+                        lease_owner=lease_owner,
+                        item=item,
+                    )
+                    if prog is not None and on_progress is not None:
+                        on_progress(*prog)
+                    if exc.code in _STOP_CODES:
+                        top_error = exc.code
+                        break
+                    continue
+                except (FileNotFoundError, UnsupportedMediaError):
+                    item.error = "missing_file"
+
                 prog = await record_item(
                     session_factory,
                     run_id=run_id,
@@ -178,22 +215,10 @@ async def run_bulk_suggest_alt_text_async(
                 )
                 if prog is not None and on_progress is not None:
                     on_progress(*prog)
-                if exc.code in _STOP_CODES:
-                    top_error = exc.code
-                    break
-                continue
-            except (FileNotFoundError, UnsupportedMediaError):
-                item.error = "missing_file"
-
-            prog = await record_item(
-                session_factory,
-                run_id=run_id,
-                tenant_id=tenant_id,
-                lease_owner=lease_owner,
-                item=item,
-            )
-            if prog is not None and on_progress is not None:
-                on_progress(*prog)
+        finally:
+            heartbeat_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await heartbeat_task
 
         return await finish_job(
             session_factory,

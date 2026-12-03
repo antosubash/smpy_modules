@@ -30,7 +30,6 @@ export function SingleAltTextSuggest({
   assetId,
   contentType,
   locales,
-  defaultLocale,
   disabled = false,
   onApply,
 }: SingleAltTextSuggestProps) {
@@ -39,12 +38,8 @@ export function SingleAltTextSuggest({
   const [loading, setLoading] = useState(false);
   const [suggestion, setSuggestion] = useState('');
   const [error, setError] = useState<unknown>(null);
-  const [selectedLocale, setSelectedLocale] = useState(defaultLocale);
+  const [selectedLocale, setSelectedLocale] = useState('');
   const abortRef = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    setSelectedLocale(defaultLocale);
-  }, [defaultLocale]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
@@ -56,7 +51,7 @@ export function SingleAltTextSuggest({
       setLoading(true);
       setError(null);
       try {
-        const res = await suggestMediaAltText(assetId, { locale }, controller.signal);
+        const res = await suggestMediaAltText(assetId, locale ? { locale } : {}, controller.signal);
         if (controller.signal.aborted) return;
         setSuggestion(res.alt_text);
       } catch (err) {
@@ -107,6 +102,7 @@ export function SingleAltTextSuggest({
             className="h-8 rounded-md border bg-background px-2 text-xs"
             data-testid="suggest-alt-locale"
           >
+            <option value="">{t(keys.pagebuilder.media_ai.language_auto)}</option>
             {locales.map((loc) => (
               <option key={loc} value={loc}>
                 {loc}

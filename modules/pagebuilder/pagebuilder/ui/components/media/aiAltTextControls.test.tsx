@@ -152,7 +152,7 @@ describe('Media AI single alt-text controls', () => {
     act(() => button?.click());
     await flush();
 
-    expect(mockSuggest).toHaveBeenCalledWith(7, { locale: 'de' }, expect.any(AbortSignal));
+    expect(mockSuggest).toHaveBeenCalledWith(7, {}, expect.any(AbortSignal));
     const textarea = document.querySelector<HTMLTextAreaElement>('textarea');
     expect(textarea?.value).toBe('Mountain lake at sunrise');
 
