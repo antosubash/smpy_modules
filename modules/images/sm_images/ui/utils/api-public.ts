@@ -5,7 +5,7 @@
  * screen, and nothing here writes (no CSRF header).
  */
 
-import type { PublicPage } from './types-public';
+import type { PublicImage, PublicPage } from './types-public';
 
 const BASE = '/api/images/public/c';
 
@@ -26,6 +26,14 @@ export function listPublicImages(
   if (opts.cursor) qs.set('cursor', opts.cursor);
   const text = qs.toString();
   return read(`${publicBase(slug)}/images${text ? `?${text}` : ''}`, opts.signal);
+}
+
+export function getPublicImage(
+  slug: string,
+  imageId: string,
+  signal?: AbortSignal,
+): Promise<PublicImage> {
+  return read(`${publicBase(slug)}/images/${encodeURIComponent(imageId)}`, signal);
 }
 
 export const publicPointsUrl = (slug: string) => `${publicBase(slug)}/points`;

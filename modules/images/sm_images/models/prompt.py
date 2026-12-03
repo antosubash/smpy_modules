@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any, ClassVar
 
 from simple_module_db.models.mixins import AuditMixin, MultiTenantMixin
-from sqlalchemy import Column, UniqueConstraint, Uuid
+from sqlalchemy import CheckConstraint, Column, Index, UniqueConstraint, Uuid, text
 from sqlmodel import Field
 
 from sm_images.models._base import Base
@@ -50,6 +50,9 @@ class Prompt(Base, AuditMixin, MultiTenantMixin, table=True):  # ty: ignore[unsu
     an older revision is stale."""
 
 
+_HAS_STEP = text("step IS NOT NULL")
+
+
 class PromptResult(Base, AuditMixin, MultiTenantMixin, table=True):  # ty: ignore[unsupported-base]
     __tablename__ = "images_prompt_result"
     # A lease renewal is bookkeeping, not a change anyone audits.
@@ -60,12 +63,26 @@ class PromptResult(Base, AuditMixin, MultiTenantMixin, table=True):  # ty: ignor
         "requested_at",
     }
     __table_args__ = (
+        CheckConstraint(
+            "(prompt_id IS NOT NULL AND step IS NULL) OR (prompt_id IS NULL AND step IS NOT NULL)",
+            name="ck_images_prompt_result_source",
+        ),
         UniqueConstraint("prompt_id", "image_id", name="uq_images_prompt_result_image"),
         UniqueConstraint("prompt_id", "group_id", name="uq_images_prompt_result_group"),
+        Index(
+            "uq_images_prompt_result_step_image",
+            "step",
+            "image_id",
+            unique=True,
+            sqlite_where=_HAS_STEP,
+            postgresql_where=_HAS_STEP,
+        ),
     )
 
     id: int | None = Field(default=None, primary_key=True)
-    prompt_id: uuid.UUID = fk_uuid("images_prompt.id", ondelete="CASCADE")
+    prompt_id: uuid.UUID | None = fk_uuid("images_prompt.id", nullable=True, ondelete="CASCADE")
+    step: str | None = Field(default=None, max_length=100)
+    """Built-in reviewable AI step id (e.g. ``caption``) when ``prompt_id`` is ``None``."""
     image_id: uuid.UUID | None = fk_uuid("images_image.id", nullable=True, ondelete="CASCADE")
     group_id: uuid.UUID | None = fk_uuid("images_group.id", nullable=True, ondelete="CASCADE")
     status: StepStatus = enum_col(StepStatus, "result_status", StepStatus.PENDING)

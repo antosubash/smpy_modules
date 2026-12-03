@@ -46,6 +46,7 @@ async def run_structured(
     images: list[bytes],
     *,
     model: Any = None,
+    tier: Any = "chat",
     temperature: float | None = None,
     tenant_id: str,
     idempotency_key: str,
@@ -57,17 +58,18 @@ async def run_structured(
     from pydantic_ai import BinaryContent
     from sm_ai import contracts
 
-    result = await contracts.call(
-        instruction,
-        output_type,
-        images=[BinaryContent(data=img, media_type="image/jpeg") for img in images],
-        model=model,
-        temperature=temperature,
-        tenant_id=tenant_id,
-        idempotency_key=idempotency_key,
-        source=source,
-        session_factory=session_factory,
-    )
+    call_kwargs: dict[str, Any] = {
+        "images": [BinaryContent(data=img, media_type="image/jpeg") for img in images],
+        "model": model,
+        "temperature": temperature,
+        "tenant_id": tenant_id,
+        "idempotency_key": idempotency_key,
+        "source": source,
+        "session_factory": session_factory,
+    }
+    if tier != "chat":
+        call_kwargs["tier"] = tier
+    result = await contracts.call(instruction, output_type, **call_kwargs)
     out = result.output
     if isinstance(out, BaseModel):
         out = out.model_dump(mode="json", by_alias=True, exclude_unset=True)
@@ -110,6 +112,7 @@ async def ai_call(
     version: int,
     max_side: int,
     source: str,
+    tier: Any = "chat",
 ) -> tuple[Any, str] | StepOutcome:
     """Gate, meter and run one call for ``ctx``'s image; a failed outcome or
     ``(data, model_name)``."""
@@ -121,7 +124,11 @@ async def ai_call(
     if not staging.display_safe:  # the executor refuses first; kept as a second guard
         return failure("display_not_ready", "the display copy is not redacted yet")
     try:
-        model = contracts.resolve_model(max_retries=0)  # no SDK retries: one charge, one request
+        model = (
+            contracts.resolve_model(tier=tier, max_retries=0)
+            if tier != "chat"
+            else contracts.resolve_model(max_retries=0)
+        )  # no SDK retries: one charge, one request
     except contracts.AiError as exc:
         return failure("ai_not_configured", exc)
     await _start_once(ctx, staging)
@@ -132,6 +139,7 @@ async def ai_call(
             output_type,
             [picture],
             model=model,
+            tier=tier,
             tenant_id=staging.subject or ctx.tenant_id,
             idempotency_key=metering_key(ctx, version, staging.token),
             source=source,

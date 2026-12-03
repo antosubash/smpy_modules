@@ -17,11 +17,11 @@ from fastapi import APIRouter, Depends, Query, Request
 from simple_module_core.access.resources import ACTION_EDIT, ResourcePrincipal
 from simple_module_db.engine.deps import get_db
 from simple_module_hosting.auth.resource_deps import RequiresResource, resource_principal
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from sm_images.core import constants, events
 from sm_images.core.access import POLICY, CollectionEdit
-from sm_images.models import Collection, Prompt, PromptResult
+from sm_images.models import Collection, Image, Prompt, PromptResult
 from sm_images.models.enums import ReviewStatus
 from sm_images.pipeline.ai import review as service
 from sm_images.web.endpoints.api._runtime import tenant
@@ -36,9 +36,13 @@ Principal = Annotated[ResourcePrincipal, Depends(resource_principal)]
 def result_collection_stmt(result_id: int):
     return (
         select(Collection)
-        .join(Prompt, Prompt.collection_id == Collection.id)
-        .join(PromptResult, PromptResult.prompt_id == Prompt.id)
-        .where(PromptResult.id == result_id)
+        .join(
+            PromptResult,
+            PromptResult.id == result_id,
+        )
+        .outerjoin(Prompt, Prompt.id == PromptResult.prompt_id)
+        .outerjoin(Image, Image.id == PromptResult.image_id)
+        .where(Collection.id == func.coalesce(Prompt.collection_id, Image.collection_id))
     )
 
 

@@ -38,7 +38,7 @@ __all__ = [
     "topo_order",
 ]
 
-RESERVED_IDS = frozenset({"exif", "renditions", "quality", "anonymize", "classify"})
+RESERVED_IDS = frozenset({"exif", "renditions", "quality", "anonymize", "classify", "caption"})
 PROMPT_PREFIX = "prompt:"
 PLUGIN_STEP_ID = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$")
 PLUGIN_PRESET_ID = re.compile(r"^[a-z][a-z0-9_]*$")
