@@ -23,9 +23,8 @@ export type SseChunk =
 
 export type ResumeTurnPayload = {
   runId: string;
-  toolCallId: string;
-  approved: boolean;
-  denialReason?: string;
+  decisions: Record<string, boolean>;
+  denialReasons?: Record<string, string>;
 };
 
 export type StreamTurnRequest =
@@ -110,11 +109,12 @@ function buildRequestBody(turn: StreamTurnRequest): Record<string, unknown> {
   if (turn.resume) {
     const resumeBody: Record<string, unknown> = {
       runId: turn.resume.runId,
-      toolCallId: turn.resume.toolCallId,
-      approved: turn.resume.approved,
+      decisions: turn.resume.decisions,
     };
-    const reason = turn.resume.denialReason?.trim();
-    if (reason) resumeBody.reason = reason;
+    const reasons = turn.resume.denialReasons;
+    if (reasons && Object.keys(reasons).length > 0) {
+      resumeBody.denial_reasons = reasons;
+    }
     body.resume = resumeBody;
   } else {
     body.content = turn.content;

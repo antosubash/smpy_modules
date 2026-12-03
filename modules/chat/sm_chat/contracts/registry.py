@@ -28,9 +28,10 @@ def register_chat_provider(
     replace: bool = False,
 ) -> None:
     """Register a ``ChatProvider`` on ``app.state`` regardless of module startup order."""
-    if not _PROVIDER_ID_RE.match(provider.id):
+    if "__" in provider.id or not _PROVIDER_ID_RE.fullmatch(provider.id):
         raise ValueError(
-            f"Invalid chat provider id {provider.id!r}: must match {_PROVIDER_ID_RE.pattern!r}."
+            f"Invalid chat provider id {provider.id!r}: must match {_PROVIDER_ID_RE.pattern!r} "
+            "and must not contain '__'."
         )
     providers = _providers_map(app)
     if provider.id in providers and not replace:

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { buildResumePayload, stageApprovalDecision } from '../hooks/threadMapping';
 import { ChatApiError } from './api';
 import { consumeSseBuffer, parseApprovalEvent, type SseChunk, streamThreadTurn } from './sse';
 
@@ -83,14 +84,50 @@ describe('SSE parser & streaming client', () => {
     await streamThreadTurn(
       't1',
       {
-        resume: { runId: 'r1', toolCallId: 'tc2', approved: false, denialReason: 'Wrong title' },
+        resume: {
+          runId: 'r1',
+          decisions: { tc1: true, tc2: false },
+          denialReasons: { tc2: 'Wrong title' },
+        },
       },
       { onChunk: (c) => events.push(c) },
     );
 
     const [, init] = fetchMock.mock.calls[0];
     expect(JSON.parse(String(init?.body))).toEqual({
-      resume: { runId: 'r1', toolCallId: 'tc2', approved: false, reason: 'Wrong title' },
+      resume: {
+        runId: 'r1',
+        decisions: { tc1: true, tc2: false },
+        denial_reasons: { tc2: 'Wrong title' },
+      },
+    });
+
+    const staged = {};
+    const pending = [
+      {
+        interruptId: 'r1:tc1',
+        toolCallId: 'tc1',
+        toolName: 'news__create_draft',
+        args: {},
+        runId: 'r1',
+      },
+      {
+        interruptId: 'r1:tc2',
+        toolCallId: 'tc2',
+        toolName: 'pagebuilder__create_draft',
+        args: {},
+        runId: 'r1',
+      },
+    ];
+    const step1 = stageApprovalDecision(staged, pending, pending[0], true);
+    expect(step1.ready).toBeUndefined();
+    expect(step1.remaining).toHaveLength(1);
+    const step2 = stageApprovalDecision(staged, step1.remaining, pending[1], false, 'Wrong title');
+    expect(step2.remaining).toHaveLength(0);
+    expect(step2.ready && buildResumePayload('r1', step2.ready)).toEqual({
+      runId: 'r1',
+      decisions: { tc1: true, tc2: false },
+      denialReasons: { tc2: 'Wrong title' },
     });
 
     const approval = parseApprovalEvent(events[0]);

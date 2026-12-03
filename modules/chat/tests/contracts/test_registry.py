@@ -65,6 +65,8 @@ def test_duplicate_registration_rejected_unless_replace() -> None:
         "-news",
         "news.extra",
         "news space",
+        "alpha__beta",
+        "news\n",
         "a" * 49,
     ],
 )

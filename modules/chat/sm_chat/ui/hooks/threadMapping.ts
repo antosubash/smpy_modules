@@ -180,3 +180,63 @@ export function applyChunkToMessage(msg: ChatMessage, chunk: SseChunk): ChatMess
   }
   return msg;
 }
+
+export type StagedApprovalEntry = {
+  decisions: Record<string, boolean>;
+  denialReasons: Record<string, string>;
+};
+
+export type StagedApprovalMap = Record<string, StagedApprovalEntry>;
+
+/**
+ * Record one tool approval decision and return the remaining pending items plus
+ * the complete resume batch once every pending tool for `approval.runId` is decided.
+ */
+export function stageApprovalDecision(
+  staged: StagedApprovalMap,
+  pending: PendingApprovalItem[],
+  approval: PendingApprovalItem,
+  approved: boolean,
+  denialReason?: string,
+): { remaining: PendingApprovalItem[]; ready?: StagedApprovalEntry } {
+  const entry = staged[approval.runId] ?? { decisions: {}, denialReasons: {} };
+  entry.decisions[approval.toolCallId] = approved;
+  const trimmed = denialReason?.trim();
+  if (!approved && trimmed) entry.denialReasons[approval.toolCallId] = trimmed;
+  staged[approval.runId] = entry;
+
+  const remaining = pending.filter((item) => item.toolCallId !== approval.toolCallId);
+  if (remaining.some((item) => item.runId === approval.runId)) {
+    return { remaining };
+  }
+  delete staged[approval.runId];
+  return { remaining, ready: entry };
+}
+
+export function mergePendingApproval(
+  prev: PendingApprovalItem[],
+  approval: PendingApprovalItem,
+): PendingApprovalItem[] {
+  return prev.some((item) => item.toolCallId === approval.toolCallId) ? prev : [...prev, approval];
+}
+
+export function buildResumePayload(runId: string, ready: StagedApprovalEntry) {
+  return {
+    runId,
+    decisions: ready.decisions,
+    denialReasons: Object.keys(ready.denialReasons).length > 0 ? ready.denialReasons : undefined,
+  };
+}
+
+export async function reloadPendingApprovals(
+  loadThread: (id: string) => Promise<{ pending_approvals?: PendingApprovalItem[] }>,
+  threadId: string,
+  fallback: PendingApprovalItem[],
+): Promise<PendingApprovalItem[]> {
+  try {
+    const detail = await loadThread(threadId);
+    return detail.pending_approvals ?? [];
+  } catch {
+    return fallback;
+  }
+}

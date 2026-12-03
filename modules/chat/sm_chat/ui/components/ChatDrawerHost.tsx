@@ -65,12 +65,15 @@ export function ChatDrawerHost({ initialPage }: ChatDrawerHostProps) {
   const [hasOpened, setHasOpened] = useState(false);
 
   useEffect(() => {
-    const off = router.on('success', (event) => {
+    const onPage = (event: unknown) => {
       const next = (event as { detail?: { page?: InertiaPageLike } }).detail?.page;
       if (next) setPage(extractPageState(next));
-    });
+    };
+    const offSuccess = router.on('success', onPage);
+    const offNavigate = router.on('navigate', onPage);
     return () => {
-      if (typeof off === 'function') off();
+      if (typeof offSuccess === 'function') offSuccess();
+      if (typeof offNavigate === 'function') offNavigate();
     };
   }, []);
 

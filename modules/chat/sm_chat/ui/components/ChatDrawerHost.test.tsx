@@ -7,15 +7,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatDrawerHost, type InertiaPageLike } from './ChatDrawerHost';
 
 type SuccessHandler = (event: { detail: { page: InertiaPageLike } }) => void;
-const listeners = new Set<SuccessHandler>();
+const listeners = new Map<string, Set<SuccessHandler>>();
 const visitMock = vi.fn();
 
 vi.mock('@inertiajs/react', () => ({
   router: {
     visit: (...args: unknown[]) => visitMock(...args),
     on: (eventName: string, handler: SuccessHandler) => {
-      if (eventName === 'success') listeners.add(handler);
-      return () => listeners.delete(handler);
+      let bucket = listeners.get(eventName);
+      if (!bucket) {
+        bucket = new Set();
+        listeners.set(eventName, bucket);
+      }
+      bucket.add(handler);
+      return () => bucket?.delete(handler);
     },
   },
 }));
@@ -23,8 +28,12 @@ vi.mock('@inertiajs/react', () => ({
 (globalThis as unknown as { React: unknown }).React = React;
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+function emitEvent(eventName: 'success' | 'navigate', page: InertiaPageLike) {
+  for (const fn of listeners.get(eventName) ?? []) fn({ detail: { page } });
+}
+
 function emitSuccess(page: InertiaPageLike) {
-  for (const fn of listeners) fn({ detail: { page } });
+  emitEvent('success', page);
 }
 
 function makeJsonResponse(data: unknown, status = 200): Response {
@@ -116,6 +125,16 @@ describe('ChatDrawerHost', () => {
       });
     });
     expect(host?.querySelector('[data-testid="chat-drawer-trigger"]')).toBeNull();
+
+    // Browser back/forward restoration emits Inertia `navigate`
+    await act(async () => {
+      emitEvent('navigate', {
+        url: '/analytics/',
+        component: 'Analytics/Index',
+        props: { chat: { enabled: true, drawer_enabled: true } },
+      });
+    });
+    expect(host?.querySelector('[data-testid="chat-drawer-trigger"]')).not.toBeNull();
   });
 
   it('opens on click and Ctrl+Shift+K, persists across navigation, and sends current_path', async () => {

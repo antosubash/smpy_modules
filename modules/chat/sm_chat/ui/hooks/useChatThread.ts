@@ -14,10 +14,15 @@ import type {
 } from '../utils/types';
 import {
   applyChunkToMessage,
+  buildResumePayload,
   deriveThreadTitle,
   mapPersistedMessages,
+  mergePendingApproval,
   nextId,
   parseRunErrorChunk,
+  reloadPendingApprovals,
+  type StagedApprovalMap,
+  stageApprovalDecision,
   toParsedError,
   type UseChatThreadOptions,
   type UseChatThreadResult,
@@ -47,6 +52,10 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
   const abortRef = useRef<AbortController | null>(null);
   const activeThreadRef = useRef<string | null>(activeThreadId);
   activeThreadRef.current = activeThreadId;
+  const pendingApprovalsRef = useRef<PendingApprovalItem[]>(pendingApprovals);
+  pendingApprovalsRef.current = pendingApprovals;
+  const selectionGenRef = useRef(0);
+  const stagedDecisionsRef = useRef<StagedApprovalMap>({});
 
   const updateActiveThread = useCallback(
     (id: string | null) => {
@@ -71,15 +80,19 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
 
   const selectThread = useCallback(
     async (threadId: string) => {
+      const gen = ++selectionGenRef.current;
       abortRef.current?.abort();
+      stagedDecisionsRef.current = {};
       setError(null);
       setStreaming(false);
       updateActiveThread(threadId);
       try {
         const detail = await getThread(threadId);
+        if (selectionGenRef.current !== gen) return;
         setMessages(mapPersistedMessages(detail.messages));
         setPendingApprovals(detail.pending_approvals ?? []);
       } catch (err) {
+        if (selectionGenRef.current !== gen) return;
         setError(toParsedError(err, keys.chat.errors.load_threads_failed));
       }
     },
@@ -116,11 +129,7 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
         }
         const approval = parseApprovalEvent(chunk);
         if (approval) {
-          setPendingApprovals((prev) =>
-            prev.some((item) => item.toolCallId === approval.toolCallId)
-              ? prev
-              : [...prev, approval],
-          );
+          setPendingApprovals((prev) => mergePendingApproval(prev, approval));
           return;
         }
         setMessages((prev) =>
@@ -135,6 +144,7 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
           onChunk: handleChunk,
         });
         await refreshThreads();
+        return true;
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') {
           setMessages((prev) =>
@@ -143,6 +153,7 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
         } else {
           setError(toParsedError(err, fallbackErrorKey));
         }
+        return false;
       } finally {
         if (abortRef.current === controller) {
           abortRef.current = null;
@@ -199,25 +210,34 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
     ) => {
       const threadId = activeThreadRef.current;
       if (!threadId || streaming) return;
-      setPendingApprovals((prev) => prev.filter((item) => item.toolCallId !== approval.toolCallId));
 
+      const previousPending = pendingApprovalsRef.current;
+      const { remaining, ready } = stageApprovalDecision(
+        stagedDecisionsRef.current,
+        previousPending,
+        approval,
+        approved,
+        denialReason,
+      );
+      setPendingApprovals(remaining);
+      if (!ready) return;
+
+      const gen = selectionGenRef.current;
       const assistantMsgId = nextId('assistant');
       setMessages((prev) => [...prev, { id: assistantMsgId, role: 'assistant', content: '' }]);
 
-      await runStream(
+      const ok = await runStream(
         threadId,
         assistantMsgId,
-        {
-          resume: {
-            runId: approval.runId,
-            toolCallId: approval.toolCallId,
-            approved,
-            denialReason,
-          },
-          requestMetadata,
-        },
+        { resume: buildResumePayload(approval.runId, ready), requestMetadata },
         keys.chat.errors.approval_failed,
       );
+      if (!ok && selectionGenRef.current === gen && activeThreadRef.current === threadId) {
+        const restored = await reloadPendingApprovals(getThread, threadId, previousPending);
+        if (selectionGenRef.current === gen && activeThreadRef.current === threadId) {
+          setPendingApprovals(restored);
+        }
+      }
     },
     [runStream, streaming],
   );
@@ -234,6 +254,8 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
   }, [csrfToken]);
 
   const startNewThread = useCallback(() => {
+    selectionGenRef.current += 1;
+    stagedDecisionsRef.current = {};
     abortRef.current?.abort();
     setStreaming(false);
     setMessages([]);
