@@ -166,6 +166,34 @@ describe('ChatDrawerHost', () => {
     });
     expect(host?.querySelector('[data-testid="chat-drawer"]')).toBeNull();
     expect(host?.querySelector('[data-testid="chat-drawer-trigger"]')).not.toBeNull();
+
+    // Re-open as user-b in tenant-a, then switch active tenant to tenant-b
+    await act(async () => {
+      emitSuccess({
+        url: '/news/',
+        props: {
+          auth: { user: { id: 'user-b' } },
+          tenant: { active: { id: 'tenant-a' } },
+          chat: { enabled: true, drawer_enabled: true },
+        },
+      });
+    });
+    await act(async () => {
+      host?.querySelector<HTMLButtonElement>('[data-testid="chat-drawer-trigger"]')?.click();
+    });
+    expect(host?.querySelector('[data-testid="chat-drawer"]')).not.toBeNull();
+
+    await act(async () => {
+      emitSuccess({
+        url: '/news/',
+        props: {
+          auth: { user: { id: 'user-b' } },
+          tenant: { active: { id: 'tenant-b' } },
+          chat: { enabled: true, drawer_enabled: true },
+        },
+      });
+    });
+    expect(host?.querySelector('[data-testid="chat-drawer"]')).toBeNull();
   });
 
   it('opens on click and Ctrl+Shift+K, persists across navigation, and sends current_path', async () => {

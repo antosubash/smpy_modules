@@ -41,8 +41,17 @@ function extractPrincipalKey(props: Record<string, unknown>, enabled: boolean): 
   const auth = props.auth as { user?: { id?: unknown; email?: unknown } } | undefined;
   const user = auth?.user;
   const userId = String(user?.id ?? user?.email ?? 'auth');
-  const tenant = props.tenant as { id?: unknown; slug?: unknown } | undefined;
-  const tenantId = String(tenant?.id ?? tenant?.slug ?? props.tenant_id ?? 'default');
+  const tenant = props.tenant as
+    | { id?: unknown; slug?: unknown; active?: { id?: unknown; slug?: unknown } }
+    | undefined;
+  const tenantId = String(
+    tenant?.active?.id ??
+      tenant?.active?.slug ??
+      tenant?.id ??
+      tenant?.slug ??
+      props.tenant_id ??
+      'default',
+  );
   return `${userId}:${tenantId}`;
 }
 
