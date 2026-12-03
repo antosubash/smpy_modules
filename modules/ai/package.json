@@ -1,6 +1,6 @@
 {
   "name": "@simple-module-py/ai",
-  "version": "0.0.17",
+  "version": "0.0.19",
   "private": true,
   "main": "./sm_ai/index.ts",
   "exports": {

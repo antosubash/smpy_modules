@@ -1,6 +1,6 @@
 [project]
 name = "simple_module_events"
-version = "0.0.17"
+version = "0.0.19"
 description = "Calendars and events for SimpleModule hosts: timezone-aware and recurring events, shareable calendars, public pages and ICS feeds"
 requires-python = ">=3.12"
 readme = "README.md"

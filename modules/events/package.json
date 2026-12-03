@@ -1,6 +1,6 @@
 {
   "name": "@simple-module-py/events",
-  "version": "0.0.17",
+  "version": "0.0.19",
   "private": true,
   "exports": {
     ".": "./sm_events/index.ts"
