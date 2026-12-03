@@ -8,6 +8,11 @@ import { FilterChips } from '../ui/components/FilterChips';
 import { PropertySettings } from '../ui/components/PropertySettings';
 import { ReportExport } from '../ui/components/ReportExport';
 import { ReportFilters } from '../ui/components/ReportFilters';
+import {
+  ReportSummaryButton,
+  ReportSummaryPanel,
+  useReportSummary,
+} from '../ui/components/ReportSummary';
 import { ReportView } from '../ui/components/ReportView';
 import { deleteProperty, saveProperty } from '../ui/utils/api';
 import { keys, useT } from '../ui/utils/i18n';
@@ -16,6 +21,7 @@ import { useAnalytics } from '../ui/utils/useAnalytics';
 export default function Dashboard({ can_manage = false }: { can_manage?: boolean }) {
   const { t } = useT();
   const data = useAnalytics();
+  const summary = useReportSummary(data.selected, data.filters);
   const property = data.properties.find((item) => item.id === data.selected);
   const settings = (
     <PropertySettings
@@ -122,6 +128,11 @@ export default function Dashboard({ can_manage = false }: { can_manage?: boolean
                     report={data.report}
                     busy={data.loading || Boolean(data.error)}
                   />
+                  <ReportSummaryButton
+                    loading={summary.loading}
+                    disabled={!data.report || data.loading || Boolean(data.error)}
+                    onGenerate={summary.generate}
+                  />
                   {settings}
                 </>
               )}
@@ -154,6 +165,7 @@ export default function Dashboard({ can_manage = false }: { can_manage?: boolean
               {t(keys.analytics.loading)}
             </p>
           )}
+          {property && <ReportSummaryPanel state={summary} />}
           {data.report && (
             <ReportView report={data.report} filters={data.filters} onFilter={data.setFilters} />
           )}

@@ -624,7 +624,10 @@
       "integer_invalid": "Geben Sie eine ganze Zahl ein."
     },
     "image": "Bild",
-    "group": "Gruppe"
+    "group": "Gruppe",
+    "steps": {
+      "caption": "Bildbeschreibung"
+    }
   },
   "meters": {
     "storage_bytes": "Bildspeicher"

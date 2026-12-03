@@ -12,6 +12,10 @@ const STATUS = {
   rejected: keys.images.review.status.rejected,
 } satisfies Record<string, string>;
 
+const STEP_LABELS = {
+  caption: keys.images.review.steps.caption,
+} satisfies Record<string, string>;
+
 type Props = {
   item: ReviewItem;
   editing: boolean;
@@ -38,6 +42,10 @@ export function ReviewPanel({
   const { t } = useT();
   const output = item.result_data ?? (item.result_text ? { text: item.result_text } : null);
   const status = STATUS[item.review_status as keyof typeof STATUS];
+  const label =
+    item.step && Object.hasOwn(STEP_LABELS, item.step)
+      ? t(STEP_LABELS[item.step as keyof typeof STEP_LABELS])
+      : item.prompt_name;
   return (
     <section className="space-y-4" data-testid="images-review-panel" data-result-id={item.id}>
       <header className="flex flex-wrap items-center gap-3">
@@ -47,8 +55,7 @@ export function ReviewPanel({
         <div className="min-w-0">
           <p className="font-medium">{item.filename ?? item.group_key}</p>
           <p className="text-sm text-muted-foreground">
-            {item.prompt_name} ·{' '}
-            {t(item.image_id ? keys.images.review.image : keys.images.review.group)}
+            {label} · {t(item.image_id ? keys.images.review.image : keys.images.review.group)}
           </p>
         </div>
         {status && (
@@ -66,8 +73,8 @@ export function ReviewPanel({
         <h3 className="text-sm font-medium">{t(keys.images.review.model_output)}</h3>
         <ResultView
           kind="prompt_result"
-          id={item.prompt_id}
-          label={item.prompt_name}
+          id={item.prompt_id ?? item.step ?? ''}
+          label={label}
           output={output}
           run={null}
           image={null}
@@ -78,8 +85,8 @@ export function ReviewPanel({
           <h3 className="text-sm font-medium">{t(keys.images.review.reviewed_value)}</h3>
           <ResultView
             kind="prompt_result"
-            id={item.prompt_id}
-            label={item.prompt_name}
+            id={item.prompt_id ?? item.step ?? ''}
+            label={label}
             output={item.reviewed_data}
             run={null}
             image={null}

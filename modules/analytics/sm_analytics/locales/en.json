@@ -115,6 +115,15 @@
     "export_help": "Download the current report: totals, daily traffic and up to 50 rows per breakdown. Dates and filters are included.",
     "export_failed": "CSV export failed. Try again."
   },
+  "summary": {
+    "button": "Summarise",
+    "loading": "Summarising…",
+    "title": "Report summary",
+    "compared_to": "{start} – {end} compared with {prev_start} – {prev_end}",
+    "period_only": "{start} – {end}",
+    "regenerate": "Regenerate",
+    "dismiss": "Dismiss summary"
+  },
   "pageview": "Pageview",
   "recent_empty": "No activity in the last five minutes.",
   "session_expired": "Your session has expired. Redirecting to sign in…",
