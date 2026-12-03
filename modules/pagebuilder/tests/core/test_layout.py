@@ -12,7 +12,10 @@ from pagebuilder.module import PagebuilderModule
 def test_root_contains_only_discovery_paths():
     root = Path(pagebuilder.__file__).parent
     assert {p.name for p in root.glob('*.py')} == {
-        '__init__.py', 'module.py', 'task_config.py', 'tasks.py',
+        '__init__.py',
+        'module.py',
+        'task_config.py',
+        'tasks.py',
     }
     for area in ('core', 'content', 'media', 'scheduling', 'web'):
         tree = ast.parse((root / area / '__init__.py').read_text())

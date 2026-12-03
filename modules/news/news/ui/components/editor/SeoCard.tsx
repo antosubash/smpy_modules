@@ -11,6 +11,7 @@ import { getArticleDetail, updateArticle } from '../../utils/api';
 import { keys, useT } from '../../utils/i18n';
 
 import { MediaPickerButton } from '../media/MediaPicker';
+import { NewsSeoAiAssistSlot } from './seoAiSlot';
 
 const DESC_ID = 'article-meta-description';
 const IMAGE_ID = 'article-og-image';
@@ -94,7 +95,31 @@ export function SeoCard({
       </div>
 
       <div className="grid gap-2">
-        <Label htmlFor={DESC_ID}>{t(copy.summary_label)}</Label>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Label htmlFor={DESC_ID}>{t(copy.summary_label)}</Label>
+          <div className="flex items-center gap-1">
+            <NewsSeoAiAssistSlot
+              articleId={articleId}
+              field="meta_description"
+              label={t(copy.suggest_description_btn)}
+              disabled={busy}
+              onApply={(value) => {
+                setDescription(value);
+                setSaved(false);
+              }}
+            />
+            <NewsSeoAiAssistSlot
+              articleId={articleId}
+              field="excerpt"
+              label={t(copy.suggest_excerpt_btn)}
+              disabled={busy}
+              onApply={(value) => {
+                setDescription(value);
+                setSaved(false);
+              }}
+            />
+          </div>
+        </div>
         <Textarea
           id={DESC_ID}
           rows={3}

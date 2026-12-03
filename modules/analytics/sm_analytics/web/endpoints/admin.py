@@ -1,6 +1,7 @@
 """Tenant-scoped property management and reporting."""
 
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from simple_module_db import get_db, mark_written
@@ -14,8 +15,9 @@ from sm_analytics.core import constants
 from sm_analytics.core.tenancy import bind_admin
 from sm_analytics.models import AnalyticsEvent, AnalyticsProperty, AnalyticsSession
 from sm_analytics.reporting.reports import report
+from sm_analytics.reporting.summary import ai_request_dependency, summarise_report
 from sm_analytics.web.deps import property_for, services, tenant_id
-from sm_analytics.web.schemas import PropertyIn
+from sm_analytics.web.schemas import PropertyIn, ReportSummaryIn
 
 _VIEW = Depends(RequiresPermission(constants.PERM_VIEW))
 _MANAGE = Depends(RequiresPermission(constants.PERM_MANAGE))
@@ -84,6 +86,16 @@ async def status(request: Request) -> dict:
     return {"geo": state.geo.status()}
 
 
+def _resolve_report_dates(start: date | None, end: date | None) -> tuple[date, date]:
+    end = end or datetime.now(UTC).date()
+    start = start or end - timedelta(days=min(6, (end - date.min).days))
+    if end < start:
+        raise HTTPException(422, "Report end date must be on or after start date")
+    if (end - start).days > 365 or end >= date.max:
+        raise HTTPException(422, "Report dates must span at most 366 days")
+    return start, end
+
+
 @router.get("/properties/{property_id}/report", dependencies=[_VIEW])
 async def read_report(
     property_id: str,
@@ -98,12 +110,7 @@ async def read_report(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     prop = await property_for(db, property_id)
-    end = end or datetime.now(UTC).date()
-    start = start or end - timedelta(days=min(6, (end - date.min).days))
-    if end < start:
-        raise HTTPException(422, "Report end date must be on or after start date")
-    if (end - start).days > 365 or end >= date.max:
-        raise HTTPException(422, "Report dates must span at most 366 days")
+    start, end = _resolve_report_dates(start, end)
     response.headers["Cache-Control"] = "private, no-store"
     return await report(
         db,
@@ -112,4 +119,34 @@ async def read_report(
         start=start,
         end=end,
         filters={"path": path, "event": event, "country": country, "region": region, "city": city},
+    )
+
+
+@router.post("/properties/{property_id}/report/summary", dependencies=[_VIEW, _CSRF])
+async def summarise_property_report(
+    property_id: str,
+    response: Response,
+    data: ReportSummaryIn | None = None,
+    db: AsyncSession = Depends(get_db),
+    charge: Any = ai_request_dependency(),
+) -> dict[str, Any]:
+    body = data or ReportSummaryIn()
+    prop = await property_for(db, property_id)
+    start, end = _resolve_report_dates(body.start, body.end)
+    response.headers["Cache-Control"] = "private, no-store"
+    return await summarise_report(
+        db,
+        tenant_id(),
+        prop,
+        start=start,
+        end=end,
+        filters={
+            "path": body.path,
+            "event": body.event,
+            "country": body.country,
+            "region": body.region,
+            "city": body.city,
+        },
+        locale=body.locale,
+        request_charge=charge,
     )

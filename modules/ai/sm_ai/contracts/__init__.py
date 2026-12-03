@@ -45,7 +45,7 @@ from sm_ai.contracts.errors import (
 )
 from sm_ai.contracts.status import AiStatus, status
 from sm_ai.core.constants import METER_REQUESTS, SLOT_CHAT, ModelTier
-from sm_ai.metering.requests import RequiresAiRequest, consume_requests
+from sm_ai.metering.requests import RequiresAiRequest, consume_requests, resolve_billing_subject
 from sm_ai.streaming.tanstack import TanStackEventEncoder
 from sm_ai.threads.protocol import (
     MessageRecord,
@@ -168,6 +168,7 @@ __all__ = [
     "list_permitted_agents",
     "purge_expired_threads",
     "register_agent",
+    "resolve_billing_subject",
     "resolve_embedder",
     "resolve_model",
     "run_agent",

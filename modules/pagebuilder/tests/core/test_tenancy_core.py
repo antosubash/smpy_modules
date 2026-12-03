@@ -27,6 +27,7 @@ _TABLES = {
     "pagebuilder_page_revisions",
     "pagebuilder_page_redirects",
     "pagebuilder_media",
+    "pagebuilder_media_alt_jobs",
     "pagebuilder_layout",
     "pagebuilder_layout_revisions",
     "pagebuilder_snapshots",

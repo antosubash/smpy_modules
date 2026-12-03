@@ -8,6 +8,7 @@ import { useMemo, useState } from 'react';
 
 import { campaignsUrl } from '../ui/components/campaigns/urls';
 import { AudiencePicker } from '../ui/components/editor/AudiencePicker';
+import { DraftFromArticlesSlot } from '../ui/components/editor/aiRegistry';
 import { CampaignMeta } from '../ui/components/editor/CampaignMeta';
 import { type EditorTab, EditorTabs, editPaneClass } from '../ui/components/editor/EditorTabs';
 import { EditorActionsContext } from '../ui/components/editor/editorActions';
@@ -133,6 +134,20 @@ export default function CampaignEditor() {
         </div>
         {campaign && (
           <>
+            {!readOnly && (
+              <DraftFromArticlesSlot
+                newsAvailable={news}
+                disabled={readOnly}
+                existingBlocks={previewBody}
+                onApply={({ blocks, subject, preheader }) => {
+                  const meta = {
+                    ...(subject !== undefined ? { subject } : {}),
+                    ...(preheader !== undefined ? { preheader } : {}),
+                  };
+                  editor.applyDraft(blocks, meta);
+                }}
+              />
+            )}
             <EditorTabs
               tab={tab}
               onTab={setTab}
@@ -195,6 +210,8 @@ export default function CampaignEditor() {
             key={editor.reloadKey}
             campaign={campaign}
             readOnly={readOnly}
+            body={previewBody}
+            metaSync={editor.metaSync}
             onChange={editor.saveMeta}
             onInvalid={editor.markMetaInvalid}
           />
@@ -218,7 +235,7 @@ export default function CampaignEditor() {
           <div className={editPaneClass(tab === 'edit')} inert={tab !== 'edit'}>
             <EditorActionsContext.Provider value={actions}>
               <Puck
-                key={editor.reloadKey}
+                key={editor.canvasKey}
                 config={config}
                 data={editor.data}
                 permissions={readOnly ? READ_ONLY : undefined}

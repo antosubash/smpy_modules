@@ -23,6 +23,7 @@ from sm_images.models import Prompt, PromptResult
 from sm_images.models.enums import PromptScope
 from sm_images.pipeline import registry
 from sm_images.pipeline.builtin_steps import register_builtins
+from sm_images.pipeline.steps.caption import CaptionStep
 from sm_images.pipeline.steps.classify import ClassifyStep
 from sqlalchemy import select
 
@@ -96,10 +97,11 @@ def ai(monkeypatch) -> FakeAi:
 
 
 def use_ai_steps(*steps: Any) -> None:
-    """Built-ins plus ``classify`` (what a host with the ``[ai]`` extra has)."""
+    """Built-ins plus ``classify`` and ``caption`` (what a host with ``[ai]`` has)."""
     registry.reset_registry()
     register_builtins()
     registry.register_builtin(ClassifyStep())
+    registry.register_builtin(CaptionStep())
     for step in steps:
         registry.register_step(step)
     registry.freeze()

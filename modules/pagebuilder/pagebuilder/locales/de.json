@@ -30,6 +30,9 @@
     "save": "Speichern",
     "saved_toast": "Gespeichert",
     "saving": "Wird gespeichert …",
+    "suggest_alt": "Vorschlagen",
+    "suggest_alt_description": "Prüfen oder bearbeiten Sie den vorgeschlagenen Alternativtext. Nichts wird gespeichert, bis Sie auf Speichern klicken.",
+    "suggest_alt_title": "Alternativtext vorschlagen",
     "title": "Medium",
     "unsaved": "Nicht gespeicherte Änderungen"
   },
@@ -1084,6 +1087,24 @@
     "uploaded_one": "{count} Datei hochgeladen.",
     "uploaded_other": "{count} Dateien hochgeladen."
   },
+  "media_ai": {
+    "apply_selected": "Ausgewählte speichern ({count})",
+    "applying": "Wird gespeichert …",
+    "bulk_button": "Fehlende Alternativtexte vorschlagen",
+    "bulk_description": "Erzeugt Alternativtext-Vorschläge für Bilder ohne Alternativtext. Sie können jeden Vorschlag vor dem Speichern prüfen und bearbeiten.",
+    "bulk_title": "Fehlende Alternativtexte vorschlagen",
+    "cancel": "Abbrechen",
+    "close": "Schließen",
+    "empty": "Alle passenden Bilder haben bereits einen Alternativtext.",
+    "language": "Inhaltssprache",
+    "language_auto": "Automatisch (Seitensprache)",
+    "progress": "Verarbeite {processed} von {total} …",
+    "retry": "Erneut versuchen",
+    "saved_toast_one": "Alternativtext für {count} Bild gespeichert.",
+    "saved_toast_other": "Alternativtext für {count} Bilder gespeichert.",
+    "save_failed": "Ein oder mehrere Alternativtexte konnten nicht gespeichert werden.",
+    "start": "Vorschläge erzeugen"
+  },
   "media_filters": {
     "max_kb": "Max. KB",
     "min_kb": "Min. KB",
@@ -1283,6 +1304,10 @@
     "social_image_help_before": "1200×630. Fügen Sie eine URL aus der",
     "social_image_help_link": "Mediathek",
     "social_image_placeholder": "https://… oder /media/pagebuilder/…",
+    "suggest": "Vorschlagen",
+    "suggest_description": "Prüfen oder bearbeiten Sie den Vorschlag, bevor Sie ihn in den Entwurf übernehmen. Es wird erst gespeichert, wenn Sie die Seite speichern.",
+    "suggest_meta_description_heading": "Vorgeschlagene Meta-Beschreibung",
+    "suggest_meta_title_heading": "Vorgeschlagener Meta-Titel",
     "untitled_page": "Seite ohne Titel",
     "untitled_slug": "ohne-titel"
   },

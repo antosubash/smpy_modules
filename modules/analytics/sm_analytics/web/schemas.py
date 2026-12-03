@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+from datetime import date
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -132,3 +133,15 @@ class CollectIn(BaseModel):
         if set(self.utm) - UTM_PARAMETERS or any(len(v) > 200 for v in self.utm.values()):
             raise ValueError("Invalid campaign parameters")
         return self
+
+
+class ReportSummaryIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    start: date | None = None
+    end: date | None = None
+    path: str | None = Field(default=None, max_length=500)
+    event: str | None = Field(default=None, max_length=50)
+    country: str | None = Field(default=None, max_length=2)
+    region: str | None = Field(default=None, max_length=20)
+    city: str | None = Field(default=None, max_length=20)
+    locale: str | None = Field(default=None, max_length=16)

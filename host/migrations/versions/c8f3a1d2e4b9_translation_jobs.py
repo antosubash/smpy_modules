@@ -1,7 +1,7 @@
 """pagebuilder and news translation jobs
 
 Revision ID: c8f3a1d2e4b9
-Revises: 9c4e7a2b1d80
+Revises: edc2dbea8da6
 Create Date: 2026-12-03 03:26:00.000000
 """
 
@@ -12,7 +12,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "c8f3a1d2e4b9"
-down_revision: str | None = "9c4e7a2b1d80"
+down_revision: str | None = "edc2dbea8da6"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

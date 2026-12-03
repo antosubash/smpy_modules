@@ -52,7 +52,8 @@ export async function errorFrom(response: Response): Promise<HttpError> {
   if (!body) return new HttpError(fallback, response.status);
 
   try {
-    const { detail, code } = JSON.parse(body) as { detail?: unknown; code?: unknown };
+    const parsed = JSON.parse(body) as { detail?: unknown; code?: unknown };
+    const { detail, code } = parsed;
     if (response.status === 409 && code === 'article_conflict') {
       return new HttpError(translate(keys.news.errors.article_conflict), response.status, code);
     }
@@ -60,9 +61,14 @@ export async function errorFrom(response: Response): Promise<HttpError> {
       return new HttpError(translate(keys.news.errors.csrf_failed), response.status);
     }
     if (typeof detail === 'string' && detail.trim()) {
-      // The code travels with the message: a caller tells a vanished article
-      // (`article_not_found`) from any other 404 by it, never by the wording.
-      return new HttpError(detail, response.status, typeof code === 'string' ? code : undefined);
+      // The code and parsed JSON body travel with the message so callers
+      // can inspect structured error payloads (e.g., 402 quota envelopes).
+      return new HttpError(
+        detail,
+        response.status,
+        typeof code === 'string' ? code : undefined,
+        parsed,
+      );
     }
     const validation = fromValidationErrors(detail);
     if (validation) return new HttpError(validation, response.status);
@@ -151,7 +157,12 @@ export async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
   return (await response.json()) as T;
 }
 
-export async function write<T>(path: string, method: string, body?: unknown): Promise<T | null> {
+export async function write<T>(
+  path: string,
+  method: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T | null> {
   const response = await fetch(`${BASE}${path}`, {
     method,
     credentials: 'same-origin',
@@ -161,6 +172,7 @@ export async function write<T>(path: string, method: string, body?: unknown): Pr
       ...csrfHeaders(method),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
   });
   if (!response.ok) throw await errorFrom(response);
   return response.status === 204 ? null : ((await response.json()) as T);

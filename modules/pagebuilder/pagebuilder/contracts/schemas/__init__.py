@@ -16,6 +16,9 @@ from pagebuilder.contracts.schemas._layout import (
     LayoutUpdate,
 )
 from pagebuilder.contracts.schemas._media import (
+    BulkAltTextItem,
+    BulkAltTextJobRead,
+    BulkSuggestAltTextRequest,
     ExternalMediaUsage,
     MediaAssetDetail,
     MediaAssetListResponse,
@@ -23,6 +26,8 @@ from pagebuilder.contracts.schemas._media import (
     MediaAssetUpdate,
     MediaAssetVariant,
     MediaUsage,
+    SuggestAltTextRequest,
+    SuggestAltTextResponse,
 )
 from pagebuilder.contracts.schemas._pages import (
     LocalesResponse,
@@ -63,6 +68,9 @@ from pagebuilder.contracts.schemas._snapshots import (
 
 __all__ = [
     "BlockChange",
+    "BulkAltTextItem",
+    "BulkAltTextJobRead",
+    "BulkSuggestAltTextRequest",
     "ExternalMediaUsage",
     "ImportApplyResponse",
     "ImportDecisionRequest",
@@ -105,4 +113,6 @@ __all__ = [
     "SnapshotListResponse",
     "SnapshotRead",
     "StatusFilter",
+    "SuggestAltTextRequest",
+    "SuggestAltTextResponse",
 ]

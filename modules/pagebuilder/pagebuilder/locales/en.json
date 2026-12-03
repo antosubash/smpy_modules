@@ -30,6 +30,9 @@
     "save": "Save",
     "saved_toast": "Saved",
     "saving": "Saving…",
+    "suggest_alt": "Suggest",
+    "suggest_alt_description": "Review or edit the suggested alt text. Nothing is saved until you click Save.",
+    "suggest_alt_title": "Suggest alt text",
     "title": "Asset",
     "unsaved": "Unsaved changes"
   },
@@ -1084,6 +1087,24 @@
     "uploaded_one": "Uploaded {count} file.",
     "uploaded_other": "Uploaded {count} files."
   },
+  "media_ai": {
+    "apply_selected": "Save selected ({count})",
+    "applying": "Saving…",
+    "bulk_button": "Suggest missing alt text",
+    "bulk_description": "Generate alt-text suggestions for images that currently have empty alt text. You can review and edit every suggestion before saving.",
+    "bulk_title": "Suggest missing alt text",
+    "cancel": "Cancel",
+    "close": "Close",
+    "empty": "All matching images already have alt text.",
+    "language": "Content language",
+    "language_auto": "Auto (page language)",
+    "progress": "Processing {processed} of {total}…",
+    "retry": "Retry",
+    "saved_toast_one": "Saved alt text for {count} image.",
+    "saved_toast_other": "Saved alt text for {count} images.",
+    "save_failed": "Failed to save one or more alt-text updates.",
+    "start": "Generate suggestions"
+  },
   "media_filters": {
     "max_kb": "Max KB",
     "min_kb": "Min KB",
@@ -1283,6 +1304,10 @@
     "social_image_help_before": "1200×630. Paste a URL from the",
     "social_image_help_link": "media library",
     "social_image_placeholder": "https://… or /media/pagebuilder/…",
+    "suggest": "Suggest",
+    "suggest_description": "Review or edit the suggestion before applying it to the draft. Nothing is saved until you save the page.",
+    "suggest_meta_description_heading": "Suggested meta description",
+    "suggest_meta_title_heading": "Suggested meta title",
     "untitled_page": "Untitled page",
     "untitled_slug": "untitled"
   },

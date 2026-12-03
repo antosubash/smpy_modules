@@ -121,9 +121,9 @@ def test_builtins_are_registered_by_default(monkeypatch):
     quality = ["quality"] if importlib.util.find_spec("cv2") else []  # the [quality] extra
     from sm_images.pipeline.ai import ai_available
 
-    classify = ["classify"] if ai_available() else []  # the [ai] extra
+    ai_steps = ["caption", "classify"] if ai_available() else []  # the [ai] extra
     anonymize = ["anonymize"] if importlib.util.find_spec("onnxruntime") else []
-    expected = ["exif", "renditions", *quality, *classify, *anonymize]
+    expected = ["exif", "renditions", *quality, *ai_steps, *anonymize]
     assert sorted(reg.all_steps()) == sorted(expected)
 
 

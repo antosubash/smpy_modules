@@ -1,4 +1,8 @@
-"""Optional Celery tasks for ``simple_module_pagebuilder`` (autodiscovered)."""
+"""Optional Celery tasks for ``simple_module_pagebuilder`` (autodiscovered by ``background_tasks``).
+
+Imported only by processes that build the Celery app. Routing and queue names
+live in :mod:`pagebuilder.task_config`.
+"""
 
 from __future__ import annotations
 
@@ -11,7 +15,7 @@ from typing import Any
 from celery import shared_task
 from celery.signals import worker_process_init
 
-from pagebuilder.task_config import TRANSLATE_DRAFT
+from pagebuilder.task_config import BULK_SUGGEST_ALT_TEXT, TRANSLATE_DRAFT
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +24,7 @@ _engine: tuple[int, tuple[Any, ...], Any] | None = None
 
 
 def _worker_session_factory() -> Any:
-    """Per-process async session factory on ``NullPool`` with pagebuilder's tenancy guard."""
+    """Per-process async session factory on ``NullPool`` with pagebuilder's tenant guard."""
     global _engine
     from background_tasks.core import sync_db
     from simple_module_db import init_db
@@ -58,6 +62,75 @@ def _forget() -> None:
     if _engine is not None:
         _engine[2].engine.sync_engine.dispose(close=_engine[0] == os.getpid())
     _engine = None
+
+
+def _worker_settings() -> Any:
+    from background_tasks import settings_for
+
+    from pagebuilder.core.settings import PagebuilderSettings
+
+    try:
+        return settings_for(PagebuilderSettings, "pagebuilder")
+    except Exception as exc:
+        logger.warning(
+            "pagebuilder: stored settings unreadable (%s); using defaults", type(exc).__name__
+        )
+        return PagebuilderSettings()
+
+
+def _report_progress(processed: int, total: int) -> None:
+    try:
+        from background_tasks.worker.task_heartbeat import heartbeat
+
+        heartbeat(progress=(processed, total), phase="suggesting")
+    except Exception:  # pragma: no cover - defensive when heartbeat unavailable
+        logger.debug("pagebuilder: heartbeat skipped", exc_info=True)
+
+
+@shared_task(name=BULK_SUGGEST_ALT_TEXT)
+def bulk_suggest_alt_text(
+    tenant_id: str,
+    locale: str,
+    run_id: str,
+    *,
+    billing_subject: str | None = None,
+    folder: str | None = None,
+    unfiled_only: bool = False,
+    limit: int = 50,
+) -> dict[str, Any]:
+    """Generate alt-text suggestions for one tenant's images without mutating them."""
+    from pagebuilder.media.ai_bulk import run_bulk_suggest_alt_text_async
+    from pagebuilder.media.media_files import resolve_media_root
+
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError(
+            "pagebuilder.bulk_suggest_alt_text starts its own event loop "
+            "and cannot run on a running one"
+        )
+
+    factory = _worker_session_factory()
+    settings = _worker_settings()
+    media_root = resolve_media_root(settings.media_root)
+
+    return asyncio.run(
+        run_bulk_suggest_alt_text_async(
+            factory,
+            tenant_id=tenant_id,
+            billing_subject=billing_subject,
+            locale=locale,
+            run_id=run_id,
+            media_root=media_root,
+            media_url_prefix=settings.media_url_prefix,
+            folder=folder,
+            unfiled_only=unfiled_only,
+            limit=limit,
+            on_progress=_report_progress,
+        )
+    )
 
 
 @shared_task(name=TRANSLATE_DRAFT)

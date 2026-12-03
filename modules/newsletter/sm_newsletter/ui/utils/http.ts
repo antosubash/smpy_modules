@@ -11,15 +11,17 @@ export const BASE = '/api/newsletter';
 /** The catalogue key for a failure no code names (and for a CSRF refusal). */
 const CSRF_CODE = 'csrf_failed';
 
-/** A failed response: its status (409 stale vs. 404 gone) and the server's code. */
+/** A failed response: its status (409 stale vs. 404 gone), server code and parsed JSON body. */
 export class HttpError extends Error {
   readonly status: number;
   readonly code: string | null;
-  constructor(message: string, status: number, code: string | null = null) {
+  readonly body?: unknown;
+  constructor(message: string, status: number, code: string | null = null, body?: unknown) {
     super(message);
     this.name = 'HttpError';
     this.status = status;
     this.code = code;
+    this.body = body;
   }
 }
 
@@ -38,15 +40,17 @@ export async function errorFrom(response: Response): Promise<HttpError> {
   const body = await response.text().catch(() => '');
   let code: string | null = null;
   let message = `${response.status} ${response.statusText}`.trim();
+  let parsedBody: unknown;
   try {
     const parsed = JSON.parse(body) as { detail?: unknown; code?: unknown };
+    parsedBody = parsed;
     if (isCsrfRefusal(response.status, parsed.detail)) code = CSRF_CODE;
     else if (typeof parsed.code === 'string' && parsed.code) code = parsed.code;
     if (typeof parsed.detail === 'string' && parsed.detail.trim()) message = parsed.detail;
   } catch {
     // Not JSON — keep the status line.
   }
-  return new HttpError(message, response.status, code);
+  return new HttpError(message, response.status, code, parsedBody);
 }
 
 /** The `invalid_campaign` details (`<field>: <problem>`) that name what to fix.

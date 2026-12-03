@@ -186,7 +186,14 @@
     "index_label": "Allow search engines to index it",
     "index_help": "Off sends {directive} and drops the article from the sitemap. It stays readable to anyone with the link.",
     "save": "Save search settings",
-    "saved_toast": "Search settings saved"
+    "saved_toast": "Search settings saved",
+    "suggest": "Suggest",
+    "suggest_description_btn": "Suggest description",
+    "suggest_excerpt_btn": "Suggest excerpt",
+    "suggest_description": "Review or edit the suggestion before applying it to the draft. Nothing is saved until you save the article.",
+    "suggest_title_heading": "Suggested SEO headline",
+    "suggest_meta_description_heading": "Suggested meta description",
+    "suggest_excerpt_heading": "Suggested summary & excerpt"
   },
   "history": {
     "heading": "History",

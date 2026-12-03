@@ -50,11 +50,12 @@ MODEL_MAX = 100
 
 @dataclass(frozen=True)
 class PromptWrite:
-    prompt_id: uuid.UUID
+    prompt_id: uuid.UUID | None
     revision: int
     data: dict[str, Any] | None
     text: str | None
     model_name: str
+    step: str | None = None
 
 
 def encoded_size(value: Any) -> int:
@@ -124,10 +125,21 @@ def reset_review(row: PromptResult, max_bytes: int | None = None) -> None:
     row.reviewed_at = None
 
 
-async def _row(db: Any, prompt_id: uuid.UUID, image_id: uuid.UUID) -> PromptResult | None:
-    stmt = select(PromptResult).where(
-        PromptResult.prompt_id == prompt_id, PromptResult.image_id == image_id
-    )
+async def _row(
+    db: Any,
+    image_id: uuid.UUID,
+    *,
+    prompt_id: uuid.UUID | None = None,
+    step: str | None = None,
+) -> PromptResult | None:
+    if step is not None:
+        stmt = select(PromptResult).where(
+            PromptResult.step == step, PromptResult.image_id == image_id
+        )
+    else:
+        stmt = select(PromptResult).where(
+            PromptResult.prompt_id == prompt_id, PromptResult.image_id == image_id
+        )
     return (await db.execute(stmt)).scalar_one_or_none()
 
 
@@ -138,9 +150,9 @@ async def _prompt_exists(db: Any, prompt_id: uuid.UUID) -> bool:
 async def upsert_result(
     db: Any, image_id: uuid.UUID, write: PromptWrite, *, max_bytes: int | None = None
 ) -> PromptResult:
-    row = await _row(db, write.prompt_id, image_id)
+    row = await _row(db, image_id, prompt_id=write.prompt_id, step=write.step)
     if row is None:
-        row = PromptResult(prompt_id=write.prompt_id, image_id=image_id)
+        row = PromptResult(prompt_id=write.prompt_id, step=write.step, image_id=image_id)
         db.add(row)
     else:
         reset_review(row, max_bytes)
@@ -167,11 +179,17 @@ def apply_write(row: PromptResult, write: PromptWrite, max_bytes: int | None) ->
 
 
 async def _record_failure(
-    db: Any, image_id: uuid.UUID, prompt_id: uuid.UUID, code: str, message: str | None
+    db: Any,
+    image_id: uuid.UUID,
+    code: str,
+    message: str | None,
+    *,
+    prompt_id: uuid.UUID | None = None,
+    step: str | None = None,
 ) -> None:
-    row = await _row(db, prompt_id, image_id)
+    row = await _row(db, image_id, prompt_id=prompt_id, step=step)
     if row is None:
-        row = PromptResult(prompt_id=prompt_id, image_id=image_id)
+        row = PromptResult(prompt_id=prompt_id, step=step, image_id=image_id)
         db.add(row)
     row.status = StepStatus.FAILED
     row.error = (f"{code}: {message}" if message else code)[:ERROR_MAX]
@@ -179,9 +197,10 @@ async def _record_failure(
 
 
 async def record_prompt_run(db: Any, loaded: Any, outcome: Any, staging: Any) -> None:
-    """The completion's write for a ``prompt:*`` run (see the module docstring)."""
+    """The completion's write for a ``prompt:*`` or reviewable built-in AI step."""
     prompt_id = prompt_id_of(loaded.step)
-    if prompt_id is None or not await _prompt_exists(db, prompt_id):
+    step = None if prompt_id is not None else loaded.step
+    if prompt_id is not None and not await _prompt_exists(db, prompt_id):
         return
     write = getattr(staging, "prompt", None) if staging is not None else None
     if outcome.status == "completed" and isinstance(write, PromptWrite):
@@ -189,5 +208,10 @@ async def record_prompt_run(db: Any, loaded: Any, outcome: Any, staging: Any) ->
         await upsert_result(db, loaded.image_id, write, max_bytes=limit)
     elif outcome.status == "failed":
         await _record_failure(
-            db, loaded.image_id, prompt_id, outcome.code or "failed", outcome.message
+            db,
+            loaded.image_id,
+            outcome.code or "failed",
+            outcome.message,
+            prompt_id=prompt_id,
+            step=step,
         )

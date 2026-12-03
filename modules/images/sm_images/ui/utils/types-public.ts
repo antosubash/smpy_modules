@@ -8,6 +8,8 @@ export type PublicImage = {
   height: number | null;
   thumb_url: string;
   display_url: string;
+  /** Accepted or corrected caption from the `caption` pipeline step, if any. */
+  alt?: string | null;
 };
 
 export type PublicPage = {

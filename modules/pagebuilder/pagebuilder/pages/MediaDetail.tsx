@@ -8,6 +8,7 @@ import { AuthenticatedLayout } from '@simple-module-py/ui/layouts/AuthenticatedL
 import { useEffect } from 'react';
 
 import { ConfirmDialog } from '../ui/components/ConfirmDialog';
+import { MediaAltTextSuggestSlot } from '../ui/components/media/aiAltTextRegistry';
 import { MediaUsageList } from '../ui/components/media/MediaUsageList';
 import { useMediaDetail } from '../ui/hooks/useMediaDetail';
 import { keys, useT } from '../ui/utils/i18n';
@@ -29,8 +30,16 @@ const CREDIT_ID = 'media-credit';
  */
 export default function MediaDetail() {
   const { t } = useT();
-  const { asset_id } = usePage<{ props: { asset_id: number } }>().props as unknown as {
+  const {
+    asset_id,
+    locales = ['en'],
+    default_locale = 'en',
+  } = usePage<{
+    props: { asset_id: number; locales?: string[]; default_locale?: string };
+  }>().props as unknown as {
     asset_id: number;
+    locales?: string[];
+    default_locale?: string;
   };
 
   const { detail, draft, busy, dirty, error, load, patch, save, remove } = useMediaDetail(asset_id);
@@ -131,7 +140,17 @@ export default function MediaDetail() {
           </div>
 
           <div className="grid gap-2">
-            <Label htmlFor={ALT_ID}>{t(keys.pagebuilder.asset.alt_text)}</Label>
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor={ALT_ID}>{t(keys.pagebuilder.asset.alt_text)}</Label>
+              <MediaAltTextSuggestSlot
+                assetId={asset.id}
+                contentType={asset.content_type}
+                locales={locales}
+                defaultLocale={default_locale}
+                disabled={busy}
+                onApply={(alt_text) => patch({ alt_text })}
+              />
+            </div>
             <Input
               id={ALT_ID}
               value={draft.alt_text}

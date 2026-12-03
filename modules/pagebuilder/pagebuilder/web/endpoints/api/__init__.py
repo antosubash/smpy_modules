@@ -10,7 +10,9 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from pagebuilder.web.endpoints.api import (
+    ai_seo,
     layout,
+    media_ai,
     media_detail,
     pages,
     revisions,
@@ -21,12 +23,16 @@ from pagebuilder.web.endpoints.api import (
 )
 
 router = APIRouter()
+# Before pages so literal `/pages/suggest-seo` wins over `/pages/{page_id}`.
+router.include_router(ai_seo.router)
 router.include_router(pages.router)
 router.include_router(translation_jobs.router)
 router.include_router(workflow.router)
 router.include_router(revisions.router)
 router.include_router(layout.router)
 router.include_router(snapshots.router)
+# Before media_detail/uploads so literal `/uploads/suggest-alt-text/bulk` wins.
+router.include_router(media_ai.router)
 # Before uploads so its literal `/uploads/{id}/checked` wins the match.
 router.include_router(media_detail.router)
 router.include_router(uploads.router)
