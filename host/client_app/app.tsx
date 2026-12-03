@@ -1,6 +1,7 @@
 // First: registers every module's Puck blocks before the first render.
 import './blocks';
 import { createInertiaApp, router } from '@inertiajs/react';
+import { ChatDrawerHost } from '@simple-module-py/chat';
 import { configureI18n, updateI18n } from '@simple-module-py/i18n';
 import { initTheme } from '@simple-module-py/ui/lib/theme';
 import { createRoot } from 'react-dom/client';
@@ -40,7 +41,12 @@ createInertiaApp({
       import.meta.hot.dispose(stopAnalytics);
       import.meta.hot.dispose(stopTheme);
     }
-    createRoot(el).render(<App {...props} />);
+    createRoot(el).render(
+      <>
+        <App {...props} />
+        <ChatDrawerHost initialPage={props.initialPage} />
+      </>,
+    );
   },
   progress: {
     color: '#4B5563',

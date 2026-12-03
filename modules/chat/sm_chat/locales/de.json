@@ -1,0 +1,88 @@
+{
+  "menu": {
+    "assistant": "Assistent"
+  },
+  "permission_group": "Chat",
+  "page": {
+    "head_title": "Workspace-Assistent",
+    "title": "Workspace-Assistent",
+    "subtitle": "Stellen Sie Fragen oder erstellen Sie Entwürfe für Ihren Arbeitsbereich."
+  },
+  "drawer": {
+    "open": "Assistent öffnen",
+    "close": "Assistent schließen",
+    "open_full_page": "Vollbild öffnen",
+    "title": "Assistent",
+    "shortcut_hint": "{shortcut} zum Umschalten drücken"
+  },
+  "sidebar": {
+    "title": "Unterhaltungen",
+    "new_chat": "Neuer Chat",
+    "empty": "Noch keine Unterhaltungen.",
+    "delete": "Unterhaltung löschen",
+    "delete_confirm": "Diese Unterhaltung löschen?",
+    "untitled": "Unbenannte Unterhaltung",
+    "loading": "Unterhaltungen werden geladen…"
+  },
+  "composer": {
+    "placeholder": "Fragen Sie nach Ihrem Arbeitsbereich oder fordern Sie einen Entwurf an…",
+    "send": "Senden",
+    "stop": "Stopp",
+    "hint": "Eingabe zum Senden, Umschalt+Eingabe für eine neue Zeile."
+  },
+  "messages": {
+    "you": "Sie",
+    "assistant": "Assistent",
+    "thinking": "Denkt nach…",
+    "streaming": "Antwortet…",
+    "copy": "Nachricht kopieren",
+    "copied": "Kopiert",
+    "cancelled": "Antwort gestoppt."
+  },
+  "tools": {
+    "running": "Führt {tool} aus…",
+    "completed": "{tool} verwendet",
+    "failed": "{tool} fehlgeschlagen",
+    "show_details": "Details anzeigen",
+    "hide_details": "Details ausblenden"
+  },
+  "approval": {
+    "title": "Freigabe erforderlich",
+    "subtitle": "Prüfen Sie diesen Entwurf, bevor fortgefahren wird.",
+    "provider_label": "Modul",
+    "action_label": "Aktion",
+    "approve": "Genehmigen",
+    "deny": "Ablehnen",
+    "approving": "Wird genehmigt…",
+    "denying": "Wird abgelehnt…",
+    "approved": "Genehmigt",
+    "denied": "Abgelehnt",
+    "denial_reason_placeholder": "Optionaler Grund für die Ablehnung…"
+  },
+  "prompts": {
+    "title": "Vorschläge",
+    "empty": "Stellen Sie eine Frage zu Ihrem Arbeitsbereich, um zu beginnen."
+  },
+  "empty": {
+    "title": "Wie kann ich helfen?",
+    "description": "Stellen Sie Fragen zu Seiten, Artikeln, Medien, Analysen, Newslettern oder Veranstaltungen — oder lassen Sie einen Entwurf vorbereiten.",
+    "no_providers": "Für Ihre Kontoberechtigungen sind derzeit keine Arbeitsbereich-Werkzeuge verfügbar."
+  },
+  "errors": {
+    "not_configured_title": "KI ist nicht konfiguriert",
+    "not_configured_body": "Konfigurieren Sie einen KI-Anbieter in den KI-Einstellungen, um zu chatten.",
+    "open_ai_settings": "KI-Einstellungen öffnen",
+    "load_context_failed": "Assistent-Kontext konnte nicht geladen werden.",
+    "load_threads_failed": "Unterhaltungen konnten nicht geladen werden.",
+    "send_failed": "Nachricht konnte nicht gesendet werden. Bitte erneut versuchen.",
+    "cancel_failed": "Die laufende Antwort konnte nicht gestoppt werden.",
+    "approval_failed": "Ihre Entscheidung konnte nicht übermittelt werden.",
+    "delete_failed": "Unterhaltung konnte nicht gelöscht werden."
+  },
+  "settings": {
+    "drawer_enabled": "Schwebenden Assistent-Drawer aktivieren",
+    "system_prompt_extra": "Zusätzliche Hinweise für den Arbeitsbereich",
+    "max_requests": "Max. Anfragen pro Zug",
+    "max_tokens": "Max. Tokens pro Zug"
+  }
+}

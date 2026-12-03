@@ -52,6 +52,7 @@ PAGES_ALLOWLIST: frozenset[str] = frozenset(
         ("ai", "sm_ai"),
         ("analytics", "sm_analytics"),
         ("billing", "sm_billing"),
+        ("chat", "sm_chat"),
         ("events", "sm_events"),
         ("images", "sm_images"),
         ("news", "news"),
