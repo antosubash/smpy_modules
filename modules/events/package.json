@@ -26,6 +26,6 @@
   },
   "dependencies": {
     "@fullcalendar/react": "^7.1.5",
-    "temporal-polyfill": "^1.0.8"
+    "temporal-polyfill": "^1.0.9"
   }
 }
