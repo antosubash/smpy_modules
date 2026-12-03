@@ -31,6 +31,8 @@ pagebuilder = "pagebuilder.module:PagebuilderModule"
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "pytest-asyncio>=0.24", "simple_module_test>=0.0.36,<0.1"]
+# floor: 0.0.18 - first release exporting call() with tier= and @simple-module-py/ai (#387, #388)
+ai = ["simple_module_ai>=0.0.18,<0.1"]
 
 [build-system]
 requires = ["hatchling"]
@@ -75,3 +77,6 @@ asyncio_default_fixture_loop_scope = "function"
 # snapshot layer's tests use, and `tenant_fixture` the autouse default-tenant
 # binding. Registered as plugins in conftest.py after tests.support is importable.
 pythonpath = ["tests"]
+
+[tool.uv.sources]
+simple_module_ai = { workspace = true }

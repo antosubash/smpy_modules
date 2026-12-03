@@ -7,6 +7,7 @@ import type { ArticleRead } from '../../utils/api';
 import { keys, useT } from '../../utils/i18n';
 import { SLUG_PATTERN } from '../../utils/slugify';
 import type { CategoryRead } from '../../utils/taxonomyApi';
+import { NewsSeoAiAssistSlot } from './seoAiSlot';
 import { TagInput } from './TagInput';
 
 const TITLE_ID = 'article-title';
@@ -80,7 +81,16 @@ export function ArticleInspector({
   return (
     <div className="space-y-5">
       <div className="grid gap-2">
-        <Label htmlFor={TITLE_ID}>{t(copy.headline_label)}</Label>
+        <div className="flex items-center justify-between gap-2">
+          <Label htmlFor={TITLE_ID}>{t(copy.headline_label)}</Label>
+          <NewsSeoAiAssistSlot
+            articleId={article.id}
+            field="seo_title"
+            title={draft.title}
+            disabled={busy}
+            onApply={(value) => onChange({ title: value })}
+          />
+        </div>
         <Input
           id={TITLE_ID}
           value={draft.title}
