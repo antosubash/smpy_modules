@@ -134,6 +134,60 @@ export const deleteAssetIfUnused = (id: number, options?: { force?: boolean }) =
     method: 'DELETE',
   });
 
+export interface SuggestAltTextResponse {
+  alt_text: string;
+  locale: string;
+  model_name: string;
+}
+
+export interface BulkAltTextItem {
+  asset_id: number;
+  original_filename: string;
+  url: string;
+  suggested_alt_text: string | null;
+  model_name: string | null;
+  error: string | null;
+}
+
+export interface BulkAltTextJobRead {
+  job_id: string;
+  status: 'queued' | 'running' | 'succeeded' | 'failed';
+  locale: string;
+  total: number;
+  processed: number;
+  suggestions: BulkAltTextItem[];
+  error: string | null;
+}
+
+/** Suggest alt text for one media asset without saving it. */
+export const suggestMediaAltText = (
+  id: number,
+  body: { locale?: string } = {},
+  signal?: AbortSignal,
+) =>
+  request<SuggestAltTextResponse>(`/uploads/${id}/suggest-alt-text`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+    signal,
+  });
+
+/** Start a background bulk alt-text suggestion job for images missing alt text. */
+export const startBulkSuggestAltText = (
+  body: { locale?: string; folder?: string | null; limit?: number } = {},
+  signal?: AbortSignal,
+) =>
+  request<BulkAltTextJobRead>('/uploads/suggest-alt-text/bulk', {
+    method: 'POST',
+    body: JSON.stringify(body),
+    signal,
+  });
+
+/** Poll status and reviewable suggestions for a bulk alt-text job. */
+export const getBulkSuggestAltText = (jobId: string, signal?: AbortSignal) =>
+  request<BulkAltTextJobRead>(`/uploads/suggest-alt-text/bulk/${encodeURIComponent(jobId)}`, {
+    signal,
+  });
+
 export type {
   ExternalMediaUsage,
   MediaAssetDetail,

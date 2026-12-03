@@ -1,12 +1,19 @@
 /**
- * Registers pagebuilder's AI-assisted SEO controls when `simple_module_ai` is installed.
+ * Optional AI extensions contributed by `@simple-module-py/pagebuilder`.
  *
- * Deliberately NOT named `puck-blocks.ts`: the host globs every module's `puck-blocks.ts`
- * eagerly, whereas `sm_ai/puck-blocks.ts` globs `ai-extensions.ts`. A host without
- * `simple_module_ai` never builds this file, so `@simple-module-py/ai` stays truly optional.
+ * Loaded ONLY by `modules/ai/sm_ai/puck-blocks.ts` via its eager glob over
+ * sibling `ai-extensions.ts` files. A host without `@simple-module-py/ai`
+ * never imports or bundles this file.
  */
 
 import { SeoAiAssist } from './ui/components/editor/SeoAiAssist';
 import { registerSeoAiAssist } from './ui/components/editor/seoAiSlot';
+import { SingleAltTextSuggest } from './ui/components/media/aiAltTextControls';
+import { registerMediaAltTextControls } from './ui/components/media/aiAltTextRegistry';
+import { BulkAltTextSuggest } from './ui/components/media/aiBulkAltTextDialog';
 
 registerSeoAiAssist(SeoAiAssist);
+registerMediaAltTextControls({
+  Single: SingleAltTextSuggest,
+  Bulk: BulkAltTextSuggest,
+});

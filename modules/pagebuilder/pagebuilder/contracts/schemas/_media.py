@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -105,3 +105,48 @@ class MediaAssetDetail(BaseModel):
     used_in_total: int = 0
     external_usages: list[ExternalMediaUsage] = Field(default_factory=list)
     external_usages_total: int = 0
+
+
+class SuggestAltTextRequest(BaseModel):
+    """Request body for AI alt-text suggestion on one media asset."""
+
+    locale: str | None = Field(default=None, max_length=12)
+
+
+class SuggestAltTextResponse(BaseModel):
+    """AI-suggested alt text; returned for editor review without mutating the asset."""
+
+    alt_text: str
+    locale: str
+    model_name: str
+
+
+class BulkSuggestAltTextRequest(BaseModel):
+    """Request body for bulk AI alt-text suggestion over assets with empty alt text."""
+
+    locale: str | None = Field(default=None, max_length=12)
+    folder: str | None = Field(default=None, max_length=300)
+    limit: int = Field(default=50, ge=1, le=100)
+
+
+class BulkAltTextItem(BaseModel):
+    """One asset's suggested alt text (or error) from a bulk suggestion job."""
+
+    asset_id: int
+    original_filename: str
+    url: str
+    suggested_alt_text: str | None = None
+    model_name: str | None = None
+    error: str | None = None
+
+
+class BulkAltTextJobRead(BaseModel):
+    """Status and reviewable suggestions for a bulk alt-text background job."""
+
+    job_id: str
+    status: Literal["queued", "running", "succeeded", "failed"]
+    locale: str
+    total: int = 0
+    processed: int = 0
+    suggestions: list[BulkAltTextItem] = Field(default_factory=list)
+    error: str | None = None

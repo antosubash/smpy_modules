@@ -12,6 +12,7 @@ import {
   useState,
 } from 'react';
 
+import { MediaBulkAltTextSlot } from '../ui/components/media/aiAltTextRegistry';
 import { MediaFilters } from '../ui/components/media/MediaFilters';
 import { MediaFolderSidebar } from '../ui/components/media/MediaFolderSidebar';
 import { MediaGrid } from '../ui/components/media/MediaGrid';
@@ -31,13 +32,19 @@ import { parseKB } from '../ui/utils/mediaFormat';
 
 interface Props {
   initial: MediaListResponse;
+  locales?: string[];
+  default_locale?: string;
 }
 
 const PAGE_LIMIT = 60;
 
 export default function MediaLibrary() {
   const { t } = useT();
-  const { initial } = usePage<{ props: Props }>().props as unknown as Props;
+  const {
+    initial,
+    locales = ['en'],
+    default_locale = 'en',
+  } = usePage<{ props: Props }>().props as unknown as Props;
 
   const [assets, setAssets] = useState<MediaAssetRead[]>(initial.items);
   const [nextCursor, setNextCursor] = useState<number | null>(initial.next_cursor);
@@ -186,7 +193,17 @@ export default function MediaLibrary() {
       title={t(keys.pagebuilder.media.title)}
       description={t(keys.pagebuilder.media.description)}
       maxWidth="full"
-      actions={<MediaHeader fileInputRef={fileInputRef} onFilesSelected={onFileInputChange} />}
+      actions={
+        <>
+          <MediaBulkAltTextSlot
+            locales={locales}
+            defaultLocale={default_locale}
+            folder={filters.folder}
+            onApplied={() => void refresh('replace')}
+          />
+          <MediaHeader fileInputRef={fileInputRef} onFilesSelected={onFileInputChange} />
+        </>
+      }
     >
       <Head title={t(keys.pagebuilder.media.title)} />
       <div className="grid grid-cols-1 md:grid-cols-[220px_1fr] gap-6">

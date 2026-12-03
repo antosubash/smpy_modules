@@ -182,6 +182,21 @@ async def dispose_worker_engine() -> None:
         await found[2].engine.dispose()
 
 
+def resolve_billing_subject(request: Any, *, fallback: str) -> str:
+    """Resolve the billing subject for an incoming request when scheduling background work.
+
+    With billing installed and running, delegates to
+    ``sm_billing.contracts.subject_for_request(request)`` so per-user billing
+    mode produces ``user:<uuid>`` instead of the data tenant id. Without
+    billing, returns *fallback* (the active data tenant id).
+    """
+    if not billing_metering_installed():
+        return fallback
+    from sm_billing.contracts import subject_for_request
+
+    return str(subject_for_request(request))
+
+
 async def consume_requests(
     tenant_id: str,
     qty: int = 1,

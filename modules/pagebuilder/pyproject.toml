@@ -78,5 +78,7 @@ asyncio_default_fixture_loop_scope = "function"
 # binding. Registered as plugins in conftest.py after tests.support is importable.
 pythonpath = ["tests"]
 
+# Resolve the sibling module from the workspace during development. This is
+# tool config, so the published wheel still carries the range above.
 [tool.uv.sources]
 simple_module_ai = { workspace = true }
