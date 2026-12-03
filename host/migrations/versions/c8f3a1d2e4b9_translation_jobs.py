@@ -52,11 +52,13 @@ def upgrade() -> None:
             ["page_id"],
             ["pagebuilder_pages.id"],
             name=op.f("fk_pagebuilder_translation_jobs_page_id_pagebuilder_pages"),
+            ondelete="CASCADE",
         ),
         sa.ForeignKeyConstraint(
             ["source_page_id"],
             ["pagebuilder_pages.id"],
             name=op.f("fk_pagebuilder_translation_jobs_source_page_id_pagebuilder_pages"),
+            ondelete="SET NULL",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_pagebuilder_translation_jobs")),
     )
@@ -119,11 +121,13 @@ def upgrade() -> None:
             ["article_id"],
             ["news_articles.id"],
             name=op.f("fk_news_translation_jobs_article_id_news_articles"),
+            ondelete="CASCADE",
         ),
         sa.ForeignKeyConstraint(
             ["source_article_id"],
             ["news_articles.id"],
             name=op.f("fk_news_translation_jobs_source_article_id_news_articles"),
+            ondelete="SET NULL",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_news_translation_jobs")),
     )

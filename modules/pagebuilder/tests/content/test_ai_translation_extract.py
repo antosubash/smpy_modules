@@ -4,8 +4,14 @@ from __future__ import annotations
 
 from copy import deepcopy
 
-from pagebuilder.content.translation.chunking import chunk_entries
+import pytest
+from pagebuilder.content.translation.chunking import (
+    chunk_entries,
+    reassemble_entries,
+    verify_and_unmask_chunk,
+)
 from pagebuilder.content.translation.extract import apply_page_draft, extract_page_draft
+from pagebuilder.content.translation.protect import mask_markdown, unmask_markdown
 
 
 def test_extract_and_apply_round_trip_preserves_non_prose_fields() -> None:
@@ -118,3 +124,51 @@ def test_chunk_entries_splits_and_assigns_deterministic_idempotency_keys() -> No
         ["charlie", "delta"],
         ["echo"],
     ]
+
+
+def test_markdown_protection_masks_code_and_urls_and_rejects_mutations() -> None:
+    text = (
+        "Read [the guide](https://docs.example.com/start) and run `uv sync`.\n\n"
+        "```python\nprint('hello_world')\n```"
+    )
+    masked, tokens = mask_markdown(text)
+    assert "https://docs.example.com/start" not in masked
+    assert "`uv sync`" not in masked
+    assert "print('hello_world')" not in masked
+    assert "[[URL_0]]" in masked
+    assert "[[CODE_0]]" in masked
+    assert "[[CODE_1]]" in masked
+
+    translated = masked.replace("Read [the guide]", "Lies [die Anleitung]")
+    restored = unmask_markdown(translated, tokens)
+    assert restored.startswith("Lies [die Anleitung](https://docs.example.com/start)")
+    assert "`uv sync`" in restored
+    assert "```python\nprint('hello_world')\n```" in restored
+
+    # Mutated or dropped placeholder must be rejected.
+    with pytest.raises(ValueError, match="missing or altered"):
+        unmask_markdown(translated.replace("[[URL_0]]", "https://evil.example"), tokens)
+    with pytest.raises(ValueError, match="missing or altered"):
+        unmask_markdown(translated.replace("[[CODE_0]]", ""), tokens)
+
+
+def test_oversized_10k_markdown_field_splits_within_budget_and_round_trips() -> None:
+    para = (
+        "This is a paragraph with [a link](https://example.org/doc) and `code_id` "
+        "followed by prose sentences. "
+    ) * 5
+    big_field = "\n\n".join(f"Section {i}: {para}" for i in range(25))
+    assert len(big_field) > 10_000
+
+    chunks = chunk_entries([big_field], [["draft_data", "content", 0, "props", "body"]], job_id=9)
+    assert len(chunks) >= 4
+    for chunk in chunks:
+        assert sum(len(s) for s in chunk["strings"]) <= 3000
+
+    translated_map: dict[str, list[str]] = {}
+    for chunk in chunks:
+        translated_map[str(chunk["index"])] = verify_and_unmask_chunk(chunk, chunk["strings"])
+
+    paths, reassembled = reassemble_entries(chunks, translated_map)
+    assert paths == [["draft_data", "content", 0, "props", "body"]]
+    assert reassembled == [big_field]

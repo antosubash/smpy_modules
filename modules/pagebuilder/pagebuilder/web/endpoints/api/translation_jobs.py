@@ -22,7 +22,7 @@ from pagebuilder.content.translation.launch import (
     resolve_billing_subject,
 )
 from pagebuilder.core.tenancy import DEFAULT_TENANT
-from pagebuilder.models import NOT_TRASHED, Page, PageTranslationJob
+from pagebuilder.models import NOT_TRASHED, Page, PageStatus, PageTranslationJob
 from pagebuilder.web.endpoints.api._deps import require_edit
 
 router = APIRouter(dependencies=[require_edit])
@@ -126,6 +126,11 @@ async def start_translate_draft(
         )
 
     target = await PagesService(db).get_page(page_id)
+    if target.status == PageStatus.PUBLISHED:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="published_target",
+        )
     payload = body or TranslateDraftRequest()
     source, source_locale = await _resolve_source_page(db, target, payload.source_page_id)
 
@@ -146,7 +151,7 @@ async def start_translate_draft(
     billing_subject = resolve_billing_subject(request, tenant_id)
     expected_at = (
         payload.expected_updated_at
-        if payload.expected_updated_at is not None
+        if "expected_updated_at" in payload.model_fields_set
         else target.updated_at
     )
 

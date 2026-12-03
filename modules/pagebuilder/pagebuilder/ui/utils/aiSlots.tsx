@@ -15,6 +15,8 @@ export interface PageTranslateDraftSlotProps {
   sourcePageId?: number | null;
   expectedUpdatedAt?: string | null;
   disabled?: boolean;
+  /** True when the editor currently has unsaved local edits. */
+  dirty?: boolean;
   /** Called once the background translation job completes so the editor reloads the draft. */
   onTranslated: () => void;
   /** Optional poll interval override (ms), used by tests. */

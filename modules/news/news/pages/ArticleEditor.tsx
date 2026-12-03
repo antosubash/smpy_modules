@@ -218,6 +218,7 @@ export default function ArticleEditor() {
             <ArticleTranslations
               article={article}
               locales={locales}
+              dirty={dirty}
               onError={setError}
               onTranslated={() => void load()}
             />

@@ -25,6 +25,8 @@ interface Props {
   form: EditorForm;
   schedule: PageSchedule;
   busy: boolean;
+  /** Whether the editor has unsaved local edits. */
+  dirty?: boolean;
   /** Where pages serve publicly, for the slug preview and the delete warning. */
   publicPrefix: string;
   /** Every language the site publishes in, and the one that serves unprefixed. */
@@ -49,6 +51,7 @@ export function PageInspectorDrawer({
   form,
   schedule,
   busy,
+  dirty = false,
   publicPrefix,
   locales,
   defaultLocale,
@@ -111,6 +114,8 @@ export function PageInspectorDrawer({
           publicPrefix={publicPrefix}
           onError={onMessage}
           disabled={form.writes.missing}
+          dirty={dirty}
+          expectedUpdatedAt={form.writes.version}
         />
       ) : tab === 'page' ? (
         <PageSettingsPanel

@@ -219,7 +219,11 @@
     "ai_progress": "Translating… ({completed}/{total})",
     "ai_poll_error": "Lost connection while checking translation progress.",
     "ai_retry": "Retry",
-    "ai_conflict": "This draft was changed while the translation was running. Reload the article and try again."
+    "ai_conflict": "This draft was changed while the translation was running. Reload the article and try again.",
+    "ai_save_first": "Save your changes before translating this draft.",
+    "ai_ready_reload": "Translation ready — reload to view the updated draft.",
+    "ai_reload_button": "Reload draft",
+    "ai_published_target": "Published articles cannot be overwritten by a draft translation. Take it down first."
   },
   "tag_input": {
     "remove": "Remove tag {tag}",

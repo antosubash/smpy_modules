@@ -22,7 +22,7 @@ from news.content.translation.launch import (
     resolve_billing_subject,
 )
 from news.core.tenancy import DEFAULT_TENANT
-from news.models import NOT_TRASHED, ArticleTranslationJob, NewsArticle
+from news.models import NOT_TRASHED, ArticleStatus, ArticleTranslationJob, NewsArticle
 from news.web.endpoints.api._deps import require_edit
 
 router = APIRouter(dependencies=[require_edit])
@@ -126,6 +126,11 @@ async def start_translate_article_draft(
         )
 
     target = await ArticlesService(db).get_article(article_id)
+    if target.status == ArticleStatus.PUBLISHED:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="published_target",
+        )
     payload = body or TranslateArticleDraftRequest()
     source, source_locale = await _resolve_source_article(db, target, payload.source_article_id)
 
@@ -144,7 +149,7 @@ async def start_translate_article_draft(
     billing_subject = resolve_billing_subject(request, tenant_id)
     expected_at = (
         payload.expected_updated_at
-        if payload.expected_updated_at is not None
+        if "expected_updated_at" in payload.model_fields_set
         else target.updated_at
     )
 

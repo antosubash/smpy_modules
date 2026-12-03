@@ -30,7 +30,7 @@ from sqlmodel import select
 from pagebuilder.content import redirects
 from pagebuilder.content.service._host import TrashHostBase
 from pagebuilder.contracts.events import PageDeleted
-from pagebuilder.models import Page, PageRevision, PageStatus
+from pagebuilder.models import Page, PageRevision, PageStatus, PageTranslationJob
 
 #: How long a trashed page is recoverable before the sweep removes it.
 RETENTION_DAYS = 30
@@ -134,6 +134,14 @@ class TrashMixin(TrashHostBase):
         slug = page.slug
         await self.db.execute(
             sa_delete(PageRevision).where(PageRevision.page_id == page_id)
+        )
+        await self.db.execute(
+            sa_delete(PageTranslationJob).where(PageTranslationJob.page_id == page_id)
+        )
+        await self.db.execute(
+            sa_update(PageTranslationJob)
+            .where(PageTranslationJob.source_page_id == page_id)
+            .values(source_page_id=None)
         )
         await self.db.execute(
             sa_update(Page).where(Page.parent_id == page_id).values(parent_id=None)

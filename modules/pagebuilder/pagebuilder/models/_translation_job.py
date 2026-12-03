@@ -22,8 +22,10 @@ class PageTranslationJob(Base, AuditMixin, MultiTenantMixin, table=True):  # ty:
     )
 
     id: int | None = Field(default=None, primary_key=True)
-    page_id: int = Field(foreign_key="pagebuilder_pages.id", index=True)
-    source_page_id: int | None = Field(default=None, foreign_key="pagebuilder_pages.id")
+    page_id: int = Field(foreign_key="pagebuilder_pages.id", index=True, ondelete="CASCADE")
+    source_page_id: int | None = Field(
+        default=None, foreign_key="pagebuilder_pages.id", ondelete="SET NULL"
+    )
     source_locale: str | None = Field(default=None, max_length=20)
     target_locale: str = Field(max_length=20)
     billing_subject: str = Field(max_length=128)

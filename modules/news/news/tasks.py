@@ -1,4 +1,4 @@
-"""Optional Celery tasks for ``simple_module_news`` (autodiscovered by ``background_tasks``)."""
+"""Optional Celery tasks for ``simple_module_news`` (autodiscovered)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from typing import Any
 from celery import shared_task
 from celery.signals import worker_process_init
 
-from news.task_config import QUEUE_DEFAULT, TRANSLATE_DRAFT
+from news.task_config import TRANSLATE_DRAFT
 
 logger = logging.getLogger(__name__)
 
@@ -62,10 +62,17 @@ def _forget() -> None:
 
 @shared_task(name=TRANSLATE_DRAFT)
 def translate_draft(tenant_id: str, job_id: int) -> str:
-    """Run one chunk slice of article translation ``job_id`` for ``tenant_id``."""
-    from simple_module_db import no_tenant
+    """Run article translation ``job_id`` to completion for ``tenant_id``."""
+    from simple_module_db import current_tenant_id, no_tenant
 
     from news.content.translation.runner import run_translation_job_async
+
+    bound = current_tenant_id.get()
+    if bound is not None and bound != tenant_id:
+        raise RuntimeError(
+            f"news.translate_draft refuses tenant {tenant_id!r} "
+            f"while tenant {bound!r} is already bound"
+        )
 
     try:
         asyncio.get_running_loop()
@@ -82,10 +89,7 @@ def translate_draft(tenant_id: str, job_id: int) -> str:
         with no_tenant():
             return await run_translation_job_async(factory, tenant_id=tenant_id, job_id=job_id)
 
-    outcome = asyncio.run(_run())
-    if outcome == "more":
-        translate_draft.s(tenant_id, job_id).apply_async(queue=QUEUE_DEFAULT)  # pyright: ignore[reportCallIssue]
-    return outcome
+    return asyncio.run(_run())
 
 
 @worker_process_init.connect(weak=False, dispatch_uid="news.forget_parent_runtime")

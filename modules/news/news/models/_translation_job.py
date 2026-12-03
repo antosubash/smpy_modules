@@ -22,8 +22,10 @@ class ArticleTranslationJob(Base, AuditMixin, MultiTenantMixin, table=True):  # 
     )
 
     id: int | None = Field(default=None, primary_key=True)
-    article_id: int = Field(foreign_key=f"{ARTICLE_TABLE}.id", index=True)
-    source_article_id: int | None = Field(default=None, foreign_key=f"{ARTICLE_TABLE}.id")
+    article_id: int = Field(foreign_key=f"{ARTICLE_TABLE}.id", index=True, ondelete="CASCADE")
+    source_article_id: int | None = Field(
+        default=None, foreign_key=f"{ARTICLE_TABLE}.id", ondelete="SET NULL"
+    )
     source_locale: str | None = Field(default=None, max_length=20)
     target_locale: str = Field(max_length=20)
     billing_subject: str = Field(max_length=128)

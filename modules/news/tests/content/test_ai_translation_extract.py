@@ -4,8 +4,14 @@ from __future__ import annotations
 
 from copy import deepcopy
 
-from news.content.translation.chunking import chunk_entries
+import pytest
+from news.content.translation.chunking import (
+    chunk_entries,
+    reassemble_entries,
+    verify_and_unmask_chunk,
+)
 from news.content.translation.extract import apply_article_draft, extract_article_draft
+from news.content.translation.protect import mask_markdown, unmask_markdown
 
 
 def test_extract_and_apply_article_round_trip_preserves_non_prose_fields() -> None:
@@ -80,3 +86,34 @@ def test_chunk_entries_assigns_news_idempotency_keys() -> None:
     chunks = chunk_entries(strings, paths, job_id=7, max_items=2, max_chars=100)
     assert len(chunks) == 2
     assert [c["idempotency_key"] for c in chunks] == ["news-tr:7:c0", "news-tr:7:c1"]
+
+
+def test_news_markdown_protection_rejects_mutated_placeholders() -> None:
+    text = "See [report](https://news.example/r1) and `metric_v2`."
+    masked, tokens = mask_markdown(text)
+    assert "https://news.example/r1" not in masked
+    assert "`metric_v2`" not in masked
+
+    restored = unmask_markdown(masked.replace("See [report]", "Siehe [Bericht]"), tokens)
+    assert restored == "Siehe [Bericht](https://news.example/r1) and `metric_v2`."
+
+    with pytest.raises(ValueError, match="missing or altered"):
+        unmask_markdown(masked.replace("[[URL_0]]", "https://mutated.example"), tokens)
+
+
+def test_news_oversized_10k_markdown_field_splits_and_round_trips() -> None:
+    para = "News body with [source](https://example.org/s) and `ref_1` text. " * 6
+    big_field = "\n\n".join(f"Part {i}: {para}" for i in range(30))
+    assert len(big_field) > 10_000
+
+    chunks = chunk_entries([big_field], [["draft_data", "content", 0, "props", "text"]], job_id=5)
+    assert len(chunks) >= 4
+    for chunk in chunks:
+        assert sum(len(s) for s in chunk["strings"]) <= 3000
+
+    translated_map = {
+        str(c["index"]): verify_and_unmask_chunk(c, c["strings"]) for c in chunks
+    }
+    paths, reassembled = reassemble_entries(chunks, translated_map)
+    assert paths == [["draft_data", "content", 0, "props", "text"]]
+    assert reassembled == [big_field]

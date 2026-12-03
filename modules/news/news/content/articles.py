@@ -19,6 +19,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import delete as sa_delete
+from sqlalchemy import update as sa_update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
@@ -30,7 +32,7 @@ from news.content._slugs import free_slug, slug_exhausted, slug_for_title, slug_
 from news.content._workflow import WorkflowMixin
 from news.core import locales
 from news.core.errors import ArticleNotFound
-from news.models import NOT_TRASHED, ArticleStatus, NewsArticle
+from news.models import NOT_TRASHED, ArticleStatus, ArticleTranslationJob, NewsArticle
 
 __all__ = ["ArticlesService", "empty_article_document", "slug_for_title"]
 
@@ -241,5 +243,13 @@ class ArticlesService(WorkflowMixin):
         article = await self.get_article(article_id, include_trashed=True)
         await redirects.clear_for_article(self.db, article_id)
         await clear_revisions(self.db, article_id)
+        await self.db.execute(
+            sa_delete(ArticleTranslationJob).where(ArticleTranslationJob.article_id == article_id)
+        )
+        await self.db.execute(
+            sa_update(ArticleTranslationJob)
+            .where(ArticleTranslationJob.source_article_id == article_id)
+            .values(source_article_id=None)
+        )
         await self.db.delete(article)
         await self.db.flush()

@@ -61,12 +61,9 @@ def enqueue(tenant_id: str, job_id: int) -> None:
 
 
 async def launch(app: Any, *, tenant_id: str, job_id: int) -> None:
-    """Dispatch ``job_id`` to Celery, or run its slices inline when Celery is eager."""
+    """Dispatch ``job_id`` to Celery, or run it inline when Celery is eager."""
     if not celery_eager():
         enqueue(tenant_id, job_id)
         return
     factory = app.state.sm.db.session_factory
-    while (
-        await run_translation_job_async(factory, tenant_id=tenant_id, job_id=job_id) == "more"
-    ):
-        pass
+    await run_translation_job_async(factory, tenant_id=tenant_id, job_id=job_id)

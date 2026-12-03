@@ -23,6 +23,7 @@ export function useVersionedWrites(
   });
   const [conflict, setConflict] = useState(false);
   const [missing, setMissing] = useState(false);
+  const [version, setVersion] = useState<string | null>(initialVersion);
   if (queue.rowId !== rowId) {
     setQueue({
       rowId,
@@ -33,10 +34,12 @@ export function useVersionedWrites(
     });
     setConflict(false);
     setMissing(false);
+    setVersion(initialVersion);
   }
   const acceptWrite = useCallback(
     (row: { updated_at: string | null }) => {
       queue.version = row.updated_at;
+      setVersion(row.updated_at);
     },
     [queue],
   );
@@ -83,5 +86,5 @@ export function useVersionedWrites(
     [acceptWrite, conflictCode, conflictKey, mounted, queue],
   );
 
-  return { conflict, missing, run, acceptWrite };
+  return { conflict, missing, version, run, acceptWrite };
 }

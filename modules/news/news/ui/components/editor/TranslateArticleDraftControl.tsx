@@ -18,8 +18,11 @@ function isAbortError(err: unknown): boolean {
     : err instanceof Error && err.name === 'AbortError';
 }
 
-function toAiErrorInput(err: unknown): unknown {
+function toAiErrorInput(err: unknown, publishedMessage: string): unknown {
   if (err instanceof NewsTranslationApiError) {
+    if (err.status === 409 && err.message === 'published_target') {
+      return publishedMessage;
+    }
     if (err.body && typeof err.body === 'object') {
       return { status: err.status, body: err.body };
     }
@@ -32,14 +35,15 @@ function toAiErrorInput(err: unknown): unknown {
  * Optional AI "Translate draft" control for News sibling articles (#393).
  *
  * Registered into `aiSlots` by `news/ai-extensions.ts` only when
- * `@simple-module-py/ai` is installed. Never auto-publishes: writes only to the
- * draft and triggers `onTranslated` to reload the article editor.
+ * `@simple-module-py/ai` is installed. Never auto-publishes and never discards
+ * unsaved local edits.
  */
 export function TranslateArticleDraftControl({
   articleId,
   sourceArticleId,
   expectedUpdatedAt,
   disabled = false,
+  dirty = false,
   onTranslated,
   pollIntervalMs = DEFAULT_POLL_MS,
 }: ArticleTranslateDraftSlotProps) {
@@ -49,11 +53,14 @@ export function TranslateArticleDraftControl({
   const [starting, setStarting] = useState(false);
   const [job, setJob] = useState<ArticleTranslationJobRead | null>(null);
   const [pollError, setPollError] = useState(false);
+  const [readyToReload, setReadyToReload] = useState(false);
   const [aiError, setAiError] = useState<unknown>(null);
 
   const sessionRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
 
   const invalidate = useCallback(() => {
     sessionRef.current += 1;
@@ -72,9 +79,27 @@ export function TranslateArticleDraftControl({
     setStarting(false);
     setJob(null);
     setPollError(false);
+    setReadyToReload(false);
     setAiError(null);
     return () => invalidate();
   }, [articleId, invalidate]);
+
+  const mapJobFailure = useCallback(
+    (code: string | null, detail: string | null) => {
+      if (code === 'conflict') return t(copy.ai_conflict);
+      if (code === 'published_target') return t(copy.ai_published_target);
+      return code ?? detail ?? 'ai_error';
+    },
+    [copy.ai_conflict, copy.ai_published_target, t],
+  );
+
+  const handleCompleted = useCallback(() => {
+    if (dirtyRef.current) {
+      setReadyToReload(true);
+    } else {
+      onTranslated();
+    }
+  }, [onTranslated]);
 
   const pollOnce = useCallback(
     async (jobId: number, session: number) => {
@@ -88,17 +113,13 @@ export function TranslateArticleDraftControl({
         if (next.status === 'completed') {
           setJob(null);
           setStarting(false);
-          onTranslated();
+          handleCompleted();
           return;
         }
         if (next.status === 'failed') {
           setJob(null);
           setStarting(false);
-          setAiError(
-            next.error_code === 'conflict'
-              ? t(copy.ai_conflict)
-              : (next.error_code ?? next.error_detail ?? 'ai_error'),
-          );
+          setAiError(mapJobFailure(next.error_code, next.error_detail));
           return;
         }
         setJob(next);
@@ -111,23 +132,24 @@ export function TranslateArticleDraftControl({
         if (err instanceof NewsTranslationApiError && (err.status === 402 || err.status === 503)) {
           setJob(null);
           setStarting(false);
-          setAiError(toAiErrorInput(err));
+          setAiError(toAiErrorInput(err, t(copy.ai_published_target)));
           return;
         }
         setPollError(true);
       }
     },
-    [articleId, copy.ai_conflict, onTranslated, pollIntervalMs, t],
+    [articleId, copy.ai_published_target, handleCompleted, mapJobFailure, pollIntervalMs, t],
   );
 
   const handleStart = async () => {
-    if (disabled || starting || job !== null) return;
+    if (disabled || dirty || starting || job !== null) return;
     invalidate();
     const session = sessionRef.current;
     const controller = new AbortController();
     abortRef.current = controller;
     setStarting(true);
     setPollError(false);
+    setReadyToReload(false);
     setAiError(null);
 
     try {
@@ -142,15 +164,11 @@ export function TranslateArticleDraftControl({
       if (session !== sessionRef.current) return;
       setStarting(false);
       if (created.status === 'completed') {
-        onTranslated();
+        handleCompleted();
         return;
       }
       if (created.status === 'failed') {
-        setAiError(
-          created.error_code === 'conflict'
-            ? t(copy.ai_conflict)
-            : (created.error_code ?? created.error_detail ?? 'ai_error'),
-        );
+        setAiError(mapJobFailure(created.error_code, created.error_detail));
         return;
       }
       setJob(created);
@@ -161,15 +179,14 @@ export function TranslateArticleDraftControl({
     } catch (err) {
       if (session !== sessionRef.current || isAbortError(err)) return;
       setStarting(false);
-      setAiError(toAiErrorInput(err));
+      setAiError(toAiErrorInput(err, t(copy.ai_published_target)));
     }
   };
 
   const handleRetryPoll = () => {
     if (!job) return;
-    const session = sessionRef.current;
     setPollError(false);
-    void pollOnce(job.id, session);
+    void pollOnce(job.id, sessionRef.current);
   };
 
   if (!aiStatus.chat) return null;
@@ -178,10 +195,7 @@ export function TranslateArticleDraftControl({
   const progressText = starting
     ? t(copy.ai_starting)
     : job
-      ? t(copy.ai_progress, {
-          completed: job.completed_chunks,
-          total: job.total_chunks,
-        })
+      ? t(copy.ai_progress, { completed: job.completed_chunks, total: job.total_chunks })
       : null;
 
   return (
@@ -190,11 +204,13 @@ export function TranslateArticleDraftControl({
       data-testid="article-translate-draft-control"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-muted-foreground">{t(copy.ai_draft_note)}</p>
+        <p className="text-xs text-muted-foreground">
+          {dirty && !isRunning ? t(copy.ai_save_first) : t(copy.ai_draft_note)}
+        </p>
         <AiAssistButton
           tier="chat"
           loading={isRunning}
-          disabled={disabled}
+          disabled={disabled || dirty}
           label={t(copy.ai_translate_draft)}
           onClick={() => void handleStart()}
           data-testid="article-translate-draft-button"
@@ -210,6 +226,27 @@ export function TranslateArticleDraftControl({
         >
           {progressText}
         </p>
+      )}
+
+      {readyToReload && (
+        <div
+          className="flex items-center justify-between gap-2 rounded-md border bg-muted/40 px-2.5 py-2 text-xs"
+          role="status"
+          data-testid="article-translate-draft-ready"
+        >
+          <span>{t(copy.ai_ready_reload)}</span>
+          <button
+            type="button"
+            className="shrink-0 rounded border px-2 py-0.5 font-medium hover:bg-muted"
+            onClick={() => {
+              setReadyToReload(false);
+              onTranslated();
+            }}
+            data-testid="article-translate-draft-reload"
+          >
+            {t(copy.ai_reload_button)}
+          </button>
+        </div>
       )}
 
       {pollError && job && (

@@ -18,8 +18,11 @@ function isAbortError(err: unknown): boolean {
     : err instanceof Error && err.name === 'AbortError';
 }
 
-function toAiErrorInput(err: unknown): unknown {
+function toAiErrorInput(err: unknown, publishedMessage: string): unknown {
   if (err instanceof TranslationApiError) {
+    if (err.status === 409 && err.message === 'published_target') {
+      return publishedMessage;
+    }
     if (err.body && typeof err.body === 'object') {
       return { status: err.status, body: err.body };
     }
@@ -32,27 +35,32 @@ function toAiErrorInput(err: unknown): unknown {
  * Optional AI "Translate draft" control for PageBuilder sibling pages (#393).
  *
  * Registered into `aiSlots` by `pagebuilder/ai-extensions.ts` only when
- * `@simple-module-py/ai` is installed. Never auto-publishes: writes only to the
- * draft and triggers `onTranslated` to reload the editor.
+ * `@simple-module-py/ai` is installed. Never auto-publishes and never discards
+ * unsaved local edits.
  */
 export function TranslateDraftControl({
   pageId,
   sourcePageId,
   expectedUpdatedAt,
   disabled = false,
+  dirty = false,
   onTranslated,
   pollIntervalMs = DEFAULT_POLL_MS,
 }: PageTranslateDraftSlotProps) {
   const { t } = useT();
+  const copy = keys.pagebuilder.translations;
   const aiStatus = useAiStatus();
   const [starting, setStarting] = useState(false);
   const [job, setJob] = useState<TranslationJobRead | null>(null);
   const [pollError, setPollError] = useState(false);
+  const [readyToReload, setReadyToReload] = useState(false);
   const [aiError, setAiError] = useState<unknown>(null);
 
   const sessionRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
 
   const invalidate = useCallback(() => {
     sessionRef.current += 1;
@@ -71,9 +79,27 @@ export function TranslateDraftControl({
     setStarting(false);
     setJob(null);
     setPollError(false);
+    setReadyToReload(false);
     setAiError(null);
     return () => invalidate();
   }, [pageId, invalidate]);
+
+  const mapJobFailure = useCallback(
+    (code: string | null, detail: string | null) => {
+      if (code === 'conflict') return t(copy.ai_conflict);
+      if (code === 'published_target') return t(copy.ai_published_target);
+      return code ?? detail ?? 'ai_error';
+    },
+    [copy.ai_conflict, copy.ai_published_target, t],
+  );
+
+  const handleCompleted = useCallback(() => {
+    if (dirtyRef.current) {
+      setReadyToReload(true);
+    } else {
+      onTranslated();
+    }
+  }, [onTranslated]);
 
   const pollOnce = useCallback(
     async (jobId: number, session: number) => {
@@ -87,17 +113,13 @@ export function TranslateDraftControl({
         if (next.status === 'completed') {
           setJob(null);
           setStarting(false);
-          onTranslated();
+          handleCompleted();
           return;
         }
         if (next.status === 'failed') {
           setJob(null);
           setStarting(false);
-          setAiError(
-            next.error_code === 'conflict'
-              ? t(keys.pagebuilder.translations.ai_conflict)
-              : (next.error_code ?? next.error_detail ?? 'ai_error'),
-          );
+          setAiError(mapJobFailure(next.error_code, next.error_detail));
           return;
         }
         setJob(next);
@@ -110,23 +132,24 @@ export function TranslateDraftControl({
         if (err instanceof TranslationApiError && (err.status === 402 || err.status === 503)) {
           setJob(null);
           setStarting(false);
-          setAiError(toAiErrorInput(err));
+          setAiError(toAiErrorInput(err, t(copy.ai_published_target)));
           return;
         }
         setPollError(true);
       }
     },
-    [onTranslated, pageId, pollIntervalMs, t],
+    [copy.ai_published_target, handleCompleted, mapJobFailure, pageId, pollIntervalMs, t],
   );
 
   const handleStart = async () => {
-    if (disabled || starting || job !== null) return;
+    if (disabled || dirty || starting || job !== null) return;
     invalidate();
     const session = sessionRef.current;
     const controller = new AbortController();
     abortRef.current = controller;
     setStarting(true);
     setPollError(false);
+    setReadyToReload(false);
     setAiError(null);
 
     try {
@@ -141,15 +164,11 @@ export function TranslateDraftControl({
       if (session !== sessionRef.current) return;
       setStarting(false);
       if (created.status === 'completed') {
-        onTranslated();
+        handleCompleted();
         return;
       }
       if (created.status === 'failed') {
-        setAiError(
-          created.error_code === 'conflict'
-            ? t(keys.pagebuilder.translations.ai_conflict)
-            : (created.error_code ?? created.error_detail ?? 'ai_error'),
-        );
+        setAiError(mapJobFailure(created.error_code, created.error_detail));
         return;
       }
       setJob(created);
@@ -160,27 +179,23 @@ export function TranslateDraftControl({
     } catch (err) {
       if (session !== sessionRef.current || isAbortError(err)) return;
       setStarting(false);
-      setAiError(toAiErrorInput(err));
+      setAiError(toAiErrorInput(err, t(copy.ai_published_target)));
     }
   };
 
   const handleRetryPoll = () => {
     if (!job) return;
-    const session = sessionRef.current;
     setPollError(false);
-    void pollOnce(job.id, session);
+    void pollOnce(job.id, sessionRef.current);
   };
 
   if (!aiStatus.chat) return null;
 
   const isRunning = starting || job !== null;
   const progressText = starting
-    ? t(keys.pagebuilder.translations.ai_starting)
+    ? t(copy.ai_starting)
     : job
-      ? t(keys.pagebuilder.translations.ai_progress, {
-          completed: job.completed_chunks,
-          total: job.total_chunks,
-        })
+      ? t(copy.ai_progress, { completed: job.completed_chunks, total: job.total_chunks })
       : null;
 
   return (
@@ -190,13 +205,13 @@ export function TranslateDraftControl({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">
-          {t(keys.pagebuilder.translations.ai_draft_note)}
+          {dirty && !isRunning ? t(copy.ai_save_first) : t(copy.ai_draft_note)}
         </p>
         <AiAssistButton
           tier="chat"
           loading={isRunning}
-          disabled={disabled}
-          label={t(keys.pagebuilder.translations.ai_translate_draft)}
+          disabled={disabled || dirty}
+          label={t(copy.ai_translate_draft)}
           onClick={() => void handleStart()}
           data-testid="translate-draft-button"
         />
@@ -213,20 +228,41 @@ export function TranslateDraftControl({
         </p>
       )}
 
+      {readyToReload && (
+        <div
+          className="flex items-center justify-between gap-2 rounded-md border bg-muted/40 px-2.5 py-2 text-xs"
+          role="status"
+          data-testid="translate-draft-ready"
+        >
+          <span>{t(copy.ai_ready_reload)}</span>
+          <button
+            type="button"
+            className="shrink-0 rounded border px-2 py-0.5 font-medium hover:bg-muted"
+            onClick={() => {
+              setReadyToReload(false);
+              onTranslated();
+            }}
+            data-testid="translate-draft-reload"
+          >
+            {t(copy.ai_reload_button)}
+          </button>
+        </div>
+      )}
+
       {pollError && job && (
         <div
           className="flex items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-2.5 py-2 text-xs text-destructive"
           role="alert"
           data-testid="translate-draft-poll-error"
         >
-          <span>{t(keys.pagebuilder.translations.ai_poll_error)}</span>
+          <span>{t(copy.ai_poll_error)}</span>
           <button
             type="button"
             className="shrink-0 rounded border border-destructive/40 px-2 py-0.5 font-medium hover:bg-destructive/10"
             onClick={handleRetryPoll}
             data-testid="translate-draft-retry"
           >
-            {t(keys.pagebuilder.translations.ai_retry)}
+            {t(copy.ai_retry)}
           </button>
         </div>
       )}
