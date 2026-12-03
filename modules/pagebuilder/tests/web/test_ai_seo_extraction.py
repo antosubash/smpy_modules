@@ -114,3 +114,44 @@ async def test_layout_only_draft_rejected_with_422_before_ai_call(authed_client,
     )
     assert res.status_code == 422
     mock_call.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("block_type", "props", "expected_prose"),
+    [
+        (
+            "Alert",
+            {"title": "", "message": "Scheduled maintenance starts at 22:00 UTC."},
+            "Scheduled maintenance starts at 22:00 UTC.",
+        ),
+        (
+            "FeatureGrid",
+            {"columns": "3", "subtext": "Built for multi-tenant editorial teams."},
+            "Built for multi-tenant editorial teams.",
+        ),
+        (
+            "Steps",
+            {"intro": "Follow these three steps to publish your first site."},
+            "Follow these three steps to publish your first site.",
+        ),
+    ],
+)
+async def test_builtin_prose_fields_extracted(
+    authed_client, monkeypatch, block_type, props, expected_prose
+):
+    mock_call = AsyncMock(return_value=AiCallResult(output="Suggested copy", model_name="fast-1"))
+    monkeypatch.setattr("sm_ai.contracts.call", mock_call)
+
+    res = await authed_client.post(
+        "/api/pagebuilder/pages/suggest-seo",
+        json={
+            "field": "meta_description",
+            "draft_data": {
+                "content": [{"type": block_type, "props": props}],
+                "root": {"props": {}},
+            },
+        },
+    )
+    assert res.status_code == 200
+    assert expected_prose in mock_call.await_args.args[0]
