@@ -58,14 +58,21 @@ TRANSLATABLE_PROP_KEYS: frozenset[str] = frozenset(
 )
 
 # Block types whose props carry no translatable prose.
-_SKIP_BLOCK_TYPES: frozenset[str] = frozenset({"Divider", "Embed"})
+_SKIP_BLOCK_TYPES: frozenset[str] = frozenset({"Divider"})
 _BLOCK_SKIP_KEYS: dict[str, frozenset[str]] = {
     "Chart": frozenset({"series"}),
     "Code": frozenset({"code", "language"}),
-    "Gallery": frozenset({"images"}),
+    "Embed": frozenset({"url", "ratio"}),
     "Audio": frozenset({"poster", "url"}),
     "Video": frozenset({"poster", "url"}),
 }
+# Pipe-delimited multi-line fields where only selected columns hold prose while
+# URL columns must never be sent to the translator.
+_PIPE_PROSE_COLUMNS: dict[tuple[str, str], tuple[int, ...]] = {
+    ("Sources", "items"): (0,),
+    ("Gallery", "images"): (1, 2),
+}
+_PIPE_MARKER = "__pipe__"
 
 
 @dataclass(frozen=True)
@@ -103,7 +110,15 @@ def _visit_fields(
 ) -> None:
     for key, value in container.items():
         if isinstance(value, str):
-            if value.strip() and is_translatable_prop_key(key, block_type=block_type):
+            pipe_cols = _PIPE_PROSE_COLUMNS.get((block_type or "", key))
+            if pipe_cols is not None:
+                for line_idx, line in enumerate(value.split("\n")):
+                    cols = line.split("|")
+                    for col_idx in pipe_cols:
+                        if col_idx < len(cols) and cols[col_idx].strip():
+                            strings.append(cols[col_idx].strip())
+                            paths.append([*base_path, key, _PIPE_MARKER, line_idx, col_idx])
+            elif value.strip() and is_translatable_prop_key(key, block_type=block_type):
                 strings.append(value)
                 paths.append([*base_path, key])
         elif isinstance(value, list):
@@ -178,9 +193,52 @@ def extract_article_draft(
     return ExtractedArticleDraft(strings=strings, paths=paths)
 
 
+def _set_pipe_cell(
+    current: dict[str, Any], key: str, line_idx: int, col_idx: int, value: str
+) -> None:
+    raw = current.get(key)
+    if not isinstance(raw, str):
+        return
+    lines = raw.split("\n")
+    if not (0 <= line_idx < len(lines)):
+        return
+    cols = lines[line_idx].split("|")
+    if not (0 <= col_idx < len(cols)):
+        return
+    raw_cell = cols[col_idx]
+    leading = raw_cell[: len(raw_cell) - len(raw_cell.lstrip())]
+    trailing = raw_cell[len(raw_cell.rstrip()) :]
+    cols[col_idx] = f"{leading}{value.strip()}{trailing}"
+    lines[line_idx] = "|".join(cols)
+    current[key] = "\n".join(lines)
+
+
 def _set_at_path(target: Any, path: FieldPath, value: str) -> None:
     if not path:
         return
+    if (
+        len(path) >= 4
+        and path[-3] == _PIPE_MARKER
+        and isinstance(path[-4], str)
+        and isinstance(path[-2], int)
+        and isinstance(path[-1], int)
+    ):
+        container_path = path[:-4]
+        prop_key, line_idx, col_idx = path[-4], path[-2], path[-1]
+        current = target
+        for segment in container_path:
+            if (isinstance(current, dict) and isinstance(segment, str) and segment in current) or (
+                isinstance(current, list)
+                and isinstance(segment, int)
+                and 0 <= segment < len(current)
+            ):
+                current = current[segment]
+            else:
+                return
+        if isinstance(current, dict):
+            _set_pipe_cell(current, prop_key, line_idx, col_idx, value)
+        return
+
     current = target
     for segment in path[:-1]:
         if (isinstance(current, dict) and isinstance(segment, str) and segment in current) or (

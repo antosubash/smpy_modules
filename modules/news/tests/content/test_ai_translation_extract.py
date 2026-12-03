@@ -146,6 +146,90 @@ def test_news_code_block_translates_caption_while_preserving_code_and_language()
     assert code_props["language"] == "typescript"
 
 
+def test_news_sources_embed_and_gallery_translate_prose_and_keep_urls_verbatim() -> None:
+    draft_data = {
+        "content": [
+            {
+                "type": "Sources",
+                "props": {
+                    "id": "src-1",
+                    "title": "Sources",
+                    "items": (
+                        "Annual report | https://example.org/report.pdf\n"
+                        "Interview note"
+                    ),
+                },
+            },
+            {
+                "type": "Embed",
+                "props": {
+                    "id": "emb-1",
+                    "url": "https://player.example/embed/42",
+                    "title": "Climate chart",
+                    "ratio": "16/9",
+                },
+            },
+            {
+                "type": "Gallery",
+                "props": {
+                    "id": "gal-1",
+                    "images": (
+                        "https://cdn.example/a.jpg | Mountain sunrise | Alps view\n"
+                        "https://cdn.example/b.jpg | River valley"
+                    ),
+                    "columns": "2",
+                },
+            },
+        ],
+        "root": {"props": {}},
+    }
+    extracted = extract_article_draft(title="Post", meta_description=None, draft_data=draft_data)
+
+    for expected in (
+        "Sources",
+        "Annual report",
+        "Interview note",
+        "Climate chart",
+        "Mountain sunrise",
+        "Alps view",
+        "River valley",
+    ):
+        assert expected in extracted.strings
+
+    for forbidden in (
+        "https://example.org/report.pdf",
+        "https://player.example/embed/42",
+        "16/9",
+        "https://cdn.example/a.jpg",
+        "https://cdn.example/b.jpg",
+        "2",
+    ):
+        assert forbidden not in extracted.strings
+
+    applied = apply_article_draft(
+        {"title": "Post", "meta_description": None, "draft_data": deepcopy(draft_data)},
+        extracted.paths,
+        [f"DE:{s}" for s in extracted.strings],
+    )
+    src_props = applied["draft_data"]["content"][0]["props"]
+    assert src_props["title"] == "DE:Sources"
+    assert src_props["items"] == (
+        "DE:Annual report | https://example.org/report.pdf\n"
+        "DE:Interview note"
+    )
+
+    emb_props = applied["draft_data"]["content"][1]["props"]
+    assert emb_props["title"] == "DE:Climate chart"
+    assert emb_props["url"] == "https://player.example/embed/42"
+    assert emb_props["ratio"] == "16/9"
+
+    gal_props = applied["draft_data"]["content"][2]["props"]
+    assert gal_props["images"] == (
+        "https://cdn.example/a.jpg | DE:Mountain sunrise | DE:Alps view\n"
+        "https://cdn.example/b.jpg | DE:River valley"
+    )
+
+
 def test_news_oversized_10k_markdown_field_splits_and_round_trips() -> None:
     para = "News body with [source](https://example.org/s) and `ref_1` text. " * 6
     big_field = "\n\n".join(f"Part {i}: {para}" for i in range(30))

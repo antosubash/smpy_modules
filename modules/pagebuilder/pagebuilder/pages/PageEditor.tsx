@@ -189,7 +189,7 @@ export default function PageEditor() {
           form={form}
           schedule={schedule}
           busy={busy || !!writeError}
-          dirty={isDirty}
+          dirty={isDirty || schedule.dirty}
           publicPrefix={PUBLIC_PREFIX}
           locales={locales}
           defaultLocale={defaultLocale}

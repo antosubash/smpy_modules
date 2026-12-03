@@ -4,6 +4,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { EditorForm } from '../../hooks/useEditorForm';
+import { usePageSchedule } from '../../hooks/usePageSchedule';
 import {
   registerTranslateDraftControl,
   resetAiSlots,
@@ -25,6 +27,40 @@ function jsonResponse(body: unknown, status = 200): Response {
     status,
     headers: { 'Content-Type': 'application/json' },
   });
+}
+
+function ScheduleDirtyHarness() {
+  const [publishAt, setPublishAt] = React.useState<string | null>(null);
+  const [unpublishAt, setUnpublishAt] = React.useState<string | null>(null);
+  const form = {
+    pageId: 7,
+    publishAt,
+    setPublishAt,
+    unpublishAt,
+    setUnpublishAt,
+  } as unknown as EditorForm;
+  const schedule = usePageSchedule({
+    form,
+    setBusy: () => {},
+    setMessage: () => {},
+  });
+  return (
+    <>
+      <button
+        type="button"
+        data-testid="edit-schedule"
+        onClick={() => schedule.setPublishAt('2026-12-10T09:00')}
+      >
+        Edit schedule
+      </button>
+      <TranslateDraftSlot
+        pageId={7}
+        targetLocale="de"
+        dirty={schedule.dirty}
+        onTranslated={() => {}}
+      />
+    </>
+  );
 }
 
 describe('TranslateDraftControl dirty guard and expectedUpdatedAt', () => {
@@ -144,5 +180,26 @@ describe('TranslateDraftControl dirty guard and expectedUpdatedAt', () => {
       host?.querySelector<HTMLButtonElement>('[data-testid="translate-draft-reload"]')?.click();
     });
     expect(onTranslated).toHaveBeenCalledTimes(1);
+  });
+
+  it('triggers the dirty guard when usePageSchedule has unsaved schedule edits', async () => {
+    registerTranslateDraftControl(TranslateDraftControl);
+    pageProps = { ai: { chat: true } };
+    await mount(<ScheduleDirtyHarness />);
+
+    const btnBefore = host?.querySelector<HTMLButtonElement>(
+      '[data-testid="translate-draft-button"]',
+    );
+    expect(btnBefore?.disabled).toBe(false);
+
+    await act(async () => {
+      host?.querySelector<HTMLButtonElement>('[data-testid="edit-schedule"]')?.click();
+    });
+
+    const btnAfter = host?.querySelector<HTMLButtonElement>(
+      '[data-testid="translate-draft-button"]',
+    );
+    expect(btnAfter?.disabled).toBe(true);
+    expect(host?.textContent).toContain('Save your changes');
   });
 });
