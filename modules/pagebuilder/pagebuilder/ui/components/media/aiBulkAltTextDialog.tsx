@@ -19,25 +19,12 @@ import {
 } from '@simple-module-py/ui/components/ui/dialog';
 import { Label } from '@simple-module-py/ui/components/ui/label';
 import { Loader2 } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { useId } from 'react';
 
 import { keys, useT } from '../../utils/i18n';
-import {
-  type BulkAltTextJobRead,
-  getBulkSuggestAltText,
-  startBulkSuggestAltText,
-  updateAsset,
-} from '../../utils/mediaApi';
 import type { BulkAltTextSuggestProps } from './aiAltTextRegistry';
-import {
-  BulkAltTextReviewList,
-  type EditableAltTextItem,
-  toAiErrorInput,
-  toEditableItems,
-} from './aiBulkAltTextList';
-
-const POLL_INTERVAL_MS = 1500;
+import { BulkAltTextReviewList } from './aiBulkAltTextList';
+import { useBulkAltTextJob } from './useBulkAltTextJob';
 
 export function BulkAltTextSuggest({
   locales,
@@ -48,131 +35,31 @@ export function BulkAltTextSuggest({
   const { t } = useT();
   const status = useAiStatus();
   const localeSelectId = useId();
-  const [open, setOpen] = useState(false);
-  const [locale, setLocale] = useState(defaultLocale);
-  const [job, setJob] = useState<BulkAltTextJobRead | null>(null);
-  const [items, setItems] = useState<EditableAltTextItem[]>([]);
-  const [starting, setStarting] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
-  const sessionRef = useRef(0);
-
-  useEffect(() => {
-    setLocale(defaultLocale);
-  }, [defaultLocale]);
-
-  const stopPolling = useCallback(() => {
-    if (pollTimerRef.current !== null) {
-      clearTimeout(pollTimerRef.current);
-      pollTimerRef.current = null;
-    }
-    abortRef.current?.abort();
-    abortRef.current = null;
-  }, []);
-
-  useEffect(
-    () => () => {
-      sessionRef.current += 1;
-      stopPolling();
-    },
-    [stopPolling],
-  );
-
-  const pollJob = useCallback(async (jobId: string, session: number) => {
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    try {
-      const next = await getBulkSuggestAltText(jobId, controller.signal);
-      if (controller.signal.aborted || sessionRef.current !== session) return;
-      setJob(next);
-      if (next.status === 'queued' || next.status === 'running') {
-        pollTimerRef.current = setTimeout(() => void pollJob(jobId, session), POLL_INTERVAL_MS);
-      } else {
-        setItems(toEditableItems(next.suggestions));
-        if (next.error) setError(next.error);
-      }
-    } catch (err) {
-      if (controller.signal.aborted || sessionRef.current !== session) return;
-      setError(toAiErrorInput(err));
-    }
-  }, []);
+  const {
+    open,
+    setOpen,
+    locale,
+    setLocale,
+    job,
+    items,
+    setItems,
+    starting,
+    saving,
+    pollFailed,
+    error,
+    selectedItems,
+    handleOpenChange,
+    handleStart,
+    handleRetryPoll,
+    handleApplySelected,
+  } = useBulkAltTextJob(defaultLocale, folder, onApplied);
 
   if (!status.vision) {
     return null;
   }
 
-  const handleOpenChange = (next: boolean) => {
-    if (!next) {
-      sessionRef.current += 1;
-      stopPolling();
-      setJob(null);
-      setItems([]);
-      setError(null);
-      setStarting(false);
-      setSaving(false);
-    }
-    setOpen(next);
-  };
-
-  const handleStart = async () => {
-    stopPolling();
-    const session = ++sessionRef.current;
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setStarting(true);
-    setError(null);
-    setItems([]);
-    try {
-      const started = await startBulkSuggestAltText(
-        { locale, folder: folder === null ? undefined : folder },
-        controller.signal,
-      );
-      if (controller.signal.aborted || sessionRef.current !== session) return;
-      setJob(started);
-      if (started.status === 'queued' || started.status === 'running') {
-        pollTimerRef.current = setTimeout(
-          () => void pollJob(started.job_id, session),
-          POLL_INTERVAL_MS,
-        );
-      } else {
-        setItems(toEditableItems(started.suggestions));
-        if (started.error) setError(started.error);
-      }
-    } catch (err) {
-      if (controller.signal.aborted || sessionRef.current !== session) return;
-      setError(toAiErrorInput(err));
-    } finally {
-      if (sessionRef.current === session) setStarting(false);
-    }
-  };
-
-  const selectedItems = items.filter((it) => it.selected && it.draft.trim().length > 0);
-
-  const handleApplySelected = async () => {
-    if (selectedItems.length === 0) return;
-    setSaving(true);
-    setError(null);
-    let saved = 0;
-    try {
-      for (const item of selectedItems) {
-        await updateAsset(item.asset_id, { alt_text: item.draft.trim() });
-        saved += 1;
-      }
-      toast.success(t(keys.pagebuilder.media_ai.saved_toast, { count: saved }));
-      onApplied();
-      handleOpenChange(false);
-    } catch {
-      setError(t(keys.pagebuilder.media_ai.save_failed));
-      if (saved > 0) onApplied();
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const isRunning = starting || job?.status === 'queued' || job?.status === 'running';
+  const isRunning =
+    !pollFailed && (starting || job?.status === 'queued' || job?.status === 'running');
   const isFinished = job !== null && (job.status === 'succeeded' || job.status === 'failed');
 
   return (
@@ -270,6 +157,12 @@ export function BulkAltTextSuggest({
             {!job && (
               <Button type="button" disabled={isRunning} onClick={() => void handleStart()}>
                 {t(keys.pagebuilder.media_ai.start)}
+              </Button>
+            )}
+
+            {pollFailed && job && (
+              <Button type="button" onClick={handleRetryPoll} data-testid="bulk-retry-poll">
+                {t(keys.pagebuilder.media_ai.retry)}
               </Button>
             )}
 

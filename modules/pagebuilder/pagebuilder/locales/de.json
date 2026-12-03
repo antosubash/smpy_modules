@@ -1098,6 +1098,7 @@
     "empty": "Alle passenden Bilder haben bereits einen Alternativtext.",
     "language": "Inhaltssprache",
     "progress": "Verarbeite {processed} von {total} …",
+    "retry": "Erneut versuchen",
     "saved_toast_one": "Alternativtext für {count} Bild gespeichert.",
     "saved_toast_other": "Alternativtext für {count} Bilder gespeichert.",
     "save_failed": "Ein oder mehrere Alternativtexte konnten nicht gespeichert werden.",

@@ -1098,6 +1098,7 @@
     "empty": "All matching images already have alt text.",
     "language": "Content language",
     "progress": "Processing {processed} of {total}…",
+    "retry": "Retry",
     "saved_toast_one": "Saved alt text for {count} image.",
     "saved_toast_other": "Saved alt text for {count} images.",
     "save_failed": "Failed to save one or more alt-text updates.",
