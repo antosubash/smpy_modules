@@ -6,13 +6,28 @@ import importlib.metadata
 import importlib.resources
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 from simple_module_core.access.permissions import PermissionRegistry
+from simple_module_core.eventing.invalidation import InvalidationBus
+from simple_module_core.modules.app_state import get_inertia_shared_providers
 from simple_module_core.modules.module import ModuleBase, ModuleMeta
 from simple_module_core.settings.module_settings import register_module_settings
+from simple_module_core.web.public_routes import PublicRouteRegistry
+from simple_module_hosting.frontend.shared_props import register_inertia_shared_provider
 
+from sm_realtime.contracts import ChannelSpec, register_channel
+from sm_realtime.contracts.broadcast import set_active_hub
 from sm_realtime.core import constants
-from sm_realtime.core.settings import RealtimeServices, RealtimeSettings, install
+from sm_realtime.core.settings import RealtimeServices, RealtimeSettings, get_app_services, install
+from sm_realtime.core.tenancy import configure_publish_tenancy
+from sm_realtime.hub.channel_name import web_channel
+from sm_realtime.hub.exit_signal import install_exit_hook
+from sm_realtime.hub.hub import RealtimeHub
+from sm_realtime.hub.redis_transport import RedisTransport, redis_health_check
+from sm_realtime.hub.revocation import subscribe_revocations
+from sm_realtime.web.endpoints.views import router as stream_router
+from sm_realtime.web.origin import OriginStreamMiddleware
+from sm_realtime.web.shared_props import realtime_shared_props
 
 _VERSION = importlib.metadata.version("simple_module_realtime")
 
@@ -29,11 +44,16 @@ class RealtimeModule(ModuleBase):
     )
 
     def register_settings(self, app: FastAPI) -> None:
+        def services_factory(settings: RealtimeSettings) -> RealtimeServices:
+            services = get_app_services(app)
+            services.settings = settings
+            return install(services)
+
         register_module_settings(
             app,
             constants.PACKAGE,
             RealtimeSettings,
-            lambda settings: install(RealtimeServices(settings=settings)),
+            services_factory,
         )
 
     def register_permissions(self, registry: PermissionRegistry) -> None:
@@ -43,6 +63,59 @@ class RealtimeModule(ModuleBase):
             label_key=constants.PERM_GROUP_KEY,
         )
         registry.map_role(constants.ROLE_ADMIN, [constants.PERM_VIEW_DIAGNOSTICS])
+
+    def register_routes(self, api_router: APIRouter, view_router: APIRouter) -> None:
+        view_router.include_router(stream_router)
+
+    def register_public_routes(self, registry: PublicRouteRegistry) -> None:
+        # Let the endpoint answer anonymous EventSource requests with JSON 401.
+        registry.add_exact(constants.STREAM_URL, methods={"GET"})
+
+    def register_middleware(self, app: FastAPI) -> None:
+        app.add_middleware(OriginStreamMiddleware)
+
+    def register_invalidations(self, bus: InvalidationBus, app: FastAPI) -> None:
+        subscribe_revocations(bus, app)
+
+    async def on_startup(self, app: FastAPI) -> None:
+        services = get_app_services(app)
+        if realtime_shared_props not in (get_inertia_shared_providers(app) or ()):
+            register_inertia_shared_provider(app, realtime_shared_props)
+        if not services.settings.enabled:
+            return
+
+        register_channel(
+            app, ChannelSpec(constants.CHANNEL_DIAGNOSTICS, constants.PERM_VIEW_DIAGNOSTICS)
+        )
+        hub = services.hub = RealtimeHub()
+        configure_publish_tenancy(app)
+        set_active_hub(hub)
+        services.uninstall_exit_hook = install_exit_hook(hub)
+        redis_url = app.state.sm.settings.redis_url
+        if redis_url:
+            transport = services.transport = RedisTransport(redis_url, await web_channel(app), hub)
+            await transport.start()
+            hub.set_transport(transport)
+            app.state.sm.health_registry.add(redis_health_check(transport))
+
+    async def on_shutdown(self, app: FastAPI) -> None:
+        services = get_app_services(app)
+        hub = services.hub
+        if hub is None:
+            return
+        try:
+            await hub.shutdown()
+            if services.transport is not None:
+                await services.transport.stop()
+        finally:
+            if services.uninstall_exit_hook is not None:
+                services.uninstall_exit_hook()
+            services.uninstall_exit_hook = None
+            services.hub = None
+            services.transport = None
+            services.channels.pop(constants.CHANNEL_DIAGNOSTICS, None)
+            set_active_hub(None)
+            configure_publish_tenancy(None)
 
     def locale_dirs(self) -> dict[str, Path]:
         base = Path(str(importlib.resources.files(__package__) / "locales"))

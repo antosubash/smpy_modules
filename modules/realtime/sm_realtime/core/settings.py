@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from fastapi import FastAPI
@@ -10,9 +11,12 @@ from pydantic import Field
 from simple_module_core.settings.settings_base import DbBackedSettings
 
 from sm_realtime.core import constants
+from sm_realtime.web.caps import StreamCaps
 
 if TYPE_CHECKING:
+    from sm_realtime.contracts import ChannelSpec
     from sm_realtime.hub.hub import RealtimeHub
+    from sm_realtime.hub.redis_transport import RedisTransport
 
 
 class RealtimeSettings(DbBackedSettings):
@@ -47,6 +51,10 @@ class RealtimeSettings(DbBackedSettings):
 class RealtimeServices:
     settings: RealtimeSettings
     hub: RealtimeHub | None = None
+    channels: dict[str, ChannelSpec] = field(default_factory=dict)
+    caps: StreamCaps = field(default_factory=StreamCaps)
+    transport: RedisTransport | None = None
+    uninstall_exit_hook: Callable[[], None] | None = None
 
 
 _current: RealtimeServices | None = None
