@@ -1,0 +1,69 @@
+"""Workflows module: durable, replayable async workflows on the database and Celery."""
+
+from __future__ import annotations
+
+import importlib.metadata
+import importlib.resources
+from pathlib import Path
+
+from fastapi import APIRouter, FastAPI
+from simple_module_core.access.permissions import PermissionRegistry
+from simple_module_core.modules.module import ModuleBase, ModuleMeta
+from simple_module_core.web.menu import MenuItem, MenuRegistry, MenuSection
+
+from sm_workflows.core import constants
+
+_VERSION = importlib.metadata.version(constants.DISTRIBUTION)
+
+
+class WorkflowsModule(ModuleBase):
+    meta = ModuleMeta(
+        name=constants.MODULE_NAME,
+        route_prefix=constants.ROUTE_PREFIX_API,
+        view_prefix=constants.ADMIN_VIEW_PREFIX,
+        depends_on=list(constants.DEPENDS_ON),
+        version=_VERSION,
+        i18n_audience="admin",
+        requires_framework=">=1.0,<2.0",
+    )
+
+    def register_permissions(self, registry: PermissionRegistry) -> None:
+        registry.add_group(
+            constants.PERM_GROUP,
+            list(constants.PERMISSIONS),
+            label_key=constants.PERM_GROUP_KEY,
+        )
+        for role in constants.DEFAULT_VIEW_ROLES:
+            registry.map_role(role, [constants.PERM_VIEW])
+        for role in constants.DEFAULT_ADMIN_ROLES:
+            registry.map_role(role, [constants.PERM_MANAGE, constants.PERM_RESUME])
+
+    def register_menu_items(self, registry: MenuRegistry) -> None:
+        registry.add(
+            MenuItem(
+                label=constants.MENU_LABEL,
+                label_key=constants.MENU_LABEL_KEY,
+                url=constants.ADMIN_VIEW_URL,
+                icon=constants.MENU_ICON,
+                group=constants.MENU_GROUP,
+                group_key=constants.MENU_GROUP_KEY,
+                order=constants.MENU_ORDER,
+                section=MenuSection.SIDEBAR,
+                permissions=[constants.PERM_VIEW],
+            )
+        )
+
+    def register_routes(self, api_router: APIRouter, view_router: APIRouter) -> None:
+        """The admin API and views arrive with the admin UI; nothing is mounted yet."""
+
+    def locale_dirs(self) -> dict[str, Path]:
+        base = Path(str(importlib.resources.files(__package__) / "locales"))
+        return {constants.LOCALE_NAMESPACE: base}
+
+    async def on_startup(self, app: FastAPI) -> None:
+        from sm_workflows.core import tenancy
+
+        tenancy.configure(app)
+        db = getattr(getattr(app.state, "sm", None), "db", None)
+        if (session_class := getattr(db, "sync_session_class", None)) is not None:
+            tenancy.install_guard(session_class)

@@ -1,0 +1,7 @@
+{
+  "menu": {
+    "workflows": "Workflows",
+    "group_system": "System"
+  },
+  "permission_group": "Workflows"
+}

@@ -1,0 +1,82 @@
+"""Workflows module constants.
+
+Kept out of call sites so no module name, route, permission, page, queue or
+task name appears as a bare literal (enforced by
+``scripts/check_hardcoded_strings.py``).
+"""
+
+from __future__ import annotations
+
+from typing import Final
+
+DISTRIBUTION: Final = "simple_module_workflows"
+PACKAGE: Final = "sm_workflows"
+MODULE_NAME: Final = "Workflows"
+BASE_NAME: Final = "workflows"
+LOCALE_NAMESPACE: Final = "workflows"
+
+DEPENDS_ON: Final[tuple[str, ...]] = ()
+
+# Celery: one queue, two tasks (an advance per run, the sweep watchdog).
+QUEUE: Final = "workflows"
+TASK_ADVANCE: Final = "workflows.advance"
+TASK_SWEEP: Final = "workflows.sweep"
+
+ROUTE_PREFIX_API: Final = "/api/workflows"
+ADMIN_VIEW_PREFIX: Final = "/admin/workflows"
+ADMIN_VIEW_URL: Final = ADMIN_VIEW_PREFIX
+
+MENU_LABEL: Final = "Workflows"
+MENU_LABEL_KEY: Final = "workflows.menu.workflows"
+MENU_GROUP: Final = "System"
+MENU_GROUP_KEY: Final = "workflows.menu.group_system"
+MENU_ICON: Final = "activity"
+MENU_ORDER: Final = 60
+
+PERM_GROUP: Final = "Workflows"
+PERM_GROUP_KEY: Final = "workflows.permission_group"
+PERM_VIEW: Final = "workflows.view"
+PERM_MANAGE: Final = "workflows.manage"
+PERM_RESUME: Final = "workflows.resume"
+PERMISSIONS: Final = (PERM_VIEW, PERM_MANAGE, PERM_RESUME)
+
+ROLE_ADMIN: Final = "admin"
+ROLE_EDITOR: Final = "editor"
+DEFAULT_ADMIN_ROLES: Final = (ROLE_ADMIN,)
+DEFAULT_VIEW_ROLES: Final = (ROLE_ADMIN, ROLE_EDITOR)
+
+PAGE_RUNS: Final = "Workflows/Runs"
+PAGE_RUN: Final = "Workflows/Run"
+
+NOT_FOUND_DETAIL: Final = "Not found"
+
+# HKDF info label for the resume-token MAC key (spec: Security).
+TOKEN_KEY_INFO: Final = b"simple-module/v1/workflows/resume-token"
+
+# Modules list their definition modules under this entry-point group.
+ENTRY_POINT_GROUP: Final = "simple_module_workflows.definitions"
+
+# Table names (every one ``workflows_<suffix>``).
+TABLE_RUN: Final = "workflows_run"
+TABLE_STEP: Final = "workflows_step"
+TABLE_TOKEN: Final = "workflows_token"  # noqa: S105 - a table name, not a secret
+
+# Constraint and index names, shared by the models and their tests.
+IX_RUN_STATUS_WAKE: Final = "ix_workflows_run_status_wake"
+UQ_RUN_ACTIVE_START_KEY: Final = "uq_workflows_run_active_start_key"
+UQ_STEP_SEQ: Final = "uq_workflows_step_tenant_run_seq"
+UQ_STEP_NAME: Final = "uq_workflows_step_tenant_run_name"
+UQ_TOKEN_HASH: Final = "uq_workflows_token_tenant_hash"  # noqa: S105 - a constraint name
+UQ_TOKEN_NAME: Final = "uq_workflows_token_tenant_run_name"  # noqa: S105 - a constraint name
+
+# Column sizes.
+NAME_LEN: Final = 64
+STEP_NAME_LEN: Final = 128
+STATUS_LEN: Final = 16
+KEY_LEN: Final = 255
+USER_ID_LEN: Final = 255
+ROLE_LEN: Final = 64
+HASH_LEN: Final = 64
+NONCE_LEN: Final = 64
+RUN_ID_LEN: Final = 32
+CORRELATION_ID_LEN: Final = 128

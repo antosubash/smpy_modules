@@ -169,6 +169,7 @@ testpaths = [
     "modules/pagebuilder/tests",
     "modules/records/tests",
     "modules/search/tests",
+    "modules/workflows/tests",
     "scripts/tests",
 ]
 addopts = "--durations=20 -m 'not perf'"
