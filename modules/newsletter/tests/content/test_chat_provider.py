@@ -243,5 +243,18 @@ async def test_tenant_isolation_blocks_cross_tenant_reads() -> None:
                 ctx_b,
                 tools["newsletter__get_campaign"],
             ) == {"error": "Campaign not found"}
+
+            provider = get_chat_provider(app, PROVIDER_ID)
+            assert provider is not None and provider.context_resolver is not None
+            path = f"{constants.VIEW_PREFIX}/campaigns/{camp_a_id}"
+            assert await provider.context_resolver(ctx_b.deps, path) is None
+
+            ctx_a = _run_ctx(session_b, tenant_id="tenant-a")
+            resolved = await provider.context_resolver(ctx_a.deps, f"{path}/report")
+            assert resolved is not None
+            assert "Tenant A Secret" in resolved and f"campaign_id={camp_a_id}" in resolved
+            assert await provider.context_resolver(ctx_a.deps, f"{constants.VIEW_PREFIX}/") is None
+            unauth = _run_ctx(session_b, tenant_id="tenant-a", permissions=frozenset()).deps
+            assert await provider.context_resolver(unauth, path) is None
     finally:
         await state.engine.dispose()

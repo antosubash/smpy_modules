@@ -214,5 +214,38 @@ async def test_tenant_isolation_blocks_cross_tenant_reads() -> None:
             )
             assert listed_b == []
             assert got_b == {"error": "Article not found"}
+            provider = get_chat_provider(app, PROVIDER_ID)
+            assert provider is not None and provider.context_resolver is not None
+            path = f"{constants.VIEW_PREFIX}/articles/{article_a_id}/edit"
+            assert await provider.context_resolver(ctx_b.deps, path) is None
     finally:
         await state.engine.dispose()
+
+
+async def test_context_resolver_gates_drafts_and_permissions(db: AsyncSession) -> None:
+    app = FastAPI()
+    register_chat_provider_if_installed(app)
+    provider = get_chat_provider(app, PROVIDER_ID)
+    assert provider is not None and provider.context_resolver is not None
+
+    draft = await ArticlesService(db).create(title="Draft Story", locale="en", category="News")
+    published = await ArticlesService(db).create(title="Live Story", locale="en", category="News")
+    published.status = ArticleStatus.PUBLISHED
+    db.add(published)
+    await db.flush()
+
+    draft_path = f"{constants.VIEW_PREFIX}/articles/{draft.id}/edit"
+    pub_path = f"{constants.VIEW_PREFIX}/articles/{published.id}/preview?tab=seo"
+
+    editor = _run_ctx(db, permissions=frozenset({constants.PERM_VIEW, constants.PERM_EDIT})).deps
+    viewer = _run_ctx(db, permissions=frozenset({constants.PERM_VIEW})).deps
+    unauth = _run_ctx(db, permissions=frozenset()).deps
+
+    resolved = await provider.context_resolver(editor, draft_path)
+    assert resolved is not None
+    assert "Draft Story" in resolved and f"article_id={draft.id}" in resolved
+    assert await provider.context_resolver(viewer, draft_path) is None
+    pub_resolved = await provider.context_resolver(viewer, pub_path)
+    assert pub_resolved is not None and "Live Story" in pub_resolved
+    assert await provider.context_resolver(unauth, pub_path) is None
+    assert await provider.context_resolver(editor, "/admin/news/") is None

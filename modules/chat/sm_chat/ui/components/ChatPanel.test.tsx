@@ -174,4 +174,36 @@ describe('ChatPanel', () => {
     );
     expect(textarea?.disabled).toBe(true);
   });
+
+  it('copies conversation as Markdown when messages exist', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    await mount(
+      <ChatPanel
+        {...makeProps({
+          threadTitle: 'Release Summary',
+          messages: [
+            { id: 'u1', role: 'user', content: 'Summarize status' },
+            { id: 'a1', role: 'assistant', content: 'All systems green.' },
+          ],
+        })}
+      />,
+    );
+
+    const copyBtn = host?.querySelector<HTMLButtonElement>('[data-testid="chat-copy-markdown"]');
+    expect(copyBtn).not.toBeNull();
+    expect(host?.querySelector('[data-testid="chat-download-markdown"]')).not.toBeNull();
+
+    await act(async () => {
+      copyBtn?.click();
+    });
+    expect(writeText).toHaveBeenCalledWith(
+      '# Release Summary\n\n## You\n\nSummarize status\n\n## Assistant\n\nAll systems green.\n',
+    );
+    expect(copyBtn?.textContent).toContain('Copied');
+  });
 });

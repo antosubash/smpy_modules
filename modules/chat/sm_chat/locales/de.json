@@ -22,7 +22,14 @@
     "delete": "Unterhaltung löschen",
     "delete_confirm": "Diese Unterhaltung löschen?",
     "untitled": "Unbenannte Unterhaltung",
-    "loading": "Unterhaltungen werden geladen…"
+    "loading": "Unterhaltungen werden geladen…",
+    "search_placeholder": "Unterhaltungen filtern…",
+    "clear_search": "Filter zurücksetzen",
+    "no_matches": "Keine passenden Unterhaltungen.",
+    "rename": "Unterhaltung umbenennen",
+    "rename_placeholder": "Titel der Unterhaltung",
+    "save_rename": "Titel speichern",
+    "cancel_rename": "Umbenennen abbrechen"
   },
   "composer": {
     "placeholder": "Fragen Sie nach Ihrem Arbeitsbereich oder fordern Sie einen Entwurf an…",
@@ -37,7 +44,10 @@
     "streaming": "Antwortet…",
     "copy": "Nachricht kopieren",
     "copied": "Kopiert",
-    "cancelled": "Antwort gestoppt."
+    "cancelled": "Antwort gestoppt.",
+    "copy_markdown": "Als Markdown kopieren",
+    "copied_markdown": "Kopiert",
+    "download_markdown": ".md herunterladen"
   },
   "tools": {
     "running": "Führt {tool} aus…",
@@ -77,7 +87,8 @@
     "send_failed": "Nachricht konnte nicht gesendet werden. Bitte erneut versuchen.",
     "cancel_failed": "Die laufende Antwort konnte nicht gestoppt werden.",
     "approval_failed": "Ihre Entscheidung konnte nicht übermittelt werden.",
-    "delete_failed": "Unterhaltung konnte nicht gelöscht werden."
+    "delete_failed": "Unterhaltung konnte nicht gelöscht werden.",
+    "rename_failed": "Unterhaltung konnte nicht umbenannt werden."
   },
   "settings": {
     "drawer_enabled": "Schwebenden Assistent-Drawer aktivieren",

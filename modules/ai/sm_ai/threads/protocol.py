@@ -173,6 +173,15 @@ class ThreadStore(Protocol):
         user_id: str | None = None,
     ) -> bool: ...
 
+    async def update_thread_title(
+        self,
+        session: AsyncSession,
+        thread_id: str,
+        *,
+        user_id: str | None = None,
+        title: str,
+    ) -> ThreadRecord | None: ...
+
     async def claim_run(
         self,
         session: AsyncSession,

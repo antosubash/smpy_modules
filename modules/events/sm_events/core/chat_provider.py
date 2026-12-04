@@ -9,27 +9,29 @@ capacity/registration counts ONLY — never attendee names, emails, or rows.
 from __future__ import annotations
 
 import html
-import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import FastAPI
 from simple_module_core.access.resources import ResourcePrincipal
-from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlmodel import col, select
 
-from sm_events.calendar import calendars as calendar_service
 from sm_events.content import events_write, listing
 from sm_events.core import constants
 from sm_events.core import locales as event_locales
+from sm_events.core._chat_helpers import (
+    load_texts_and_counts,
+    parse_iso_dt,
+    pick_calendar,
+    principal_for_ai,
+    resolve_event_context,
+    serialize_event,
+    to_wall_clock,
+)
 from sm_events.core.access.events import load_event
-from sm_events.core.access.rights import calendar_rights_many, writable_calendar
 from sm_events.core.errors import EventsError
 from sm_events.core.tenancy import tenant_scope
-from sm_events.models import Calendar, Event, EventText, RegistrationCount
 from sm_events.models.enums import EVENT_STATUSES
 from sm_events.web.schemas.events_in import EventCreate, TimesIn
 from sm_events.web.schemas.texts import TextIn
@@ -48,11 +50,8 @@ else:
 
 PROVIDER_ID = "events"
 PROVIDER_TITLE = "Events"
-_MAX_DESC_CHARS = 3_000
 _MAX_LIMIT = 50
 _VALID_STATUSES = (*EVENT_STATUSES, constants.STATUS_SCHEDULED)
-_HTML_TAG_RE = re.compile(r"<[^>]+>")
-_WS_RE = re.compile(r"\s+")
 
 _INSTRUCTIONS = (
     "You can inspect Events schedules, descriptions, and aggregate capacity/registration "
@@ -66,93 +65,7 @@ def _require_ctx(ctx: RunContext[ChatContext]) -> tuple[AsyncSession, str, Resou
     ai = ctx.deps.ai_context
     if ai.session is None or not ai.tenant_id:
         raise RuntimeError("Events chat tools require an active database session and tenant_id.")
-    who = ResourcePrincipal(
-        user_id=ai.user_id,
-        permissions=frozenset(ai.permissions),
-        roles=frozenset(ai.roles),
-        tenant_id=ai.tenant_id,
-    )
-    return ai.session, ai.tenant_id, who
-
-
-def _parse_iso_dt(raw: str, field: str) -> datetime:
-    if not (cleaned := raw.strip()):
-        raise ValueError(f"{field} must not be empty.")
-    try:
-        dt = datetime.fromisoformat(cleaned.replace("Z", "+00:00"))
-    except ValueError as exc:
-        raise ValueError(f"Invalid ISO-8601 datetime for {field}: {raw!r}") from exc
-    return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
-
-
-def _to_wall_clock(dt: datetime, tz_name: str) -> str:
-    try:
-        tz = ZoneInfo(tz_name)
-    except ZoneInfoNotFoundError:
-        tz = UTC
-    return dt.astimezone(tz).strftime("%Y-%m-%dT%H:%M:%S")
-
-
-async def _load_texts_and_counts(
-    db: AsyncSession, event_ids: list[uuid.UUID], locale: str
-) -> tuple[dict[uuid.UUID, EventText], dict[uuid.UUID, int]]:
-    if not event_ids:
-        return {}, {}
-    t_stmt = (
-        select(EventText).where(col(EventText.event_id).in_(event_ids)).order_by(col(EventText.id))
-    )
-    texts: dict[uuid.UUID, EventText] = {}
-    for row in (await db.execute(t_stmt)).scalars().all():
-        if row.event_id not in texts or row.locale == locale:
-            texts[row.event_id] = row
-    taken_sum = func.coalesce(func.sum(col(RegistrationCount.taken)), 0)
-    c_stmt = (
-        select(col(RegistrationCount.event_id), taken_sum)
-        .where(col(RegistrationCount.event_id).in_(event_ids))
-        .group_by(col(RegistrationCount.event_id))
-    )
-    return texts, {eid: int(total) for eid, total in (await db.execute(c_stmt)).all()}
-
-
-async def _pick_calendar(
-    db: AsyncSession, who: ResourcePrincipal, calendar_id: str | None
-) -> Calendar | None:
-    if calendar_id and calendar_id.strip():
-        return await writable_calendar(db, who, uuid.UUID(calendar_id.strip()))
-    cals = await calendar_service.list_calendars(db, who)
-    rights = await calendar_rights_many(db, who, cals)
-    return next((c for c in cals if rights[c.id].write_events), None)
-
-
-def _serialize_event(
-    event: Event, text: EventText | None, reg_count: int, *, detail: bool = False
-) -> dict[str, Any]:
-    loc = ", ".join(p.strip() for p in (event.venue_name, event.address) if p and p.strip())
-    out: dict[str, Any] = {
-        "id": str(event.id),
-        "title": text.title if text else "",
-        "slug": text.slug if text else "",
-        "starts_at": event.starts_at.isoformat(),
-        "ends_at": event.ends_at.isoformat(),
-        "location": loc,
-        "status": event.status,
-        "capacity": event.registration_capacity,
-        "registration_count": reg_count,
-        "admin_url": f"{constants.VIEW_PREFIX}/edit/{event.id}",
-    }
-    if detail:
-        raw_desc = _HTML_TAG_RE.sub(" ", text.description) if text else ""
-        desc = _WS_RE.sub(" ", html.unescape(raw_desc)).strip()[:_MAX_DESC_CHARS]
-        out.update(
-            timezone=event.timezone,
-            all_day=event.all_day,
-            attendance_mode=event.attendance_mode,
-            venue_name=event.venue_name,
-            address=event.address,
-            summary=text.summary if text else None,
-            description=desc,
-        )
-    return out
+    return ai.session, ai.tenant_id, principal_for_ai(ai)
 
 
 def build_chat_provider() -> ChatProvider:
@@ -183,8 +96,8 @@ def build_chat_provider() -> ChatProvider:
         page_size = 20 if limit <= 0 else min(limit, _MAX_LIMIT)
         with tenant_scope(tenant_id):
             rows, _ = await listing.list_events(db, who, filters, page=1, page_size=page_size)
-            texts, counts = await _load_texts_and_counts(db, [e.id for e in rows], locale)
-        return [_serialize_event(e, texts.get(e.id), counts.get(e.id, 0)) for e in rows]
+            texts, counts = await load_texts_and_counts(db, [e.id for e in rows], locale)
+        return [serialize_event(e, texts.get(e.id), counts.get(e.id, 0)) for e in rows]
 
     @toolset.tool
     async def get_event(ctx: RunContext[ChatContext], event_id: str) -> dict[str, Any]:
@@ -200,8 +113,8 @@ def build_chat_provider() -> ChatProvider:
                 event, _ = await load_event(db, who, eid)
             except EventsError:
                 return {"error": "Event not found"}
-            texts, counts = await _load_texts_and_counts(db, [event.id], locale)
-        return _serialize_event(event, texts.get(event.id), counts.get(event.id, 0), detail=True)
+            texts, counts = await load_texts_and_counts(db, [event.id], locale)
+        return serialize_event(event, texts.get(event.id), counts.get(event.id, 0), detail=True)
 
     @toolset.tool
     async def create_draft_event(
@@ -215,9 +128,9 @@ def build_chat_provider() -> ChatProvider:
     ) -> dict[str, Any]:
         """Create a new DRAFT event (never published)."""
         db, tenant_id, who = _require_ctx(ctx)
-        start_dt = _parse_iso_dt(starts_at, "starts_at")
+        start_dt = parse_iso_dt(starts_at, "starts_at")
         end_dt = (
-            _parse_iso_dt(ends_at, "ends_at")
+            parse_iso_dt(ends_at, "ends_at")
             if ends_at and ends_at.strip()
             else start_dt + timedelta(hours=1)
         )
@@ -229,7 +142,7 @@ def build_chat_provider() -> ChatProvider:
         target = req if req in supported else default_locale
         with tenant_scope(tenant_id):
             try:
-                cal = await _pick_calendar(db, who, calendar_id)
+                cal = await pick_calendar(db, who, calendar_id)
             except ValueError:
                 return {"error": f"Invalid calendar_id: {calendar_id!r}"}
             if cal is None:
@@ -238,13 +151,13 @@ def build_chat_provider() -> ChatProvider:
             desc_html = f"<p>{html.escape(description.strip())}</p>" if description.strip() else ""
             entry = TextIn(title=title.strip(), description=desc_html)
             texts_in = {default_locale: entry, target: entry}
-            start_wc, end_wc = _to_wall_clock(start_dt, tz), _to_wall_clock(end_dt, tz)
+            start_wc, end_wc = to_wall_clock(start_dt, tz), to_wall_clock(end_dt, tz)
             times = TimesIn(all_day=False, timezone=tz, start=start_wc, end=end_wc)
             payload = EventCreate(
                 calendar_id=cal.id, times=times, venue_name=location.strip() or None, texts=texts_in
             )
             event = await events_write.create_event(db, who, payload, locales=supported)
-            texts, _ = await _load_texts_and_counts(db, [event.id], target)
+            texts, _ = await load_texts_and_counts(db, [event.id], target)
         text = texts.get(event.id)
         return {
             "id": str(event.id),
@@ -286,6 +199,7 @@ def build_chat_provider() -> ChatProvider:
                 required_permissions=(constants.PERM_VIEW, constants.PERM_EDIT),
             ),
         ),
+        context_resolver=resolve_event_context,
     )
 
 

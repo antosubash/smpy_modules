@@ -132,3 +132,49 @@ async def test_thread_cross_tenant_and_cross_user_isolation():
         cancel_res = await client.post(f"/api/ai/threads/{tid}/cancel", headers=t2_u1)
         assert cancel_res.status_code == 404
         assert (await client.delete(f"/api/ai/threads/{tid}", headers=t2_u1)).status_code == 404
+
+
+async def test_thread_rename_validation_and_authorization():
+    async with agent_api_app() as (app, client):
+        register_agent(app, _make_agent("demo"))
+        u1 = user_headers("u1", tenant="t1")
+        u2 = user_headers("u2", tenant="t1")
+        t2_u1 = user_headers("u1", tenant="t2")
+
+        created = await client.post(
+            "/api/ai/threads", json={"agent_id": "demo", "title": "Original"}, headers=u1
+        )
+        assert created.status_code == 201
+        tid = created.json()["id"]
+
+        # Happy path (strips surrounding whitespace)
+        renamed = await client.patch(
+            f"/api/ai/threads/{tid}", json={"title": "  Renamed Thread  "}, headers=u1
+        )
+        assert renamed.status_code == 200
+        assert renamed.json()["title"] == "Renamed Thread"
+        assert renamed.json()["id"] == tid
+
+        # Persisted on GET
+        fetched = await client.get(f"/api/ai/threads/{tid}", headers=u1)
+        assert fetched.status_code == 200
+        assert fetched.json()["title"] == "Renamed Thread"
+
+        # Blank or whitespace-only title -> 422
+        assert (
+            await client.patch(f"/api/ai/threads/{tid}", json={"title": ""}, headers=u1)
+        ).status_code == 422
+        assert (
+            await client.patch(f"/api/ai/threads/{tid}", json={"title": "   "}, headers=u1)
+        ).status_code == 422
+
+        # Other user, other tenant, or nonexistent thread -> 404
+        assert (
+            await client.patch(f"/api/ai/threads/{tid}", json={"title": "Hijack"}, headers=u2)
+        ).status_code == 404
+        assert (
+            await client.patch(f"/api/ai/threads/{tid}", json={"title": "Cross"}, headers=t2_u1)
+        ).status_code == 404
+        assert (
+            await client.patch("/api/ai/threads/missing-id", json={"title": "Nope"}, headers=u1)
+        ).status_code == 404

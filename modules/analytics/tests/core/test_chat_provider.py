@@ -213,3 +213,32 @@ async def test_multi_property_disambiguation_and_tenant_isolation(factory) -> No
             tools_b["analytics__get_report_summary"],
         )
         assert cross == {"error": "Property not found"}
+        provider = get_chat_provider(app, PROVIDER_ID)
+        assert provider is not None and provider.context_resolver is not None
+
+        resolved_qs = await provider.context_resolver(
+            ctx_a.deps, f"{constants.VIEW_PREFIX}/?property={prop_a1.id}"
+        )
+        assert resolved_qs is not None
+        assert "Site A1" in resolved_qs and f"property_id={prop_a1.id}" in resolved_qs
+        assert "https://a1.test" in resolved_qs
+
+        resolved_path = await provider.context_resolver(
+            ctx_a.deps, f"{constants.VIEW_PREFIX}/properties/{prop_a2.id}/report"
+        )
+        assert resolved_path is not None and "Site A2" in resolved_path
+
+        assert await provider.context_resolver(ctx_a.deps, "/analytics/") is None
+        assert (
+            await provider.context_resolver(
+                ctx_b.deps, f"{constants.VIEW_PREFIX}/?property={prop_a1.id}"
+            )
+            is None
+        )
+        unauth = _run_ctx(db, tenant_id="tenant-a", permissions=frozenset()).deps
+        assert (
+            await provider.context_resolver(
+                unauth, f"{constants.VIEW_PREFIX}/?property={prop_a1.id}"
+            )
+            is None
+        )

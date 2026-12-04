@@ -7,22 +7,23 @@ creation tool (gated by ``news.edit``) when ``simple_module_chat`` and
 
 from __future__ import annotations
 
-import html
-import re
 from typing import TYPE_CHECKING, Any
-from uuid import uuid4
 
 from fastapi import FastAPI
 from simple_module_core.access.permissions import grants  # pyright: ignore[reportPrivateImportUsage] - public re-export
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from news.content import service as news_service
-from news.content.articles import ArticlesService, empty_article_document
+from news.content.articles import ArticlesService
 from news.content.taxonomy import category_service
-from news.content.translation.extract import extract_article_draft
 from news.core import constants
 from news.core.errors import ArticleNotFound
 from news.core.tenancy import tenant_scope
+from news.integrations._chat_helpers import (
+    build_draft_document,
+    extract_plain_body,
+    resolve_article_context,
+)
 from news.models import ArticleStatus
 
 if TYPE_CHECKING:
@@ -39,10 +40,7 @@ else:
 
 PROVIDER_ID = "news"
 PROVIDER_TITLE = "News"
-_MAX_BODY_CHARS = 3_000
 _MAX_LIMIT = 50
-_HTML_TAG_RE = re.compile(r"<[^>]+>")
-_WS_RE = re.compile(r"\s+")
 
 _INSTRUCTIONS = (
     "You can inspect News articles and categories, and propose new draft articles. "
@@ -66,30 +64,6 @@ def _clamp_limit(limit: int, default: int) -> int:
 
 def _article_admin_url(article_id: int | None) -> str:
     return constants.ARTICLE_EDITOR_URL.format(article_id=article_id)
-
-
-def _extract_plain_body(draft_data: dict[str, Any] | None) -> str:
-    extracted = extract_article_draft(title="", meta_description=None, draft_data=draft_data)
-    parts: list[str] = []
-    for raw in extracted.strings:
-        cleaned = _HTML_TAG_RE.sub(" ", raw) if ("<" in raw and ">" in raw) else raw
-        cleaned = _WS_RE.sub(" ", html.unescape(cleaned)).strip()
-        if cleaned:
-            parts.append(cleaned)
-    return "\n".join(parts)[:_MAX_BODY_CHARS].strip()
-
-
-def _build_draft_document(title: str, body_text: str) -> dict[str, Any]:
-    doc = empty_article_document(title)
-    cleaned_body = body_text.strip()
-    if cleaned_body:
-        doc["content"] = [
-            {
-                "type": "Text",
-                "props": {"id": f"Text-{uuid4()}", "text": cleaned_body},
-            }
-        ]
-    return doc
 
 
 def build_chat_provider() -> ChatProvider:
@@ -174,7 +148,7 @@ def build_chat_provider() -> ChatProvider:
             "index_in_search": article.index_in_search,
             "category": article.category,
             "published_at": article.published_at.isoformat() if article.published_at else None,
-            "body_summary": _extract_plain_body(body_source),
+            "body_summary": extract_plain_body(body_source),
             "admin_url": _article_admin_url(article.id),
         }
 
@@ -212,7 +186,7 @@ def build_chat_provider() -> ChatProvider:
                 title=clean_title,
                 locale=clean_locale,
                 category=category_name,
-                draft_data=_build_draft_document(clean_title, body_text),
+                draft_data=build_draft_document(clean_title, body_text),
             )
             if excerpt.strip():
                 article.meta_description = excerpt.strip()
@@ -259,6 +233,7 @@ def build_chat_provider() -> ChatProvider:
                 required_permissions=(constants.PERM_VIEW,),
             ),
         ),
+        context_resolver=resolve_article_context,
     )
 
 

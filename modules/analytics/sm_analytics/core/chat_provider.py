@@ -8,8 +8,10 @@ or individual event rows.
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,6 +39,9 @@ PROVIDER_TITLE = "Analytics"
 _MAX_LIMIT = 50
 _MAX_DAYS = 365
 _TOP_ITEMS = 10
+_PROPERTY_PATH_RE = re.compile(
+    rf"^{re.escape(constants.VIEW_PREFIX)}/properties/([^/]+)(?:/report)?/?$"
+)
 
 _INSTRUCTIONS = (
     "You can inspect Analytics properties and aggregate traffic summaries (visits, "
@@ -100,6 +105,37 @@ def _top_breakdown(
         }
         for row in rows[:_TOP_ITEMS]
     ]
+
+
+def _extract_property_id(current_path: str) -> str | None:
+    parts = urlsplit(current_path)
+    if (match := _PROPERTY_PATH_RE.match(parts.path)) is not None:
+        return match.group(1).strip() or None
+    if parts.path.rstrip("/") == constants.VIEW_PREFIX:
+        vals = parse_qs(parts.query).get("property")
+        return vals[0].strip() if vals and vals[0].strip() else None
+    return None
+
+
+async def _resolve_property_context(chat_ctx: ChatContext, current_path: str) -> str | None:
+    from sm_ai.contracts import ToolPolicy
+
+    if not (prop_id := _extract_property_id(current_path)):
+        return None
+    ai_ctx = chat_ctx.ai_context
+    if ai_ctx.session is None or not ai_ctx.tenant_id:
+        return None
+    if not ToolPolicy(permissions=(constants.PERM_VIEW,)).is_allowed(ai_ctx):
+        return None
+    stmt = select(AnalyticsProperty).where(
+        col(AnalyticsProperty.tenant_id) == ai_ctx.tenant_id, col(AnalyticsProperty.id) == prop_id
+    )
+    if (prop := (await ai_ctx.session.execute(stmt)).scalars().first()) is None:
+        return None
+    return (
+        f"The user is currently viewing Analytics property {prop.name!r} "
+        f"(property_id={prop.id}, domain={_primary_domain(prop)!r})."
+    )
 
 
 def build_chat_provider() -> ChatProvider:
@@ -229,6 +265,7 @@ def build_chat_provider() -> ChatProvider:
                 required_permissions=(constants.PERM_VIEW,),
             ),
         ),
+        context_resolver=_resolve_property_context,
     )
 
 
