@@ -3,7 +3,7 @@
 One version covers every package in this repo (releases are lockstep). Entries
 name the module they affect.
 
-## 0.0.19 (unreleased)
+## 0.0.20 (unreleased)
 
 ### Added
 
@@ -15,7 +15,12 @@ name the module they affect.
 - **pagebuilder, news, images, analytics, newsletter, events: workspace chat
   providers** (#537, #538). Registers editorial and aggregate-only read tools,
   HITL draft-creation actions where applicable, and active-screen
-  `context_resolver`s with zero user/subscriber/attendee PII.
+  `context_resolver`s. Tools return editorial metadata and aggregate metrics,
+  never individual user, subscriber or attendee records.
+- **ai: `PATCH /api/ai/threads/{id}` renames a thread** (#540). The chat
+  workspace uses it, so `simple_module_chat` requires `simple_module_ai>=0.0.20`.
+
+## 0.0.19
 
 ### Removed
 

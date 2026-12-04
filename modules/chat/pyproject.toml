@@ -15,8 +15,8 @@ dependencies = [
     "simple_module_hosting>=0.0.50,<0.1",  # floor: framework area imports first shipped in 0.0.50
     "simple_module_inertia>=0.0.36,<0.1",
     "simple_module_settings>=0.0.44,<0.1",  # floor: settings.core and settings.module_settings paths first shipped in 0.0.44
-    # floor: 0.0.18 - AgentDefinition, PermissionedToolset, /api/ai/threads, and @simple-module-py/ai shipped in 0.0.18.
-    "simple_module_ai>=0.0.18,<0.1",
+    # floor: 0.0.20 - PATCH /api/ai/threads/{id} (thread rename, used by the chat UI) first ships in 0.0.20.
+    "simple_module_ai>=0.0.20,<0.1",
     "pydantic-settings>=2.0",
 ]
 

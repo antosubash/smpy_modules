@@ -21,6 +21,7 @@ and adds one dependency line, no registration code.
 | `modules/images` | [`simple_module_images`](https://pypi.org/project/simple_module_images/) | Image collections with an immutable-original processing pipeline — EXIF and location, renditions, quality checks, optional anonymisation, geo-located imports and map tiles; private, shared, internal or public per collection. **Needs Celery workers (Redis) in production** ([workers](modules/images/docs/worker.md)) |
 | `modules/analytics` | [`simple_module_analytics`](https://pypi.org/project/simple_module_analytics/) | Anonymous traffic and application events, with tenant reports and local country/region/city geolocation ([docs](modules/analytics/docs/index.md)) |
 | `modules/events` | [`simple_module_events`](https://pypi.org/project/simple_module_events/) | Calendars and events — shareable private, internal or public calendars, events with texts in each content language, recurrence and per-occurrence overrides, a review workflow with scheduled publishing, the Events list and editor, a console calendar (month, week, day and list views; create, drag and resize, a Move dialog), and a public site (event pages, calendar pages, `.ics` feeds, JSON-LD, sitemap), private feed links, an `.ics` import and a plugin registry so another module can add dates, event types and UI, pagebuilder blocks (upcoming list, read-only calendar), a newsletter event card, reminders, registration through records and read-only subscriptions to external `.ics` calendars ([docs](modules/events/docs/index.md), [plugin guide](modules/events/docs/extensions.md), [blocks and cards](modules/events/docs/blocks.md), [reminders](modules/events/docs/reminders.md), [registration](modules/records/docs/registration.md), [subscriptions](modules/events/docs/subscriptions.md)) |
+| `modules/chat` | [`simple_module_chat`](https://pypi.org/project/simple_module_chat/) | Cross-module workspace assistant on top of `simple_module_ai`: a `/chat/` console workspace and slide-over drawer, threads with rename and Markdown export, HITL approval of drafted changes, and a `ChatProvider` contract through which other modules register read tools, actions and screen context ([README](modules/chat/README.md), [extending](modules/chat/docs/extending.md)) |
 
 ### Publishing in more than one language
 
@@ -46,8 +47,8 @@ for the model and the editor flow.
 
 ```
 ├── modules/              # published packages, one per directory
-│   ├── ai/  analytics/  billing/  events/  images/
-│   └── news/  newsletter/  pagebuilder/  records/
+│   ├── ai/  analytics/  billing/  chat/  events/
+│   └── images/  news/  newsletter/  pagebuilder/  records/
 ├── host/                 # demo host — never published
 │   ├── main.py
 │   ├── worker.py         # Celery app for `make worker` / `beat`

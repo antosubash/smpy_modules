@@ -7,8 +7,8 @@ introduction. Where a rule has more detail, the link says where.
 
 A monorepo of **distributable** SimpleModule add-ons plus a demo host. Each
 `modules/<name>/` is published to PyPI as `simple_module_<name>`; `host/` is a
-development app that mounts them and is never published. The nine modules,
-each with docs in `modules/<name>/docs/`: **ai**, **analytics**, **billing**,
+development app that mounts them and is never published. The ten modules,
+each with docs in `modules/<name>/docs/`: **ai**, **analytics**, **billing**, **chat**,
 **events**, **images**, **news**, **newsletter**, **pagebuilder**, **records**.
 
 New code must run on **Python 3.12** (the `requires-python` floor) and **3.14**
@@ -96,7 +96,7 @@ venv; `make unlink-framework` reverts. Neither touches a tracked file;
 ## i18n
 
 - Set `ModuleMeta.i18n_audience="admin"` when no anonymous page, form or embedded block reads that module's shared catalogue; public strings must then come from server copy or a bundled catalogue (events' `PageLocale` is the reference).
-- **Console UI is English and German in all nine modules**: `locales/en.json` and
+- **Console UI is English and German in all ten modules**: `locales/en.json` and
   `de.json`, every string through `t(keys.<module>.<section>.<key>)`, no
   `defaultValue`. Add a key to every catalogue at once. A runtime-chosen family
   (`filters.op.<op>`) is a `Record<Union, string>` of `keys.…` leaves. The
