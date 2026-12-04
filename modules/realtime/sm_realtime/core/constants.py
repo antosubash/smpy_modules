@@ -8,6 +8,8 @@ LOCALE_NAMESPACE: Final = "realtime"
 
 ROUTE_PREFIX_API: Final = "/api/realtime"
 VIEW_PREFIX: Final = "/realtime"
+STREAM_PATH: Final = "/stream"
+STREAM_URL: Final = f"{VIEW_PREFIX}{STREAM_PATH}"
 
 PERM_GROUP: Final = "realtime"
 PERM_GROUP_KEY: Final = "realtime.permission_group"
@@ -16,6 +18,10 @@ ROLE_ADMIN: Final = "admin"
 
 CHANNEL_DIAGNOSTICS: Final = "realtime.diagnostics"
 CHANNEL_REDIS: Final = "sm.realtime"
+CHANNEL_SESSION_VERSION: Final = "users.session_version"
+CHANNEL_PERMISSIONS: Final = "permissions"
+CHANNEL_USER_GRANTS: Final = "permissions.user_grants"
+CHANNEL_ROLE_GRANTS: Final = "permissions.role_grants"
 CHECK_REDIS: Final = "realtime.redis"
 HEADER_STREAM: Final = "X-SM-Realtime-Stream"
 

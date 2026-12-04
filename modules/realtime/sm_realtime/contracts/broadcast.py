@@ -7,13 +7,13 @@ from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from secrets import randbits
 from time import time_ns
-from types import SimpleNamespace
 from typing import Protocol
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Request
 from simple_module_core.access.resources import ResourcePrincipal
 
+from sm_realtime.core.settings import get_app_services
 from sm_realtime.core.tenancy import TenantUnbound, resolve_publish_tenant
 from sm_realtime.hub import RealtimeMessage, worker_publisher
 from sm_realtime.web.origin import current_origin_stream
@@ -122,13 +122,7 @@ class ChannelSpec:
 
 
 def register_channel(app: FastAPI, spec: ChannelSpec) -> None:
-    state = getattr(app.state, "sm_realtime", None)
-    if state is None:
-        state = app.state.sm_realtime = SimpleNamespace()
-    if not hasattr(state, "channels"):
-        state.channels = {}
-
-    channels: dict[str, ChannelSpec] = state.channels
+    channels = get_app_services(app).channels
     if spec.name in channels:
         raise ValueError(f"Realtime channel already registered: {spec.name}")
     channels[spec.name] = spec
