@@ -162,3 +162,20 @@ it('drops queued props for subscriptions that end before the trailing reload', (
   advance(1000);
   expect(reload.mock.calls).toEqual([[['currentPage']], [['currentPage']]]);
 });
+
+it('resets backoff when a topic change replaces a stable stream', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  manager.subscribe({ channel: 'a', only: ['list'] });
+  advance(250).emit('bye');
+  const stable = advance(1000);
+  stable.emit('hello', { stream: 'stable' });
+  advance(30_000);
+
+  manager.subscribe({ channel: 'b', only: ['item'] });
+  const replacement = advance(250);
+  expect(replacement).not.toBe(stable);
+  replacement.close();
+  replacement.onerror?.();
+  expect(advance(999)).toBe(replacement);
+  expect(advance(1)).not.toBe(replacement);
+});

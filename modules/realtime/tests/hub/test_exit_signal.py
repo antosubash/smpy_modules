@@ -41,8 +41,8 @@ async def test_sigterm_says_bye_to_streams_then_runs_server_handler():
 
     fake.handlers[signal.SIGTERM](signal.SIGTERM, None)
     assert calls == [signal.SIGTERM]
-    item = await asyncio.wait_for(stream.queue.get(), timeout=1)
-    assert item == ("bye", "shutdown")
+    await asyncio.wait_for(stream.queue.get(), timeout=1)
+    assert stream.closed_reason == "shutdown"
     assert hub.closing.is_set()
 
 

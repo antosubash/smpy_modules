@@ -44,7 +44,7 @@ class RealtimeModule(ModuleBase):
         name=constants.MODULE_NAME,
         route_prefix=constants.ROUTE_PREFIX_API,
         view_prefix=constants.VIEW_PREFIX,
-        optional_depends_on=[constants._MODULE_BACKGROUND_TASKS],
+        optional_depends_on=[constants._MODULE_AUTH, constants._MODULE_BACKGROUND_TASKS],
         version=_VERSION,
         i18n_audience="admin",
         requires_framework=">=1.0,<2.0",
