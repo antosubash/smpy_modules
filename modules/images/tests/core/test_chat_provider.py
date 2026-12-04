@@ -230,5 +230,42 @@ async def test_tenant_isolation_blocks_cross_tenant_reads() -> None:
             assert colls_b == []
             assert summary_b == {"error": "Collection not found"}
             assert search_b == []
+            provider = get_chat_provider(app, PROVIDER_ID)
+            assert provider is not None and provider.context_resolver is not None
+            assert (
+                await provider.context_resolver(
+                    ctx_b.deps, f"{constants.VIEW_PREFIX}/{coll_a_id}"
+                )
+                is None
+            )
     finally:
         await state.engine.dispose()
+
+
+async def test_context_resolver_checks_policy_and_omits_pii(db: AsyncSession) -> None:
+    app = FastAPI()
+    register_chat_provider_if_installed(app)
+    provider = get_chat_provider(app, PROVIDER_ID)
+    assert provider is not None and provider.context_resolver is not None
+
+    coll = Collection(
+        slug="alpine-survey",
+        name="Alpine Survey",
+        owner_id="secret-owner@example.com",
+        image_count=7,
+    )
+    db.add(coll)
+    await db.flush()
+
+    viewer = _run_ctx(db, permissions=frozenset({constants.PERM_VIEW})).deps
+    manager = _run_ctx(db, permissions=frozenset({constants.PERM_VIEW, constants.PERM_MANAGE})).deps
+    unauth = _run_ctx(db, permissions=frozenset()).deps
+    path = f"{constants.VIEW_PREFIX}/{coll.id}/review"
+
+    assert await provider.context_resolver(viewer, path) is None
+    resolved = await provider.context_resolver(manager, path)
+    assert resolved is not None
+    assert "Alpine Survey" in resolved and f"collection_id={coll.id}" in resolved
+    assert "secret-owner@example.com" not in resolved
+    assert await provider.context_resolver(unauth, path) is None
+    assert await provider.context_resolver(manager, f"{constants.VIEW_PREFIX}/") is None

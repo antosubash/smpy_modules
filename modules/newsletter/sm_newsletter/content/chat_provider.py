@@ -9,10 +9,7 @@ addresses, recipient rows, or bounce logs.
 
 from __future__ import annotations
 
-import html
-import re
 from typing import TYPE_CHECKING, Any
-from uuid import uuid4
 
 from fastapi import FastAPI
 from sm_records.contracts.newsletter import CallerRoles
@@ -20,7 +17,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_newsletter.campaigns import drafts
 from sm_newsletter.campaigns.access import readable_lists
-from sm_newsletter.content.blocks import BLOCK_TYPES, dump_body, parse_body
+from sm_newsletter.content._chat_helpers import (
+    body_from_text,
+    caller_roles_for,
+    extract_plain_body,
+    resolve_campaign_context,
+)
+from sm_newsletter.content.blocks import BLOCK_TYPES
 from sm_newsletter.core import constants
 from sm_newsletter.core.errors import NewsletterError
 from sm_newsletter.core.tenancy import tenant_scope
@@ -41,11 +44,7 @@ else:
 
 PROVIDER_ID = "newsletter"
 PROVIDER_TITLE = "Newsletter"
-_MAX_BODY_CHARS = 3_000
 _MAX_LIMIT = 50
-_HTML_TAG_RE = re.compile(r"<[^>]+>")
-_WS_RE = re.compile(r"\s+")
-_TYPE_PERM_PREFIX = "records.type."
 
 _INSTRUCTIONS = (
     "You can inspect Newsletter campaigns, available email block templates, and "
@@ -56,23 +55,13 @@ _INSTRUCTIONS = (
 )
 
 
-_WILDCARD_PERMS = frozenset({"*", "records.*", "records.type.*"})
-
-
 def _require_ctx(ctx: RunContext[ChatContext]) -> tuple[AsyncSession, str, CallerRoles]:
     ai_ctx = ctx.deps.ai_context
     if ai_ctx.session is None:
         raise RuntimeError("Newsletter chat tools require an active database session.")
     if not ai_ctx.tenant_id:
         raise RuntimeError("Newsletter chat tools require a bound tenant_id.")
-    if "admin" in ai_ctx.roles or any(p in _WILDCARD_PERMS for p in ai_ctx.permissions):
-        return ai_ctx.session, ai_ctx.tenant_id, CallerRoles(list(ai_ctx.roles))
-    granted = [
-        p[len(_TYPE_PERM_PREFIX) :]
-        for p in ai_ctx.permissions
-        if p.startswith(_TYPE_PERM_PREFIX) and len(p) > len(_TYPE_PERM_PREFIX)
-    ]
-    return ai_ctx.session, ai_ctx.tenant_id, CallerRoles(list(ai_ctx.roles), granted=granted)
+    return ai_ctx.session, ai_ctx.tenant_id, caller_roles_for(ai_ctx)
 
 
 def _clamp_limit(limit: int, default: int) -> int:
@@ -93,43 +82,6 @@ def _serialize_campaign(campaign: Campaign) -> dict[str, Any]:
         "updated_at": campaign.updated_at.isoformat() if campaign.updated_at else None,
         "admin_url": _campaign_admin_url(campaign.id),
     }
-
-
-def _extract_plain_body(blocks: list[Any] | None) -> str:
-    if not blocks:
-        return ""
-    parts: list[str] = []
-    for item in blocks:
-        if not isinstance(item, dict) or not isinstance(item.get("props"), dict):
-            continue
-        kind, props = str(item.get("type") or ""), item["props"]
-        if kind == "Heading":
-            raw = str(props.get("text") or "").strip()
-        elif kind == "RichText":
-            stripped = _HTML_TAG_RE.sub(" ", str(props.get("html") or ""))
-            raw = _WS_RE.sub(" ", html.unescape(stripped)).strip()
-        elif kind == "Button":
-            raw = str(props.get("label") or "").strip()
-        elif kind in ("ArticleCard", "PageCard", "EventCard"):
-            vals = [v for k in ("title", "excerpt") if (v := str(props.get(k) or "").strip())]
-            raw = " — ".join(vals)
-        else:
-            raw = ""
-        if raw:
-            parts.append(raw)
-    return "\n".join(parts)[:_MAX_BODY_CHARS].strip()
-
-
-def _body_from_text(body_text: str) -> list[dict[str, Any]]:
-    cleaned = body_text.strip()
-    if not cleaned:
-        return []
-    chunks = [c.strip() for c in re.split(r"\n{2,}", cleaned) if c.strip()]
-    if not chunks:
-        return []
-    body_html = "".join(f"<p>{html.escape(c)}</p>" for c in chunks)
-    raw = [{"type": "RichText", "props": {"id": f"rt-{uuid4().hex[:12]}", "html": body_html}}]
-    return dump_body(parse_body(raw))
 
 
 def build_chat_provider() -> ChatProvider:
@@ -179,7 +131,7 @@ def build_chat_provider() -> ChatProvider:
                 return {"error": "Campaign not found"}
         return {
             **_serialize_campaign(campaign),
-            "body_summary": _extract_plain_body(campaign.body),
+            "body_summary": extract_plain_body(campaign.body),
             "metrics": {
                 "recipient_count": campaign.recipient_count,
                 "sent_count": campaign.sent_count,
@@ -228,7 +180,7 @@ def build_chat_provider() -> ChatProvider:
                 preheader=preheader.strip(),
             )
             campaign = await drafts.create_draft(db, tenant_id=tenant_id, data=payload, roles=roles)
-            blocks = _body_from_text(body_text)
+            blocks = body_from_text(body_text)
             if blocks:
                 campaign.body = blocks
                 db.add(campaign)
@@ -274,6 +226,7 @@ def build_chat_provider() -> ChatProvider:
                 required_permissions=(constants.PERM_VIEW,),
             ),
         ),
+        context_resolver=resolve_campaign_context,
     )
 
 

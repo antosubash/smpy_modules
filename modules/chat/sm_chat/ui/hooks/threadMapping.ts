@@ -41,6 +41,7 @@ export type UseChatThreadResult = {
   selectThread: (threadId: string) => Promise<void>;
   startNewThread: () => void;
   removeThread: (threadId: string) => Promise<void>;
+  renameThread: (threadId: string, title: string) => Promise<void>;
   clearError: () => void;
 };
 

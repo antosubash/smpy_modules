@@ -57,6 +57,11 @@ function ChatIndex() {
     [page.url, page.component, props.i18n?.locale],
   );
 
+  const activeThreadTitle = useMemo(
+    () => thread.threads.find((item) => item.id === thread.activeThreadId)?.title,
+    [thread.threads, thread.activeThreadId],
+  );
+
   return (
     <>
       <Head title={t(keys.chat.page.head_title)} />
@@ -75,6 +80,7 @@ function ChatIndex() {
               onSelect={(id) => void thread.selectThread(id)}
               onNewChat={thread.startNewThread}
               onDelete={(id) => void thread.removeThread(id)}
+              onRename={(id, title) => void thread.renameThread(id, title)}
             />
           </div>
 
@@ -85,6 +91,7 @@ function ChatIndex() {
             pendingApprovals={thread.pendingApprovals}
             streaming={thread.streaming}
             error={thread.error}
+            threadTitle={activeThreadTitle}
             requestMetadata={requestMetadata}
             onSendMessage={thread.sendMessage}
             onDecideApproval={thread.resumeApproval}

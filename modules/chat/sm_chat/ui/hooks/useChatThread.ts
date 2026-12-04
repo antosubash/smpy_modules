@@ -3,9 +3,15 @@
 import type { ParsedAiError } from '@simple-module-py/ai';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { cancelThread, createThread, deleteThread, getThread, listThreads } from '../utils/api';
+import {
+  renameThread as apiRenameThread,
+  cancelThread,
+  createThread,
+  deleteThread,
+  getThread,
+  listThreads,
+} from '../utils/api';
 import { keys } from '../utils/i18n';
-import { parseApprovalEvent, type SseChunk, streamThreadTurn } from '../utils/sse';
 import type {
   ChatMessage,
   ChatRequestMetadata,
@@ -13,13 +19,10 @@ import type {
   ThreadSummary,
 } from '../utils/types';
 import {
-  applyChunkToMessage,
   buildResumePayload,
   deriveThreadTitle,
   mapPersistedMessages,
-  mergePendingApproval,
   nextId,
-  parseRunErrorChunk,
   reloadPendingApprovals,
   type StagedApprovalMap,
   stageApprovalDecision,
@@ -27,6 +30,7 @@ import {
   type UseChatThreadOptions,
   type UseChatThreadResult,
 } from './threadMapping';
+import { useThreadStream } from './useThreadStream';
 
 export type { UseChatThreadOptions, UseChatThreadResult };
 
@@ -110,59 +114,15 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
     };
   }, [enabled, initialThreadId, refreshThreads, selectThread]);
 
-  const runStream = useCallback(
-    async (
-      threadId: string,
-      assistantMsgId: string,
-      turn: Parameters<typeof streamThreadTurn>[1],
-      fallbackErrorKey: string,
-    ) => {
-      const controller = new AbortController();
-      abortRef.current = controller;
-      setStreaming(true);
-      setError(null);
-
-      const handleChunk = (chunk: SseChunk) => {
-        if (chunk.type === 'RUN_ERROR') {
-          setError(parseRunErrorChunk(chunk.code, chunk.message));
-          return;
-        }
-        const approval = parseApprovalEvent(chunk);
-        if (approval) {
-          setPendingApprovals((prev) => mergePendingApproval(prev, approval));
-          return;
-        }
-        setMessages((prev) =>
-          prev.map((m) => (m.id === assistantMsgId ? applyChunkToMessage(m, chunk) : m)),
-        );
-      };
-
-      try {
-        await streamThreadTurn(threadId, turn, {
-          signal: controller.signal,
-          csrfToken,
-          onChunk: handleChunk,
-        });
-        await refreshThreads();
-        return true;
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') {
-          setMessages((prev) =>
-            prev.map((m) => (m.id === assistantMsgId ? { ...m, cancelled: true } : m)),
-          );
-        } else {
-          setError(toParsedError(err, fallbackErrorKey));
-        }
-        return false;
-      } finally {
-        if (abortRef.current === controller) {
-          abortRef.current = null;
-        }
-        setStreaming(false);
-      }
-    },
-    [csrfToken, refreshThreads],
-  );
+  const runStream = useThreadStream({
+    csrfToken,
+    abortRef,
+    setStreaming,
+    setError,
+    setMessages,
+    setPendingApprovals,
+    refreshThreads,
+  });
 
   const sendMessage = useCallback(
     async (text: string, requestMetadata?: ChatRequestMetadata) => {
@@ -279,6 +239,20 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
     [csrfToken, startNewThread],
   );
 
+  const renameThread = useCallback(
+    async (threadId: string, title: string) => {
+      const trimmed = title.trim();
+      if (!trimmed) return;
+      try {
+        const updated = await apiRenameThread(threadId, trimmed, csrfToken);
+        setThreads((prev) => prev.map((t) => (t.id === threadId ? updated : t)));
+      } catch (err) {
+        setError(toParsedError(err, keys.chat.errors.rename_failed));
+      }
+    },
+    [csrfToken],
+  );
+
   const clearError = useCallback(() => setError(null), []);
 
   return {
@@ -295,6 +269,7 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
     selectThread,
     startNewThread,
     removeThread,
+    renameThread,
     clearError,
   };
 }

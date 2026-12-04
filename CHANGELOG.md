@@ -5,6 +5,18 @@ name the module they affect.
 
 ## 0.0.19 (unreleased)
 
+### Added
+
+- **chat: generic cross-module workspace assistant** (`simple_module_chat` /
+  `@simple-module-py/chat`, #536). Adds the `ChatProvider` contract, the
+  `/chat/` console workspace, `<ChatDrawerHost />` slide-over drawer, HITL
+  draft approvals, thread rename/filter/Markdown export, and the extension
+  guide (`modules/chat/docs/extending.md`).
+- **pagebuilder, news, images, analytics, newsletter, events: workspace chat
+  providers** (#537, #538). Registers editorial and aggregate-only read tools,
+  HITL draft-creation actions where applicable, and active-screen
+  `context_resolver`s with zero user/subscriber/attendee PII.
+
 ### Removed
 
 - **pagebuilder_remote: dropped before its first release.** The

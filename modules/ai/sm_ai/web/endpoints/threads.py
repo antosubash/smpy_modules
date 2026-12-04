@@ -25,9 +25,12 @@ from sm_ai.streaming.tanstack import (
     EVENT_TOOL_CALL_START,
     encode_stream,
 )
-from sm_ai.threads.protocol import ThreadRecord
 from sm_ai.usage.logger import record_usage
-from sm_ai.web.agent_context import authorize_agent_and_scope, build_request_context
+from sm_ai.web.agent_context import (
+    authorize_agent_and_scope,
+    build_request_context,
+    load_authorized_thread,
+)
 from sm_ai.web.thread_adapter import (
     SessionThreadStoreAdapter,
     format_pending_approvals,
@@ -39,6 +42,7 @@ from sm_ai.web.thread_schemas import (
     ThreadDetailOut,
     ThreadListOut,
     ThreadSummaryOut,
+    ThreadUpdateIn,
     to_thread_summary,
 )
 
@@ -59,36 +63,6 @@ async def _close_async_iter(iterator: Any) -> None:
     aclose = getattr(iterator, "aclose", None)
     if aclose is not None:
         await aclose()
-
-
-async def _load_authorized_thread(
-    request: Request,
-    db: AsyncSession,
-    thread_id: str,
-    *,
-    request_metadata: dict[str, Any] | None = None,
-) -> tuple[ThreadRecord, Any, Any]:
-    tenant_id = tenancy.bound_tenant()
-    app_services = services.get_app_services(request.app)
-    base_ctx = await build_request_context(
-        request, tenant_id=tenant_id, session=db, request_metadata=request_metadata
-    )
-    thread = await app_services.thread_store.get_thread(db, thread_id, user_id=base_ctx.user_id)
-    if thread is None:
-        raise HTTPException(status_code=404, detail="Thread not found")
-    definition = get_agent(request.app, thread.agent_id)
-    if definition is None:
-        raise HTTPException(status_code=404, detail="Agent not found")
-    context = await build_request_context(
-        request,
-        tenant_id=tenant_id,
-        session=db,
-        scope_type=thread.scope_type,
-        scope_id=thread.scope_id,
-        request_metadata=request_metadata,
-    )
-    await authorize_agent_and_scope(definition, context)
-    return thread, definition, context
 
 
 @router.get(constants.ROUTE_THREADS, response_model=ThreadListOut)
@@ -150,7 +124,7 @@ async def get_thread(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> ThreadDetailOut:
-    thread, _definition, _context = await _load_authorized_thread(request, db, thread_id)
+    thread, _definition, _context = await load_authorized_thread(request, db, thread_id)
     store = services.get_app_services(request.app).thread_store
     messages = await store.list_messages(db, thread.id)
     summary = to_thread_summary(thread)
@@ -159,6 +133,20 @@ async def get_thread(
         messages=format_ui_messages(messages),
         pending_approvals=format_pending_approvals(thread.pending_approval),
     )
+
+
+@router.patch(constants.ROUTE_THREAD_BY_ID, response_model=ThreadSummaryOut)
+async def update_thread(
+    thread_id: str, data: ThreadUpdateIn, request: Request, db: AsyncSession = Depends(get_db)
+) -> ThreadSummaryOut:
+    thread, _definition, context = await load_authorized_thread(request, db, thread_id)
+    store = services.get_app_services(request.app).thread_store
+    updated = await store.update_thread_title(
+        db, thread.id, user_id=context.user_id, title=data.title
+    )
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Thread not found")
+    return to_thread_summary(updated)
 
 
 @router.delete(constants.ROUTE_THREAD_BY_ID, status_code=204)
@@ -207,7 +195,7 @@ async def post_thread_message(
     except PayloadValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    thread, definition, context = await _load_authorized_thread(
+    thread, definition, context = await load_authorized_thread(
         request, db, thread_id, request_metadata=parsed.request_metadata
     )
     tenant_id = tenancy.bound_tenant()

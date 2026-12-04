@@ -100,29 +100,40 @@ class SqlModelThreadStore:
         return [to_thread_record(row) for row in rows]
 
     async def delete_thread(
-        self,
-        session: AsyncSession,
-        thread_id: str,
-        *,
-        user_id: str | None = None,
+        self, session: AsyncSession, thread_id: str, *, user_id: str | None = None
     ) -> bool:
         tenant_id = bound_tenant()
         if await fetch_thread_row(session, thread_id, user_id=user_id) is None:
             return False
         await session.execute(
             delete(AiMessage).where(
-                col(AiMessage.tenant_id) == tenant_id,
-                col(AiMessage.thread_id) == thread_id,
+                col(AiMessage.tenant_id) == tenant_id, col(AiMessage.thread_id) == thread_id
             )
         )
         await session.execute(
             delete(AiThread).where(
-                col(AiThread.tenant_id) == tenant_id,
-                col(AiThread.id) == thread_id,
+                col(AiThread.tenant_id) == tenant_id, col(AiThread.id) == thread_id
             )
         )
         await session.flush()
         return True
+
+    async def update_thread_title(
+        self, session: AsyncSession, thread_id: str, *, user_id: str | None = None, title: str
+    ) -> ThreadRecord | None:
+        tenant_id, now = bound_tenant(), utcnow()
+        stmt = (
+            update(AiThread)
+            .where(col(AiThread.id) == thread_id, col(AiThread.tenant_id) == tenant_id)
+            .values(title=title[:255], updated_at=now)
+        )
+        if user_id is not None:
+            stmt = stmt.where(col(AiThread.user_id) == user_id)
+        if (cast(CursorResult[Any], await session.execute(stmt)).rowcount or 0) == 0:
+            return None
+        await session.flush()
+        row = await fetch_thread_row(session, thread_id, user_id=user_id, populate_existing=True)
+        return to_thread_record(row) if row is not None else None
 
     async def claim_run(
         self,

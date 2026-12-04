@@ -243,5 +243,24 @@ async def test_tenant_isolation_blocks_cross_tenant_reads() -> None:
             assert await composite.call_tool(
                 "events__get_event", {"event_id": str(ev_a_id)}, ctx_b, tools["events__get_event"]
             ) == {"error": "Event not found"}
+
+            provider = get_chat_provider(app, PROVIDER_ID)
+            assert provider is not None and provider.context_resolver is not None
+            path = f"{constants.VIEW_PREFIX}/edit/{ev_a_id}"
+            assert await provider.context_resolver(ctx_b.deps, path) is None
+
+            ctx_a = _run_ctx(session_b, tenant_id="tenant-a", user_id="owner-a")
+            resolved = await provider.context_resolver(ctx_a.deps, path)
+            assert resolved is not None
+            assert "Secret Tenant A Event" in resolved and f"event_id={ev_a_id}" in resolved
+            assert "secret-a" in resolved
+            assert (
+                await provider.context_resolver(ctx_a.deps, f"{constants.VIEW_PREFIX}/edit/new")
+                is None
+            )
+            unauth = _run_ctx(
+                session_b, tenant_id="tenant-a", user_id="owner-a", permissions=frozenset()
+            ).deps
+            assert await provider.context_resolver(unauth, path) is None
     finally:
         await state.engine.dispose()

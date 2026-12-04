@@ -66,6 +66,10 @@ register_chat_provider(
 Every tool is exposed to the model as `<provider.id>__<tool_name>` and gated
 fail-closed through `PermissionedToolset`.
 
+See [docs/extending.md](docs/extending.md) for copy-paste recipes covering
+soft-optional registration, read tools, HITL draft actions, active-screen
+`context_resolver`s, suggested prompts, and the security/privacy checklist.
+
 ## Permissions
 
 | Permission | Description | Default roles |
