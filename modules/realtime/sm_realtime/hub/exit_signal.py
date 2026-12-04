@@ -23,12 +23,6 @@ _SIGNALS = (signal.SIGTERM, signal.SIGINT)
 type _Handler = Callable[[int, FrameType | None], Any] | int | signal.Handlers | None
 
 
-def _close_streams(hub: RealtimeHub) -> None:
-    if not hub.closing.is_set():
-        hub.closing.set()
-        hub.revoke(None, "shutdown")
-
-
 def install_exit_hook(
     hub: RealtimeHub,
     *,
@@ -49,7 +43,7 @@ def install_exit_hook(
     previous: dict[int, _Handler] = {}
 
     def handler(signum: int, frame: FrameType | None) -> None:
-        loop.call_soon_threadsafe(_close_streams, hub)
+        loop.call_soon_threadsafe(hub.close_all)
         chained = previous.get(signum)
         if callable(chained):
             chained(signum, frame)
