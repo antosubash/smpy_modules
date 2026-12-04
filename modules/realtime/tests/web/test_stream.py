@@ -135,3 +135,32 @@ async def test_full_framework_stack_streams_hello_incrementally(tmp_path):
             assert b'event: bye\ndata: {"reason":"shutdown"}\n\n' in body
     finally:
         await module.on_shutdown(app)
+
+
+async def test_full_framework_stack_rejects_revocation_during_session_resolution(tmp_path):
+    async def resolve_user(_request):
+        await app.state.sm.invalidation.publish("users.session_version", "u1")
+        return session_user()
+
+    app = create_app(
+        Settings(
+            environment="testing",
+            modules_enabled=["realtime", "auth"],
+            database_url=f"sqlite+aiosqlite:///{tmp_path / 'stream.db'}",
+            redis_url=None,
+        )
+    )
+    app.state.auth.auth_provider = SimpleNamespace(
+        resolve_user=resolve_user,
+        is_bearer_request=lambda _: False,
+        get_login_url=lambda *_: "/login",
+    )
+    module = RealtimeModule()
+    await module.on_startup(app)
+    try:
+        async with streaming_request(app) as (frames, response):
+            frame = await asyncio.wait_for(frames.get(), 1)
+            assert frame["body"] == b'{"detail":"authorization_changed"}'
+            assert (await asyncio.wait_for(response, 1))[0] == 403
+    finally:
+        await module.on_shutdown(app)

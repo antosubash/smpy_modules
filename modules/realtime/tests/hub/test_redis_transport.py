@@ -134,10 +134,10 @@ async def test_web_and_worker_share_the_installation_channel(monkeypatch):
     app = FastAPI()
     app.state.sm = SimpleNamespace(settings=SimpleNamespace(database_url="sqlite:///x.db"))
     assert await web_channel(app) == worker_channel() == "sm.realtime.install-1"
-    assert realtime_channel(None) == "sm.realtime"
+    assert realtime_channel(None) is None
 
 
-async def test_channel_falls_back_before_migrations(monkeypatch):
+async def test_channel_is_unavailable_without_installation_identity(monkeypatch):
     from sm_realtime.hub import channel_name
 
     async def missing(url):
@@ -146,7 +146,33 @@ async def test_channel_falls_back_before_migrations(monkeypatch):
     monkeypatch.setattr(channel_name, "ensure_installation_id", missing)
     app = FastAPI()
     app.state.sm = SimpleNamespace(settings=SimpleNamespace(database_url="sqlite://"))
-    assert await channel_name.web_channel(app) == "sm.realtime"
+    assert await channel_name.web_channel(app) is None
+
+
+async def test_subscription_acknowledgements_do_not_reset_backoff(monkeypatch):
+    from sm_realtime.hub import redis_transport
+
+    delays = asyncio.Queue()
+    broker = FakeBroker()
+    transport = redis_transport.RedisTransport(
+        URL, WIRE_CHANNEL, RealtimeHub(), client_factory=broker.client
+    )
+    monkeypatch.setattr(
+        redis_transport,
+        "asyncio",
+        SimpleNamespace(
+            create_task=asyncio.create_task, sleep=delays.put, CancelledError=asyncio.CancelledError
+        ),
+    )
+    await transport.start()
+    try:
+        for expected in (1, 2, 4):
+            subscription = await broker.subscribed()
+            subscription.messages.put_nowait({"type": "subscribe", "data": 1})
+            subscription.disconnect()
+            assert await asyncio.wait_for(delays.get(), 1) == expected
+    finally:
+        await transport.stop()
 
 
 @pytest.fixture
@@ -185,6 +211,18 @@ def test_publish_sync_timeout_swallowed(monkeypatch, host_settings, caplog):
     factory.assert_called_once_with(URL, socket_connect_timeout=1, socket_timeout=1)
     client.publish.assert_called_once_with(WIRE_CHANNEL, message().to_wire())
     assert "publish" in caplog.text.lower()
+
+
+def test_worker_publish_waits_for_installation_identity(monkeypatch, host_settings):
+    host_settings[0].redis_url = URL
+    client = Mock()
+    monkeypatch.setattr(Redis, "from_url", Mock(return_value=client))
+    monkeypatch.setattr(worker_publisher, "worker_channel", Mock(side_effect=[None, WIRE_CHANNEL]))
+
+    assert worker_publisher.publish_sync(message()) is False
+    client.publish.assert_not_called()
+    assert worker_publisher.publish_sync(message()) is True
+    client.publish.assert_called_once_with(WIRE_CHANNEL, message().to_wire())
 
 
 def test_worker_broadcasts_share_cached_host_settings(monkeypatch, host_settings):

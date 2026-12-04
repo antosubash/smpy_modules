@@ -82,7 +82,7 @@ Pass a trusted tenant ID, or use the tenant already bound by the framework.
 An unbound multi-tenant publish raises `TenantUnbound`. By default
 `to_others=True` excludes the originating stream when the mutation carries
 its stream ID. Pass `to_others=False` to include that stream, as the diagnostics
-page does.
+page does. If the web hub is inactive, `broadcast` returns immediately.
 
 In a synchronous Celery task, use `broadcast_sync` after the write commits.
 Pass the tenant ID from the trusted job context. Workers publish through the
@@ -101,8 +101,9 @@ def refresh_note(note_id: str, tenant_id: str) -> None:
 ```
 
 `refresh_note_and_commit` stands for the task's database write.
-`broadcast_sync` returns whether the Redis publish succeeded. Delivery
-remains best effort.
+`broadcast_sync` returns whether it published to Redis in a worker or
+handed the message to the active local hub in a web process. Delivery remains
+best effort.
 
 ## Subscribe on an Inertia page
 
@@ -173,13 +174,27 @@ async def test_note_invalidation(db, note, tenant_id):
   handlers in `sm_realtime/hub/exit_signal.py` close streams and hand control
   back to the server's shutdown handler.
 - Default concurrent stream caps are **5 per user, 500 per tenant and 20 per
-  IP**, enforced independently on each replica. The `/realtime` admin
-  diagnostics page reports this replica's counts and caps. Its test event
-  counter is in memory per tenant and replica, so compare counters using tabs
-  routed to the same replica.
+  IP**, enforced independently in each web process. The `/realtime` admin
+  diagnostics page reports the current tenant's counts in that process and
+  the configured caps. Its test event counter is in memory per tenant and
+  process, so compare counters using tabs routed to the same web process.
 - Without `SM_REDIS_URL`, delivery stays in process. With it, web replicas
   exchange invalidations through Redis pub/sub and Celery workers can publish.
+  The channel is `sm.realtime.<installation-id>`. A worker skips Redis
+  publishing until it can resolve the installation ID.
   Redis pub/sub is lossy and has no replay. Keep the underlying page usable
   through normal reads and reloads. The Redis health check uses `probe=False`
   so broker availability does not gate liveness or readiness. Check Redis on
-  demand from the diagnostics page.
+  demand from the diagnostics page. If the web process cannot resolve the
+  installation ID at startup, it keeps delivery local until a restart.
+- Sign-out everywhere, password changes, role or grant changes and tenant
+  membership changes close the affected streams at once, through the
+  framework's cache-invalidation bus. Across replicas that bus needs its own
+  Redis transport, which `background_tasks` installs when `SM_REDIS_URL` is set
+  and `broadcast_invalidations` is on (the default). Without it, a stream on
+  another replica stays open until its lifetime ends, and its next connect is
+  re-authorized.
+- A client that stops reading is disconnected once a single write has been
+  blocked for 30 seconds, so it cannot hold a cap slot past its lifetime.
+- The reload throttle is the `client_throttle_ms` setting (default 1000 ms).
+  One EventSource serves every hook in a tab, so hooks don't set their own.

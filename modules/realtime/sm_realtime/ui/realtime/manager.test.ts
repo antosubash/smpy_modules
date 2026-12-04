@@ -94,6 +94,7 @@ it('bye_backoff_no_hot_loop', () => {
   advance(250).emit('hello', { stream: 'first' });
   for (const delay of [1000, 2000, 4000]) {
     const source = FakeEventSource.latest();
+    source.emit('hello', { stream: 'short-lived' });
     source.emit('bye', { reason: 'expired' });
     expect(source.readyState).toBe(FakeEventSource.CLOSED);
     expect(manager.streamId).toBeNull();
@@ -102,6 +103,7 @@ it('bye_backoff_no_hot_loop', () => {
   }
   const source = FakeEventSource.latest();
   source.emit('hello', { stream: 'recovered' });
+  advance(30_000);
   source.emit('bye', { reason: 'expired' });
   expect(advance(999)).toBe(source);
   expect(advance(1)).not.toBe(source);
@@ -132,4 +134,17 @@ it('reloads subscriber props for resync and invalidations without prop names', (
   advance(1000);
   source.emit('resync');
   expect(reload).toHaveBeenLastCalledWith(['list', 'item']);
+});
+
+it('drops queued props for subscriptions that end before the trailing reload', () => {
+  const unsubscribe = manager.subscribe({ channel: 'a', only: ['oldPage'] });
+  manager.subscribe({ channel: 'b', only: ['currentPage'] });
+  const source = advance(250);
+  source.emit('hello', { stream: 'first' });
+  source.emit('invalidate', { channel: 'b', key: null, event: 'updated', only: [] });
+  source.emit('invalidate', { channel: 'a', key: null, event: 'updated', only: ['explicit'] });
+  source.emit('invalidate', { channel: 'b', key: null, event: 'updated', only: [] });
+  unsubscribe();
+  advance(1000);
+  expect(reload.mock.calls).toEqual([[['currentPage']], [['currentPage']]]);
 });

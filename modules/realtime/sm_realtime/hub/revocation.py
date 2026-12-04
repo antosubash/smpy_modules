@@ -1,4 +1,4 @@
-"""Close streams whose session or permission snapshot may have changed."""
+"""Close streams whose session, tenant membership or grants may have changed."""
 
 from fastapi import FastAPI
 from simple_module_core.eventing.invalidation import Invalidation, InvalidationBus
@@ -20,5 +20,6 @@ def subscribe_revocations(bus: InvalidationBus, app: FastAPI) -> None:
         constants.CHANNEL_PERMISSIONS,
         constants.CHANNEL_USER_GRANTS,
         constants.CHANNEL_ROLE_GRANTS,
+        constants.CHANNEL_TENANT_MEMBERSHIP,
     ):
         bus.subscribe(channel, revoke)

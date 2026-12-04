@@ -1,9 +1,9 @@
-export function createThrottle(
+export function createThrottle<T>(
   ms: number,
-  flush: (only: string[]) => void,
+  flush: (items: T[]) => void,
   isHidden: () => boolean,
 ) {
-  const pending = new Set<string>();
+  const pending = new Set<T>();
   const ownerDocument = globalThis.document;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -27,9 +27,12 @@ export function createThrottle(
 
   ownerDocument?.addEventListener('visibilitychange', onVisibilityChange);
   return {
-    queue(only: string[]) {
+    queue(only: T[]) {
       for (const prop of only) pending.add(prop);
       if (timer === undefined) flushPending();
+    },
+    discard(item: T) {
+      pending.delete(item);
     },
     dispose() {
       ownerDocument?.removeEventListener('visibilitychange', onVisibilityChange);

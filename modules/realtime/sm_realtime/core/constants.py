@@ -26,6 +26,7 @@ CHANNEL_SESSION_VERSION: Final = "users.session_version"
 CHANNEL_PERMISSIONS: Final = "permissions"
 CHANNEL_USER_GRANTS: Final = "permissions.user_grants"
 CHANNEL_ROLE_GRANTS: Final = "permissions.role_grants"
+CHANNEL_TENANT_MEMBERSHIP: Final = "tenants.membership"
 CHECK_REDIS: Final = "realtime.redis"
 HEADER_STREAM: Final = "X-SM-Realtime-Stream"
 

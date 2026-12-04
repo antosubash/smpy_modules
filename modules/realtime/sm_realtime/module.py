@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.metadata
 import importlib.resources
+import logging
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI
@@ -21,7 +22,7 @@ from simple_module_hosting.frontend.shared_props import register_inertia_shared_
 from sm_realtime.contracts import ChannelSpec, register_channel
 from sm_realtime.contracts.broadcast import set_active_hub
 from sm_realtime.core import constants
-from sm_realtime.core.settings import RealtimeServices, RealtimeSettings, get_app_services, install
+from sm_realtime.core.settings import RealtimeServices, RealtimeSettings, get_app_services
 from sm_realtime.core.tenancy import configure_publish_tenancy
 from sm_realtime.hub.channel_name import web_channel
 from sm_realtime.hub.exit_signal import install_exit_hook
@@ -35,6 +36,7 @@ from sm_realtime.web.origin import OriginStreamMiddleware
 from sm_realtime.web.shared_props import realtime_shared_props
 
 _VERSION = importlib.metadata.version("simple_module_realtime")
+logger = logging.getLogger(__name__)
 
 
 class RealtimeModule(ModuleBase):
@@ -52,7 +54,7 @@ class RealtimeModule(ModuleBase):
         def services_factory(settings: RealtimeSettings) -> RealtimeServices:
             services = get_app_services(app)
             services.settings = settings
-            return install(services)
+            return services
 
         register_module_settings(
             app,
@@ -119,7 +121,13 @@ class RealtimeModule(ModuleBase):
         services.uninstall_exit_hook = install_exit_hook(hub)
         redis_url = app.state.sm.settings.redis_url
         if redis_url:
-            transport = services.transport = RedisTransport(redis_url, await web_channel(app), hub)
+            channel = await web_channel(app)
+            if channel is None:
+                logger.warning(
+                    "Realtime Redis disabled because installation identity is unavailable"
+                )
+                return
+            transport = services.transport = RedisTransport(redis_url, channel, hub)
             await transport.start()
             hub.transport = transport
             app.state.sm.health_registry.add(redis_health_check(transport))
