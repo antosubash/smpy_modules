@@ -24,7 +24,6 @@ class Stream:
     id: str
     user_id: str
     tenant: str
-    ip: str
     topics: frozenset[str]
     queue: asyncio.Queue[StreamItem]
     closed_reason: str | None = None
@@ -60,9 +59,9 @@ class RealtimeHub:
         self._topics: dict[str, set[Stream]] = defaultdict(set)
         self._unkeyed: dict[tuple[str, str], set[Stream]] = defaultdict(set)
 
-    def open_stream(self, user_id: str, tenant: str, ip: str, topics: set[str]) -> Stream:
+    def open_stream(self, user_id: str, tenant: str, topics: set[str]) -> Stream:
         stream = Stream(
-            uuid4().hex, user_id, tenant, ip, frozenset(topics), asyncio.Queue(self.queue_size)
+            uuid4().hex, user_id, tenant, frozenset(topics), asyncio.Queue(self.queue_size)
         )
         if self.closing.is_set():
             stream.closed_reason = "shutdown"
@@ -144,12 +143,8 @@ class RealtimeHub:
             by_channel.update({self._channel_key(stream.tenant, name)[0] for name in stream.topics})
         return {"streams": len(streams), "by_channel": dict(by_channel)}
 
-    def count(
-        self, *, user: str | None = None, tenant: str | None = None, ip: str | None = None
-    ) -> int:
+    def count(self, *, user: str | None = None, tenant: str | None = None) -> int:
         return sum(
-            (user is None or stream.user_id == user)
-            and (tenant is None or stream.tenant == tenant)
-            and (ip is None or stream.ip == ip)
+            (user is None or stream.user_id == user) and (tenant is None or stream.tenant == tenant)
             for stream in self._streams
         )

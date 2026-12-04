@@ -28,7 +28,7 @@ class ManualTimer:
 
 
 def open_events(hub, timer):
-    stream = hub.open_stream("u1", "t1", "127.0.0.1", {topic("t1", "records", None)})
+    stream = hub.open_stream("u1", "t1", {topic("t1", "records", None)})
     return stream_events(
         hub,
         stream,

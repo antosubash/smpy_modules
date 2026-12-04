@@ -45,7 +45,7 @@ async def test_revoked_bye_via_invalidation_bus(channel, key, revoke_all):
         bus = InvalidationBus()
         RealtimeModule().register_invalidations(bus, app)
         hub = get_app_services(app).hub
-        other = hub.open_stream("u2", "t1", "127.0.0.2", set())
+        other = hub.open_stream("u2", "t1", set())
         try:
             async with streaming_request(app) as (frames, response):
                 hello((await asyncio.wait_for(frames.get(), 3))["body"])

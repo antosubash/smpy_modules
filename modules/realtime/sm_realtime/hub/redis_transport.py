@@ -114,9 +114,10 @@ class RedisTransport:
             self._hub.deliver_local(message)
 
 
-def redis_health_check(transport: RedisTransport) -> HealthCheck:
+def redis_health_check(get_transport: Callable[[], RedisTransport | None]) -> HealthCheck:
     async def check() -> HealthCheckResult:
-        if await transport.ping():
+        transport = get_transport()
+        if transport is not None and await transport.ping():
             return HealthCheckResult(HealthStatus.HEALTHY)
         return HealthCheckResult(HealthStatus.DEGRADED, "Redis ping failed")
 

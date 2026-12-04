@@ -88,7 +88,7 @@ async def test_missing_installation_identity_keeps_delivery_local(monkeypatch):
     try:
         services = get_app_services(app)
         assert services.transport is None
-        local = services.hub.open_stream("u1", "install", "ip", {topic("install", "records", None)})
+        local = services.hub.open_stream("u1", "install", {topic("install", "records", None)})
         await broadcast("records")
         assert local.queue.get_nowait().event == "updated"
     finally:
@@ -120,7 +120,7 @@ async def test_redis_lifecycle_and_active_publisher(monkeypatch, caplog):
         assert not check.probe
         assert (await check.check()).status == HealthStatus.HEALTHY
 
-        stream = hub.open_stream("u1", "install", "ip", {topic("install", "records", None)})
+        stream = hub.open_stream("u1", "install", {topic("install", "records", None)})
         await broadcast("records", event="async")
         await subscription.drained()
         assert (await asyncio.wait_for(stream.queue.get(), 1)).event == "async"
