@@ -44,6 +44,35 @@ def test_permissions_registered() -> None:
     registry.map_role.assert_called_once_with("admin", ["realtime.view_diagnostics"])
 
 
+def test_fresh_app_uses_its_own_settings() -> None:
+    app = FastAPI()
+    RealtimeModule().register_settings(app)
+    get_app_services(app).settings.enabled = False
+
+    assert get_app_services(FastAPI()).settings.enabled is True
+
+
+async def test_missing_installation_identity_keeps_delivery_local(monkeypatch):
+    monkeypatch.setattr(realtime_module, "web_channel", AsyncMock(return_value=None))
+    app = FastAPI()
+    app.state.sm = SimpleNamespace(
+        settings=SimpleNamespace(redis_url="redis://fake"),
+        health_registry=HealthRegistry(),
+        tenancy=TenancyMode.SINGLE,
+        db=SimpleNamespace(default_tenant_id="install"),
+    )
+    module = RealtimeModule()
+    await module.on_startup(app)
+    try:
+        services = get_app_services(app)
+        assert services.transport is None
+        local = services.hub.open_stream("u1", "install", "ip", {topic("install", "records", None)})
+        await broadcast("records")
+        assert local.queue.get_nowait().event == "updated"
+    finally:
+        await module.on_shutdown(app)
+
+
 async def test_redis_lifecycle_and_active_publisher(monkeypatch, caplog):
     broker = FakeBroker()
     monkeypatch.setattr(redis_transport, "_redis_client", broker.client)

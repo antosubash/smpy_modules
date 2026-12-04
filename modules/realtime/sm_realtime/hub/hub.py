@@ -54,6 +54,7 @@ class RealtimeHub:
         self.origin = uuid4().hex if origin is None else origin
         self.queue_size = queue_size
         self.closing = asyncio.Event()
+        self.revocation_generation = 0
         self.transport: Transport | None = None
         self._streams: set[Stream] = set()
         self._topics: dict[str, set[Stream]] = defaultdict(set)
@@ -119,10 +120,12 @@ class RealtimeHub:
                 stream._deliver(msg)
 
     def revoke(self, user_id: str | None, reason: str) -> None:
+        self.revocation_generation += 1
         for stream in self._streams:
             if (user_id is None or stream.user_id == user_id) and stream.closed_reason is None:
                 stream.closed_reason = reason
                 stream._clear_queue()
+                # Wake a reader blocked on the queue so it can observe closed_reason.
                 stream.queue.put_nowait(("bye", reason))
 
     def close_all(self, reason: str = "shutdown") -> None:

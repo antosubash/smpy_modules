@@ -51,7 +51,7 @@ def test_exclude_skips_origin_stream():
     assert other.queue.get_nowait() == msg
 
 
-def test_unkeyed_subscription_does_not_get_keyed_message_unless_subscribed():
+def test_unkeyed_subscription_gets_all_keys_and_keyed_subscription_gets_its_key():
     hub = RealtimeHub()
     wildcard = subscribe(hub, key=None)
     keyed = subscribe(hub)
@@ -71,11 +71,14 @@ def test_unkeyed_subscription_does_not_get_keyed_message_unless_subscribed():
 
 @pytest.mark.asyncio
 async def test_overflow_enqueues_single_resync():
-    hub = RealtimeHub(queue_size=2)
+    hub = RealtimeHub()
     stream = subscribe(hub)
     msg = message()
-    for _ in range(5):
+    for _ in range(64):
         await hub.publish(msg)
+    assert stream.queue.qsize() == 64
+    await hub.publish(msg)
+    await hub.publish(msg)
     assert stream.queue.get_nowait() == ("resync",)
     assert stream.queue.empty()
     await hub.publish(msg)

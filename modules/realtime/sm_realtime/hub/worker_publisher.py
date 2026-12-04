@@ -26,7 +26,11 @@ def _worker_destination(pid: int) -> tuple[Redis, str] | None:
     url = _worker_host_settings().redis_url
     if not url:
         return None
-    return Redis.from_url(url, socket_connect_timeout=1, socket_timeout=1), worker_channel()
+    channel = worker_channel()
+    if channel is None:
+        # Exceptions are not cached, so a later job can resolve the identity again.
+        raise RuntimeError("Realtime installation identity is unavailable")
+    return Redis.from_url(url, socket_connect_timeout=1, socket_timeout=1), channel
 
 
 def _deliver_on_hub(hub: RealtimeHub, msg: RealtimeMessage) -> None:

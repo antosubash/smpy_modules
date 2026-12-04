@@ -1,5 +1,7 @@
 import { createThrottle } from './throttle';
 
+const MAX_RETRY_MS = 30_000;
+
 export type InvalidateEvent = {
   channel: string;
   key: string | null;
@@ -50,14 +52,16 @@ function readInvalidation(event: MessageEvent<string>): InvalidateEvent | null {
 
 export class RealtimeManager {
   private readonly subscribers = new Map<symbol, RealtimeSubscription>();
+  private readonly pendingProps = new Map<symbol, Set<string>>();
   private readonly listeners = new Set<(status: RealtimeStatus) => void>();
   private source?: EventSource;
   private connectedUrl?: string;
   private pendingUrl?: string;
   private debounce?: ReturnType<typeof setTimeout>;
   private retry?: ReturnType<typeof setTimeout>;
-  private throttle?: ReturnType<typeof createThrottle>;
+  private throttle?: ReturnType<typeof createThrottle<symbol>>;
   private attempt = 0;
+  private openedAt?: number;
   private hasHello = false;
   private currentStatus: RealtimeStatus = 'idle';
   private currentStreamId: string | null = null;
@@ -79,14 +83,24 @@ export class RealtimeManager {
   subscribe(subscription: RealtimeSubscription): () => void {
     const id = Symbol();
     this.subscribers.set(id, subscription);
-    this.throttle ??= createThrottle(
+    this.throttle ??= createThrottle<symbol>(
       this.options.throttleMs,
-      this.options.reload,
+      (ids) => {
+        const only = new Set<string>();
+        for (const id of ids) {
+          for (const prop of this.pendingProps.get(id) ?? []) only.add(prop);
+          this.pendingProps.delete(id);
+        }
+        if (only.size) this.options.reload([...only]);
+      },
       () => globalThis.document?.hidden ?? false,
     );
     this.updateTopics();
     return () => {
-      if (this.subscribers.delete(id)) this.updateTopics();
+      if (!this.subscribers.delete(id)) return;
+      this.pendingProps.delete(id);
+      this.throttle?.discard(id);
+      this.updateTopics();
     };
   }
 
@@ -157,7 +171,7 @@ export class RealtimeManager {
       if (typeof data?.stream !== 'string') return;
       const shouldReload = this.hasHello || data.reconnected === true;
       this.hasHello = true;
-      this.attempt = 0;
+      this.openedAt = performance.now();
       this.currentStreamId = data.stream;
       this.setStatus('open');
       if (shouldReload) this.reloadSubscriptions();
@@ -177,29 +191,47 @@ export class RealtimeManager {
       if (source !== this.source) return;
       this.currentStreamId = null;
       if (source.readyState === Source.CLOSED) this.scheduleRetry();
-      else this.setStatus('connecting');
+      else {
+        this.openedAt = undefined;
+        this.setStatus('connecting');
+      }
     };
   }
 
   private invalidate(event: InvalidateEvent) {
-    const matching = [...this.subscribers.values()].filter(
-      ({ channel, key }) => channel === event.channel && (key === undefined || key === event.key),
+    const matching = [...this.subscribers].filter(
+      ([, { channel, key }]) =>
+        channel === event.channel && (key === undefined || key === event.key),
     );
-    if (!matching.length) return;
-    const only = event.only.length ? event.only : matching.flatMap((sub) => sub.only);
-    this.throttle?.queue(only);
-    for (const sub of matching) sub.onEvent?.(event);
+    this.reloadSubscriptions(matching, event.only);
+    for (const [id, sub] of matching) {
+      if (this.subscribers.has(id)) sub.onEvent?.(event);
+    }
   }
 
-  private reloadSubscriptions() {
-    const only = [...this.subscribers.values()].flatMap((sub) => sub.only);
-    this.throttle?.queue(only);
+  private reloadSubscriptions(
+    subscriptions: Iterable<[symbol, RealtimeSubscription]> = this.subscribers,
+    eventOnly: string[] = [],
+  ) {
+    const ids: symbol[] = [];
+    for (const [id, sub] of subscriptions) {
+      const only = eventOnly.length ? eventOnly : sub.only;
+      if (!only.length) continue;
+      const pending = this.pendingProps.get(id) ?? new Set<string>();
+      for (const prop of only) pending.add(prop);
+      this.pendingProps.set(id, pending);
+      ids.push(id);
+    }
+    this.throttle?.queue(ids);
   }
 
   private scheduleRetry() {
+    if (this.openedAt !== undefined && performance.now() - this.openedAt >= MAX_RETRY_MS) {
+      this.attempt = 0;
+    }
     this.closeSource();
     this.cancelDebounce();
-    const base = Math.min(30_000, 1000 * 2 ** this.attempt);
+    const base = Math.min(MAX_RETRY_MS, 1000 * 2 ** this.attempt);
     this.attempt += 1;
     const delay = base * (0.5 + (this.options.random ?? Math.random)());
     this.retry = setTimeout(() => {
@@ -214,6 +246,7 @@ export class RealtimeManager {
     this.source = undefined;
     this.connectedUrl = undefined;
     this.currentStreamId = null;
+    this.openedAt = undefined;
     source?.close();
   }
 
@@ -224,6 +257,7 @@ export class RealtimeManager {
     this.closeSource();
     this.throttle?.dispose();
     this.throttle = undefined;
+    this.pendingProps.clear();
     this.attempt = 0;
     this.hasHello = false;
     this.setStatus('closed');

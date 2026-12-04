@@ -1,5 +1,4 @@
 export {
-  getRealtimeManager,
   type RealtimeHeaders,
   type RealtimeProps,
   realtimeHeaders,
@@ -9,8 +8,6 @@ export {
 } from './ui/hooks/useRealtime';
 export type {
   InvalidateEvent,
-  RealtimeManager,
-  RealtimeManagerOptions,
   RealtimeStatus,
   RealtimeSubscription,
 } from './ui/realtime/manager';

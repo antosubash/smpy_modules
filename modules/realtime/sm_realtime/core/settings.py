@@ -58,28 +58,11 @@ class RealtimeServices:
     pings: dict[str, int] = field(default_factory=dict)
 
 
-_current: RealtimeServices | None = None
-
-
-def install(services: RealtimeServices) -> RealtimeServices:
-    """Record the host services for callers without an app reference."""
-    global _current
-    _current = services
-    return services
-
-
 def get_app_services(app: FastAPI) -> RealtimeServices:
     """Return the app's services, creating a container if absent."""
     existing = getattr(app.state, constants.PACKAGE, None)
     if isinstance(existing, RealtimeServices):
         return existing
-    created = RealtimeServices(settings=_installed_settings())
+    created = RealtimeServices(settings=RealtimeSettings())
     setattr(app.state, constants.PACKAGE, created)
     return created
-
-
-def _installed_settings() -> RealtimeSettings:
-    """Use the installed host settings when available."""
-    if _current is not None:
-        return _current.settings
-    return RealtimeSettings()

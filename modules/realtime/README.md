@@ -18,5 +18,9 @@ and send a test event. The `admin` role receives the
 `realtime.view_diagnostics` permission. The host's Settings screen controls
 heartbeat and stream lifetimes, connection limits and client reload throttling.
 
+The session-only stream is `GET /realtime/stream`. Diagnostics exposes
+`GET /api/realtime/stats` and `POST /api/realtime/test` under the same
+permission as the diagnostics page.
+
 See the [usage guide](docs/usage.md) for channel authorization, publishing,
 React subscriptions, testing and deployment.

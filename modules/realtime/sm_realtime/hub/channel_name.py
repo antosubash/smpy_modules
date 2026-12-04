@@ -1,8 +1,7 @@
 """Resolve one Redis channel per installation for web and worker processes.
 
-Both sides derive it from the installation id the framework stores in the
-database, so two installs sharing a Redis never hear each other and a worker
-always publishes where the web replicas listen.
+Both sides use the installation ID stored by the framework. Redis delivery
+requires an installation ID.
 """
 
 import logging
@@ -19,11 +18,11 @@ from sm_realtime.core.tenancy import _worker_host_settings
 logger = logging.getLogger(__name__)
 
 
-def realtime_channel(installation_id: str | None) -> str:
-    return CHANNEL_REDIS if installation_id is None else f"{CHANNEL_REDIS}.{installation_id}"
+def realtime_channel(installation_id: str | None) -> str | None:
+    return f"{CHANNEL_REDIS}.{installation_id}" if installation_id else None
 
 
-async def web_channel(app: FastAPI) -> str:
+async def web_channel(app: FastAPI) -> str | None:
     try:
         identity = await ensure_installation_id(app.state.sm.settings.database_url)
     except Exception as exc:
@@ -32,7 +31,7 @@ async def web_channel(app: FastAPI) -> str:
     return realtime_channel(identity)
 
 
-def worker_channel() -> str:
+def worker_channel() -> str | None:
     try:
         identity = load_installation_id(_worker_host_settings().database_url)
     except Exception as exc:

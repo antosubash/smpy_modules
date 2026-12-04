@@ -12,7 +12,9 @@ export type RealtimeProps = {
   throttleMs?: number;
 };
 
-export type UseRealtimeOptions = RealtimeSubscription & { throttleMs?: number };
+// The reload throttle is the server's `client_throttle_ms` setting: one
+// EventSource serves every hook in the tab, so a per-hook value would conflict.
+export type UseRealtimeOptions = RealtimeSubscription;
 export type UseRealtimeResult = { status: RealtimeStatus };
 export type RealtimeHeaders = { 'X-SM-Realtime-Stream'?: string };
 
@@ -59,11 +61,10 @@ export function useRealtime({
   key,
   only,
   onEvent,
-  throttleMs,
 }: UseRealtimeOptions): UseRealtimeResult {
   const props = usePage<{ realtime?: RealtimeProps }>().props.realtime;
   const url = props?.enabled ? props.url : undefined;
-  const delay = throttleMs ?? props?.throttleMs ?? DEFAULT_THROTTLE_MS;
+  const delay = props?.throttleMs ?? DEFAULT_THROTTLE_MS;
   const [status, setStatus] = useState<RealtimeStatus>('idle');
   const current = useRef({ only, onEvent });
   const cleanup = useRef<() => void>(undefined);
