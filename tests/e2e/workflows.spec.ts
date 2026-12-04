@@ -1,0 +1,56 @@
+import { expect, test } from '@playwright/test';
+
+import { login } from './helpers';
+
+// The host's `demo.approval` workflow (host/demo_workflows.py) end to end: the
+// e2e host runs Celery eager with SM_WORKFLOWS_DEMO_SLEEP_SECONDS=0
+// (scripts/e2e_env.mjs), so starting the run carries it through `prepare` and
+// `pause` to its `approval` wait inside the request, and approving it carries
+// it to the end. Each click starts a run of its own, so the spec needs nothing
+// from another file.
+
+const RUN_URL = /\/admin\/workflows\/(?!$)[^/?#]+$/;
+const TIMELINE = ['prepare', 'pause', 'token:approval', 'approval'];
+
+test.describe('Workflows: demo approval', () => {
+  test('an admin starts the demo run, approves it and sees it completed', async ({ page }) => {
+    await login(page);
+    await page.goto('/admin/workflows/');
+    await expect(page.getByRole('heading', { name: 'Workflow runs' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Start demo run' }).click();
+    await expect(page).toHaveURL(RUN_URL);
+    const runId = decodeURIComponent(new URL(page.url()).pathname.split('/').pop() ?? '');
+    await expect(page.getByRole('heading', { name: 'demo.approval' })).toBeVisible();
+
+    const timeline = page.getByTestId('step-timeline');
+    const rows = timeline.locator('tbody tr');
+    await expect(rows).toHaveCount(TIMELINE.length);
+
+    const waits = page.getByTestId('waits-panel');
+    await expect(waits.getByText('Role admin', { exact: false })).toBeVisible();
+    await waits.getByLabel('Note (optional)').fill('Looks good');
+    await waits.getByRole('button', { name: 'Approve' }).click();
+
+    await expect(page.getByText('Your answer was delivered.')).toBeVisible();
+    // The form goes once the wait is answered; the reload shows the finished run.
+    await expect(waits.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+    await expect(waits.getByText(/^Answered /)).toBeVisible();
+
+    await expect(rows).toHaveCount(TIMELINE.length);
+    for (const [index, name] of TIMELINE.entries()) {
+      const row = rows.nth(index);
+      await expect(row.getByRole('cell').nth(1)).toHaveText(name);
+      await expect(row.getByText('Completed', { exact: true })).toBeVisible();
+    }
+    // Four completed steps plus the run's own status badge.
+    await expect(page.getByText('Completed', { exact: true })).toHaveCount(TIMELINE.length + 1);
+    await expect(page.getByText('"note": "Looks good"')).toBeVisible();
+
+    const detail = await page.request.get(`/api/workflows/runs/${encodeURIComponent(runId)}`);
+    expect(detail.status()).toBe(200);
+    const body = await detail.json();
+    expect(body.run.status).toBe('completed');
+    expect(body.run.output).toEqual({ approved: true, note: 'Looks good' });
+  });
+});

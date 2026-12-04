@@ -37,6 +37,10 @@ export function serverEnv({
     // switch to the second catalogue. English stays the default and the
     // browser asks for en-US, so every other spec still reads English.
     SM_I18N_SUPPORTED_LOCALES: '["en","de"]',
+    // The host's demo workflow (host/demo_workflows.py) pauses 60 s by
+    // default; with no pause a Celery-eager host carries a started demo run
+    // straight to its approval wait, which `workflows.spec.ts` answers.
+    SM_WORKFLOWS_DEMO_SLEEP_SECONDS: '0',
     // Opt-in: the billing tenant flow needs an active organisation, which
     // only exists with multi-tenancy on. The default suite runs without it.
     ...(multiTenant ? { SM_MULTI_TENANT: 'true' } : {}),
