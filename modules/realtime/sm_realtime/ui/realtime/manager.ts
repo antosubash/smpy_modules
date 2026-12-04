@@ -136,8 +136,8 @@ export class RealtimeManager {
       .slice(0, MAX_TOPICS)
       .map((topic) => `c=${encodeURIComponent(topic).replaceAll('%3A', ':')}`)
       .join('&');
-    const [url, fragment] = this.options.url.split('#', 2);
-    return `${url}${url.includes('?') ? '&' : '?'}${query}${fragment === undefined ? '' : `#${fragment}`}`;
+    const url = this.options.url;
+    return `${url}${url.includes('?') ? '&' : '?'}${query}`;
   }
 
   private updateTopics() {

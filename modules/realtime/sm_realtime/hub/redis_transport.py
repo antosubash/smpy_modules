@@ -16,6 +16,7 @@ from .message import RealtimeMessage
 
 logger = logging.getLogger(__name__)
 _TIMEOUT = 1
+_LIVENESS_SECONDS = 15.0
 
 
 def _redis_client(url: str) -> Redis:
@@ -33,12 +34,14 @@ class RedisTransport:
         *,
         client_factory: Callable[[str], Redis] | None = None,
         backoff: tuple[float, float] = (1, 30),
+        liveness: float = _LIVENESS_SECONDS,
     ) -> None:
         self._url = url
         self._channel = channel
         self._hub = hub
         self._client_factory = client_factory or _redis_client
         self._backoff = backoff
+        self._liveness = liveness
         self._client: Redis | None = None
         self._listener: asyncio.Task[None] | None = None
 
@@ -93,7 +96,18 @@ class RedisTransport:
                 async with client.pubsub() as subscription:
                     await subscription.subscribe(self._channel)
                     subscribed_at = monotonic()
-                    async for frame in subscription.listen():
+                    pinged = False
+                    while True:
+                        # A bounded read: an unbounded one never notices a silently
+                        # stalled connection, and cross-replica delivery would stop.
+                        frame = await subscription.get_message(timeout=self._liveness)
+                        if frame is None:
+                            if pinged:
+                                raise TimeoutError("Redis subscription stopped responding")
+                            await subscription.ping()
+                            pinged = True
+                            continue
+                        pinged = False
                         if frame["type"] == "message":
                             delay = minimum
                             self._deliver(frame["data"])

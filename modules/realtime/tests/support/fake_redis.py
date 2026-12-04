@@ -44,6 +44,8 @@ class FakePubSub:
         self.broker = broker
         self.messages = asyncio.Queue()
         self.channel = None
+        self.stalled = False
+        self.pings = 0
 
     async def __aenter__(self):
         return self
@@ -57,15 +59,22 @@ class FakePubSub:
         self.broker.subscribers[channel].add(self)
         self.broker.subscriptions.put_nowait(self)
 
-    async def listen(self):
-        while True:
-            message = await self.messages.get()
-            try:
-                if isinstance(message, Exception):
-                    raise message
-                yield message
-            finally:
-                self.messages.task_done()
+    async def get_message(self, timeout=None):
+        try:
+            message = await asyncio.wait_for(self.messages.get(), timeout)
+        except TimeoutError:
+            return None
+        try:
+            if isinstance(message, Exception):
+                raise message
+            return message
+        finally:
+            self.messages.task_done()
+
+    async def ping(self):
+        self.pings += 1
+        if not self.stalled:
+            self.messages.put_nowait({"type": "pong", "data": b""})
 
     def disconnect(self):
         self.messages.put_nowait(ConnectionError("subscriber disconnected"))

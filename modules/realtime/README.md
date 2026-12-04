@@ -20,8 +20,8 @@ heartbeat and stream lifetimes, connection limits and client reload throttling.
 
 The session-only stream is `GET /realtime/stream`. Diagnostics exposes
 `GET /api/realtime/stats` and `POST /api/realtime/test` under the same
-permission as the diagnostics page. Sending a test event requires the host's
-CSRF token.
+permission as the diagnostics page. Browser sessions send the host's CSRF token
+with the test event request.
 
 See the [usage guide](docs/usage.md) for channel authorization, publishing,
 React subscriptions, testing and deployment.

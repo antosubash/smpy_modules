@@ -5,6 +5,7 @@ import {
   type RealtimeStatus,
   type RealtimeSubscription,
 } from '../realtime/manager';
+import { createSerialReload } from '../realtime/serialReload';
 
 export type RealtimeProps = {
   enabled: boolean;
@@ -19,6 +20,8 @@ export type UseRealtimeResult = { status: RealtimeStatus };
 export type RealtimeHeaders = { 'X-SM-Realtime-Stream'?: string };
 
 const DEFAULT_THROTTLE_MS = 1000;
+// Inertia v3 reload already preserves scroll and state.
+const serialReload = createSerialReload((only, onFinish) => router.reload({ only, onFinish }));
 let singleton: { url: string; throttleMs: number; manager: RealtimeManager } | undefined;
 let listening = false;
 
@@ -40,8 +43,7 @@ function getRealtimeManager(url: string, throttleMs: number): RealtimeManager {
       manager: new RealtimeManager({
         url,
         throttleMs,
-        // Inertia v3 reload already preserves scroll and state.
-        reload: (only) => router.reload({ only }),
+        reload: serialReload,
       }),
     };
   }

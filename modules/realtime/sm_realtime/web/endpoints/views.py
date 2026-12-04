@@ -65,7 +65,7 @@ class _StreamResponse(StreamingResponse):
             # ClientDisconnect under ASGI 2.4; either way the stream is over.
             logger.debug("Realtime stream ended by a stalled or gone client")
         finally:
-            # A disconnect can interrupt the first send before iteration starts.
+            # Own cleanup here so it also runs if the first send fails before iteration.
             self._cleanup()
 
 
@@ -106,7 +106,6 @@ async def realtime_stream(request: Request) -> Response:
         caps.release(user, tenant, ip)
 
     events = stream_events(
-        hub,
         stream,
         heartbeat=settings.heartbeat_seconds,
         max_age=settings.max_stream_seconds * _jitter(0.9, 1.1),

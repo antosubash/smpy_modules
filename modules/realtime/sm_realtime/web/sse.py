@@ -1,11 +1,11 @@
-"""SSE framing and the lifetime of an open hub stream."""
+"""SSE framing for an open hub stream."""
 
 import asyncio
 import json
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from time import monotonic
 
-from sm_realtime.hub.hub import RealtimeHub, Stream, StreamItem
+from sm_realtime.hub.hub import Stream, StreamItem
 from sm_realtime.hub.message import RealtimeMessage
 
 
@@ -29,16 +29,13 @@ async def _read_item(stream: Stream) -> StreamItem:
 
 async def _wait_for_item(
     stream: Stream,
-    closing: asyncio.Task[bool],
     delay: float,
     timer: Callable[[float], Awaitable[None]],
 ) -> StreamItem | None:
     reading = asyncio.create_task(_read_item(stream))
     deadline = asyncio.ensure_future(timer(delay))
     try:
-        done, _ = await asyncio.wait(
-            (reading, deadline, closing), return_when=asyncio.FIRST_COMPLETED
-        )
+        done, _ = await asyncio.wait((reading, deadline), return_when=asyncio.FIRST_COMPLETED)
         if deadline in done:
             deadline.result()
         return reading.result() if reading in done else None
@@ -49,7 +46,6 @@ async def _wait_for_item(
 
 
 async def stream_events(
-    hub: RealtimeHub,
     stream: Stream,
     *,
     heartbeat: float,
@@ -60,59 +56,51 @@ async def stream_events(
     clock: Callable[[], float] = monotonic,
     timer: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> AsyncGenerator[str, None]:
-    closing = asyncio.create_task(hub.closing.wait())
-    try:
-        # Sending response headers can suspend after the stream has been registered.
-        if stream.closed_reason is not None:
-            yield _frame("bye", {"reason": stream.closed_reason})
-            return
-        start = clock()
-        expires = start + max_age
-        next_ping = start + heartbeat
-        yield _frame(
-            "hello",
-            {
-                "stream": stream.id,
-                "granted": granted,
-                "denied": denied,
-                "heartbeat": heartbeat,
-                "max_age": max_age,
-                "reconnected": reconnected,
-            },
-        )
+    # Sending response headers can suspend after the stream has been registered.
+    if stream.closed_reason is not None:
+        yield _frame("bye", {"reason": stream.closed_reason})
+        return
+    start = clock()
+    expires = start + max_age
+    next_ping = start + heartbeat
+    yield _frame(
+        "hello",
+        {
+            "stream": stream.id,
+            "granted": granted,
+            "denied": denied,
+            "heartbeat": heartbeat,
+            "max_age": max_age,
+            "reconnected": reconnected,
+        },
+    )
 
-        item: StreamItem | None = None
-        while True:
-            now = clock()
-            reason = stream.closed_reason
-            if reason is None and hub.closing.is_set():
-                reason = "shutdown"
-            if reason is None and now >= expires:
-                reason = "expired"
-            if reason is not None:
-                yield _frame("bye", {"reason": reason})
-                return
-            if now >= next_ping:
-                yield ": ping\n\n"
-                # The send can take longer than the interval. Give queued events
-                # a chance to drain before another heartbeat is due.
-                next_ping = clock() + heartbeat
-                continue
-            if isinstance(item, RealtimeMessage):
-                yield _frame(
-                    "invalidate",
-                    {
-                        "channel": item.channel,
-                        "key": item.key,
-                        "event": item.event,
-                        "only": item.only,
-                    },
-                    item.id,
-                )
-            elif item == ("resync",):
-                yield _frame("resync", {})
-            item = await _wait_for_item(stream, closing, min(next_ping, expires) - clock(), timer)
-    finally:
-        closing.cancel()
-        hub.close_stream(stream)
-        await asyncio.gather(closing, return_exceptions=True)
+    item: StreamItem | None = None
+    while True:
+        now = clock()
+        reason = stream.closed_reason
+        if reason is None and now >= expires:
+            reason = "expired"
+        if reason is not None:
+            yield _frame("bye", {"reason": reason})
+            return
+        if now >= next_ping:
+            yield ": ping\n\n"
+            # The send can take longer than the interval. Give queued events
+            # a chance to drain before another heartbeat is due.
+            next_ping = clock() + heartbeat
+            continue
+        if isinstance(item, RealtimeMessage):
+            yield _frame(
+                "invalidate",
+                {
+                    "channel": item.channel,
+                    "key": item.key,
+                    "event": item.event,
+                    "only": item.only,
+                },
+                item.id,
+            )
+        elif item == ("resync",):
+            yield _frame("resync", {})
+        item = await _wait_for_item(stream, min(next_ping, expires) - clock(), timer)
