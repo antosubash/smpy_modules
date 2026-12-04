@@ -13,8 +13,10 @@ the demo host resolves it as a workspace dependency.
 
 ## Usage
 
-The scaffold registers the `sm_realtime` settings in the host's Settings screen.
-Its defaults set heartbeat and stream lifetimes, connection limits and the
-client reload throttle. The `admin` role receives the
-`realtime.view_diagnostics` permission. Streaming, publishing and the React
-hook are planned for later implementation tasks.
+Open **Realtime diagnostics** in the admin sidebar to inspect stream counts
+and send a test event. The `admin` role receives the
+`realtime.view_diagnostics` permission. The host's Settings screen controls
+heartbeat and stream lifetimes, connection limits and client reload throttling.
+
+See the [usage guide](docs/usage.md) for channel authorization, publishing,
+React subscriptions, testing and deployment.
