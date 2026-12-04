@@ -190,7 +190,7 @@ def test_status_enums():
         "cancelled",
     }
     assert {k.value for k in StepKind} == {"step", "sleep", "wait", "token"}
-    assert {s.value for s in StepStatus} == {"completed", "failed"}
+    assert {s.value for s in StepStatus} == {"completed", "failed", "waiting"}
     assert {e.value for e in ErrorCode} == {
         "step_failed",
         "replay_mismatch",

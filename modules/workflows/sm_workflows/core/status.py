@@ -33,6 +33,8 @@ class StepKind(StrEnum):
 class StepStatus(StrEnum):
     COMPLETED = "completed"
     FAILED = "failed"
+    # A ``wait`` row the run reached but that has neither a payload nor a timeout yet.
+    WAITING = "waiting"
 
 
 class ErrorCode(StrEnum):

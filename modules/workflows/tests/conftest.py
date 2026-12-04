@@ -15,6 +15,8 @@ from typing import Any
 
 import pytest
 import pytest_asyncio
+from simple_module_core.runtime.leases import InProcessLeaseBackend, configure_leases
+from sm_workflows.contracts import _reset_registry
 from sm_workflows.core.tenancy import install_guard, tenant_scope
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -62,3 +64,52 @@ async def db_state() -> AsyncIterator[Any]:
 async def db(db_state) -> AsyncIterator[AsyncSession]:
     async with db_state.session_factory() as session:
         yield session
+
+
+@pytest_asyncio.fixture
+async def file_db_state(tmp_path) -> AsyncIterator[Any]:
+    """Like ``db_state``, but SQLite gets a file and one connection per session,
+    so two sessions really race (``tests.pg_support.make_db_state``). Postgres
+    is unchanged."""
+    state = await make_db_state(file=tmp_path / "workflows.db")
+    install_guard(state.sync_session_class)
+    yield state
+    await state.engine.dispose()
+
+
+@pytest.fixture
+def sf(db_state):
+    """The session factory the engine and the API tests open sessions from."""
+    return db_state.session_factory
+
+
+@pytest.fixture(autouse=True)
+def _registry():
+    """Each test registers its own definitions."""
+    _reset_registry()
+    yield
+    _reset_registry()
+
+
+@pytest.fixture(autouse=True)
+def _leases(clock):
+    """An in-process lease backend on the test clock: a lease expires when the
+    test moves the clock, never in real time."""
+    configure_leases(InProcessLeaseBackend(clock=clock.timestamp))
+    yield
+    configure_leases(None)
+
+
+@pytest.fixture(autouse=True)
+def dispatched(captured_tasks):
+    """Every ``workflows.advance`` send is recorded, never published.
+
+    Eager mode makes ``enqueue_after_commit`` publish inline at commit (no
+    publisher thread), so a test can assert right after its commit.
+    """
+    from celery import current_app
+
+    before = current_app.conf.task_always_eager
+    current_app.conf.task_always_eager = True
+    yield captured_tasks
+    current_app.conf.task_always_eager = before
