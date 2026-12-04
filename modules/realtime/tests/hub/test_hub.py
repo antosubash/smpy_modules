@@ -11,7 +11,7 @@ def message(tenant="a", key="42", exclude=None):
 
 
 def subscribe(hub, user="user", tenant="a", key="42"):
-    return hub.open_stream(user, tenant, "127.0.0.1", {topic(tenant, CHANNEL, key)})
+    return hub.open_stream(user, tenant, {topic(tenant, CHANNEL, key)})
 
 
 @pytest.mark.asyncio
@@ -25,7 +25,7 @@ async def test_local_fanout_by_topic():
     assert first.queue.get_nowait() == second.queue.get_nowait() == msg
     assert unrelated.queue.empty()
     hub.close_stream(first)
-    assert hub.count(user="user", tenant="a", ip="127.0.0.1") == 2
+    assert hub.count(user="user", tenant="a") == 2
     assert hub.stats() == {"streams": 2, "by_channel": {CHANNEL: 2}}
 
 
@@ -55,9 +55,7 @@ def test_unkeyed_subscription_gets_all_keys_and_keyed_subscription_gets_its_key(
     hub = RealtimeHub()
     wildcard = subscribe(hub, key=None)
     keyed = subscribe(hub)
-    both = hub.open_stream(
-        "user", "a", "127.0.0.1", {topic("a", CHANNEL, key) for key in (None, "42")}
-    )
+    both = hub.open_stream("user", "a", {topic("a", CHANNEL, key) for key in (None, "42")})
     for key in (None, "43", "42"):
         msg = message(key=key)
         hub.deliver_local(msg)
@@ -139,8 +137,8 @@ def test_wire_roundtrip():
 
 def test_stats_scoped_to_tenant():
     hub = RealtimeHub()
-    hub.open_stream("u1", "tenant-a", "ip", {"tenant-a/secret.channel/"})
-    hub.open_stream("u2", "tenant-b", "ip", {"tenant-b/other/"})
+    hub.open_stream("u1", "tenant-a", {"tenant-a/secret.channel/"})
+    hub.open_stream("u2", "tenant-b", {"tenant-b/other/"})
 
     assert hub.stats("tenant-a") == {"streams": 1, "by_channel": {"secret.channel": 1}}
     assert hub.stats("tenant-b") == {"streams": 1, "by_channel": {"other": 1}}

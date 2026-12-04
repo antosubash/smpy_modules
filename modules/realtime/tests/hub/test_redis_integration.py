@@ -17,7 +17,7 @@ async def test_redis_round_trip():
     channel = f"sm.realtime.test.{os.environ.get('PYTEST_XDIST_WORKER', 'main')}"
     sender, receiver = RealtimeHub(), RealtimeHub()
     transport = RedisTransport(REDIS_URL, channel, receiver)
-    stream = receiver.open_stream("user", "a", "ip", {topic("a", "test.resource", None)})
+    stream = receiver.open_stream("user", "a", {topic("a", "test.resource", None)})
     msg = RealtimeMessage("test.resource", None, "updated", (), "a", None, sender.origin, "msg")
 
     await transport.start()

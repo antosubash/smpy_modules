@@ -26,7 +26,7 @@ def message(origin="sender"):
 
 
 def stream(hub, tenant="a"):
-    return hub.open_stream("user", tenant, "ip", {topic(tenant, CHANNEL, "1")})
+    return hub.open_stream("user", tenant, {topic(tenant, CHANNEL, "1")})
 
 
 @pytest_asyncio.fixture
@@ -111,7 +111,7 @@ async def test_redis_health_check_is_on_demand(linked_hubs):
     from sm_realtime.hub.redis_transport import redis_health_check
 
     _, _, (transport, _), _ = linked_hubs
-    check = redis_health_check(transport)
+    check = redis_health_check(lambda: transport)
     assert (check.name, check.module, check.probe) == ("realtime.redis", "realtime", False)
     assert (await check.check()).status == HealthStatus.HEALTHY
 

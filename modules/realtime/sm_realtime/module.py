@@ -116,21 +116,28 @@ class RealtimeModule(ModuleBase):
             app, ChannelSpec(constants.CHANNEL_DIAGNOSTICS, constants.PERM_VIEW_DIAGNOSTICS)
         )
         hub = services.hub = RealtimeHub()
-        configure_publish_tenancy(app)
-        set_active_hub(hub)
-        services.uninstall_exit_hook = install_exit_hook(hub)
-        redis_url = app.state.sm.settings.redis_url
-        if redis_url:
-            channel = await web_channel(app)
-            if channel is None:
-                logger.warning(
-                    "Realtime Redis disabled because installation identity is unavailable"
-                )
-                return
-            transport = services.transport = RedisTransport(redis_url, channel, hub)
-            await transport.start()
-            hub.transport = transport
-            app.state.sm.health_registry.add(redis_health_check(transport))
+        try:
+            configure_publish_tenancy(app)
+            set_active_hub(hub)
+            services.uninstall_exit_hook = install_exit_hook(hub)
+            redis_url = app.state.sm.settings.redis_url
+            if redis_url:
+                channel = await web_channel(app)
+                if channel is None:
+                    logger.warning(
+                        "Realtime Redis disabled because installation identity is unavailable"
+                    )
+                    return
+                transport = services.transport = RedisTransport(redis_url, channel, hub)
+                await transport.start()
+                hub.transport = transport
+                registry = app.state.sm.health_registry
+                if not any(check.name == constants.CHECK_REDIS for check in registry.all_checks):
+                    registry.add(redis_health_check(lambda: services.transport))
+        except BaseException:
+            # The framework only shuts down modules whose startup completed.
+            await self.on_shutdown(app)
+            raise
 
     async def on_shutdown(self, app: FastAPI) -> None:
         services = get_app_services(app)
@@ -147,7 +154,8 @@ class RealtimeModule(ModuleBase):
             services.uninstall_exit_hook = None
             services.hub = None
             services.transport = None
-            services.channels.pop(constants.CHANNEL_DIAGNOSTICS, None)
+            # Consumers register channels at startup; a restarted app registers them again.
+            services.channels.clear()
             set_active_hub(None)
             configure_publish_tenancy(None)
 

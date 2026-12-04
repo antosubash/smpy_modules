@@ -27,8 +27,7 @@ export function realtimeHeaders(): RealtimeHeaders {
   return id ? { 'X-SM-Realtime-Stream': id } : {};
 }
 
-export function getRealtimeManager(props: RealtimeProps): RealtimeManager {
-  const { url, throttleMs = DEFAULT_THROTTLE_MS } = props;
+function getRealtimeManager(url: string, throttleMs: number): RealtimeManager {
   if (
     !singleton ||
     singleton.url !== url ||
@@ -82,7 +81,7 @@ export function useRealtime({
       setStatus('idle');
       return;
     }
-    const manager = getRealtimeManager({ enabled: true, url, throttleMs: delay });
+    const manager = getRealtimeManager(url, delay);
     const unsubscribe = manager.subscribe({
       channel,
       key,

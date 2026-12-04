@@ -16,7 +16,7 @@ from starlette.types import Message, Receive, Scope, Send
 from sm_realtime.core.constants import _PAGE_DIAGNOSTICS, STREAM_PATH
 from sm_realtime.core.settings import get_app_services
 from sm_realtime.hub.hub import topic
-from sm_realtime.web.endpoints.api import diagnostics_stats, diagnostics_tenant
+from sm_realtime.web.diagnostics import diagnostics_stats, diagnostics_tenant
 from sm_realtime.web.shared_props import is_session_request
 from sm_realtime.web.sse import stream_events
 from sm_realtime.web.tenant import resolve_request_tenant
@@ -37,7 +37,7 @@ async def diagnostics(request: Request, inertia: InertiaDep) -> InertiaResponse:
         _PAGE_DIAGNOSTICS,
         {
             "pings": lambda: services.pings.get(tenant, 0),
-            "stats": lambda: diagnostics_stats(request),
+            "stats": lambda: diagnostics_stats(request, tenant),
         },
     )
 
@@ -99,15 +99,11 @@ async def realtime_stream(request: Request) -> Response:
             headers={"Retry-After": "30"},
         )
 
-    stream = hub.open_stream(user, tenant, ip, topics)
-    released = False
+    stream = hub.open_stream(user, tenant, topics)
 
     def cleanup() -> None:
-        nonlocal released
-        if not released:
-            released = True
-            hub.close_stream(stream)
-            caps.release(user, tenant, ip)
+        hub.close_stream(stream)
+        caps.release(user, tenant, ip)
 
     events = stream_events(
         hub,
@@ -117,6 +113,5 @@ async def realtime_stream(request: Request) -> Response:
         reconnected="last-event-id" in request.headers,
         granted=granted,
         denied=denied,
-        on_close=cleanup,
     )
     return _StreamResponse(events, cleanup)

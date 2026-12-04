@@ -47,7 +47,9 @@ def register_note_channel(app: FastAPI) -> None:
     register_channel(app, ChannelSpec(CHANNEL_NOTES, PERM_VIEW_NOTES, authorize_note))
 ```
 
-The stream accepts the first 32 distinct, valid topics in a request. Channel
+Pass each topic as a separate `c` query parameter to `GET /realtime/stream`,
+for example `?c=notes.note:42&c=notes.list`. The stream considers the first
+32 distinct, syntactically valid topics for authorization. Channel
 names start with a lowercase ASCII letter and contain up to 64 characters
 from `a-z`, `0-9`, `_`, `.` and `-`. Keys contain 1–128 characters from
 `A-Z`, `a-z`, `0-9`, `_`, `.`, `:` and `-`.
@@ -60,9 +62,10 @@ Inertia page and on mutation endpoints.
 ## Publish after committing
 
 With a SimpleModule request session, register the event with `db.on_commit`
-after making and staging your database change. The callback runs after a
-successful commit. Capture identifiers before committing so the callback does
-not need to reload ORM objects. The example uses the channel defined above.
+after making and staging your database change. The request's transaction
+finalizer runs the callback after a successful commit. Capture identifiers
+before committing so the callback can work without reloading ORM objects.
+The example uses the channel defined above.
 
 ```python
 from functools import partial
@@ -156,7 +159,12 @@ await fetch(`/api/notes/${noteId}`, {
 Wrap the action and its commit in `capture_broadcasts()`. It captures async
 `broadcast()` calls without an SSE connection or a Redis server.
 
+Use a framework request session in the test. Finalize it with
+`finalize_session` to run the queued callbacks.
+
 ```python
+from simple_module_db import finalize_session
+
 from sm_realtime.contracts.testing import capture_broadcasts
 
 
@@ -165,7 +173,7 @@ async def test_note_invalidation(db, note, tenant_id):
         note.title = "Updated title"
         db.add(note)
         invalidate_note_after_commit(db, note.id, tenant_id)
-        await db.commit()
+        await finalize_session(db)
 
     (message,) = captured.for_channel(CHANNEL_NOTES)
     assert message.key == str(note.id)
