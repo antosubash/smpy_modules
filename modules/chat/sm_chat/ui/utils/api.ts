@@ -101,6 +101,24 @@ export async function deleteThread(threadId: string, csrfToken?: string): Promis
   }
 }
 
+export async function renameThread(
+  threadId: string,
+  title: string,
+  csrfToken?: string,
+): Promise<ThreadSummary> {
+  return checkedJson<ThreadSummary>(
+    await fetch(`/api/ai/threads/${encodeURIComponent(threadId)}`, {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        ...buildCsrfHeaders('PATCH', csrfToken),
+      },
+      body: JSON.stringify({ title }),
+    }),
+  );
+}
+
 export async function cancelThread(
   threadId: string,
   csrfToken?: string,

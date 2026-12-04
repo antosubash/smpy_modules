@@ -12,15 +12,22 @@ from collections import Counter
 from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI
-from simple_module_core.access.resources import ACTION_VIEW, ResourcePrincipal
+from simple_module_core.access.resources import ACTION_VIEW
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
 from sm_images.core import constants
+from sm_images.core._chat_helpers import (
+    effective_status,
+    extract_caption,
+    parse_uuid,
+    principal_for_ai,
+    resolve_collection_context,
+)
 from sm_images.core.access import POLICY
 from sm_images.core.tenancy import tenant_scope
 from sm_images.models.collection import Collection
-from sm_images.models.enums import ReviewStatus, StepStatus
+from sm_images.models.enums import StepStatus
 from sm_images.models.image import Image
 from sm_images.models.prompt import PromptResult
 from sm_images.pipeline.steps.caption import CAPTION_STEP_ID
@@ -70,51 +77,6 @@ def _image_admin_url(image_id: uuid.UUID) -> str:
     return f"{constants.VIEW_PREFIX}/images/{image_id}"
 
 
-def _extract_caption(result: PromptResult | None) -> str | None:
-    if result is None:
-        return None
-    if result.review_status in (ReviewStatus.ACCEPTED, ReviewStatus.CORRECTED) and isinstance(
-        result.reviewed_data, dict
-    ):
-        text = result.reviewed_data.get("caption")
-        if isinstance(text, str) and text.strip():
-            return text.strip()
-    if isinstance(result.result_data, dict):
-        text = result.result_data.get("caption")
-        if isinstance(text, str) and text.strip():
-            return text.strip()
-    if isinstance(result.result_text, str) and result.result_text.strip():
-        return result.result_text.strip()
-    return None
-
-
-def _effective_status(image: Image, caption_result: PromptResult | None) -> str:
-    if caption_result is not None:
-        if caption_result.status == StepStatus.COMPLETED:
-            return caption_result.review_status.value
-        return caption_result.status.value
-    if image.processed_generation >= image.processing_generation:
-        return "processed"
-    return "processing"
-
-
-def _parse_uuid(raw: str) -> uuid.UUID | None:
-    try:
-        return uuid.UUID(raw.strip())
-    except ValueError:
-        return None
-
-
-def _principal_for(ctx: RunContext[ChatContext]) -> ResourcePrincipal:
-    ai = ctx.deps.ai_context
-    return ResourcePrincipal(
-        user_id=ai.user_id or None,
-        roles=ai.roles,
-        permissions=ai.permissions,
-        tenant_id=ai.tenant_id,
-    )
-
-
 def build_chat_provider() -> ChatProvider:
     """Build the Images ``ChatProvider`` descriptor."""
     from pydantic_ai.toolsets import FunctionToolset
@@ -132,7 +94,7 @@ def build_chat_provider() -> ChatProvider:
         db = _require_session(ctx)
         clamped = _clamp_limit(limit, 20)
         stmt = POLICY.filter(
-            _principal_for(ctx),
+            principal_for_ai(ctx.deps.ai_context),
             ACTION_VIEW,
             select(Collection).where(col(Collection.is_deleted).is_(False)).order_by(col(Collection.created_at).desc()).limit(clamped),
         )
@@ -156,14 +118,14 @@ def build_chat_provider() -> ChatProvider:
     ) -> dict[str, Any]:
         """Return aggregate status counts and caption coverage for an image collection."""
         db = _require_session(ctx)
-        cid = _parse_uuid(collection_id)
+        cid = parse_uuid(collection_id)
         if cid is None:
             return {"error": f"Invalid collection_id: {collection_id!r}"}
         with tenant_scope(ctx.deps.ai_context.tenant_id):
             base = select(Collection).where(
                 col(Collection.id) == cid, col(Collection.is_deleted).is_(False)
             )
-            coll_stmt = POLICY.filter(_principal_for(ctx), ACTION_VIEW, base)
+            coll_stmt = POLICY.filter(principal_for_ai(ctx.deps.ai_context), ACTION_VIEW, base)
             collection = (await db.execute(coll_stmt)).scalars().first()
             if collection is None:
                 return {"error": "Collection not found"}
@@ -186,14 +148,14 @@ def build_chat_provider() -> ChatProvider:
         captioned = 0
         status_counts: Counter[str] = Counter()
         for image, caption_result in rows:
-            caption_text = _extract_caption(caption_result)
+            caption_text = extract_caption(caption_result)
             if (
                 caption_result is not None
                 and caption_result.status == StepStatus.COMPLETED
                 and caption_text is not None
             ):
                 captioned += 1
-            status_counts[_effective_status(image, caption_result)] += 1
+            status_counts[effective_status(image, caption_result)] += 1
 
         return {
             "id": str(collection.id),
@@ -218,13 +180,13 @@ def build_chat_provider() -> ChatProvider:
         clamped = _clamp_limit(limit, 20)
         cid: uuid.UUID | None = None
         if collection_id is not None and collection_id.strip():
-            cid = _parse_uuid(collection_id)
+            cid = parse_uuid(collection_id)
             if cid is None:
                 return []
 
         needle = query.strip().lower()
         stmt = POLICY.filter(
-            _principal_for(ctx),
+            principal_for_ai(ctx.deps.ai_context),
             ACTION_VIEW,
             select(Image, PromptResult)
             .join(Collection, col(Collection.id) == col(Image.collection_id))
@@ -248,7 +210,7 @@ def build_chat_provider() -> ChatProvider:
 
         results: list[dict[str, Any]] = []
         for image, caption_result in rows:
-            caption_text = _extract_caption(caption_result)
+            caption_text = extract_caption(caption_result)
             if needle:
                 haystack = f"{image.filename} {caption_text or ''}".lower()
                 if needle not in haystack:
@@ -259,7 +221,7 @@ def build_chat_provider() -> ChatProvider:
                     "collection_id": str(image.collection_id),
                     "filename": image.filename,
                     "caption": caption_text,
-                    "status": _effective_status(image, caption_result),
+                    "status": effective_status(image, caption_result),
                     "admin_url": _image_admin_url(image.id),
                 }
             )
@@ -286,6 +248,7 @@ def build_chat_provider() -> ChatProvider:
                 required_permissions=(constants.PERM_VIEW,),
             ),
         ),
+        context_resolver=resolve_collection_context,
     )
 
 

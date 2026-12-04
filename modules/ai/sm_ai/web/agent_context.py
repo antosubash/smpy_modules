@@ -8,8 +8,10 @@ from fastapi import HTTPException, Request
 from simple_module_hosting.auth.permissions import ensure_resolved_permissions
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_ai.agents.registry import is_agent_permitted
+from sm_ai.agents.registry import get_agent, is_agent_permitted
 from sm_ai.agents.types import AgentDefinition, AiRequestContext
+from sm_ai.core import services, tenancy
+from sm_ai.threads.protocol import ThreadRecord
 
 
 def _extract_roles(user: Any) -> frozenset[str]:
@@ -69,3 +71,34 @@ async def authorize_agent_and_scope(
         allowed = await definition.authorize_scope(context, context.scope_type, context.scope_id)
         if not allowed:
             raise HTTPException(status_code=403, detail="Scope access denied")
+
+
+async def load_authorized_thread(
+    request: Request,
+    db: AsyncSession,
+    thread_id: str,
+    *,
+    request_metadata: dict[str, Any] | None = None,
+) -> tuple[ThreadRecord, AgentDefinition[Any], AiRequestContext]:
+    """Load a user's thread in the bound tenant and enforce agent + scope authorization."""
+    tenant_id = tenancy.bound_tenant()
+    app_services = services.get_app_services(request.app)
+    base_ctx = await build_request_context(
+        request, tenant_id=tenant_id, session=db, request_metadata=request_metadata
+    )
+    thread = await app_services.thread_store.get_thread(db, thread_id, user_id=base_ctx.user_id)
+    if thread is None:
+        raise HTTPException(status_code=404, detail="Thread not found")
+    definition = get_agent(request.app, thread.agent_id)
+    if definition is None:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    context = await build_request_context(
+        request,
+        tenant_id=tenant_id,
+        session=db,
+        scope_type=thread.scope_type,
+        scope_id=thread.scope_id,
+        request_metadata=request_metadata,
+    )
+    await authorize_agent_and_scope(definition, context)
+    return thread, definition, context
