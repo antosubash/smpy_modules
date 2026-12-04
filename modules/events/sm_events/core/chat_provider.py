@@ -24,6 +24,7 @@ from sqlmodel import col, select
 from sm_events.calendar import calendars as calendar_service
 from sm_events.content import events_write, listing
 from sm_events.core import constants
+from sm_events.core import locales as event_locales
 from sm_events.core.access.events import load_event
 from sm_events.core.access.rights import calendar_rights_many, writable_calendar
 from sm_events.core.errors import EventsError
@@ -222,7 +223,10 @@ def build_chat_provider() -> ChatProvider:
         )
         if end_dt <= start_dt:
             raise ValueError("ends_at must be after starts_at.")
-        locale = (ctx.deps.locale or "en").strip() or "en"
+        supported = event_locales.supported()
+        default_locale = supported[0]
+        req = (ctx.deps.locale or default_locale).strip() or default_locale
+        target = req if req in supported else default_locale
         with tenant_scope(tenant_id):
             try:
                 cal = await _pick_calendar(db, who, calendar_id)
@@ -232,19 +236,15 @@ def build_chat_provider() -> ChatProvider:
                 return {"error": "No writable calendar available."}
             tz = cal.default_timezone or "UTC"
             desc_html = f"<p>{html.escape(description.strip())}</p>" if description.strip() else ""
+            entry = TextIn(title=title.strip(), description=desc_html)
+            texts_in = {default_locale: entry, target: entry}
+            start_wc, end_wc = _to_wall_clock(start_dt, tz), _to_wall_clock(end_dt, tz)
+            times = TimesIn(all_day=False, timezone=tz, start=start_wc, end=end_wc)
             payload = EventCreate(
-                calendar_id=cal.id,
-                times=TimesIn(
-                    all_day=False,
-                    timezone=tz,
-                    start=_to_wall_clock(start_dt, tz),
-                    end=_to_wall_clock(end_dt, tz),
-                ),
-                venue_name=location.strip() or None,
-                texts={locale: TextIn(title=title.strip(), description=desc_html)},
+                calendar_id=cal.id, times=times, venue_name=location.strip() or None, texts=texts_in
             )
-            event = await events_write.create_event(db, who, payload, locales=(locale,))
-            texts, _ = await _load_texts_and_counts(db, [event.id], locale)
+            event = await events_write.create_event(db, who, payload, locales=supported)
+            texts, _ = await _load_texts_and_counts(db, [event.id], target)
         text = texts.get(event.id)
         return {
             "id": str(event.id),
@@ -283,7 +283,7 @@ def build_chat_provider() -> ChatProvider:
                 id="events.draft_event",
                 label="Create a draft event",
                 prompt="Help me create a draft event.",
-                required_permissions=(constants.PERM_VIEW,),
+                required_permissions=(constants.PERM_VIEW, constants.PERM_EDIT),
             ),
         ),
     )

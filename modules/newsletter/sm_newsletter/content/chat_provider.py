@@ -56,12 +56,17 @@ _INSTRUCTIONS = (
 )
 
 
+_WILDCARD_PERMS = frozenset({"*", "records.*", "records.type.*"})
+
+
 def _require_ctx(ctx: RunContext[ChatContext]) -> tuple[AsyncSession, str, CallerRoles]:
     ai_ctx = ctx.deps.ai_context
     if ai_ctx.session is None:
         raise RuntimeError("Newsletter chat tools require an active database session.")
     if not ai_ctx.tenant_id:
         raise RuntimeError("Newsletter chat tools require a bound tenant_id.")
+    if "admin" in ai_ctx.roles or any(p in _WILDCARD_PERMS for p in ai_ctx.permissions):
+        return ai_ctx.session, ai_ctx.tenant_id, CallerRoles(list(ai_ctx.roles))
     granted = [
         p[len(_TYPE_PERM_PREFIX) :]
         for p in ai_ctx.permissions
