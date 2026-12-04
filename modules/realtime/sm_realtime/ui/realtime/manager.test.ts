@@ -122,6 +122,20 @@ it('waits for native reconnect until EventSource is closed', () => {
   expect(advance(1)).not.toBe(source);
 });
 
+it('resets backoff when a stable connection falls back to native retry', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  manager.subscribe({ channel: 'a', only: ['list'] });
+  advance(250).emit('bye');
+  const source = advance(1000);
+  source.emit('hello', { stream: 'stable' });
+  advance(30_000);
+  source.onerror?.();
+  source.close();
+  source.onerror?.();
+  expect(advance(999)).toBe(source);
+  expect(advance(1)).not.toBe(source);
+});
+
 it('reloads subscriber props for resync and invalidations without prop names', () => {
   manager.subscribe({ channel: 'a', only: ['list'] });
   manager.subscribe({ channel: 'b', only: ['item'] });

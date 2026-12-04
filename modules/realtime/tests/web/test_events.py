@@ -112,6 +112,15 @@ async def test_shutdown_bye_and_return():
         assert hub.count() == 0
 
 
+async def test_revocation_before_first_body_frame_suppresses_hello():
+    hub = RealtimeHub()
+    async with aclosing(open_events(hub, ManualTimer())) as events:
+        hub.revoke("u1", "revoked")
+        assert await anext(events) == 'event: bye\ndata: {"reason":"revoked"}\n\n'
+        assert await anext(events, None) is None
+        assert hub.count() == 0
+
+
 async def test_resync_frame():
     hub = RealtimeHub(queue_size=1)
     async with aclosing(open_events(hub, ManualTimer())) as events:
