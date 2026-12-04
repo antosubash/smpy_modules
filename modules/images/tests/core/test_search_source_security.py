@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pydantic import BaseModel
 from sharing.models import Base as SharingBase
 from simple_module_core.eventing.events import EventBus
 from sm_images.contracts.events import ImageProcessed
@@ -11,7 +12,10 @@ from sm_images.models.enums import PromptScope, ReviewStatus, StepStatus, Visibi
 from sm_images.models.image import Image
 from sm_images.models.prompt import Prompt, PromptResult
 from sm_images.module import ImagesModule
+from sm_images.pipeline import registry as step_registry
 from sm_images.pipeline.steps.caption import CAPTION_STEP_ID
+from sm_images.web.endpoints.api.pipeline import put_pipeline
+from sm_images.web.schemas.pipeline import PipelineConfigIn
 from sm_images.web.services import gallery
 from sm_search.indexing.service import drain_outbox, reindex_source
 from sm_search.models import Base as SearchBase
@@ -169,3 +173,71 @@ def test_worker_register_event_handlers_registers_when_app_is_none() -> None:
     bus = EventBus()
     ImagesModule().register_event_handlers(bus, app=None)
     assert bus._emitter.listeners(bus._event_key(ImageProcessed))
+
+
+async def test_put_pipeline_enabling_display_mutator_revokes_captions(
+    db: AsyncSession, monkeypatch
+) -> None:
+    """Pass 2 #1: enabling a display mutator via put_pipeline purges withheld captions on drain."""
+    await _ensure_extra_tables(db)
+    coll = Collection(
+        slug="pipe-col",
+        name="Pipeline Survey",
+        owner_id="alice",
+        visibility=Visibility.PUBLIC,
+        pipeline_config={"steps": {"exif": {"enabled": True}}},
+    )
+    db.add(coll)
+    await db.flush()
+    img = Image(
+        collection_id=coll.id,
+        storage_key="tenants/default/pipe.jpg",
+        filename="pipe.jpg",
+        content_type="image/jpeg",
+        size_bytes=512,
+        sha256="d" * 64,
+    )
+    db.add(img)
+    await db.flush()
+    db.add(
+        PromptResult(
+            step=CAPTION_STEP_ID,
+            image_id=img.id,
+            status=StepStatus.COMPLETED,
+            reviewed_data={"caption": "PreMutatorVisibleCaption"},
+            review_status=ReviewStatus.ACCEPTED,
+        )
+    )
+    await db.flush()
+
+    src = build_search_source()
+    await reindex_source(db, "default", src)
+    assert (await search_public(db, "default", "PreMutatorVisibleCaption", [src])).total == 1
+
+    # Register a fake display-mutator step and enable it via put_pipeline.
+    class _EmptyParams(BaseModel):
+        pass
+
+    class _FakeMutator:
+        id = "fake_blur"
+        version = 1
+        queue = "images"
+        requires: tuple[str, ...] = ()
+        mutates_display = True
+
+        def params_schema(self) -> type[BaseModel]:
+            return _EmptyParams
+
+    orig_get = step_registry.get_step
+    monkeypatch.setattr(
+        step_registry,
+        "get_step",
+        lambda sid: _FakeMutator() if sid == "fake_blur" else orig_get(sid),
+    )
+    await put_pipeline(
+        PipelineConfigIn(steps={"fake_blur": {"enabled": True}}),
+        collection=coll,
+        db=db,
+    )
+    await drain_outbox(db, {SOURCE_ID: src}, tenant_id="default")
+    assert (await search_public(db, "default", "PreMutatorVisibleCaption", [src])).total == 0

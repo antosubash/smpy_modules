@@ -25,6 +25,7 @@ from sm_images.core.access import POLICY, CollectionEdit, CollectionOwner, redac
 from sm_images.core.access.starter_right import owner_or_manage_basis
 from sm_images.core.access.write import ImageCollectionEdit
 from sm_images.core.errors import Forbidden, Invalid
+from sm_images.core.search_source import enqueue_collection_upsert
 from sm_images.map import revoke as map_revoke
 from sm_images.pipeline import control
 from sm_images.pipeline.config import (
@@ -70,6 +71,7 @@ async def put_pipeline(
     collection.protect_originals = protect_originals(collection.protect_originals, parsed)
     await db.flush()
     await map_revoke.gate_saved(db, collection, gate)  # another gate: the map goes now
+    await enqueue_collection_upsert(db, collection)
     return await control.overview(db, collection)
 
 

@@ -254,8 +254,8 @@ def admin_predicates(
             per_source.append(req_perm_clause)
         if source.sql_visibility_filter is not None:
             vis_principal = (
-                principal
-                if principal is None or hasattr(principal, "permissions")
+                None
+                if principal is None
                 else SimpleNamespace(
                     user_id=_principal_user_id(principal),
                     id=getattr(principal, "id", None),

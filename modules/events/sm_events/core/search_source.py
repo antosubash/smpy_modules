@@ -31,6 +31,7 @@ from sm_events.core.search_sync import (
 from sm_events.core.tenancy import tenant_scope
 from sm_events.models import Calendar, Event, EventText, Visibility
 from sm_events.models.enums import EventStatus
+from sm_events.web.endpoints.public import _urls as public_urls
 
 if TYPE_CHECKING:
     from sm_search.contracts import SearchDocument, SearchSource
@@ -64,8 +65,24 @@ def _strip_html(raw: str | None) -> str:
     return _WS_RE.sub(" ", html.unescape(text)).strip()
 
 
+def _effective_public_prefix() -> str:
+    configured = public_urls.prefix()
+    if configured != constants.DEFAULT_PUBLIC_PREFIX:
+        return configured
+    try:
+        from background_tasks import settings_for
+
+        from sm_events.core import public_prefix
+        from sm_events.core.settings import EventsSettings
+
+        stored = settings_for(EventsSettings, constants.PACKAGE).public_prefix
+        return public_prefix.effective(stored, taken=frozenset())
+    except Exception:
+        return configured
+
+
 def event_text_to_document(
-    event: Event, text: EventText, calendar: Calendar
+    event: Event, text: EventText, calendar: Calendar, *, prefix: str | None = None
 ) -> SearchDocument:
     """Convert one ``(Event, EventText, Calendar)`` tuple into a zero-PII ``SearchDocument``."""
     from sm_search.contracts import SearchDocument
@@ -93,8 +110,11 @@ def event_text_to_document(
         (event.organiser or "").strip(),
     ]
     body = "\n".join(part for part in body_parts if part)
+    effective_prefix = prefix if prefix is not None else _effective_public_prefix()
     public_url = (
-        f"{event_locales.path_prefix(text.locale)}{constants.DEFAULT_PUBLIC_PREFIX}/{text.slug}"
+        public_urls.build_event_path(
+            text.slug, base=f"{event_locales.path_prefix(text.locale)}{effective_prefix}"
+        )
         if is_public
         else ""
     )

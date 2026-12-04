@@ -9,11 +9,13 @@ from simple_module_core.access.resources import ResourcePrincipal
 from simple_module_core.eventing.events import EventBus
 from sm_events.calendar import calendars as calendar_service
 from sm_events.content import events_trash, events_write
+from sm_events.content._core import apply_patch, create_core
 from sm_events.contracts.events import EventPublished
 from sm_events.core import constants
 from sm_events.core.search_source import SOURCE_ID, build_search_source
 from sm_events.models import Calendar, Event, EventText, Visibility
 from sm_events.module import EventsModule
+from sm_events.web.endpoints.public import _urls as public_urls
 from sm_events.web.schemas.events_in import EventCreate, EventPatch, TimesIn
 from sm_events.web.schemas.texts import TextIn
 from sm_search.indexing.service import drain_outbox, reindex_source
@@ -190,3 +192,81 @@ def test_worker_register_event_handlers_registers_when_app_is_none() -> None:
     bus = EventBus()
     EventsModule().register_event_handlers(bus, app=None)
     assert bus._emitter.listeners(bus._event_key(EventPublished))
+
+
+async def test_import_core_writes_enqueue_outbox(db: AsyncSession) -> None:
+    """Pass 2 #3: direct create_core / apply_patch (ICS imports) enqueue search upserts."""
+    await _ensure_extra_tables(db)
+    now = datetime.now(UTC)
+    cal = Calendar(
+        slug="imp-cal", name="Imports", visibility=Visibility.PUBLIC.value, owner_id="alice"
+    )
+    db.add(cal)
+    await db.flush()
+    ev = await create_core(
+        db,
+        cal,
+        EventCreate(
+            calendar_id=cal.id,
+            times=TimesIn(
+                start=(now + timedelta(days=5)).strftime("%Y-%m-%dT%H:%M"),
+                end=(now + timedelta(days=5, hours=1)).strftime("%Y-%m-%dT%H:%M"),
+                timezone="UTC",
+            ),
+            texts={"en": TextIn(title="Imported Talk")},
+        ),
+        actor="alice",
+        locales=("en",),
+        status="published",
+    )
+    await apply_patch(
+        db,
+        "alice",
+        ev,
+        EventPatch(expected_revision=ev.revision, venue_name="Auditorium"),
+        ("en",),
+    )
+    rows = list(
+        (
+            await db.execute(
+                select(SearchOutboxRow)
+                .where(SearchOutboxRow.source_id == SOURCE_ID, SearchOutboxRow.doc_id == str(ev.id))
+                .order_by(SearchOutboxRow.id.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert [r.action for r in rows] == ["upsert", "upsert"]
+
+
+async def test_event_url_uses_configured_public_prefix(db: AsyncSession) -> None:
+    """Pass 2 #4: custom EventsSettings public_prefix (e.g. /agenda) is used in indexed URLs."""
+    now = datetime.now(UTC)
+    cal = Calendar(
+        slug="agenda-cal", name="Agenda", visibility=Visibility.PUBLIC.value, owner_id="alice"
+    )
+    db.add(cal)
+    await db.flush()
+    ev = Event(
+        uid="u-agenda",
+        calendar_id=cal.id,
+        status="published",
+        starts_at=now + timedelta(days=2),
+        ends_at=now + timedelta(days=2, hours=1),
+        timezone="UTC",
+    )
+    db.add(ev)
+    await db.flush()
+    db.add(EventText(event_id=ev.id, locale="en", slug="town-hall", title="Town Hall"))
+    await db.flush()
+
+    prev = public_urls.prefix()
+    public_urls.use("/agenda")
+    try:
+        src = build_search_source()
+        docs = await src.get_document(db, "default", str(ev.id))
+        assert len(docs) == 1
+        assert docs[0].url == "/agenda/town-hall"
+    finally:
+        public_urls.use(prev)

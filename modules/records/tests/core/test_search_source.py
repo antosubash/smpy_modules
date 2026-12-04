@@ -163,8 +163,9 @@ async def test_allowed_roles_enforced_in_admin_search(
         f"restricted_reports:{r_role.uuid}",
     }
 
-    # Finding #7: explicit records.type.<key> grant admits viewer without the role.
-    grantee = SimpleNamespace(id="u3", roles=["viewer"])
+    # Finding #7 + Pass 2 #2: explicit records.type.<key> grant admits viewer even when
+    # principal carries raw empty `.permissions = ()` (like real UserContext).
+    grantee = SimpleNamespace(id="u3", roles=["viewer"], permissions=())
     g_resp = await search_admin(
         db,
         "default",
