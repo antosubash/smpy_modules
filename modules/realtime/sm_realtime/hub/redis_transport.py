@@ -117,7 +117,10 @@ class RedisTransport:
 def redis_health_check(get_transport: Callable[[], RedisTransport | None]) -> HealthCheck:
     async def check() -> HealthCheckResult:
         transport = get_transport()
-        if transport is not None and await transport.ping():
+        if transport is None:
+            # A restarted app may run without Redis while this check stays registered.
+            return HealthCheckResult(HealthStatus.HEALTHY, "Redis transport not running")
+        if await transport.ping():
             return HealthCheckResult(HealthStatus.HEALTHY)
         return HealthCheckResult(HealthStatus.DEGRADED, "Redis ping failed")
 
