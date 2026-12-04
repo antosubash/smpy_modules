@@ -40,8 +40,8 @@ async def web_app(*, user=None, tenant="t1", permissions=(), **settings):
         await module.on_shutdown(app)
 
 
-def session_user(user_id="u1"):
-    return SimpleNamespace(id=user_id, auth_kind="session", roles=())
+def session_user():
+    return SimpleNamespace(id="u1", auth_kind="session", roles=())
 
 
 def hello(body: bytes) -> dict:
@@ -51,7 +51,7 @@ def hello(body: bytes) -> dict:
 
 
 @asynccontextmanager
-async def streaming_request(app, *, url=URL, headers=None, ip="127.0.0.1"):
+async def streaming_request(app, *, url=URL, headers=None):
     """Read body frames at the outer ASGI send boundary of an HTTPX request.
 
     HTTPX's ASGITransport joins body chunks after the ASGI app returns, even
@@ -80,7 +80,7 @@ async def streaming_request(app, *, url=URL, headers=None, ip="127.0.0.1"):
         await app(scope, receive_with_disconnect, observe_send)
 
     async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=observe, client=(ip, 12345)), base_url=HOST
+        transport=httpx.ASGITransport(app=observe, client=("127.0.0.1", 12345)), base_url=HOST
     ) as client:
 
         async def read():

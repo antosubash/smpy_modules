@@ -121,7 +121,7 @@ class RealtimeModule(ModuleBase):
         if redis_url:
             transport = services.transport = RedisTransport(redis_url, await web_channel(app), hub)
             await transport.start()
-            hub.set_transport(transport)
+            hub.transport = transport
             app.state.sm.health_registry.add(redis_health_check(transport))
 
     async def on_shutdown(self, app: FastAPI) -> None:

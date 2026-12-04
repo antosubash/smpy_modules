@@ -42,7 +42,7 @@ async def linked_hubs():
     try:
         subscriptions = []
         for hub, transport in zip(hubs, transports, strict=True):
-            hub.set_transport(transport)
+            hub.transport = transport
             await transport.start()
             subscriptions.append(await broker.subscribed())
         yield broker, hubs, transports, subscriptions
