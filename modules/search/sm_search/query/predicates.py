@@ -1,0 +1,190 @@
+"""SQL predicate builders and facet computation for ``sm_search.query``."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+from typing import Any
+
+from simple_module_core.access.permissions import grants
+from simple_module_db.queries.search import LIKE_ESCAPE_CHAR, like_contains_pattern
+from sqlalchemy import and_, bindparam, case, false, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col
+
+from sm_search.contracts.types import SearchHit, SearchSource, SourceFacet
+from sm_search.core import constants
+from sm_search.models.document import SearchDocumentRow
+from sm_search.query.sanitize import build_snippet, tokenize_query
+
+
+def is_postgres(db: AsyncSession) -> bool:
+    bind = db.get_bind()
+    return bind is not None and bind.dialect.name == "postgresql"
+
+
+def keyword_match(db: AsyncSession, query: str) -> tuple[Any | None, Any]:
+    """Return ``(where_clause, score_expr)`` for ``query`` (parameterized, dialect-safe)."""
+    if not query:
+        return None, func.coalesce(col(SearchDocumentRow.id), 0) * 0.0
+    if is_postgres(db):
+        tsq = func.websearch_to_tsquery("simple", bindparam("sm_search_q", query))
+        return (
+            col(SearchDocumentRow.search_vector).op("@@")(tsq),
+            func.ts_rank_cd(col(SearchDocumentRow.search_vector), tsq),
+        )
+    tokens = tokenize_query(query)
+    if not tokens:
+        return None, func.coalesce(col(SearchDocumentRow.id), 0) * 0.0
+    token_clauses = []
+    score_terms = []
+    for tok in tokens:
+        pat = like_contains_pattern(tok)
+        title_hit = col(SearchDocumentRow.title).ilike(pat, escape=LIKE_ESCAPE_CHAR)
+        summary_hit = col(SearchDocumentRow.summary).ilike(pat, escape=LIKE_ESCAPE_CHAR)
+        body_hit = col(SearchDocumentRow.body).ilike(pat, escape=LIKE_ESCAPE_CHAR)
+        token_clauses.append(or_(title_hit, summary_hit, body_hit))
+        score_terms.append(
+            case((title_hit, 3.0), (summary_hit, 2.0), (body_hit, 1.0), else_=0.0)
+        )
+    total_score = score_terms[0]
+    for term in score_terms[1:]:
+        total_score = total_score + term
+    return and_(*token_clauses), total_score
+
+
+def has_any_permission(held: Iterable[str], required: Sequence[str]) -> bool:
+    held_set = set(held)
+    return any(grants(held_set, perm) for perm in required)
+
+
+def row_to_hit(row: SearchDocumentRow, query: str, score: float) -> SearchHit:
+    return SearchHit(
+        source_id=row.source_id,
+        doc_id=row.doc_id,
+        locale=row.locale,
+        title=row.title,
+        snippet=build_snippet(row.title, row.summary, row.body, query),
+        url=row.url,
+        admin_url=row.admin_url,
+        visibility=row.visibility,
+        is_published=row.is_published,
+        score=round(float(score), 6),
+        facets=dict(row.facets) if isinstance(row.facets, dict) else {},
+        sort_date=row.sort_date,
+    )
+
+
+async def compute_facets(
+    db: AsyncSession,
+    base_predicate: Any,
+    source_map: dict[str, SearchSource],
+) -> tuple[SourceFacet, ...]:
+    """Compute source facet counts from the exact same authorized SQL predicate."""
+    rows = (
+        await db.execute(
+            select(
+                col(SearchDocumentRow.source_id),
+                func.count(col(SearchDocumentRow.id)),
+            )
+            .where(base_predicate)
+            .group_by(col(SearchDocumentRow.source_id))
+        )
+    ).all()
+    counts = {str(sid): int(cnt) for sid, cnt in rows}
+    facets: list[SourceFacet] = []
+    for sid, cnt in sorted(counts.items()):
+        src = source_map.get(sid)
+        facets.append(
+            SourceFacet(
+                source_id=sid,
+                label=src.label if src is not None else sid,
+                label_key=src.label_key if src is not None else "",
+                count=cnt,
+            )
+        )
+    return tuple(facets)
+
+
+def public_predicates(
+    tenant_id: str,
+    *,
+    locale: str = "",
+    source_ids: Sequence[str] | None = None,
+) -> tuple[Any, Any]:
+    """Return ``(authorized_predicate, facet_predicate)`` for public site search."""
+    clauses: list[Any] = [
+        col(SearchDocumentRow.tenant_id) == tenant_id,
+        col(SearchDocumentRow.visibility) == constants.VISIBILITY_PUBLIC,
+        col(SearchDocumentRow.is_published).is_(True),
+        col(SearchDocumentRow.index_in_search).is_(True),
+    ]
+    clean_locale = locale.strip()
+    if clean_locale:
+        clauses.append(
+            or_(
+                col(SearchDocumentRow.locale) == clean_locale,
+                col(SearchDocumentRow.locale) == "",
+            )
+        )
+    facet_predicate = and_(*clauses)
+    if source_ids:
+        clauses.append(col(SearchDocumentRow.source_id).in_(list(source_ids)))
+    return and_(*clauses), facet_predicate
+
+
+def admin_predicates(
+    tenant_id: str,
+    sources: Sequence[SearchSource],
+    permissions: Iterable[str],
+    principal: Any,
+    *,
+    locale: str | None = None,
+    status: str | None = None,
+    source_ids: Sequence[str] | None = None,
+) -> tuple[Any, Any] | None:
+    """Return ``(authorized_predicate, facet_predicate)`` or ``None`` if no source is permitted."""
+    held = set(permissions)
+    source_clauses: list[Any] = []
+    permitted_ids: set[str] = set()
+
+    for source in sources:
+        if source.read_permissions:
+            if not has_any_permission(held, source.read_permissions):
+                continue
+        elif not grants(held, constants.PERM_VIEW):
+            continue
+        permitted_ids.add(source.id)
+        per_source: list[Any] = [col(SearchDocumentRow.source_id) == source.id]
+        can_see_drafts = bool(source.draft_permissions) and has_any_permission(
+            held, source.draft_permissions
+        )
+        if not can_see_drafts:
+            per_source.append(col(SearchDocumentRow.is_published).is_(True))
+        if source.sql_visibility_filter is not None:
+            vis_clause = source.sql_visibility_filter(principal, SearchDocumentRow)
+            if vis_clause is not None:
+                per_source.append(vis_clause)
+        source_clauses.append(and_(*per_source))
+
+    if not source_clauses:
+        return None
+
+    base_clauses: list[Any] = [
+        col(SearchDocumentRow.tenant_id) == tenant_id,
+        or_(*source_clauses),
+    ]
+    if locale and locale.strip():
+        base_clauses.append(col(SearchDocumentRow.locale) == locale.strip())
+    if status == "published":
+        base_clauses.append(col(SearchDocumentRow.is_published).is_(True))
+    elif status == "draft":
+        base_clauses.append(col(SearchDocumentRow.is_published).is_(False))
+
+    facet_predicate = and_(*base_clauses)
+    if source_ids:
+        allowed_selected = [sid for sid in source_ids if sid in permitted_ids]
+        if not allowed_selected:
+            base_clauses.append(false())
+        else:
+            base_clauses.append(col(SearchDocumentRow.source_id).in_(allowed_selected))
+    return and_(*base_clauses), facet_predicate

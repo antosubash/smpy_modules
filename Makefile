@@ -71,7 +71,7 @@ sync-module-deps:
 CELERY = PYTHONPATH=host uv run --project host celery -A worker:celery
 
 worker:
-	$(CELERY) worker -l info -Q images,newsletter,events,celery -c 4
+	$(CELERY) worker -l info -Q images,newsletter,events,search,celery -c 4
 
 worker-imports:
 	$(CELERY) worker -l info -Q images_imports -c 1 -n imports@%h

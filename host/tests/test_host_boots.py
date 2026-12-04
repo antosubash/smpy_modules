@@ -110,6 +110,19 @@ def test_chat_routes_mounted(app):
     assert "/chat/" in _route_paths(app)
 
 
+def test_search_registered(app):
+    assert "Search" in _module_names(app)
+
+
+def test_search_routes_mounted(app):
+    api_paths = set(app.openapi()["paths"])
+    assert "/api/search/admin" in api_paths
+    assert "/api/search/public" in api_paths
+    assert "/api/search/public/suggest" in api_paths
+    assert "/api/search/status" in api_paths
+    assert "/admin/search-index/" in _route_paths(app)
+
+
 def _repo_module_names() -> set[str]:
     """Every repo module's ``ModuleMeta.name``, discovered from ``modules/*/pyproject.toml``."""
     names: set[str] = set()

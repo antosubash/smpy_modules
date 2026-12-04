@@ -1,0 +1,18 @@
+{
+  "menu": {
+    "search": "Search index",
+    "group_find": "Find"
+  },
+  "permission_group": "Search",
+  "page": {
+    "admin_title": "Search Index",
+    "public_title": "Search"
+  },
+  "settings": {
+    "public_enabled": "Enable public site search",
+    "public_route_prefix": "Public search route prefix",
+    "semantic_enabled": "Enable hybrid semantic ranking",
+    "indexing_paused": "Pause background indexing",
+    "public_rate_limit_per_minute": "Public search requests per minute per IP"
+  }
+}

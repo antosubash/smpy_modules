@@ -1,0 +1,18 @@
+{
+  "menu": {
+    "search": "Suchindex",
+    "group_find": "Suchen"
+  },
+  "permission_group": "Suche",
+  "page": {
+    "admin_title": "Suchindex",
+    "public_title": "Suche"
+  },
+  "settings": {
+    "public_enabled": "Öffentliche Website-Suche aktivieren",
+    "public_route_prefix": "Routenpräfix der öffentlichen Suche",
+    "semantic_enabled": "Hybride semantische Sortierung aktivieren",
+    "indexing_paused": "Hintergrund-Indexierung pausieren",
+    "public_rate_limit_per_minute": "Öffentliche Suchanfragen pro Minute und IP"
+  }
+}
