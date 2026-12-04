@@ -12,18 +12,16 @@ from sqlmodel import Field
 from sm_workflows.core import constants
 
 
-def dt_col(*, index: bool = False, nullable: bool = True) -> Any:
+def dt_col(*, nullable: bool = True) -> Any:
     """A timezone-aware timestamp. A ``NOT NULL`` one defaults to now (UTC),
     Python-side, so it never depends on the database's clock."""
     kwargs: dict[str, Any] = {"default_factory": utcnow} if not nullable else {"default": None}
-    return Field(
-        **kwargs, sa_type=AwareDateTime(), sa_column_kwargs={"nullable": nullable, "index": index}
-    )
+    return Field(**kwargs, sa_type=AwareDateTime(), sa_column_kwargs={"nullable": nullable})
 
 
-def json_col(*, nullable: bool = True) -> Any:
+def json_col() -> Any:
     """A JSON document: values pass through ``dump_json`` first, so only JSON is stored."""
-    return Field(default=None, sa_column=Column(JSON, nullable=nullable))
+    return Field(default=None, sa_column=Column(JSON, nullable=True))
 
 
 def run_fk() -> Any:

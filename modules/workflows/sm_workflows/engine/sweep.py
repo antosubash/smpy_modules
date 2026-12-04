@@ -22,9 +22,10 @@ from sqlmodel import col
 
 from sm_workflows.core import tenancy
 from sm_workflows.core.constants import STUCK_AFTER_MINUTES
-from sm_workflows.core.status import ACTIVE_VALUES, ErrorCode, RunStatus, StepKind, StepStatus
+from sm_workflows.core.status import ACTIVE_VALUES, ErrorCode, RunStatus
+from sm_workflows.engine import tokens
 from sm_workflows.engine.dispatch import schedule_advance
-from sm_workflows.models import WorkflowRun, WorkflowStep, WorkflowToken
+from sm_workflows.models import WorkflowRun
 
 __all__ = [
     "DEFAULT_LOST_AFTER",
@@ -152,7 +153,7 @@ async def _sweep_tenant(
             mine,
             status == RunStatus.WAITING.value,
             col(WorkflowRun.updated_at) <= limits.now - limits.lost_after,
-            _delivered(),
+            tokens.delivered(col(WorkflowRun.id)),
         )
         relaunch, failed = await _stalled(db, mine, limits)
         if lost:
@@ -170,24 +171,6 @@ async def _sweep_tenant(
             schedule_advance(db, run_id, tenant)
         await db.commit()
     return SweepSummary(len(due), len(lost) + len(relaunch), failed)
-
-
-def _delivered() -> Any:
-    """The run is parked on a wait whose token already carries a payload."""
-    parked = select(col(WorkflowStep.name)).where(
-        col(WorkflowStep.run_id) == col(WorkflowRun.id),
-        col(WorkflowStep.kind) == StepKind.WAIT.value,
-        col(WorkflowStep.status) == StepStatus.WAITING.value,
-    )
-    return (
-        select(col(WorkflowToken.id))
-        .where(
-            col(WorkflowToken.run_id) == col(WorkflowRun.id),
-            col(WorkflowToken.consumed_at).is_not(None),
-            col(WorkflowToken.name).in_(parked),
-        )
-        .exists()
-    )
 
 
 async def _stalled(db: AsyncSession, mine: Any, limits: _Limits) -> tuple[list[str], int]:

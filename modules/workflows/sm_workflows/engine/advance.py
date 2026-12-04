@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
@@ -163,38 +162,26 @@ async def _execute(ctx: RunContext) -> AdvanceOutcome:
     finally:
         correlation_id.reset(corr_token)
         sm_context.reset(ctx_token)
-    now: datetime = utcnow()
-    ok = await store.set_status(
-        ctx.db,
-        run.id,
-        ctx.fence,
-        RunStatus.COMPLETED.value,
-        output=output,
-        finished_at=now,
-        wake_at=None,
-        attempts=0,
+    return await _finish(
+        ctx, RunStatus.COMPLETED, AdvanceOutcome.COMPLETED, output=output, attempts=0
     )
-    if not ok:
-        await ctx.db.rollback()
-        return AdvanceOutcome.BUSY
-    await ctx.db.commit()
-    return AdvanceOutcome.COMPLETED
 
 
 async def _fail(ctx: RunContext, failed: RunFailed) -> AdvanceOutcome:
     """Dead-letter the run (with any step row already written in this transaction)."""
     logger.warning("workflows: run %s (%s) failed: %s", ctx.run.id, ctx.run.name, failed.code.value)
+    return await _finish(ctx, RunStatus.FAILED, AdvanceOutcome.FAILED, error=failed.error())
+
+
+async def _finish(
+    ctx: RunContext, status: RunStatus, outcome: AdvanceOutcome, **fields: Any
+) -> AdvanceOutcome:
+    """Fenced terminal write and commit; ``BUSY`` (rolled back) if the fence is gone."""
     ok = await store.set_status(
-        ctx.db,
-        ctx.run.id,
-        ctx.fence,
-        RunStatus.FAILED.value,
-        error=failed.error(),
-        finished_at=utcnow(),
-        wake_at=None,
+        ctx.db, ctx.run.id, ctx.fence, status.value, finished_at=utcnow(), wake_at=None, **fields
     )
     if not ok:
         await ctx.db.rollback()
         return AdvanceOutcome.BUSY
     await ctx.db.commit()
-    return AdvanceOutcome.FAILED
+    return outcome

@@ -8,6 +8,7 @@ from sm_workflows.contracts import Run
 from sm_workflows.core.constants import QUEUE, TASK_ADVANCE
 from sm_workflows.core.status import RunStatus, StepKind
 from sm_workflows.engine import AdvanceOutcome, advance_run
+from sm_workflows.engine.dispatch import COUNTDOWN_MAX, countdown_until
 
 from tests.engine.support import Counter, Empty, define, insert_run, load, steps
 
@@ -69,3 +70,10 @@ async def test_zero_sleep_continues(sf, clock):
     run_id = await insert_run(sf, "t.zero")
     assert await advance_run(sf, run_id) is AdvanceOutcome.COMPLETED
     assert (await load(sf, run_id)).output == "through"
+
+
+def test_countdown_limit_is_inclusive(clock):
+    now = clock.now
+    assert countdown_until(now + COUNTDOWN_MAX, now) == COUNTDOWN_MAX.total_seconds()
+    assert countdown_until(now + COUNTDOWN_MAX + timedelta(seconds=1), now) is None
+    assert countdown_until(now - timedelta(seconds=5), now) == 0.0

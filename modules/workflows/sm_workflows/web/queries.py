@@ -9,11 +9,11 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, cast
+from typing import Any
 
 from simple_module_core.access.resources import ResourcePrincipal
 from simple_module_core.runtime.datetimes import utcnow
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
@@ -21,7 +21,6 @@ from sm_workflows.api.resume import actor_allowed
 from sm_workflows.contracts import get_definition, list_definitions
 from sm_workflows.core import constants
 from sm_workflows.core.status import ACTIVE, RunStatus
-from sm_workflows.engine.tokens import TokenRow
 from sm_workflows.models import WorkflowRun, WorkflowStep, WorkflowToken
 from sm_workflows.web import serializers
 
@@ -64,17 +63,21 @@ def clean_status(status: str | None) -> str | None:
 
 
 async def _counts(db: AsyncSession, tenant: str, cutoff: datetime) -> dict[str, int]:
-    in_tenant = col(WorkflowRun.tenant_id) == tenant
     stmt = (
-        select(col(WorkflowRun.status), func.count())
-        .where(in_tenant)
+        select(
+            col(WorkflowRun.status),
+            func.count(),
+            func.coalesce(func.sum(case((_stuck(cutoff), 1), else_=0)), 0),
+        )
+        .where(col(WorkflowRun.tenant_id) == tenant)
         .group_by(col(WorkflowRun.status))
     )
     counts = dict.fromkeys(sorted(_STATUSES), 0)
-    for status, n in (await db.execute(stmt)).all():
+    stuck = 0
+    for status, n, n_stuck in (await db.execute(stmt)).all():
         counts[status] = int(n)
-    stuck = select(func.count()).select_from(WorkflowRun).where(in_tenant, _stuck(cutoff))
-    counts[constants.STUCK_FILTER] = int((await db.execute(stuck)).scalar_one())
+        stuck += int(n_stuck)
+    counts[constants.STUCK_FILTER] = stuck
     return counts
 
 
@@ -162,8 +165,7 @@ async def run_props(
 
     def resumable(token: WorkflowToken) -> bool:
         open_ = token.consumed_at is None and token.expires_at > now
-        # ``actor_allowed`` reads only the binding (``user_id``/``role``).
-        return may_resume and open_ and actor_allowed(cast(TokenRow, token), actor)
+        return may_resume and open_ and actor_allowed(token.user_id, token.role, actor)
 
     return {
         "run": serializers.run_detail(

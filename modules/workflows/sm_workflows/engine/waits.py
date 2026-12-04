@@ -86,12 +86,14 @@ async def _reconcile_binding(
     """
     if (row.user_id, row.role) == (user_id, role) or (user_id is None and role is None):
         return
-    if (
-        row.user_id is None
-        and row.role is None
-        and await tokens.bind(ctx.db, row.id, user_id=user_id, role=role)
-    ):
-        return
+    if row.user_id is None and row.role is None:
+        # Take the run's lock (fenced) before the token row's: resume locks in
+        # that order, so binding first could deadlock with it on Postgres, and
+        # an unfenced bind could come from an advance that lost the run.
+        if not await store.touch(ctx.db, ctx.run.id, ctx.fence):
+            await ctx.commit(False)
+        if await tokens.bind(ctx.db, row.id, user_id=user_id, role=role):
+            return
     raise WorkflowError(
         f"token {row.name!r} is bound differently (or already answered) than run.token asks"
     )

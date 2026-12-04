@@ -10,6 +10,7 @@ from sm_workflows.core.constants import QUEUE, TASK_ADVANCE
 from sm_workflows.core.status import ErrorCode, RunStatus
 from sm_workflows.core.tenancy import tenant_scope
 from sm_workflows.engine import AdvanceOutcome, advance_run
+from sm_workflows.engine import sweep as sweep_module
 from sm_workflows.engine.sweep import SweepSummary, sweep
 from sm_workflows.models import WorkflowRun
 
@@ -78,7 +79,7 @@ async def test_sweep_relaunches_pending_once_per_lost_after(sf, clock, dispatche
 async def test_sweep_readvances_stale_running_then_fails_stuck(sf, clock, dispatched):
     clock.freeze()
     stale = await insert_run(
-        sf, "t.any", status=RunStatus.RUNNING.value, heartbeat_at=clock.now, attempts=1
+        sf, "t.any", status=RunStatus.RUNNING.value, heartbeat_at=clock.now, attempts=4
     )
     clock.advance(minutes=10)
     live = await insert_run(
@@ -186,3 +187,16 @@ async def test_sweep_relaunches_waiting_run_whose_delivery_advance_was_lost(sf, 
 
     assert await advance_run(sf, run_id) is AdvanceOutcome.COMPLETED
     assert (await load(sf, run_id)).status == RunStatus.COMPLETED
+
+
+async def test_sweep_takes_one_batch_per_kind_and_the_next_sweep_the_rest(
+    sf, clock, dispatched, monkeypatch
+):
+    clock.freeze()
+    monkeypatch.setattr(sweep_module, "BATCH", 2)
+    due = clock.now - timedelta(seconds=1)
+    for _ in range(3):
+        await insert_run(sf, "t.any", status=RunStatus.SLEEPING.value, wake_at=due)
+
+    assert await sweep(sf) == SweepSummary(woken=2)
+    dispatched.assert_enqueued(TASK_ADVANCE, count=2)

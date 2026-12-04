@@ -7,7 +7,7 @@ introduction. Where a rule has more detail, the link says where.
 
 A monorepo of **distributable** SimpleModule add-ons plus a demo host. Each
 `modules/<name>/` is published to PyPI as `simple_module_<name>`; `host/` is a
-development app that mounts them and is never published. The eleven modules
+development app that mounts them and is never published. The twelve modules
 (docs in `modules/<name>/docs/` where a module has them, else its README): **ai**,
 **analytics**, **billing**, **chat**, **events**, **images**, **news**,
 **newsletter**, **pagebuilder**, **records**, **search**, **workflows**.

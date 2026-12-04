@@ -23,17 +23,17 @@ from sm_workflows.models import WorkflowRun
 __all__ = ["actor_allowed", "resume", "resume_by_name"]
 
 
-def actor_allowed(row: tokens.TokenRow, principal: Any) -> bool:
-    """A bound token resumes only for its user (``principal.id``) and/or a
-    holder of its role (``principal.roles``); an unbound one for anyone
-    holding the raw token."""
-    if row.user_id is None and row.role is None:
+def actor_allowed(user_id: str | None, role: str | None, principal: Any) -> bool:
+    """A token bound to ``user_id`` and/or ``role`` resumes only for that user
+    (``principal.id``) and/or a holder of that role (``principal.roles``); an
+    unbound one for anyone holding the raw token."""
+    if user_id is None and role is None:
         return True
     if principal is None:
         return False
-    if row.user_id is not None and str(getattr(principal, "id", "")) != row.user_id:
+    if user_id is not None and str(getattr(principal, "id", "")) != user_id:
         return False
-    return row.role is None or row.role in (getattr(principal, "roles", None) or ())
+    return role is None or role in (getattr(principal, "roles", None) or ())
 
 
 async def _run_status(db: AsyncSession, run_id: str, *, lock: bool = False) -> str | None:
@@ -46,7 +46,7 @@ async def _run_status(db: AsyncSession, run_id: str, *, lock: bool = False) -> s
 async def _deliver(
     db: AsyncSession, row: tokens.TokenRow | None, payload: Any, principal: Any, tenant: str
 ) -> ResumeResult:
-    if row is None or not actor_allowed(row, principal):
+    if row is None or not actor_allowed(row.user_id, row.role, principal):
         return NotFound()
     document = dump_json(payload)
     # Lock order: the run, then the token - the engine's own order. On SQLite

@@ -33,6 +33,7 @@ __all__ = [
     "close_token",
     "consume",
     "create_token",
+    "delivered",
     "get_token",
     "get_token_by_hash",
     "has_delivery",
@@ -183,16 +184,28 @@ async def close_token(db: AsyncSession, run_id: str, name: str | None = None) ->
     return (await db.execute(stmt)).rowcount  # type: ignore[attr-defined]
 
 
-async def has_delivery(db: AsyncSession, run_id: str) -> bool:
-    """Is a payload waiting for a wait the run is parked on?"""
-    waiting = select(col(WorkflowStep.name)).where(
+def delivered(run_id: Any) -> Any:
+    """``EXISTS``: a payload is waiting for a wait the run is parked on.
+
+    ``run_id`` is a literal id or, for a sweep over many runs, the outer
+    ``WorkflowRun.id`` column (the subquery then correlates to it).
+    """
+    parked = select(col(WorkflowStep.name)).where(
         col(WorkflowStep.run_id) == run_id,
         col(WorkflowStep.kind) == StepKind.WAIT.value,
         col(WorkflowStep.status) == StepStatus.WAITING.value,
     )
-    stmt = select(col(WorkflowToken.id)).where(
-        col(WorkflowToken.run_id) == run_id,
-        col(WorkflowToken.consumed_at).is_not(None),
-        col(WorkflowToken.name).in_(waiting),
+    return (
+        select(col(WorkflowToken.id))
+        .where(
+            col(WorkflowToken.run_id) == run_id,
+            col(WorkflowToken.consumed_at).is_not(None),
+            col(WorkflowToken.name).in_(parked),
+        )
+        .exists()
     )
-    return (await db.execute(stmt.limit(1))).first() is not None
+
+
+async def has_delivery(db: AsyncSession, run_id: str) -> bool:
+    """Is a payload waiting for a wait the run is parked on?"""
+    return bool((await db.execute(select(delivered(run_id)))).scalar())

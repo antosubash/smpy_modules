@@ -81,6 +81,14 @@ async def test_resume_by_bound_role(client, waiting_run, sf):
     assert (await load(sf, waiting_run)).output == {"approved": True, "note": "ok"}
 
 
+async def test_resume_note_is_capped_at_max_note_len(client, waiting_run):
+    url = _url(waiting_run, "waits/approve/resume")
+    body = {"approved": True, "note": "x" * c.MAX_NOTE_LEN}
+    assert (await client.post(url, headers=ADMIN, json=body)).status_code == 200
+    body["note"] += "x"
+    assert (await client.post(url, headers=ADMIN, json=body)).status_code == 422
+
+
 async def test_resume_wrong_role_is_not_found(client, waiting_run, sf):
     body = {"approved": True, "note": ""}
     url = _url(waiting_run, "waits/approve/resume")

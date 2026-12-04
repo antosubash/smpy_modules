@@ -14,7 +14,7 @@ from sqlalchemy import update
 from sqlmodel import col
 
 from tests.api.support import ADMIN, VIEWER, Decision, control, resume, resume_by_name, start
-from tests.engine.support import Empty, define, load
+from tests.engine.support import Empty, bump_fence, define, load
 
 
 async def test_operator_calls_never_reach_another_tenants_run(sf, clock, dispatched):
@@ -114,3 +114,20 @@ async def test_consume_refuses_a_claim_bound_after_the_actor_check(sf, clock, di
         assert await tokens.bind(db, seen.id, user_id=None, role="admin")
         assert not await tokens.consume(db, seen, {"approved": True})
         await db.commit()
+
+
+async def test_stale_advance_cannot_bind_a_claim(sf, clock, dispatched):
+    """Binding a claim is a fenced write: an advance that lost the run leaves it unbound."""
+    clock.freeze()
+
+    async def flow(run: Run, data: Empty) -> None:
+        await bump_fence(sf, run.id)  # a newer advance took the run meanwhile
+        await run.token("approval", role="admin")
+
+    define("t.claim-stale", flow)
+    started = await start(sf, "t.claim-stale", claims=("approval",))
+
+    assert await advance_run(sf, started.run_id) is AdvanceOutcome.BUSY
+    async with sf() as db:
+        row = await tokens.get_token(db, started.run_id, "approval")
+    assert row is not None and (row.user_id, row.role) == (None, None)

@@ -74,7 +74,7 @@ class WorkflowsModule(ModuleBase):
         return {constants.LOCALE_NAMESPACE: base}
 
     def register_schedules(self, registry: ScheduleRegistry) -> None:
-        from sm_workflows.schedules import sweep_schedule
+        from sm_workflows.engine.schedule import sweep_schedule
 
         registry.register(sweep_schedule())
 
