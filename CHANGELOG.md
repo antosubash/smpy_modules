@@ -3,7 +3,7 @@
 One version covers every package in this repo (releases are lockstep). Entries
 name the module they affect.
 
-## 0.0.19 (unreleased)
+## 0.0.20 (unreleased)
 
 ### Added
 
@@ -16,6 +16,10 @@ name the module they affect.
   providers** (#537, #538). Registers editorial and aggregate-only read tools,
   HITL draft-creation actions where applicable, and active-screen
   `context_resolver`s with zero user/subscriber/attendee PII.
+- **ai: `PATCH /api/ai/threads/{id}` renames a thread** (#540). The chat
+  workspace uses it, so `simple_module_chat` requires `simple_module_ai>=0.0.20`.
+
+## 0.0.19
 
 ### Removed
 
@@ -89,7 +93,7 @@ tagged afterwards on the staged commit the packages were built from.
   `exports` (`"."` and `"./widgets-base.css"`), and updated
   `host/client_app/styles.css` to import `@simple-module-py/pagebuilder/widgets-base.css`.
 
-## 0.0.16 (unreleased)
+## 0.0.16
 
 ### Added
 
