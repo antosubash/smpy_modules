@@ -15,6 +15,8 @@ PERM_VIEW_DIAGNOSTICS: Final = "realtime.view_diagnostics"
 ROLE_ADMIN: Final = "admin"
 
 CHANNEL_DIAGNOSTICS: Final = "realtime.diagnostics"
+CHANNEL_REDIS: Final = "sm.realtime"
+CHECK_REDIS: Final = "realtime.redis"
 HEADER_STREAM: Final = "X-SM-Realtime-Stream"
 
 _PAGE_DIAGNOSTICS: Final = f"{MODULE_NAME}/Diagnostics"

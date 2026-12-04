@@ -1,8 +1,9 @@
 """Best-effort realtime publishing and channel registration."""
 
+import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from secrets import randbits
 from time import time_ns
@@ -28,21 +29,27 @@ class _Publisher(Protocol):
 
 
 _active_hub: _Publisher | None = None
+_active_hub_loop: asyncio.AbstractEventLoop | None = None
 
 
 def set_active_hub(hub: _Publisher | None) -> None:
-    global _active_hub
+    global _active_hub, _active_hub_loop
     _active_hub = hub
+    _active_hub_loop = None
+    if hub is not None:
+        with suppress(RuntimeError):
+            _active_hub_loop = asyncio.get_running_loop()
 
 
 @contextmanager
 def _replace_hub(hub: _Publisher) -> Iterator[None]:
-    previous = _active_hub
+    global _active_hub, _active_hub_loop
+    previous, previous_loop = _active_hub, _active_hub_loop
     set_active_hub(hub)
     try:
         yield
     finally:
-        set_active_hub(previous)
+        _active_hub, _active_hub_loop = previous, previous_loop
 
 
 def _message_id() -> str:
