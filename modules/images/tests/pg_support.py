@@ -55,14 +55,26 @@ def _extra_metadata() -> list[Any]:
     ``permissions`` only when it is installed — see the import guard in
     :mod:`tests.support.app_harness` for why its table has to exist even though this
     module's ``Base`` never declares it.
+    ``audit_log`` when installed: since framework 0.0.52 a worker engine's
+    policy carries the installed audit sink (``sync_db.engine_tenancy``), so a
+    task body's writes insert audit rows into its table.
     """
     from sharing.models import Base as SharingBase
 
+    extra = [SharingBase.metadata]
     try:
         from permissions.models import Base as PermissionsBase
     except ImportError:  # pragma: no cover - exercised only without `permissions`
-        return [SharingBase.metadata]
-    return [SharingBase.metadata, PermissionsBase.metadata]
+        pass
+    else:
+        extra.append(PermissionsBase.metadata)
+    try:
+        from audit_log.models import Base as AuditLogBase
+    except ImportError:  # pragma: no cover - exercised only without `audit_log`
+        pass
+    else:
+        extra.append(AuditLogBase.metadata)
+    return extra
 
 
 async def make_db_state(*, file: Path | None = None) -> Any:
