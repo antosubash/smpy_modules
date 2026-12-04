@@ -52,3 +52,25 @@ async def test_cli_dispatcher_end_to_end(db_session) -> None:
         parser.parse_args(["flush", "--source", "articles"]), db_session, [src], settings
     )
     assert "Flushed 2 document(s)." in out_flush
+
+
+async def test_cli_run_with_host_boots_real_session_factory(tmp_path, monkeypatch) -> None:
+    """Pass 2 #2: _run_with_host uses create_app(None) and db.session_factory()."""
+    from simple_module_db import init_db
+    from simple_module_db.queries.stored_settings import Base as SettingsBase
+    from sm_search.cli import _run_with_host
+    from sm_search.models import Base as SearchBase
+
+    db_url = f"sqlite+aiosqlite:///{tmp_path / 'cli_host.db'}"
+    state = init_db(db_url)
+    async with state.engine.begin() as conn:
+        await conn.run_sync(SearchBase.metadata.create_all)
+        await conn.run_sync(SettingsBase.metadata.create_all)
+    await state.engine.dispose()
+
+    monkeypatch.setenv("SM_DATABASE_URL", db_url)
+    monkeypatch.setenv("SM_MODULES_ENABLED", '["settings", "search"]')
+
+    args = build_parser().parse_args(["status"])
+    out = await _run_with_host(lambda db, sources, cfg: dispatch_cli(args, db, sources, cfg))
+    assert "Documents: 0 total (0 public)" in out

@@ -146,10 +146,14 @@ describe('PublicIndex', () => {
       const button = list?.querySelector('button');
       expect(button).not.toBeNull();
       await act(async () => {
-        button?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+        button?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
         await Promise.resolve();
       });
       expect(input?.value).toBe('Climate Policy');
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/api/search/public?q=Climate+Policy'),
+        expect.anything(),
+      );
     } finally {
       vi.useRealTimers();
     }

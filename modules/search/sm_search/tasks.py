@@ -31,26 +31,10 @@ def _worker_settings() -> Any:
 
 
 def _worker_sources() -> dict[str, Any]:
-    """Return search sources registered in this process (or via entry points)."""
-    import importlib.metadata
+    """Return search sources registered in this process (or lazily discovered in workers)."""
+    from sm_search.contracts.registry import discover_worker_search_sources
 
-    from sm_search.contracts.registry import list_process_search_sources
-
-    sources = list_process_search_sources()
-    if sources:
-        return sources
-    discovered: dict[str, Any] = {}
-    for ep in importlib.metadata.entry_points(group="simple_module_search.sources"):
-        try:
-            loaded = ep.load()
-            result = loaded() if callable(loaded) else loaded
-            items = result if isinstance(result, (list, tuple)) else [result]
-            for src in items:
-                if hasattr(src, "id"):
-                    discovered[src.id] = src
-        except Exception as exc:
-            logger.warning("search: failed loading source entry point %s (%s)", ep.name, exc)
-    return discovered
+    return discover_worker_search_sources()
 
 
 @shared_task(name=DRAIN_OUTBOX)

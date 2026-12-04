@@ -6,7 +6,7 @@ import math
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
@@ -128,16 +128,30 @@ async def try_hybrid_page(
     )
     if not sem_ids:
         return None
-    fused = reciprocal_rank_fusion([int(i) for i in kw_top if i is not None], sem_ids)
+    kw_ids = [int(i) for i in kw_top if i is not None]
+    fused = reciprocal_rank_fusion(kw_ids, sem_ids)
     if not fused:
         return None
+
+    fused_ids = {doc_id for doc_id, _ in fused}
+    kw_in_fused = int(
+        (
+            await db.execute(
+                select(func.count(col(SearchDocumentRow.id))).where(
+                    full_predicate,
+                    col(SearchDocumentRow.id).in_(fused_ids),
+                )
+            )
+        ).scalar_one()
+    )
+    remaining_kw = max(0, total_kw - kw_in_fused)
+    total_union = len(fused_ids) + remaining_kw
 
     page_slice = fused[clamped_offset : clamped_offset + clamped_limit]
     page_ids = [doc_id for doc_id, _ in page_slice]
     score_map = dict(page_slice)
 
-    if len(page_ids) < clamped_limit and total_kw > len(fused):
-        fused_ids = {doc_id for doc_id, _ in fused}
+    if len(page_ids) < clamped_limit and remaining_kw > 0:
         tail_offset = max(0, clamped_offset - len(fused))
         tail_limit = clamped_limit - len(page_ids)
         tail_rows = (
@@ -177,7 +191,7 @@ async def try_hybrid_page(
     )
     return SearchResponse(
         query=query,
-        total=max(total_kw, len(fused)),
+        total=total_union,
         limit=clamped_limit,
         offset=clamped_offset,
         mode="hybrid",

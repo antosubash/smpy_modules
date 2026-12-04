@@ -19,6 +19,7 @@ from sm_search.query.hybrid import try_hybrid_page
 from sm_search.query.predicates import (
     admin_predicates,
     compute_facets,
+    is_postgres,
     keyword_match,
     public_predicates,
     row_to_hit,
@@ -165,6 +166,7 @@ async def search_admin(
         locale=locale,
         status=status,
         source_ids=source_ids,
+        is_pg=is_postgres(db),
     )
     if preds is None:
         return SearchResponse(

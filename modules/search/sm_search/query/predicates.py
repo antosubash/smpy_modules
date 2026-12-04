@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterable, Sequence
 from typing import Any
 
 from simple_module_core.access.permissions import grants
 from simple_module_db.queries.search import LIKE_ESCAPE_CHAR, like_contains_pattern
-from sqlalchemy import Text, and_, bindparam, case, cast, false, func, or_, select
+from sqlalchemy import Text, and_, bindparam, case, cast, false, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
@@ -181,7 +180,7 @@ def _required_permission_clause(held: set[str]) -> Any | None:
     return or_(*clauses)
 
 
-def _default_document_acl_clauses(principal: Any) -> list[Any]:
+def _default_document_acl_clauses(principal: Any, *, is_pg: bool = False) -> list[Any]:
     """Fail-closed document-level ``visibility`` and ``allowed_roles`` SQL filters."""
     clauses: list[Any] = []
     uid = _principal_user_id(principal)
@@ -200,8 +199,21 @@ def _default_document_acl_clauses(principal: Any) -> list[Any]:
         col(SearchDocumentRow.allowed_roles).is_(None),
         func.replace(roles_text, " ", "") == "[]",
     ]
-    for role in sorted(_principal_roles(principal)):
-        role_clauses.append(roles_text.contains(json.dumps(role)))
+    roles_list = sorted(_principal_roles(principal))
+    if roles_list:
+        bind_roles = bindparam("sm_search_roles", roles_list, expanding=True, unique=True)
+        if is_pg:
+            role_match = text(
+                "EXISTS (SELECT 1 FROM jsonb_array_elements_text("
+                "CAST(search_documents.allowed_roles AS jsonb)) AS sm_role(val) "
+                "WHERE sm_role.val IN :sm_search_roles)"
+            ).bindparams(bind_roles)
+        else:
+            role_match = text(
+                "EXISTS (SELECT 1 FROM json_each(search_documents.allowed_roles) "
+                "WHERE json_each.value IN :sm_search_roles)"
+            ).bindparams(bind_roles)
+        role_clauses.append(role_match)
     clauses.append(or_(*role_clauses))
     return clauses
 
@@ -215,11 +227,12 @@ def admin_predicates(
     locale: str | None = None,
     status: str | None = None,
     source_ids: Sequence[str] | None = None,
+    is_pg: bool = False,
 ) -> tuple[Any, Any] | None:
     """Return ``(authorized_predicate, facet_predicate)`` or ``None`` if no source is permitted."""
     held = set(permissions)
     req_perm_clause = _required_permission_clause(held)
-    default_acl_clauses = _default_document_acl_clauses(principal)
+    default_acl_clauses = _default_document_acl_clauses(principal, is_pg=is_pg)
     source_clauses: list[Any] = []
     permitted_ids: set[str] = set()
 

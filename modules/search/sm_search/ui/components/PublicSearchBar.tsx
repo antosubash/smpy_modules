@@ -2,7 +2,7 @@
 
 import { Search, X } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { suggestPublic } from '../utils/api';
 import { keys, useT } from '../utils/i18n';
@@ -22,6 +22,13 @@ export function PublicSearchBar({ value, locale, onChange, onSubmit }: PublicSea
   const copy = keys.search.public;
   const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
   const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLFormElement>(null);
+
+  const handleContainerBlur = (event: React.FocusEvent) => {
+    if (!containerRef.current?.contains(event.relatedTarget as Node | null)) {
+      setOpen(false);
+    }
+  };
 
   useEffect(() => {
     const trimmed = value.trim();
@@ -53,7 +60,7 @@ export function PublicSearchBar({ value, locale, onChange, onSubmit }: PublicSea
 
   return (
     <search className="relative block">
-      <form onSubmit={handleSubmit}>
+      <form ref={containerRef} onSubmit={handleSubmit} onBlur={handleContainerBlur}>
         <div className="flex gap-2">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -61,7 +68,6 @@ export function PublicSearchBar({ value, locale, onChange, onSubmit }: PublicSea
               type="search"
               value={value}
               onFocus={() => setOpen(true)}
-              onBlur={() => window.setTimeout(() => setOpen(false), 150)}
               onKeyDown={(e) => {
                 if (e.key === 'Escape') setOpen(false);
               }}
@@ -109,8 +115,8 @@ export function PublicSearchBar({ value, locale, onChange, onSubmit }: PublicSea
               <li key={`${item.source_id}:${item.doc_id}:${item.url || item.title}`}>
                 <button
                   type="button"
-                  onMouseDown={(e) => {
-                    e.preventDefault();
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
                     onChange(item.title);
                     setOpen(false);
                     onSubmit(item.title);

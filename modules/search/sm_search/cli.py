@@ -158,17 +158,18 @@ async def dispatch_cli(
 
 async def _run_with_host(
     callback: Callable[[AsyncSession, tuple[SearchSource, ...], SearchSettings], Awaitable[str]],
+    *,
+    settings: Any = None,
 ) -> str:
     from simple_module_hosting.boot.app_builder import create_app
-    from simple_module_hosting.config.settings import Settings
 
-    fastapi_app = create_app(Settings())
+    fastapi_app = create_app(settings)
     async with fastapi_app.router.lifespan_context(fastapi_app):
         db_mgr: Any = fastapi_app.state.sm.db
         sources = list_search_sources(fastapi_app)
-        settings = current_settings(fastapi_app)
-        async with db_mgr.async_session_factory() as db:
-            return await callback(db, sources, settings)
+        search_cfg = current_settings(fastapi_app)
+        async with db_mgr.session_factory() as db:
+            return await callback(db, sources, search_cfg)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
