@@ -8,7 +8,9 @@ from fastapi import FastAPI
 from simple_module_core.access.tenancy import TenancyMode
 from simple_module_hosting.boot._module_routes import wire_module_routes
 from sm_realtime.core.settings import get_app_services
+from sm_realtime.hub.hub import topic
 from sm_realtime.module import RealtimeModule
+from sm_realtime.web.sse import stream_events
 
 URL = "/realtime/stream"
 HOST = "http://testserver"
@@ -100,3 +102,37 @@ async def get(app, *, url=URL, ip="127.0.0.1"):
         transport=httpx.ASGITransport(app=app, client=(ip, 12345)), base_url=HOST
     ) as client:
         return await asyncio.wait_for(client.get(url), 3)
+
+
+class ManualTimer:
+    def __init__(self):
+        self.now = 0.0
+        self.pending = asyncio.Queue()
+
+    def clock(self):
+        return self.now
+
+    async def wait(self, delay):
+        tick = asyncio.Event()
+        self.pending.put_nowait((delay, tick))
+        await tick.wait()
+
+    async def advance(self, seconds):
+        delay, tick = await asyncio.wait_for(self.pending.get(), 1)
+        assert delay == seconds
+        self.now += seconds
+        tick.set()
+
+
+def open_events(hub, timer):
+    stream = hub.open_stream("u1", "t1", {topic("t1", "records", None)})
+    return stream_events(
+        stream,
+        heartbeat=15,
+        max_age=900,
+        reconnected=False,
+        granted=["records"],
+        denied=[],
+        clock=timer.clock,
+        timer=timer.wait,
+    )

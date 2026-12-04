@@ -3,7 +3,7 @@ from contextlib import aclosing
 
 from sm_realtime.hub.hub import RealtimeHub
 from sm_realtime.hub.message import RealtimeMessage
-from tests.web.test_events import ManualTimer, open_events
+from tests.support.web import ManualTimer, open_events
 
 
 async def test_slow_heartbeat_does_not_starve_invalidations():
