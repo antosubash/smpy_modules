@@ -5,9 +5,11 @@ from __future__ import annotations
 import logging
 from datetime import timedelta
 
+from pydantic import create_model
 from sm_workflows.contracts import Delivered, NotFound, Run
 from sm_workflows.core.status import RunStatus, StepStatus
 from sm_workflows.engine import AdvanceOutcome, advance_run
+from sm_workflows.engine.waits import MAX_REJECTED_LEN
 
 from tests.api.support import ADMIN_PRINCIPAL, Decision, resume, resume_by_name, start
 from tests.engine.support import Empty, define, load, steps
@@ -107,3 +109,18 @@ async def test_run_token_ttl_tightens_a_claim(sf, clock):
 
     clock.advance(hours=2)  # inside the claim's default 3 days, past run.token's hour
     assert await resume(sf, started.tokens["pay"], {"approved": True}) == NotFound()
+
+
+async def test_rejection_summary_is_capped(sf, clock):
+    clock.freeze()
+    wide = create_model("Wide", **{f"field_{i:03d}": (int, ...) for i in range(60)})
+
+    async def flow(run: Run, data: Empty) -> None:
+        await run.wait_for("wide", model=wide)
+
+    define("t.wide", flow)
+    started = await start(sf, "t.wide", claims=("wide",))
+    assert await resume(sf, started.tokens["wide"], {}) != NotFound()
+    assert await advance_run(sf, started.run_id) is AdvanceOutcome.SUSPENDED
+    wait = (await steps(sf, started.run_id))[-1]
+    assert len(wait.output["rejected"]) == MAX_REJECTED_LEN

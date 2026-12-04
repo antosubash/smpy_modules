@@ -108,6 +108,7 @@
     "bound_role": "Role {role}",
     "bound_anyone": "Anyone allowed to resume",
     "expires": "Expires {at}",
+    "no_deadline": "No deadline",
     "consumed": "Answered {at}",
     "expired": "Expired",
     "open": "Open",

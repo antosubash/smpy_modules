@@ -81,7 +81,8 @@ export interface WaitRow {
   name: string;
   user_id: string | null;
   role: string | null;
-  expires_at: string;
+  /** ``null``: the wait has no timeout and its token never expires. */
+  expires_at: string | null;
   consumed_at: string | null;
   created_at: string;
   expired: boolean;

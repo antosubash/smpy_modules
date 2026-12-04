@@ -108,6 +108,7 @@
     "bound_role": "Rolle {role}",
     "bound_anyone": "Alle mit Fortsetzungsrecht",
     "expires": "Läuft ab {at}",
+    "no_deadline": "Ohne Frist",
     "consumed": "Beantwortet {at}",
     "expired": "Abgelaufen",
     "open": "Offen",

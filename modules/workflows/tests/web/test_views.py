@@ -155,3 +155,18 @@ async def test_other_tenants_run_is_404(client, sf):
     _, props = await _page(client, LIST, VIEWER)
     assert props["runs"] == []
     assert props["counts"][RunStatus.PENDING] == 0
+
+
+def test_wait_row_reports_no_deadline_as_null():
+    from datetime import UTC, datetime
+
+    from sm_workflows.engine.tokens import NO_DEADLINE
+    from sm_workflows.models import WorkflowToken
+    from sm_workflows.web.serializers import wait_row
+
+    now = datetime(2026, 12, 4, tzinfo=UTC)
+    token = WorkflowToken(
+        run_id="r", name="ok", token_hash="h", nonce="n", expires_at=NO_DEADLINE, created_at=now
+    )
+    row = wait_row(token, now=now)
+    assert (row["expires_at"], row["expired"]) == (None, False)

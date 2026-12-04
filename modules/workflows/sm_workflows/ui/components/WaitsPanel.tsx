@@ -43,7 +43,10 @@ export function WaitsPanel({ runId, waits, resume, action }: WaitsPanelProps) {
                   <Badge variant={wait.expired ? 'destructive' : 'outline'}>{state}</Badge>
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {bound} · {t(copy.expires, { at: formatTime(wait.expires_at) })}
+                  {bound} ·{' '}
+                  {wait.expires_at
+                    ? t(copy.expires, { at: formatTime(wait.expires_at) })
+                    : t(copy.no_deadline)}
                 </p>
                 {resume[wait.name] && (
                   <ApproveForm runId={runId} wait={wait.name} action={action} />

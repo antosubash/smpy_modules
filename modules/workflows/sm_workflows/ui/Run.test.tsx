@@ -103,6 +103,16 @@ describe('Run', () => {
     view.unmount();
   });
 
+  it('says "No deadline" for a wait whose token never expires', async () => {
+    const base = props();
+    const waits = base.waits.map((wait) => ({ ...wait, expires_at: null }));
+    const view = await mount(<Run {...props({ waits })} />);
+    const panel = view.host.querySelector('[data-testid="waits-panel"]')?.textContent ?? '';
+    expect(panel).toContain('No deadline');
+    expect(panel).not.toContain('Expires');
+    view.unmount();
+  });
+
   it('labels a known error code', async () => {
     const view = await mount(
       <Run {...props({}, { status: 'failed', error: { code: 'replay_mismatch', seq: 2 } })} />,
