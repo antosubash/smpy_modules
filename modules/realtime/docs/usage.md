@@ -1,0 +1,185 @@
+# Using Realtime
+
+Realtime sends tenant-scoped invalidation notices to signed-in browser
+sessions. A notice names a channel, an optional resource key, an event and
+Inertia prop names. Load the data through your existing authorized page
+handler. Keep sensitive data out of channel keys and event fields.
+
+## Register a channel
+
+Call `register_channel(app, ChannelSpec(...))` during your module's startup.
+For a channel that every holder of a permission can subscribe to, supply the
+channel name and permission. For a keyed channel, also supply an async
+`authorize(request, principal, key)` callback. This example uses a notes
+module's existing model, permission and `ResourcePolicy`.
+
+```python
+from uuid import UUID
+
+from fastapi import FastAPI, Request
+from simple_module_core.access.resources import ResourcePolicy, ResourcePrincipal
+from sqlmodel import col, select
+
+from sm_realtime.contracts import ChannelSpec, register_channel
+
+from .access import NOTE_POLICY, PERM_VIEW_NOTES
+from .models import Note
+
+CHANNEL_NOTES = "notes.note"
+note_policy: ResourcePolicy = NOTE_POLICY
+
+
+async def authorize_note(request: Request, principal: ResourcePrincipal, key: str | None) -> bool:
+    if key is None:
+        return False
+    try:
+        note_id = UUID(key)
+    except ValueError:
+        return False
+
+    stmt = select(Note).where(col(Note.id) == note_id)
+    authorized = note_policy.filter(principal, "view", stmt)
+    async with request.app.state.sm.db.session_factory() as db:
+        return (await db.execute(authorized)).scalar_one_or_none() is not None
+
+
+def register_note_channel(app: FastAPI) -> None:
+    register_channel(app, ChannelSpec(CHANNEL_NOTES, PERM_VIEW_NOTES, authorize_note))
+```
+
+The stream checks the permission before calling the callback. Deny a missing
+key on keyed channels so a subscriber cannot bypass the resource filter by
+requesting the whole channel. Keep the equivalent authorization on the
+Inertia page and on mutation endpoints.
+
+## Publish after committing
+
+With a SimpleModule request session, register the event with `db.on_commit`
+after making and staging your database change. The callback runs after a
+successful commit. Capture identifiers before committing so the callback does
+not need to reload ORM objects. The example uses the channel defined above.
+
+```python
+from functools import partial
+
+from sm_realtime.contracts import broadcast
+
+
+def invalidate_note_after_commit(db, note_id, tenant_id):
+    db.on_commit(
+        partial(
+            broadcast,
+            CHANNEL_NOTES,
+            key=str(note_id),
+            event="updated",
+            only=("note",),
+            tenant_id=tenant_id,
+        )
+    )
+```
+
+Pass a trusted tenant ID, or use the tenant already bound by the framework.
+An unbound multi-tenant publish raises `TenantUnbound`. By default
+`to_others=True` excludes the originating stream when the mutation carries
+its stream ID. Pass `to_others=False` to include that stream, as the diagnostics
+page does.
+
+In a synchronous Celery task, use `broadcast_sync` after the write commits.
+Pass the tenant ID from the trusted job context. Workers publish through the
+host's Redis configuration.
+
+```python
+from celery import shared_task
+
+from sm_realtime.contracts import broadcast_sync
+
+
+@shared_task
+def refresh_note(note_id: str, tenant_id: str) -> None:
+    refresh_note_and_commit(note_id, tenant_id)
+    broadcast_sync(CHANNEL_NOTES, key=note_id, only=("note",), tenant_id=tenant_id)
+```
+
+`refresh_note_and_commit` stands for the task's database write.
+`broadcast_sync` returns whether the Redis publish succeeded. Delivery
+remains best effort.
+
+## Subscribe on an Inertia page
+
+```tsx
+import { useRealtime } from '@simple-module-py/realtime';
+
+export default function NotePage({ note }: { note: { id: string; title: string } }) {
+  useRealtime({ channel: 'notes.note', key: note.id, only: ['note'] });
+  return <h1>{note.title}</h1>;
+}
+```
+
+The hook shares one EventSource per tab and returns `{ status }`. When
+enabled for the signed-in session, it subscribes to the specified topic and
+coalesces invalidations into Inertia partial reloads. Supply the `note` prop
+as a callable on the server if you want to skip its computation when a
+partial reload requests other props.
+
+Inertia visits get the stream header automatically. For a same-origin
+mutation using `fetch`, merge `realtimeHeaders()` with the request's other
+headers. It returns an empty object until the stream has an ID. Continue to
+send the route's CSRF token.
+
+```ts
+import { realtimeHeaders } from '@simple-module-py/realtime';
+
+await fetch(`/api/notes/${noteId}`, {
+  method: 'PATCH',
+  headers: {
+    ...realtimeHeaders(),
+    'Content-Type': 'application/json',
+    'X-CSRF-Token': csrfToken,
+  },
+  body: JSON.stringify({ title }),
+});
+```
+
+## Assert broadcasts in tests
+
+Wrap the action and its commit in `capture_broadcasts()`. It captures async
+`broadcast()` calls without an SSE connection or a Redis server.
+
+```python
+from sm_realtime.contracts.testing import capture_broadcasts
+
+
+async def test_note_invalidation(db, note, tenant_id):
+    with capture_broadcasts() as captured:
+        note.title = "Updated title"
+        db.add(note)
+        invalidate_note_after_commit(db, note.id, tenant_id)
+        await db.commit()
+
+    (message,) = captured.for_channel(CHANNEL_NOTES)
+    assert message.key == str(note.id)
+    assert message.tenant == tenant_id
+    assert message.only == ("note",)
+```
+
+## Operations
+
+- The default heartbeat is **15 seconds**. Set ingress and proxy idle timeouts
+  above the configured heartbeat interval. The stream sends
+  `X-Accel-Buffering: no` for proxies that honor it. Disable buffering on the
+  SSE route wherever an intermediary still buffers the response.
+- Streams expire after about **15 minutes** by default, with ±10% jitter. The
+  client reconnects and reloads after expiry. On SIGTERM, chained signal
+  handlers in `sm_realtime/hub/exit_signal.py` close streams and hand control
+  back to the server's shutdown handler.
+- Default concurrent stream caps are **5 per user, 500 per tenant and 20 per
+  IP**, enforced independently on each replica. The `/realtime` admin
+  diagnostics page reports this replica's counts and caps. Its test event
+  counter is in memory per tenant and replica, so compare counters using tabs
+  routed to the same replica.
+- Without `SM_REDIS_URL`, delivery stays in process. With it, web replicas
+  exchange invalidations through Redis pub/sub and Celery workers can publish.
+  Redis pub/sub is lossy and has no replay. Keep the underlying page usable
+  through normal reads and reloads. The Redis health check uses `probe=False`
+  so broker availability does not gate liveness or readiness. Check Redis on
+  demand from the diagnostics page.
