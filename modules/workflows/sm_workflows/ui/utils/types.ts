@@ -1,0 +1,101 @@
+/** Props the `Workflows/Runs` and `Workflows/Run` pages receive (`web/queries.py`). */
+
+export const RUN_STATUSES = [
+  'pending',
+  'running',
+  'sleeping',
+  'waiting',
+  'completed',
+  'failed',
+  'cancelled',
+] as const;
+export type RunStatus = (typeof RUN_STATUSES)[number];
+export type StatusFilter = RunStatus | 'stuck';
+
+export type StepKind = 'step' | 'sleep' | 'wait' | 'token';
+export type StepStatus = 'completed' | 'failed' | 'waiting';
+
+export interface RunRow {
+  id: string;
+  name: string;
+  version: number;
+  status: RunStatus;
+  stuck: boolean;
+  attempts: number;
+  start_key: string | null;
+  initiator_user_id: string | null;
+  created_at: string;
+  updated_at: string;
+  finished_at: string | null;
+  wake_at: string | null;
+}
+
+export type RunCounts = Record<RunStatus, number> & { stuck: number };
+
+export interface RunsFilters {
+  status: StatusFilter | null;
+  name: string | null;
+}
+
+export interface RunsProps {
+  runs: RunRow[];
+  counts: RunCounts;
+  filters: RunsFilters;
+  definitions: string[];
+  page: number;
+  pages: number;
+  total: number;
+  can: { manage: boolean; startDemo: boolean };
+}
+
+export interface RunError {
+  code: string;
+  [key: string]: unknown;
+}
+
+export interface RunDetail extends RunRow {
+  input: unknown;
+  output: unknown;
+  error: RunError | null;
+  correlation_id: string | null;
+  heartbeat_at: string | null;
+  definition_registered: boolean;
+}
+
+export interface StepRow {
+  seq: number;
+  name: string;
+  kind: StepKind;
+  status: StepStatus;
+  attempts: number;
+  started_at: string;
+  finished_at: string | null;
+  duration_ms: number | null;
+  output: unknown;
+  error: string | null;
+}
+
+export interface WaitRow {
+  name: string;
+  user_id: string | null;
+  role: string | null;
+  expires_at: string;
+  consumed_at: string | null;
+  created_at: string;
+  expired: boolean;
+}
+
+export interface RunProps {
+  run: RunDetail;
+  steps: StepRow[];
+  waits: WaitRow[];
+  can: { manage: boolean; resume: Record<string, boolean> };
+}
+
+/** Statuses a run can still move out of: Cancel applies to these. */
+export const ACTIVE_STATUSES: ReadonlySet<RunStatus> = new Set([
+  'pending',
+  'running',
+  'sleeping',
+  'waiting',
+]);

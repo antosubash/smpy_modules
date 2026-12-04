@@ -1,0 +1,99 @@
+/** Admin list of workflow runs (`/admin/workflows/`, Inertia page `Workflows/Runs`). */
+
+import { Head, router } from '@inertiajs/react';
+import { PageShell } from '@simple-module-py/ui/components/PageShell';
+import { Button } from '@simple-module-py/ui/components/ui/button';
+import { AuthenticatedLayout } from '@simple-module-py/ui/layouts/AuthenticatedLayout';
+import { useState } from 'react';
+
+import { RunsFilterBar } from '../ui/components/RunsFilterBar';
+import { RunsTable } from '../ui/components/RunsTable';
+import { StatusCounts } from '../ui/components/StatusCounts';
+import { RUNS_URL, runsQuery, runUrl, startDemo } from '../ui/utils/api';
+import { keys, useT } from '../ui/utils/i18n';
+import type { RunsFilters, RunsProps } from '../ui/utils/types';
+
+function visit(filters: RunsFilters, page = 1): void {
+  router.get(RUNS_URL, runsQuery(filters, page), { preserveScroll: true });
+}
+
+function Runs({ runs, counts, filters, definitions, page, pages, total, can }: RunsProps) {
+  const { t } = useT();
+  const copy = keys.workflows.runs;
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function onStartDemo() {
+    setStarting(true);
+    setError(null);
+    const result = await startDemo();
+    setStarting(false);
+    if (result.ok) router.visit(runUrl(result.data.run_id));
+    else setError(t(copy.start_demo_failed));
+  }
+
+  return (
+    <>
+      <Head title={t(keys.workflows.page.runs_title)} />
+      <PageShell
+        title={t(keys.workflows.page.runs_title)}
+        description={t(keys.workflows.page.runs_subtitle)}
+        actions={
+          can.startDemo ? (
+            <Button type="button" onClick={onStartDemo} disabled={starting}>
+              {t(copy.start_demo)}
+            </Button>
+          ) : undefined
+        }
+      >
+        <div className="space-y-5">
+          {error && (
+            <p
+              role="alert"
+              className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+            >
+              {error}
+            </p>
+          )}
+          <StatusCounts
+            counts={counts}
+            active={filters.status}
+            onSelect={(status) => visit({ ...filters, status })}
+          />
+          <RunsFilterBar
+            filters={filters}
+            definitions={definitions}
+            onChange={(next) => visit(next)}
+          />
+          <RunsTable runs={runs} />
+          <div className="flex items-center justify-between gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={page <= 1}
+              onClick={() => visit(filters, page - 1)}
+            >
+              {t(copy.prev_page)}
+            </Button>
+            <span className="text-xs text-muted-foreground">
+              {t(copy.page_indicator, { page, pages, total })}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={page >= pages}
+              onClick={() => visit(filters, page + 1)}
+            >
+              {t(copy.next_page)}
+            </Button>
+          </div>
+        </div>
+      </PageShell>
+    </>
+  );
+}
+
+Runs.layout = [AuthenticatedLayout];
+export default Runs;

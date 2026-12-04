@@ -3,5 +3,118 @@
     "workflows": "Workflows",
     "group_system": "System"
   },
-  "permission_group": "Workflows"
+  "permission_group": "Workflows",
+  "page": {
+    "runs_title": "Workflow runs",
+    "runs_subtitle": "Durable workflow runs in this workspace: their state, steps and waits.",
+    "run_title": "Workflow run"
+  },
+  "status": {
+    "pending": "Pending",
+    "running": "Running",
+    "sleeping": "Sleeping",
+    "waiting": "Waiting",
+    "completed": "Completed",
+    "failed": "Failed",
+    "cancelled": "Cancelled",
+    "stuck": "Stuck"
+  },
+  "step_status": {
+    "completed": "Completed",
+    "failed": "Failed",
+    "waiting": "Waiting"
+  },
+  "kind": {
+    "step": "Step",
+    "sleep": "Sleep",
+    "wait": "Wait",
+    "token": "Token"
+  },
+  "error_code": {
+    "step_failed": "A step failed",
+    "replay_mismatch": "Replay did not match the recorded steps",
+    "version_mismatch": "The workflow definition version changed",
+    "stuck": "The run stopped making progress",
+    "definition_missing": "The workflow definition is not registered",
+    "cancelled": "The run was cancelled",
+    "unknown": "Error: {code}"
+  },
+  "runs": {
+    "filter_status": "Status",
+    "filter_name": "Workflow",
+    "all_statuses": "All statuses",
+    "all_definitions": "All workflows",
+    "col_name": "Workflow",
+    "col_status": "Status",
+    "col_started": "Started",
+    "col_updated": "Updated",
+    "col_initiator": "Initiator",
+    "empty": "No runs match these filters.",
+    "system": "System",
+    "start_demo": "Start demo run",
+    "start_demo_failed": "The demo run could not be started.",
+    "prev_page": "Previous",
+    "next_page": "Next",
+    "page_indicator": "Page {page} of {pages} ({total} runs)",
+    "counts_label": "Runs by status"
+  },
+  "run": {
+    "back": "All runs",
+    "version": "Version {version}",
+    "attempts": "Attempts",
+    "started": "Started",
+    "updated": "Updated",
+    "finished": "Finished",
+    "wakes": "Wakes",
+    "correlation": "Correlation ID",
+    "initiator": "Initiator",
+    "unregistered": "This workflow's definition is not registered in this deployment; the run cannot advance.",
+    "input": "Input",
+    "output": "Output",
+    "error": "Error",
+    "none": "None",
+    "id": "ID",
+    "version_short": "v{version}"
+  },
+  "actions": {
+    "cancel": "Cancel run",
+    "retry": "Retry run",
+    "replay": "Replay from here",
+    "replay_title": "Replay from step {seq}?",
+    "replay_description": "Steps {seq} and later are deleted and run again. Steps with side effects may repeat them.",
+    "replay_confirm": "Replay",
+    "dismiss": "Keep as is",
+    "conflict": "The run is no longer in a state this action applies to. The page has been refreshed.",
+    "not_found": "This run or wait no longer exists.",
+    "failed": "The action failed. Try again."
+  },
+  "steps": {
+    "title": "Steps",
+    "empty": "No steps recorded yet.",
+    "col_seq": "#",
+    "col_name": "Name",
+    "col_kind": "Kind",
+    "col_status": "Status",
+    "col_attempts": "Attempts",
+    "col_duration": "Duration",
+    "col_output": "Output",
+    "col_actions": "Actions",
+    "duration_ms": "{ms} ms"
+  },
+  "waits": {
+    "title": "Waits",
+    "empty": "This run has no waits.",
+    "bound_user": "User {user}",
+    "bound_role": "Role {role}",
+    "bound_anyone": "Anyone allowed to resume",
+    "expires": "Expires {at}",
+    "consumed": "Answered {at}",
+    "expired": "Expired",
+    "open": "Open",
+    "note": "Note (optional)",
+    "approve": "Approve",
+    "reject": "Reject",
+    "delivered": "Your answer was delivered.",
+    "pending": "Your answer was recorded; the run picks it up shortly."
+  }
 }
