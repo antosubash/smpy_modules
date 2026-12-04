@@ -22,7 +22,7 @@ def dt_col(*, index: bool = False, nullable: bool = True) -> Any:
 
 
 def json_col(*, nullable: bool = True) -> Any:
-    """A JSON document (never pickled: values pass through ``dump_json`` first)."""
+    """A JSON document: values pass through ``dump_json`` first, so only JSON is stored."""
     return Field(default=None, sa_column=Column(JSON, nullable=nullable))
 
 

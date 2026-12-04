@@ -75,6 +75,7 @@ include = [
     "modules/records/sm_records/contracts",
     "modules/records/sm_records/web/schemas",
     "modules/search/sm_search/contracts",
+    "modules/workflows/sm_workflows/contracts",
     # Their callers in other modules.
     "modules/ai/sm_ai/core/constants.py",
     "modules/ai/sm_ai/metering/requests.py",
