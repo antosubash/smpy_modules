@@ -52,14 +52,13 @@ def upgrade() -> None:
     op.create_index('ix_search_documents_public_lookup', 'search_documents', ['tenant_id', 'visibility', 'is_published', 'locale'], unique=False)
     op.create_index(op.f('ix_search_documents_tenant_id'), 'search_documents', ['tenant_id'], unique=False)
     op.create_index('ix_search_documents_tenant_source', 'search_documents', ['tenant_id', 'source_id'], unique=False)
-    if op.get_bind().dialect.name == 'postgresql':
-        op.create_index(
-            'ix_search_documents_search_vector_gin',
-            'search_documents',
-            ['search_vector'],
-            unique=False,
-            postgresql_using='gin',
-        )
+    op.create_index(
+        'ix_search_documents_search_vector_gin',
+        'search_documents',
+        ['search_vector'],
+        unique=False,
+        postgresql_using='gin',
+    )
     op.create_table('search_outbox',
     sa.Column('tenant_id', sa.String(length=50), nullable=False),
     sa.Column('id', sa.Integer(), nullable=False),
@@ -105,8 +104,7 @@ def downgrade() -> None:
     op.drop_index(op.f('ix_search_outbox_tenant_id'), table_name='search_outbox')
     op.drop_index('ix_search_outbox_created_at', table_name='search_outbox')
     op.drop_table('search_outbox')
-    if op.get_bind().dialect.name == 'postgresql':
-        op.drop_index('ix_search_documents_search_vector_gin', table_name='search_documents')
+    op.drop_index('ix_search_documents_search_vector_gin', table_name='search_documents')
     op.drop_index('ix_search_documents_tenant_source', table_name='search_documents')
     op.drop_index(op.f('ix_search_documents_tenant_id'), table_name='search_documents')
     op.drop_index('ix_search_documents_public_lookup', table_name='search_documents')
