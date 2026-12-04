@@ -64,3 +64,10 @@ dicts of them); state is never pickled.
 
 - `/admin/workflows`: the admin console (runs list and run detail).
 - `/api/workflows`: the admin JSON actions.
+
+## Documentation
+
+- [Overview and concepts](docs/index.md): statuses, tables, replay.
+- [Authoring](docs/authoring.md): the decorator, `Run`, starting and resuming, versioning.
+- [Operations](docs/operations.md): worker, sweep, admin console, security.
+- [Testing](docs/testing.md): `WorkflowTestRunner` and `fake_workflows`.

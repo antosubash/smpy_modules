@@ -1,0 +1,96 @@
+# Operating workflows
+
+## Worker and queue
+
+Runs advance on the Celery queue `workflows`, with two tasks:
+
+- `workflows.advance(run_id)`: one replay pass of one run.
+- `workflows.sweep`: the watchdog below.
+
+`make worker` serves `images,newsletter,events,search,workflows,celery`. A
+production worker must serve `workflows` and have every definition module
+installed and listed under the `simple_module_workflows.definitions`
+[entry-point group](authoring.md#entry-point-group), because workers never
+build the app. The worker needs the root secret (`SM_SECRET_KEY`, or the
+stored `host.secret_key` row) to mint and verify tokens, and refuses to run
+a `token()` step without one.
+
+For local work without a worker, `SM_BG_TASKS_TASK_ALWAYS_EAGER=true` runs the
+tasks inline.
+
+## The sweep
+
+Celery beat runs `workflows.sweep` every 30 s (queue `workflows`, expires after
+25 s). Hosts on `SM_IN_PROCESS_SCHEDULER` with no beat get the same sweep from
+the framework `ScheduledJob` named `workflows.sweep` (platform scope). It reads
+the tenants that have active runs, then works one tenant at a time, each
+under its own tenant, up to 500 rows of each kind per tenant per pass. It
+recovers:
+
+| Case | Action |
+| --- | --- |
+| `sleeping` / `waiting` with `wake_at` passed (due sleeps, backoffs, wait timeouts) | advance enqueued |
+| `pending` not touched for 60 s (the first advance was lost) | relaunched |
+| `waiting` whose delivered payload's advance was lost (token consumed, run untouched 60 s) | relaunched |
+| `running` with no heartbeat for 15 min | relaunched; once it has had 5 advances since it last suspended, failed with `stuck` |
+
+A resent run has its `updated_at` reset, so it is resent at most once per 60 s.
+A run whose definition has disappeared is still woken; its advance dead-letters
+it with `definition_missing`.
+
+## Admin console
+
+`/admin/workflows` lists runs (filter by status, name, or `stuck`, 25 per
+page) and shows one run with its steps, error and waits (token metadata only). The actions
+(`/api/workflows`, all CSRF-checked and re-checking their permission):
+
+| Action | Permission | Effect |
+| --- | --- | --- |
+| Cancel | `workflows.manage` | An active run becomes `cancelled`, its unconsumed tokens are closed. An advance in flight gives up at its next write |
+| Retry | `workflows.manage` | A `failed` run goes back to `pending`; completed steps replay, the failed one runs again |
+| Replay from step | `workflows.manage` | Forget the steps from `seq` on and run the tail again (any run not being advanced) |
+| Resume a wait | `workflows.resume` | Deliver an approve / reject payload `{approved, note}` to a waiting step, honouring its actor binding |
+| Start demo run | `workflows.manage` | Only offered when the host registers `demo.approval` |
+
+Replay from a step drops tokens recorded in the tail (replay mints new ones)
+and re-opens a tail wait's earlier token unconsumed with a fresh 3-day TTL.
+Resume answers every refusal as `not_found`; the admin form delivers
+`{approved, note}`, so the waiting definition's model must accept that shape.
+
+## Permissions
+
+| Permission | Default roles | Allows |
+| --- | --- | --- |
+| `workflows.view` | admin, editor | The runs list and run detail |
+| `workflows.manage` | admin | Cancel, retry, replay, start the demo |
+| `workflows.resume` | admin | Resume a waiting human step |
+
+## Database
+
+The engine commits after every recorded step, so a run makes many short
+transactions. On **SQLite** (the default dev database) there is a single
+writer lock with a 5000 ms `busy_timeout`: per-step commits contend with HTTP
+writes, so use it for low throughput only. Use **Postgres** for production
+volume (the module's tests run on both).
+
+## Security
+
+- Tokens are derived, not random: `urlsafe_b64(HMAC-SHA256(key, run_id|name|nonce))`
+  where `key = derive_key(root secret, label)` and the nonce is stored per
+  token. Only the nonce and `sha256(raw)` are stored, so a database leak alone
+  yields no usable token, and the raw string is never shown in the admin UI.
+- Tokens are single-use, have a TTL (default 3 days, at most 30), and are
+  bound to a run, a wait name and a tenant; optionally also to a user id
+  and/or a role. A bound token resumes only for that principal.
+- A claim pre-created at start takes the binding `run.token` later asks for
+  when it is unbound and unanswered; a conflicting or already answered claim
+  fails the run rather than accept an answer from the wrong actor.
+- Resume collapses every failure (unknown, expired, consumed, other tenant,
+  wrong actor, finished run) into `NotFound`, so it is no oracle.
+  `resume_by_name` has no raw token and therefore always needs a principal.
+- Every step, sweep and advance runs under the run's own tenant.
+- **Limitation: rotating the root secret changes the raw string a replayed
+  `token()` step returns** (the HMAC key changed, the nonce did not).
+  Already-issued tokens keep working, since lookup is by the stored hash, but a
+  link re-sent by a replay carries a new string. Re-issue links after a
+  rotation if a run replays a `token()` call.
