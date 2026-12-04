@@ -84,7 +84,14 @@ async def resume(
 async def resume_by_name(
     db: AsyncSession, run_id: str, name: str, payload: Any, *, principal: Any
 ) -> ResumeResult:
-    """Deliver ``payload`` to the wait ``name`` of ``run_id`` (the admin form)."""
+    """Deliver ``payload`` to the wait ``name`` of ``run_id`` (the admin form).
+
+    Always needs a ``principal``: this path has no raw token, so an unbound
+    wait would otherwise be open to any caller. The route on top also checks
+    ``workflows.resume``.
+    """
+    if principal is None:
+        return NotFound()
     tenant = bound_tenant()
     row = await tokens.get_token(db, run_id, name, tenant_id=tenant)
     return await _deliver(db, row, payload, principal, tenant)

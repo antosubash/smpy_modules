@@ -1,0 +1,106 @@
+"""Security regressions: tenant isolation of operator calls, actor binding of claims."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+from simple_module_db import tenant_context
+from sm_workflows import api
+from sm_workflows.contracts import NotFound, Run
+from sm_workflows.core.status import ErrorCode, RunStatus
+from sm_workflows.engine import AdvanceOutcome, advance_run
+from sm_workflows.models import WorkflowToken
+from sqlalchemy import update
+from sqlmodel import col
+
+from tests.api.support import ADMIN, VIEWER, Decision, resume, resume_by_name, start
+from tests.engine.support import Empty, define, load
+
+
+async def _control(sf, fn, run_id: str, *args) -> bool:
+    async with sf() as db:
+        done = await fn(db, run_id, *args)
+        await db.commit()
+        return done
+
+
+async def test_operator_calls_never_reach_another_tenants_run(sf, clock, dispatched):
+    clock.freeze()
+
+    async def flow(run: Run, data: Empty) -> None:
+        await run.wait_for("pay", model=Decision)
+
+    define("t.iso", flow)
+    run_id = (await start(sf, "t.iso")).run_id
+    assert await advance_run(sf, run_id) is AdvanceOutcome.SUSPENDED
+
+    with tenant_context("other"):
+        assert not await _control(sf, api.cancel, run_id)
+        assert not await _control(sf, api.replay_from, run_id, 0)
+        assert not await _control(sf, api.retry, run_id)
+        assert await resume_by_name(sf, run_id, "pay", {"approved": True}, principal=ADMIN) == (
+            NotFound()
+        )
+
+    assert (await load(sf, run_id)).status == RunStatus.WAITING
+
+
+async def test_start_key_is_per_tenant(sf, dispatched):
+    async def flow(run: Run, data: Empty) -> None:
+        await run.sleep("nap", timedelta(days=1))
+
+    define("t.keyed", flow)
+    first = await start(sf, "t.keyed", key="k1")
+    with tenant_context("other"):
+        second = await start(sf, "t.keyed", key="k1")
+    assert second.created and second.run_id != first.run_id
+
+
+async def test_token_binding_applies_to_an_unbound_claim(sf, clock, dispatched):
+    clock.freeze()
+
+    async def flow(run: Run, data: Empty) -> bool:
+        await run.token("approval", role="admin")
+        return (await run.wait_for("approval", model=Decision)).approved
+
+    define("t.claim-bind", flow)
+    started = await start(sf, "t.claim-bind", claims=("approval",))
+    await advance_run(sf, started.run_id)
+
+    raw = started.tokens["approval"]
+    assert await resume(sf, raw, {"approved": True}) == NotFound()
+    assert await resume(sf, raw, {"approved": True}, principal=VIEWER) == NotFound()
+    assert await resume(sf, raw, {"approved": True}, principal=ADMIN) != NotFound()
+
+
+async def test_token_binding_conflicting_with_claim_fails_run(sf, clock, dispatched):
+    clock.freeze()
+
+    async def flow(run: Run, data: Empty) -> None:
+        await run.token("approval", role="admin")
+
+    define("t.claim-conflict", flow)
+    started = await start(sf, "t.claim-conflict", claims=("approval",))
+    async with sf() as db:  # the claim already carries a different binding
+        await db.execute(
+            update(WorkflowToken)
+            .where(col(WorkflowToken.run_id) == started.run_id)
+            .values(user_id="someone-else")
+        )
+        await db.commit()
+    assert await advance_run(sf, started.run_id) is AdvanceOutcome.FAILED
+    assert (await load(sf, started.run_id)).error["code"] == ErrorCode.STEP_FAILED
+
+
+async def test_resume_by_name_requires_a_principal(sf, clock, dispatched):
+    clock.freeze()
+
+    async def flow(run: Run, data: Empty) -> None:
+        await run.wait_for("ok", model=Decision)
+
+    define("t.byname", flow)
+    run_id = (await start(sf, "t.byname")).run_id
+    await advance_run(sf, run_id)
+    assert await resume_by_name(sf, run_id, "ok", {"approved": True}, principal=None) == (
+        NotFound()
+    )

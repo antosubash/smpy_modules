@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any, Final
 
 from simple_module_core.runtime.datetimes import utcnow
 
-from sm_workflows.contracts.types import M, WaitTimeout
+from sm_workflows.contracts.types import M, WaitTimeout, WorkflowError
 from sm_workflows.core.status import RunStatus, StepKind, StepStatus
 from sm_workflows.engine import store, tokens
 from sm_workflows.engine.suspend import Suspend
@@ -48,6 +48,8 @@ async def token(
     run_id = ctx.run.id
     seq, stored = ctx.next_call(token_step_name(name), StepKind.TOKEN)
     row = await tokens.get_token(ctx.db, run_id, name)
+    if row is not None:
+        await _reconcile_binding(ctx, row, user_id, role)
     if stored is not None and row is not None:
         await ctx.db.commit()  # end the read
         return tokens.mint(run_id, name, row.nonce)
@@ -66,10 +68,33 @@ async def token(
         raw = await tokens.create_token(
             ctx.db, run_id, name, expires_at=expires_at, user_id=user_id, role=role
         )
-    else:  # pre-created by a claim at start: the claim's binding stands
+    else:  # pre-created by a claim at start (now carrying this call's binding)
         raw = tokens.mint(run_id, name, row.nonce)
     await ctx.commit(True)
     return raw
+
+
+async def _reconcile_binding(
+    ctx: RunContext, row: tokens.TokenRow, user_id: str | None, role: str | None
+) -> None:
+    """A binding asked for by ``run.token`` is never dropped.
+
+    An unbound, unconsumed claim takes the binding. A claim already consumed
+    (its payload came from whoever held the raw token) or one carrying a
+    different binding cannot honour it, so the run fails rather than accept
+    an answer from the wrong actor.
+    """
+    if (row.user_id, row.role) == (user_id, role) or (user_id is None and role is None):
+        return
+    if (
+        row.user_id is None
+        and row.role is None
+        and await tokens.bind(ctx.db, row.id, user_id=user_id, role=role)
+    ):
+        return
+    raise WorkflowError(
+        f"token {row.name!r} is bound differently (or already answered) than run.token asks"
+    )
 
 
 def _replayed(name: str, output: Any, model: type[M]) -> M:

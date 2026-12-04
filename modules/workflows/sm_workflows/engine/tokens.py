@@ -135,6 +135,22 @@ async def create_token(
     return raw
 
 
+async def bind(db: AsyncSession, token_id: int, *, user_id: str | None, role: str | None) -> bool:
+    """Give an unbound, unconsumed token (a start-time claim) its actor binding."""
+    stmt = (
+        update(WorkflowToken)
+        .where(
+            col(WorkflowToken.id) == token_id,
+            col(WorkflowToken.user_id).is_(None),
+            col(WorkflowToken.role).is_(None),
+            col(WorkflowToken.consumed_at).is_(None),
+        )
+        .values(user_id=user_id, role=role)
+        .execution_options(synchronize_session=False)
+    )
+    return (await db.execute(stmt)).rowcount == 1  # type: ignore[attr-defined]
+
+
 async def consume(db: AsyncSession, token_id: int, payload: Any) -> bool:
     """The single-use gate: one atomic conditional update."""
     now = utcnow()
