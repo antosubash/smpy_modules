@@ -258,4 +258,63 @@ describe('ChatDrawerHost', () => {
       },
     });
   });
+
+  describe('trigger placement', () => {
+    const chat = { enabled: true, drawer_enabled: true };
+    const trigger = () => host?.querySelector<HTMLElement>('[data-testid="chat-drawer-trigger"]');
+
+    it('renders the default placement when no props are given', async () => {
+      await mount(<ChatDrawerHost initialPage={{ url: '/news/', props: { chat } }} />);
+      expect(trigger()?.className).toContain('fixed');
+      expect(trigger()?.className).toContain('right-5');
+      expect(trigger()?.className).toContain('bottom-5');
+    });
+
+    it('hideOn hides the trigger and reacts to navigation', async () => {
+      const hideOn = (p: InertiaPageLike) => p.component === 'Map/Index';
+      await mount(
+        <ChatDrawerHost
+          initialPage={{ url: '/map/', component: 'Map/Index', props: { chat } }}
+          hideOn={hideOn}
+        />,
+      );
+      expect(trigger()).toBeNull();
+
+      await act(async () => {
+        emitSuccess({ url: '/news/', component: 'News/Index', props: { chat } });
+      });
+      expect(trigger()).not.toBeNull();
+
+      await act(async () => {
+        emitEvent('navigate', { url: '/map/', component: 'Map/Index', props: { chat } });
+      });
+      expect(trigger()).toBeNull();
+    });
+
+    it('hides when the page sets chatTrigger: false', async () => {
+      await mount(<ChatDrawerHost initialPage={{ url: '/news/', props: { chat } }} />);
+      expect(trigger()).not.toBeNull();
+      await act(async () => {
+        emitSuccess({ url: '/x/', props: { chat, chatTrigger: false } });
+      });
+      expect(trigger()).toBeNull();
+      await act(async () => {
+        emitSuccess({ url: '/y/', props: { chat } });
+      });
+      expect(trigger()).not.toBeNull();
+    });
+
+    it('triggerClassName overrides the default position', async () => {
+      await mount(
+        <ChatDrawerHost
+          initialPage={{ url: '/news/', props: { chat } }}
+          triggerClassName="bottom-24 left-5"
+        />,
+      );
+      const cls = trigger()?.className ?? '';
+      expect(cls).toContain('bottom-24');
+      expect(cls).not.toContain('bottom-5');
+      expect(cls).toContain('left-5');
+    });
+  });
 });

@@ -4,10 +4,15 @@
  * Stays mounted across Inertia page navigations, tracks `current_path` and
  * `current_component`, hides on public pages and on `/chat`, and supports
  * `Ctrl/Cmd + Shift + K`.
+ *
+ * Per-page opt-out: a page prop `chatTrigger: false` or the host's `hideOn`
+ * predicate (the same gate that hides the drawer on `/chat`). The trigger
+ * position can be adjusted with `triggerClassName`.
  */
 
 import { router } from '@inertiajs/react';
 import { Button } from '@simple-module-py/ui/components/ui/button';
+import { cn } from '@simple-module-py/ui/lib/utils';
 import { ExternalLink, MessageSquare, Plus, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -25,6 +30,10 @@ export type InertiaPageLike = {
 
 export type ChatDrawerHostProps = {
   initialPage: InertiaPageLike;
+  /** Return true to hide the trigger (and shortcut) on the given Inertia page. */
+  hideOn?: (page: InertiaPageLike) => boolean;
+  /** Extra classes merged over the default `fixed right-5 bottom-5 z-40` placement. */
+  triggerClassName?: string;
 };
 
 type PageState = {
@@ -34,6 +43,7 @@ type PageState = {
   locale?: string;
   csrfToken?: string;
   principalKey: string;
+  raw: InertiaPageLike;
 };
 
 function extractPrincipalKey(props: Record<string, unknown>, enabled: boolean): string {
@@ -71,6 +81,7 @@ function extractPageState(page: InertiaPageLike): PageState {
     locale: i18n?.locale,
     csrfToken,
     principalKey: extractPrincipalKey(props, Boolean(chat?.enabled)),
+    raw: page,
   };
 }
 
@@ -79,7 +90,7 @@ function isChatRoute(url: string): boolean {
   return path === '/chat' || path.startsWith('/chat/');
 }
 
-export function ChatDrawerHost({ initialPage }: ChatDrawerHostProps) {
+export function ChatDrawerHost({ initialPage, hideOn, triggerClassName }: ChatDrawerHostProps) {
   const [page, setPage] = useState<PageState>(() => extractPageState(initialPage));
 
   useEffect(() => {
@@ -96,15 +107,31 @@ export function ChatDrawerHost({ initialPage }: ChatDrawerHostProps) {
   }, []);
 
   if (!page.chat?.enabled || !page.chat?.drawer_enabled) return null;
-  return <ChatDrawerSession key={page.principalKey} page={page} />;
+  return (
+    <ChatDrawerSession
+      key={page.principalKey}
+      page={page}
+      hideOn={hideOn}
+      triggerClassName={triggerClassName}
+    />
+  );
 }
 
-function ChatDrawerSession({ page }: { page: PageState }) {
+function ChatDrawerSession({
+  page,
+  hideOn,
+  triggerClassName,
+}: {
+  page: PageState;
+  hideOn?: (page: InertiaPageLike) => boolean;
+  triggerClassName?: string;
+}) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const [hasOpened, setHasOpened] = useState(false);
 
-  const canShow = !isChatRoute(page.url);
+  const canShow =
+    !isChatRoute(page.url) && page.raw.props?.chatTrigger !== false && !hideOn?.(page.raw);
 
   useEffect(() => {
     if (!canShow) return;
@@ -167,7 +194,7 @@ function ChatDrawerSession({ page }: { page: PageState }) {
           }}
           aria-label={t(keys.chat.drawer.open)}
           title={t(keys.chat.drawer.shortcut_hint, { shortcut: 'Ctrl+Shift+K' })}
-          className="fixed right-5 bottom-5 z-40 rounded-full shadow-lg"
+          className={cn('fixed right-5 bottom-5 z-40 rounded-full shadow-lg', triggerClassName)}
           data-testid="chat-drawer-trigger"
         >
           <MessageSquare className="mr-2 size-4" aria-hidden="true" />

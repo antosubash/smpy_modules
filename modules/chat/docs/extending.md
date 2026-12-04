@@ -312,3 +312,25 @@ Before shipping a new `ChatProvider`, verify every item below:
   permission gating, HITL `ApprovalRequired` + approved execution, cross-tenant
   isolation, no-PII assertions, and `context_resolver` (matching route,
   non-matching route, unauthorized, and cross-tenant returning `None`).
+
+---
+
+## Placing or hiding the drawer trigger
+
+`<ChatDrawerHost />` renders its trigger as `fixed right-5 bottom-5 z-40`. Mount
+it with props to move or hide it per page:
+
+```tsx
+<ChatDrawerHost
+  initialPage={props.initialPage}
+  triggerClassName="bottom-24"
+  hideOn={(page) => page.component === 'Map/Index'}
+/>
+```
+
+- `triggerClassName` is merged over the default placement (`cn`), so `bottom-24`
+  replaces `bottom-5`.
+- `hideOn(page)` is re-evaluated on every Inertia navigation. The trigger and
+  the `Ctrl/Cmd + Shift + K` shortcut are off while it returns `true`, as on `/chat`.
+- A server-rendered page can opt out without app code by sharing the page prop
+  `chatTrigger: false`.
