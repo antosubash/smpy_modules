@@ -8,7 +8,7 @@ from simple_module_db import tenant_context
 from sm_workflows import api
 from sm_workflows.contracts import NotFound, Run
 from sm_workflows.core.status import ErrorCode, RunStatus
-from sm_workflows.engine import AdvanceOutcome, advance_run
+from sm_workflows.engine import AdvanceOutcome, advance_run, tokens
 from sm_workflows.models import WorkflowToken
 from sqlalchemy import update
 from sqlmodel import col
@@ -104,3 +104,20 @@ async def test_resume_by_name_requires_a_principal(sf, clock, dispatched):
     assert await resume_by_name(sf, run_id, "ok", {"approved": True}, principal=None) == (
         NotFound()
     )
+
+
+async def test_consume_refuses_a_claim_bound_after_the_actor_check(sf, clock, dispatched):
+    """The TOCTOU window: resume checked an unbound claim, run.token bound it."""
+    clock.freeze()
+
+    async def flow(run: Run, data: Empty) -> None:
+        await run.wait_for("approval", model=Decision)
+
+    define("t.toctou", flow)
+    started = await start(sf, "t.toctou", claims=("approval",))
+    async with sf() as db:
+        seen = await tokens.get_token(db, started.run_id, "approval")
+        assert seen is not None and seen.role is None
+        assert await tokens.bind(db, seen.id, user_id=None, role="admin")
+        assert not await tokens.consume(db, seen, {"approved": True})
+        await db.commit()

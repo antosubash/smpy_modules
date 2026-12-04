@@ -54,7 +54,7 @@ async def _deliver(
     # the lock is a no-op and the consume below takes the write lock instead.
     if await _run_status(db, row.run_id, lock=True) not in ACTIVE:
         return NotFound()
-    if not await tokens.consume(db, row.id, document):
+    if not await tokens.consume(db, row, document):
         return NotFound()
     # Read again now that this transaction holds the write: an advance that
     # parks the run after this commits will see the payload itself.

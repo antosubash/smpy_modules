@@ -151,15 +151,25 @@ async def bind(db: AsyncSession, token_id: int, *, user_id: str | None, role: st
     return (await db.execute(stmt)).rowcount == 1  # type: ignore[attr-defined]
 
 
-async def consume(db: AsyncSession, token_id: int, payload: Any) -> bool:
-    """The single-use gate: one atomic conditional update."""
+def _same(column: Any, value: str | None) -> Any:
+    return column.is_(None) if value is None else column == value
+
+
+async def consume(db: AsyncSession, row: TokenRow, payload: Any) -> bool:
+    """The single-use gate: one atomic conditional update.
+
+    It also requires the actor binding the caller checked (``row``): a claim
+    bound by ``run.token`` between that check and this update is not consumed.
+    """
     now = utcnow()
     stmt = (
         update(WorkflowToken)
         .where(
-            col(WorkflowToken.id) == token_id,
+            col(WorkflowToken.id) == row.id,
             col(WorkflowToken.consumed_at).is_(None),
             col(WorkflowToken.expires_at) > now,
+            _same(col(WorkflowToken.user_id), row.user_id),
+            _same(col(WorkflowToken.role), row.role),
         )
         .values(consumed_at=now, payload=payload)
         .execution_options(synchronize_session=False)
