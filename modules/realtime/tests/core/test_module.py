@@ -129,7 +129,7 @@ async def test_redis_lifecycle_and_active_publisher(monkeypatch, caplog):
     finally:
         await module.on_shutdown(app)
 
-    assert stream.queue.get_nowait() == ("bye", "shutdown")
+    assert stream.closed_reason == "shutdown"
     assert get_app_services(app).hub is None
     assert not broker.subscribers["sm.realtime.test"]
     with caplog.at_level("DEBUG"):

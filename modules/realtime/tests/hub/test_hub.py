@@ -85,7 +85,7 @@ async def test_overflow_enqueues_single_resync():
     assert stream.queue.get_nowait() == msg
 
 
-def test_revoke_user_enqueues_bye_and_marks_closed():
+def test_revoke_user_wakes_reader_and_marks_closed():
     hub = RealtimeHub(queue_size=1)
     target = subscribe(hub, user="target")
     other = subscribe(hub, user="other")
@@ -93,7 +93,7 @@ def test_revoke_user_enqueues_bye_and_marks_closed():
     hub.revoke("target", "revoked")
     hub.deliver_local(message())
     assert target.closed_reason == "revoked"
-    assert target.queue.get_nowait() == ("bye", "revoked")
+    assert target.queue.get_nowait() == ("wake",)
     assert target.queue.empty()
     assert other.closed_reason is None
 
@@ -104,7 +104,7 @@ def test_revoke_all():
     hub.revoke(None, "revoked")
     for stream in streams:
         assert stream.closed_reason == "revoked"
-        assert stream.queue.get_nowait() == ("bye", "revoked")
+        assert stream.queue.get_nowait() == ("wake",)
 
 
 @pytest.mark.asyncio
@@ -114,7 +114,7 @@ async def test_shutdown_sets_closing():
     assert not hub.closing.is_set()
     await hub.shutdown()
     assert hub.closing.is_set()
-    assert stream.queue.get_nowait() == ("bye", "shutdown")
+    assert stream.queue.get_nowait() == ("wake",)
 
 
 def test_wire_roundtrip():

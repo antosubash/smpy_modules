@@ -33,3 +33,5 @@ HEADER_STREAM: Final = "X-SM-Realtime-Stream"
 _PAGE_DIAGNOSTICS: Final = f"{MODULE_NAME}/Diagnostics"
 # Optional dependencies are matched against ModuleMeta.name, not entry point names.
 _MODULE_BACKGROUND_TASKS: Final = "BackgroundTasks"
+# Ordered after Auth so OriginStreamMiddleware is added later, i.e. wraps it.
+_MODULE_AUTH: Final = "Auth"

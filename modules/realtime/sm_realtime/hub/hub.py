@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from .message import RealtimeMessage
 
-type StreamItem = RealtimeMessage | tuple[Literal["resync"]] | tuple[Literal["bye"], str]
+type StreamItem = RealtimeMessage | tuple[Literal["resync"]] | tuple[Literal["wake"]]
 
 
 def topic(tenant: str, channel: str, key: str | None) -> str:
@@ -66,7 +66,6 @@ class RealtimeHub:
         )
         if self.closing.is_set():
             stream.closed_reason = "shutdown"
-            stream.queue.put_nowait(("bye", "shutdown"))
             return stream
 
         self._streams.add(stream)
@@ -126,7 +125,7 @@ class RealtimeHub:
                 stream.closed_reason = reason
                 stream._clear_queue()
                 # Wake a reader blocked on the queue so it can observe closed_reason.
-                stream.queue.put_nowait(("bye", reason))
+                stream.queue.put_nowait(("wake",))
 
     def close_all(self, reason: str = "shutdown") -> None:
         if self.closing.is_set():

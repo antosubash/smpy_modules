@@ -153,6 +153,7 @@ export class RealtimeManager {
   }
 
   private connect() {
+    this.resetBackoffIfStable();
     this.closeSource();
     const Source = this.options.EventSourceImpl ?? globalThis.EventSource;
     if (!Source) {
