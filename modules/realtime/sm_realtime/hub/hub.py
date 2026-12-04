@@ -132,11 +132,13 @@ class RealtimeHub:
         self.closing.set()
         self.revoke(None, "shutdown")
 
-    def stats(self) -> dict[str, int | dict[str, int]]:
+    def stats(self, tenant: str | None = None) -> dict[str, int | dict[str, int]]:
+        """Stream counts, restricted to one tenant when ``tenant`` is given."""
+        streams = [s for s in self._streams if tenant is None or s.tenant == tenant]
         by_channel: Counter[str] = Counter()
-        for stream in self._streams:
+        for stream in streams:
             by_channel.update({self._channel_key(stream.tenant, name)[0] for name in stream.topics})
-        return {"streams": len(self._streams), "by_channel": dict(by_channel)}
+        return {"streams": len(streams), "by_channel": dict(by_channel)}
 
     def count(
         self, *, user: str | None = None, tenant: str | None = None, ip: str | None = None

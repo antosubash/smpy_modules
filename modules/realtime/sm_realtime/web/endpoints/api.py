@@ -25,10 +25,12 @@ def diagnostics_stats(request: Request) -> dict:
     services = get_app_services(request.app)
     hub = services.hub
     settings = services.settings
-    stats = hub.stats() if hub else {"streams": 0, "by_channel": {}}
+    # Tenant admins see only their own tenant's streams, never the replica's.
+    tenant = diagnostics_tenant(request)
+    stats = hub.stats(tenant) if hub else {"streams": 0, "by_channel": {}}
     return {
         **stats,
-        "mine": hub.count(user=str(request.state.user.id)) if hub else 0,
+        "mine": hub.count(user=str(request.state.user.id), tenant=tenant) if hub else 0,
         "transport": "redis" if services.transport else "in-process",
         "caps": {
             "per_user": settings.max_streams_per_user,
