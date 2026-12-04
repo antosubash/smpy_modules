@@ -49,6 +49,16 @@ PAGE_RUNS: Final = "Workflows/Runs"
 PAGE_RUN: Final = "Workflows/Run"
 
 NOT_FOUND_DETAIL: Final = "Not found"
+NOT_APPLICABLE_DETAIL: Final = "The run is not in a state this action applies to"
+
+# Admin console.
+PAGE_SIZE: Final = 25
+# A ``running`` run whose heartbeat is older than this counts as stuck.
+STUCK_AFTER_MINUTES: Final = 15
+STUCK_FILTER: Final = "stuck"
+MAX_NOTE_LEN: Final = 2000
+# The host's demo definition; the admin offers "Start demo run" only when it is registered.
+DEMO_WORKFLOW: Final = "demo.approval"
 
 # HKDF info label for the resume-token MAC key (spec: Security).
 TOKEN_KEY_INFO: Final = b"simple-module/v1/workflows/resume-token"

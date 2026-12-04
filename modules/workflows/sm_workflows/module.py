@@ -56,7 +56,18 @@ class WorkflowsModule(ModuleBase):
         )
 
     def register_routes(self, api_router: APIRouter, view_router: APIRouter) -> None:
-        """The admin API and views arrive with the admin UI; nothing is mounted yet."""
+        """The admin console: Inertia views, JSON reads, and CSRF-checked actions."""
+        from fastapi import Depends
+        from simple_module_hosting.auth.csrf import RequiresCsrf
+
+        from sm_workflows.web.endpoints.actions_api import router as actions
+        from sm_workflows.web.endpoints.runs_api import router as runs
+        from sm_workflows.web.endpoints.views import router as views
+
+        csrf = [Depends(RequiresCsrf())]
+        api_router.include_router(runs, dependencies=csrf)
+        api_router.include_router(actions, dependencies=csrf)
+        view_router.include_router(views)
 
     def locale_dirs(self) -> dict[str, Path]:
         base = Path(str(importlib.resources.files(__package__) / "locales"))

@@ -1,0 +1,79 @@
+"""Rows as the admin pages and the JSON API see them.
+
+A wait row carries the token's metadata only: never its hash or nonce, so
+nothing the console shows (or a viewer copies) can be turned into a token.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from sm_workflows.models import WorkflowRun, WorkflowStep, WorkflowToken
+
+__all__ = ["iso", "run_detail", "run_row", "step_row", "wait_row"]
+
+
+def iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value is not None else None
+
+
+def run_row(run: WorkflowRun, *, stuck: bool) -> dict[str, Any]:
+    return {
+        "id": run.id,
+        "name": run.name,
+        "version": run.version,
+        "status": run.status,
+        "stuck": stuck,
+        "attempts": run.attempts,
+        "start_key": run.start_key,
+        "initiator_user_id": run.initiator_user_id,
+        "created_at": iso(run.created_at),
+        "updated_at": iso(run.updated_at),
+        "finished_at": iso(run.finished_at),
+        "wake_at": iso(run.wake_at),
+    }
+
+
+def run_detail(run: WorkflowRun, *, stuck: bool, registered: bool) -> dict[str, Any]:
+    return {
+        **run_row(run, stuck=stuck),
+        "input": run.input,
+        "output": run.output,
+        "error": run.error,
+        "correlation_id": run.correlation_id,
+        "heartbeat_at": iso(run.heartbeat_at),
+        "definition_registered": registered,
+    }
+
+
+def step_row(step: WorkflowStep) -> dict[str, Any]:
+    duration = (
+        round((step.finished_at - step.started_at).total_seconds() * 1000)
+        if step.finished_at is not None
+        else None
+    )
+    return {
+        "seq": step.seq,
+        "name": step.name,
+        "kind": step.kind,
+        "status": step.status,
+        "attempts": step.attempts,
+        "started_at": iso(step.started_at),
+        "finished_at": iso(step.finished_at),
+        "duration_ms": duration,
+        "output": step.output,
+        "error": step.error,
+    }
+
+
+def wait_row(token: WorkflowToken, *, now: datetime) -> dict[str, Any]:
+    return {
+        "name": token.name,
+        "user_id": token.user_id,
+        "role": token.role,
+        "expires_at": iso(token.expires_at),
+        "consumed_at": iso(token.consumed_at),
+        "created_at": iso(token.created_at),
+        "expired": token.consumed_at is None and token.expires_at <= now,
+    }
