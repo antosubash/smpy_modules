@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.metadata
 import importlib.resources
+import re
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -112,7 +113,7 @@ class SearchModule(ModuleBase):
         if not services.public_wired:
             prefix = services.settings.public_route_prefix
             app.include_router(public_router, prefix=prefix)
-            app.include_router(build_locale_public_router())
+            app.include_router(build_locale_public_router(prefix))
             public_routes = get_public_routes(app)
             if public_routes is not None:
                 public_routes.add_exact(constants.PUBLIC_API_PATH, methods=constants.PUBLIC_METHODS)
@@ -121,6 +122,10 @@ class SearchModule(ModuleBase):
                 )
                 public_routes.add_exact(prefix, methods=constants.PUBLIC_METHODS)
                 public_routes.add_prefix(f"{prefix}/", methods=constants.PUBLIC_METHODS)
+                public_routes.add_regex(
+                    rf"^/[A-Za-z0-9_-]{{2,12}}{re.escape(prefix)}(?:/|$)",
+                    methods=constants.PUBLIC_METHODS,
+                )
             rate_limits = get_rate_limit_rules(app)
             if rate_limits is not None:
                 rate = f"{services.settings.public_rate_limit_per_minute}/minute"

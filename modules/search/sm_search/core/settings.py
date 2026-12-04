@@ -8,6 +8,18 @@ from typing import Any
 
 from pydantic import Field, field_validator
 from simple_module_core.settings.settings_base import DbBackedSettings
+from simple_module_core.settings.settings_hydrate import build_settings
+from simple_module_db.queries.stored_settings import (
+    SCOPE_SYSTEM,
+    SYSTEM_SCOPE_ID,
+    VALUE_TYPE_BOOL,
+    Setting,
+    get_overrides,
+    settings_table_exists,
+)
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col
 
 from sm_search.core import constants
 
@@ -105,3 +117,44 @@ def current_settings(app: Any | None = None) -> SearchSettings:
     if _current is not None:
         return _current.settings
     return SearchSettings()
+
+
+async def load_persisted_settings(db: AsyncSession) -> SearchSettings | None:
+    """Load ``SearchSettings`` directly from ``settings_setting`` if overrides exist."""
+    if not await settings_table_exists(db):
+        return None
+    overrides = await get_overrides(db, constants.PACKAGE)
+    if not overrides:
+        return None
+    return build_settings(SearchSettings, overrides, lenient=True)
+
+
+async def persist_indexing_paused(db: AsyncSession, paused: bool) -> None:
+    """Persist ``sm_search.indexing_paused`` in ``settings_setting`` for Celery workers."""
+    if not await settings_table_exists(db):
+        return
+    raw_value = "true" if paused else "false"
+    existing = (
+        await db.execute(
+            select(Setting).where(
+                col(Setting.scope) == SCOPE_SYSTEM,
+                col(Setting.scope_id) == SYSTEM_SCOPE_ID,
+                col(Setting.key) == constants.SETTING_INDEXING_PAUSED,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is None:
+        db.add(
+            Setting(
+                scope=SCOPE_SYSTEM,
+                scope_id=SYSTEM_SCOPE_ID,
+                key=constants.SETTING_INDEXING_PAUSED,
+                value=raw_value,
+                value_type=VALUE_TYPE_BOOL,
+            )
+        )
+    else:
+        existing.value = raw_value
+        existing.value_type = VALUE_TYPE_BOOL
+        db.add(existing)
+    await db.flush()

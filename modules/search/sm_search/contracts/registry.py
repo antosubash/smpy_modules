@@ -11,6 +11,7 @@ from sm_search.contracts.types import SearchSource
 
 _STATE_ATTR: Final = "sm_search_sources"
 _SOURCE_ID_RE: Final = re.compile(r"^[a-z][a-z0-9_-]{0,46}[a-z0-9]$")
+_process_sources: dict[str, SearchSource] = {}
 
 
 def _sources_map(app: FastAPI) -> dict[str, SearchSource]:
@@ -36,6 +37,7 @@ def register_search_source(
     if source.id in sources and not replace:
         raise ValueError(f"Search source {source.id!r} is already registered.")
     sources[source.id] = source
+    _process_sources[source.id] = source
 
 
 def list_search_sources(app: FastAPI) -> tuple[SearchSource, ...]:
@@ -58,3 +60,13 @@ def clear_search_sources(app: FastAPI) -> None:
     """Remove all registered :class:`SearchSource` instances from ``app`` (test helper)."""
     if hasattr(app.state, _STATE_ATTR):
         setattr(app.state, _STATE_ATTR, {})
+
+
+def list_process_search_sources() -> dict[str, SearchSource]:
+    """Return process-level registered sources (for background workers without ``app``)."""
+    return dict(_process_sources)
+
+
+def clear_process_search_sources() -> None:
+    """Clear process-level registered sources (test helper)."""
+    _process_sources.clear()

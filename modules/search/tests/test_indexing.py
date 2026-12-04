@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from simple_module_db import init_db
+from simple_module_db.models.listeners import attach_session_listeners
+from simple_module_db.scoping.query_filter import EngineTenancy, bind_engine_policy
 from sm_search.cli import build_parser, format_status, run_flush, run_import, run_status
 from sm_search.contracts import enqueue_delete, enqueue_reindex_source, enqueue_upsert
+from sm_search.contracts.types import SearchSource
 from sm_search.core.settings import SearchSettings
-from sm_search.core.tenancy import tenant_scope
+from sm_search.core.tenancy import install_guard, tenant_scope
 from sm_search.indexing.service import (
     delete_document,
     drain_outbox,
@@ -14,9 +18,11 @@ from sm_search.indexing.service import (
     reindex_source,
     upsert_documents,
 )
+from sm_search.models import Base
 from sm_search.models.document import SearchDocumentRow
 from sm_search.models.outbox import SearchOutboxRow
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import col
 
 from tests.conftest import make_doc, make_memory_source
@@ -126,3 +132,94 @@ async def test_cli_helpers_and_status(db_session) -> None:
     assert parsed.command == "import"
     assert parsed.source_id == "articles"
     assert parsed.embeddings is True
+
+
+async def test_outbox_unknown_source_does_not_delete_docs_or_ack(db_session) -> None:
+    """Finding 3: draining with empty or subset sources never deletes docs for unloaded sources."""
+    await upsert_documents(
+        db_session, "default", [make_doc(source_id="articles", doc_id="keep-1", title="Kept Doc")]
+    )
+    await enqueue_upsert(db_session, "default", "articles", "keep-1")
+    await db_session.flush()
+
+    other_src = make_memory_source("pages", {"default": []})
+    res_empty = await drain_outbox(db_session, {}, settings=SearchSettings())
+    res_subset = await drain_outbox(db_session, {"pages": other_src}, settings=SearchSettings())
+    assert res_empty["processed"] == 0
+    assert res_subset["processed"] == 0
+
+    with tenant_scope("default"):
+        docs = list((await db_session.execute(select(SearchDocumentRow))).scalars())
+        queued = list((await db_session.execute(select(SearchOutboxRow))).scalars())
+    assert [d.doc_id for d in docs] == ["keep-1"]
+    assert len(queued) == 1
+
+
+async def test_outbox_drain_succeeds_under_strict_multi_tenancy(tmp_path) -> None:
+    """Finding 4: cross-tenant outbox drain sets all_tenants=True for strict tenancy."""
+    state = init_db(f"sqlite+aiosqlite:///{tmp_path / 'strict.db'}")
+    attach_session_listeners(state.sync_session_class)
+    bind_engine_policy(state.engine.sync_engine, EngineTenancy(tenant_strict=True))
+    install_guard(state.sync_session_class)
+    async with state.engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    try:
+        store = {
+            "t1": [make_doc(tenant_id="t1", doc_id="1", title="Tenant One")],
+            "t2": [make_doc(tenant_id="t2", doc_id="2", title="Tenant Two")],
+        }
+        src = make_memory_source("articles", store)
+        async with state.session_factory() as db:
+            await enqueue_upsert(db, "t1", "articles", "1")
+            await enqueue_upsert(db, "t2", "articles", "2")
+            await db.commit()
+
+            summary = await drain_outbox(
+                db, {"articles": src}, tenant_id=None, settings=SearchSettings()
+            )
+            await db.commit()
+            assert summary == {"paused": 0, "processed": 2, "failed": 0, "coalesced": 0}
+    finally:
+        await state.engine.dispose()
+
+
+async def test_outbox_failed_write_uses_savepoint_and_does_not_poison_session(db_session) -> None:
+    """Finding 5: a DB error on one item rolls back its savepoint and still processes the next."""
+
+    async def iter_docs(_db, _tid):
+        if False:
+            yield make_doc()
+
+    async def flaky_get_document(_db, tid: str, doc_id: str):
+        if doc_id == "bad":
+            raise IntegrityError("INSERT", {}, Exception("simulated constraint error"))
+        return [make_doc(tenant_id=tid, doc_id=doc_id, title="Good Doc")]
+
+    flaky_src = SearchSource(
+        id="articles",
+        label="Articles",
+        label_key="articles.label",
+        searchable_fields=("title",),
+        filterable_fields=(),
+        sortable_fields=("relevance",),
+        read_permissions=("articles.view",),
+        draft_permissions=(),
+        iter_documents=iter_docs,
+        get_document=flaky_get_document,
+    )
+
+    await enqueue_upsert(db_session, "default", "articles", "bad")
+    await enqueue_upsert(db_session, "default", "articles", "good")
+    await db_session.flush()
+
+    summary = await drain_outbox(db_session, {"articles": flaky_src}, settings=SearchSettings())
+    assert summary == {"paused": 0, "processed": 1, "failed": 1, "coalesced": 0}
+
+    with tenant_scope("default"):
+        docs = list((await db_session.execute(select(SearchDocumentRow))).scalars())
+        failed_rows = list((await db_session.execute(select(SearchOutboxRow))).scalars())
+    assert [d.doc_id for d in docs] == ["good"]
+    assert len(failed_rows) == 1
+    assert failed_rows[0].doc_id == "bad"
+    assert failed_rows[0].attempts == 1
+    assert "IntegrityError" in (failed_rows[0].last_error or "")

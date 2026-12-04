@@ -6,12 +6,16 @@ from types import SimpleNamespace
 
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
+from simple_module_core.web.public_routes import PublicRouteRegistry
 from simple_module_db import get_db
+from simple_module_db.queries.stored_settings import get_overrides
+from sm_ai.contracts import AiRequestContext
 from sm_search.contracts import register_search_source
 from sm_search.core import constants
 from sm_search.core.settings import SearchServices, SearchSettings, install
 from sm_search.indexing.service import upsert_documents
 from sm_search.integrations.chat_provider import build_chat_provider
+from sm_search.module import SearchModule
 from sm_search.web.endpoints.api import router as api_router
 
 from tests.conftest import make_doc, make_memory_source
@@ -101,6 +105,10 @@ async def test_public_and_admin_api_endpoints(db_session) -> None:
         assert r_pause.status_code == 200
         assert r_pause.json()["indexing_paused"] is True
 
+        # Finding 8: pause state is persisted to settings_setting for Celery workers.
+        persisted = await get_overrides(db_session, constants.PACKAGE)
+        assert persisted.get("indexing_paused") == ("true", "bool")
+
         r_reindex = client.post(
             "/api/search/reindex", json={"source_id": "articles", "immediate": True}
         )
@@ -108,7 +116,8 @@ async def test_public_and_admin_api_endpoints(db_session) -> None:
         assert r_reindex.json()["indexed"] == {"articles": 2}
 
 
-async def test_chat_provider_enforces_caller_permissions(db_session) -> None:
+async def test_chat_provider_enforces_caller_permissions_with_real_ai_context(db_session) -> None:
+    """Finding 12: chat provider constructs a principal from real AiRequestContext."""
     app = FastAPI()
     src = make_memory_source(
         "articles", {}, read_permissions=("news.view",), draft_permissions=("news.edit",)
@@ -118,8 +127,22 @@ async def test_chat_provider_enforces_caller_permissions(db_session) -> None:
         db_session,
         "default",
         [
-            make_doc(doc_id="1", title="Published Policy", is_published=True),
-            make_doc(doc_id="2", title="Draft Policy", is_published=False),
+            make_doc(doc_id="1", title="Published Policy", visibility="public", is_published=True),
+            make_doc(doc_id="2", title="Draft Policy", visibility="public", is_published=False),
+            make_doc(
+                doc_id="3",
+                title="Alice Private Policy",
+                visibility="private",
+                owner_id="alice",
+                is_published=True,
+            ),
+            make_doc(
+                doc_id="4",
+                title="Bob Private Policy",
+                visibility="private",
+                owner_id="bob",
+                is_published=True,
+            ),
         ],
     )
 
@@ -128,16 +151,33 @@ async def test_chat_provider_enforces_caller_permissions(db_session) -> None:
     assert "search_workspace" in provider.policies
 
     tool_fn = provider.toolset.tools["search_workspace"].function
-    ctx_viewer = SimpleNamespace(
-        deps=SimpleNamespace(
-            ai_context=SimpleNamespace(
-                session=db_session,
-                tenant_id="default",
-                permissions={constants.PERM_VIEW, "news.view"},
-                user=SimpleNamespace(id="u1"),
-            )
-        )
+    ai_ctx = AiRequestContext(
+        tenant_id="default",
+        user_id="alice",
+        roles=frozenset(),
+        permissions=frozenset({constants.PERM_VIEW, "news.view"}),
+        session=db_session,
     )
+    ctx_viewer = SimpleNamespace(deps=SimpleNamespace(ai_context=ai_ctx))
     out = await tool_fn(ctx_viewer, query="Policy")
-    assert out["total"] == 1
-    assert [h["doc_id"] for h in out["hits"]] == ["1"]
+    assert out["total"] == 2
+    assert {h["doc_id"] for h in out["hits"]} == {"1", "3"}
+
+
+async def test_localized_public_search_routes_registered_as_public() -> None:
+    """Finding 11: /{locale}/search routes bypass auth gate via PublicRouteRegistry."""
+    app = FastAPI()
+    public_routes = PublicRouteRegistry()
+    app.state.public_routes = public_routes
+    app.state.sm = SimpleNamespace(db=None)
+    mod = SearchModule()
+    mod.register_settings(app)
+    await mod.on_startup(app)
+
+    assert public_routes.matches("GET", "/search")
+    assert public_routes.matches("GET", "/search/")
+    assert public_routes.matches("GET", "/de/search")
+    assert public_routes.matches("GET", "/de/search/")
+    assert public_routes.matches("GET", "/en-US/search")
+    assert not public_routes.matches("GET", "/admin/search-index")
+    assert not public_routes.matches("GET", "/de/search-index")

@@ -30,6 +30,29 @@ def _worker_settings() -> Any:
         return SearchSettings()
 
 
+def _worker_sources() -> dict[str, Any]:
+    """Return search sources registered in this process (or via entry points)."""
+    import importlib.metadata
+
+    from sm_search.contracts.registry import list_process_search_sources
+
+    sources = list_process_search_sources()
+    if sources:
+        return sources
+    discovered: dict[str, Any] = {}
+    for ep in importlib.metadata.entry_points(group="simple_module_search.sources"):
+        try:
+            loaded = ep.load()
+            result = loaded() if callable(loaded) else loaded
+            items = result if isinstance(result, (list, tuple)) else [result]
+            for src in items:
+                if hasattr(src, "id"):
+                    discovered[src.id] = src
+        except Exception as exc:
+            logger.warning("search: failed loading source entry point %s (%s)", ep.name, exc)
+    return discovered
+
+
 @shared_task(name=DRAIN_OUTBOX)
 def drain_outbox_task(tenant_id: str | None = None) -> dict[str, int]:
     """Drain pending ``search_outbox`` entries."""
@@ -38,8 +61,9 @@ def drain_outbox_task(tenant_id: str | None = None) -> dict[str, int]:
 
     async def body(factory: Any) -> dict[str, int]:
         settings = await asyncio.to_thread(_worker_settings)
+        sources = _worker_sources()
         async with factory() as db:
-            summary = await drain_outbox(db, {}, tenant_id=tenant_id, settings=settings)
+            summary = await drain_outbox(db, sources, tenant_id=tenant_id, settings=settings)
             await db.commit()
             return summary
 

@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 
 import { suggestPublic } from '../utils/api';
 import { keys, useT } from '../utils/i18n';
+import type { SearchSuggestion } from '../utils/types';
 
 export interface PublicSearchBarProps {
   value: string;
@@ -19,7 +20,7 @@ const SUGGEST_DEBOUNCE_MS = 220;
 export function PublicSearchBar({ value, locale, onChange, onSubmit }: PublicSearchBarProps) {
   const { t } = useT();
   const copy = keys.search.public;
-  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -105,19 +106,19 @@ export function PublicSearchBar({ value, locale, onChange, onSubmit }: PublicSea
             data-testid="public-search-suggestions"
           >
             {suggestions.map((item) => (
-              <li key={item}>
+              <li key={`${item.source_id}:${item.doc_id}:${item.url || item.title}`}>
                 <button
                   type="button"
                   onMouseDown={(e) => {
                     e.preventDefault();
-                    onChange(item);
+                    onChange(item.title);
                     setOpen(false);
-                    onSubmit(item);
+                    onSubmit(item.title);
                   }}
                   className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-accent"
                 >
                   <Search className="h-3.5 w-3.5 text-muted-foreground" />
-                  <span>{item}</span>
+                  <span>{item.title}</span>
                 </button>
               </li>
             ))}

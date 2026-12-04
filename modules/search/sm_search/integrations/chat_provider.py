@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI
@@ -36,6 +37,16 @@ _INSTRUCTIONS = (
 )
 
 
+@dataclass(frozen=True, slots=True)
+class _ChatPrincipal:
+    """Lightweight principal built from ``AiRequestContext`` for SQL visibility filters."""
+
+    id: str
+    user_id: str
+    roles: frozenset[str]
+    permissions: frozenset[str]
+
+
 def _require_session(ctx: RunContext[ChatContext]) -> AsyncSession:
     session = ctx.deps.ai_context.session
     if session is None:
@@ -65,7 +76,12 @@ def build_chat_provider(app: FastAPI) -> ChatProvider:
         ai_ctx = ctx.deps.ai_context
         source_ids = [source.strip()] if source and source.strip() else None
         clean_locale = locale.strip() if locale and locale.strip() else None
-        principal = getattr(ai_ctx, "user", None)
+        principal = _ChatPrincipal(
+            id=ai_ctx.user_id,
+            user_id=ai_ctx.user_id,
+            roles=frozenset(ai_ctx.roles),
+            permissions=frozenset(ai_ctx.permissions),
+        )
         result = await search_admin(
             db,
             ai_ctx.tenant_id,

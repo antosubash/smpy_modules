@@ -46,9 +46,17 @@ export interface SearchResponse {
   facets: SourceFacet[];
 }
 
+export interface SearchSuggestion {
+  source_id: string;
+  doc_id: string;
+  title: string;
+  url: string;
+  locale: string;
+}
+
 export interface SearchSuggestResponse {
   query: string;
-  suggestions: string[];
+  suggestions: SearchSuggestion[];
 }
 
 export interface IndexStatus {

@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable, Sequence
 from typing import Any
 
 from simple_module_core.access.permissions import grants
 from simple_module_db.queries.search import LIKE_ESCAPE_CHAR, like_contains_pattern
-from sqlalchemy import and_, bindparam, case, false, func, or_, select
+from sqlalchemy import Text, and_, bindparam, case, cast, false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
@@ -132,6 +133,79 @@ def public_predicates(
     return and_(*clauses), facet_predicate
 
 
+def _principal_user_id(principal: Any) -> str | None:
+    if principal is None:
+        return None
+    for attr in ("user_id", "id"):
+        val = getattr(principal, attr, None)
+        if val is not None:
+            text = str(val).strip()
+            if text:
+                return text
+    return None
+
+
+def _principal_roles(principal: Any) -> set[str]:
+    if principal is None:
+        return set()
+    roles: set[str] = set()
+    raw_roles = getattr(principal, "roles", None)
+    if raw_roles is not None and not isinstance(raw_roles, (str, bytes)):
+        for item in raw_roles:
+            name = getattr(item, "name", item)
+            if isinstance(name, str) and name.strip():
+                roles.add(name.strip())
+    single_role = getattr(principal, "role", None)
+    if isinstance(single_role, str) and single_role.strip():
+        roles.add(single_role.strip())
+    return roles
+
+
+def _required_permission_clause(held: set[str]) -> Any | None:
+    """Enforce document-level ``required_permission`` in SQL (fail-closed)."""
+    if "*" in held:
+        return None
+    clauses: list[Any] = [
+        col(SearchDocumentRow.required_permission).is_(None),
+        col(SearchDocumentRow.required_permission) == "",
+    ]
+    exact = sorted(p for p in held if "*" not in p)
+    if exact:
+        clauses.append(col(SearchDocumentRow.required_permission).in_(exact))
+    for perm in sorted(held):
+        if perm.endswith(".*"):
+            prefix = perm[:-1]
+            clauses.append(
+                col(SearchDocumentRow.required_permission).startswith(prefix, autoescape=True)
+            )
+    return or_(*clauses)
+
+
+def _default_document_acl_clauses(principal: Any) -> list[Any]:
+    """Fail-closed document-level ``visibility`` and ``allowed_roles`` SQL filters."""
+    clauses: list[Any] = []
+    uid = _principal_user_id(principal)
+    if uid is not None:
+        clauses.append(
+            or_(
+                col(SearchDocumentRow.visibility) != constants.VISIBILITY_PRIVATE,
+                col(SearchDocumentRow.owner_id) == uid,
+            )
+        )
+    else:
+        clauses.append(col(SearchDocumentRow.visibility) != constants.VISIBILITY_PRIVATE)
+
+    roles_text = cast(col(SearchDocumentRow.allowed_roles), Text)
+    role_clauses: list[Any] = [
+        col(SearchDocumentRow.allowed_roles).is_(None),
+        func.replace(roles_text, " ", "") == "[]",
+    ]
+    for role in sorted(_principal_roles(principal)):
+        role_clauses.append(roles_text.contains(json.dumps(role)))
+    clauses.append(or_(*role_clauses))
+    return clauses
+
+
 def admin_predicates(
     tenant_id: str,
     sources: Sequence[SearchSource],
@@ -144,6 +218,8 @@ def admin_predicates(
 ) -> tuple[Any, Any] | None:
     """Return ``(authorized_predicate, facet_predicate)`` or ``None`` if no source is permitted."""
     held = set(permissions)
+    req_perm_clause = _required_permission_clause(held)
+    default_acl_clauses = _default_document_acl_clauses(principal)
     source_clauses: list[Any] = []
     permitted_ids: set[str] = set()
 
@@ -160,10 +236,14 @@ def admin_predicates(
         )
         if not can_see_drafts:
             per_source.append(col(SearchDocumentRow.is_published).is_(True))
+        if req_perm_clause is not None:
+            per_source.append(req_perm_clause)
         if source.sql_visibility_filter is not None:
             vis_clause = source.sql_visibility_filter(principal, SearchDocumentRow)
             if vis_clause is not None:
                 per_source.append(vis_clause)
+        else:
+            per_source.extend(default_acl_clauses)
         source_clauses.append(and_(*per_source))
 
     if not source_clauses:

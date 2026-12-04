@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
@@ -42,11 +42,21 @@ async def _mark_failed(
     exc: Exception,
 ) -> None:
     msg = f"{type(exc).__name__}: {exc}"[:500]
+    ids = [r.id for r in items if r.id is not None]
+    if not ids:
+        return
     with tenant_scope(tid):
-        for item in items:
-            item.attempts += 1
-            item.last_error = msg
-            db.add(item)
+        await db.execute(
+            update(SearchOutboxRow)
+            .where(
+                col(SearchOutboxRow.tenant_id) == tid,
+                col(SearchOutboxRow.id).in_(ids),
+            )
+            .values(
+                attempts=col(SearchOutboxRow.attempts) + 1,
+                last_error=msg,
+            )
+        )
         await db.flush()
 
 
@@ -62,10 +72,15 @@ async def drain_outbox(
     cfg = settings or current_settings()
     if cfg.indexing_paused:
         return {"paused": 1, "processed": 0, "failed": 0, "coalesced": 0}
+    if not sources:
+        return {"paused": 0, "processed": 0, "failed": 0, "coalesced": 0}
 
     stmt = (
         select(SearchOutboxRow)
-        .where(col(SearchOutboxRow.attempts) < constants.OUTBOX_MAX_ATTEMPTS)
+        .where(
+            col(SearchOutboxRow.attempts) < constants.OUTBOX_MAX_ATTEMPTS,
+            col(SearchOutboxRow.source_id).in_(list(sources)),
+        )
         .order_by(col(SearchOutboxRow.id).asc())
         .limit(batch_size)
     )
@@ -74,7 +89,8 @@ async def drain_outbox(
         with tenant_scope(tenant_id):
             rows = list((await db.execute(stmt)).scalars())
     else:
-        rows = list((await db.execute(all_tenants(stmt))).scalars())
+        cross_stmt = all_tenants(stmt).execution_options(all_tenants=True)
+        rows = list((await db.execute(cross_stmt)).scalars())
 
     if not rows:
         return {"paused": 0, "processed": 0, "failed": 0, "coalesced": 0}
@@ -98,11 +114,11 @@ async def drain_outbox(
     for (tid, sid), items in reindex_groups.items():
         source = sources.get(sid)
         if source is None:
-            await _delete_outbox_rows(db, tid, items)
             continue
         try:
-            await reindex_source(db, tid, source, with_embeddings=cfg.semantic_enabled)
-            await _delete_outbox_rows(db, tid, items)
+            async with db.begin_nested():
+                await reindex_source(db, tid, source, with_embeddings=cfg.semantic_enabled)
+                await _delete_outbox_rows(db, tid, items)
             processed += 1
         except Exception as exc:
             logger.warning("search: outbox reindex failed for %s/%s: %s", tid, sid, exc)
@@ -112,15 +128,20 @@ async def drain_outbox(
     for (tid, sid, did), items in doc_groups.items():
         latest = items[-1]
         source = sources.get(sid)
+        if source is None:
+            continue
         try:
-            if latest.action == constants.OUTBOX_ACTION_DELETE or source is None:
-                await delete_document(db, tid, sid, did)
-            else:
-                docs = await source.get_document(db, tid, did)
-                await delete_document(db, tid, sid, did)
-                if docs:
-                    await upsert_documents(db, tid, docs, with_embeddings=cfg.semantic_enabled)
-            await _delete_outbox_rows(db, tid, items)
+            async with db.begin_nested():
+                if latest.action == constants.OUTBOX_ACTION_DELETE:
+                    await delete_document(db, tid, sid, did)
+                else:
+                    docs = await source.get_document(db, tid, did)
+                    await delete_document(db, tid, sid, did)
+                    if docs:
+                        await upsert_documents(
+                            db, tid, docs, with_embeddings=cfg.semantic_enabled
+                        )
+                await _delete_outbox_rows(db, tid, items)
             processed += 1
         except Exception as exc:
             logger.warning("search: outbox op failed for %s/%s/%s: %s", tid, sid, did, exc)

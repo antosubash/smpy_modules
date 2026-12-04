@@ -30,7 +30,20 @@ describe('PublicIndex', () => {
       const url = new URL(String(input), 'http://localhost');
       const q = url.searchParams.get('q') ?? '';
       if (url.pathname === '/api/search/public/suggest') {
-        return Promise.resolve(jsonResponse({ query: q, suggestions: ['Climate Policy'] }));
+        return Promise.resolve(
+          jsonResponse({
+            query: q,
+            suggestions: [
+              {
+                source_id: 'news',
+                doc_id: 'n1',
+                title: 'Climate Policy',
+                url: '/news/climate-policy',
+                locale: 'en',
+              },
+            ],
+          }),
+        );
       }
       if (q === 'nonexistent') {
         return Promise.resolve(
@@ -115,5 +128,30 @@ describe('PublicIndex', () => {
     const empty = host?.querySelector('[data-testid="public-search-no-results"]');
     expect(empty).not.toBeNull();
     expect(empty?.textContent).toContain('nonexistent');
+  });
+
+  it('renders and selects object autocomplete suggestions without crashing', async () => {
+    vi.useFakeTimers();
+    try {
+      await mount('clim');
+      const input = host?.querySelector<HTMLInputElement>('[data-testid="public-search-input"]');
+      expect(input).not.toBeNull();
+      await act(async () => {
+        input?.focus();
+        await vi.advanceTimersByTimeAsync(250);
+      });
+      const list = host?.querySelector('[data-testid="public-search-suggestions"]');
+      expect(list).not.toBeNull();
+      expect(list?.textContent).toContain('Climate Policy');
+      const button = list?.querySelector('button');
+      expect(button).not.toBeNull();
+      await act(async () => {
+        button?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+        await Promise.resolve();
+      });
+      expect(input?.value).toBe('Climate Policy');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 import pytest
 from simple_module_db import init_db
 from simple_module_db.models.listeners import attach_session_listeners
+from simple_module_db.queries.stored_settings import Base as SettingsBase
 from sm_search.contracts.types import SearchDocument, SearchSource, Visibility
 from sm_search.core import settings as search_settings
 from sm_search.core.tenancy import install_guard
@@ -25,6 +26,7 @@ async def db_session(tmp_path) -> AsyncIterator[AsyncSession]:
     install_guard(state.sync_session_class)
     async with state.engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(SettingsBase.metadata.create_all)
     try:
         async with state.session_factory() as session:
             yield session
@@ -48,6 +50,8 @@ def make_doc(
     is_published: bool = True,
     index_in_search: bool = True,
     owner_id: str | None = None,
+    required_permission: str | None = None,
+    allowed_roles: tuple[str, ...] = (),
     embeddable: bool = True,
     sort_date: datetime | None = None,
 ) -> SearchDocument:
@@ -65,6 +69,8 @@ def make_doc(
         is_published=is_published,
         index_in_search=index_in_search,
         owner_id=owner_id,
+        required_permission=required_permission,
+        allowed_roles=allowed_roles,
         embeddable=embeddable,
         sort_date=sort_date or datetime(2026, 1, 15, tzinfo=UTC),
     )

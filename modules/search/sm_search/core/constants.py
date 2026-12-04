@@ -10,6 +10,8 @@ from typing import Final
 
 DISTRIBUTION: Final = "simple_module_search"
 PACKAGE: Final = "sm_search"
+AI_PACKAGE: Final = "sm_ai"
+SETTING_INDEXING_PAUSED: Final = f"{PACKAGE}.indexing_paused"
 MODULE_NAME: Final = "Search"
 BASE_NAME: Final = "search"
 LOCALE_NAMESPACE: Final = "search"

@@ -80,12 +80,13 @@ async def public_search_view(
     return await _render_public_search(request, inertia, q, locale)
 
 
-def build_locale_public_router() -> APIRouter:
-    """Router for ``/{locale}/search``."""
+def build_locale_public_router(prefix: str = constants.PUBLIC_VIEW_PREFIX) -> APIRouter:
+    """Router for ``/{locale}<prefix>`` (default ``/{locale}/search``)."""
+    clean_prefix = "/" + prefix.strip("/")
     loc_router = APIRouter()
 
-    @loc_router.get("/{locale}/search", response_model=None)
-    @loc_router.get("/{locale}/search/", response_model=None)
+    @loc_router.get(f"/{{locale}}{clean_prefix}", response_model=None)
+    @loc_router.get(f"/{{locale}}{clean_prefix}/", response_model=None)
     async def public_search_locale_view(
         request: Request,
         locale: str,

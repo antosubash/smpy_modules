@@ -15,7 +15,7 @@ from sm_search.contracts.outbox import enqueue_reindex_source
 from sm_search.contracts.registry import get_search_source, list_search_sources
 from sm_search.contracts.types import IndexStatus, SearchResponse
 from sm_search.core import constants
-from sm_search.core.settings import current_settings, get_app_services
+from sm_search.core.settings import current_settings, get_app_services, persist_indexing_paused
 from sm_search.core.tenancy import bind_admin, bind_public
 from sm_search.indexing.service import drain_outbox, get_index_status, reindex_source
 from sm_search.query.engine import search_admin, search_public, suggest_public
@@ -257,8 +257,11 @@ async def api_search_pause(
     request: Request,
     payload: PausePayload,
     _tenant_id: str = Depends(bind_admin),
+    db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
-    """Pause or resume background outbox draining."""
+    """Pause or resume background outbox draining (persisted for Celery workers)."""
     services = get_app_services(request.app)
     services.settings.indexing_paused = payload.paused
+    await persist_indexing_paused(db, payload.paused)
+    await db.commit()
     return {"indexing_paused": services.settings.indexing_paused}

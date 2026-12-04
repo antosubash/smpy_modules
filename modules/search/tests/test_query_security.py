@@ -196,3 +196,81 @@ async def test_query_sanitization_and_like_wildcard_escaping(db_session) -> None
     src = make_memory_source("articles", {})
     resp = await search_public(db_session, "default", "100%", [src])
     assert [h.doc_id for h in resp.hits] == ["1"]
+
+
+async def test_admin_search_enforces_default_document_acls_and_facets(db_session) -> None:
+    """Finding 1: private owner_id, required_permission, and allowed_roles enforced in SQL."""
+    await upsert_documents(
+        db_session,
+        "default",
+        [
+            make_doc(
+                source_id="articles",
+                doc_id="bob-priv",
+                title="Confidential Roadmap",
+                visibility="private",
+                owner_id="bob",
+            ),
+            make_doc(
+                source_id="articles",
+                doc_id="alice-priv",
+                title="Confidential Notes",
+                visibility="private",
+                owner_id="alice",
+            ),
+            make_doc(
+                source_id="articles",
+                doc_id="perm-gated",
+                title="Confidential Finance",
+                visibility="internal",
+                required_permission="secret.read",
+            ),
+            make_doc(
+                source_id="articles",
+                doc_id="role-gated",
+                title="Confidential Audit",
+                visibility="internal",
+                allowed_roles=("auditor",),
+            ),
+            make_doc(
+                source_id="vault",
+                doc_id="vault-only-bob",
+                title="Confidential Vault",
+                visibility="private",
+                owner_id="bob",
+            ),
+        ],
+    )
+
+    articles_src = make_memory_source("articles", {}, read_permissions=("articles.view",))
+    vault_src = make_memory_source("vault", {}, read_permissions=("articles.view",))
+
+    class _Principal:
+        def __init__(self, uid: str, roles: tuple[str, ...] = ()) -> None:
+            self.id = uid
+            self.roles = roles
+
+    # Alice without secret.read or auditor role sees ONLY her own private doc; vault facet is 0.
+    resp_alice = await search_admin(
+        db_session,
+        "default",
+        "Confidential",
+        [articles_src, vault_src],
+        {"articles.view"},
+        _Principal("alice"),
+    )
+    assert resp_alice.total == 1
+    assert [h.doc_id for h in resp_alice.hits] == ["alice-priv"]
+    assert {f.source_id: f.count for f in resp_alice.facets} == {"articles": 1}
+
+    # Wildcard permission + auditor role unlocks perm-gated and role-gated, never Bob's private doc.
+    resp_auditor = await search_admin(
+        db_session,
+        "default",
+        "Confidential",
+        [articles_src, vault_src],
+        {"articles.view", "secret.*"},
+        _Principal("alice", roles=("auditor",)),
+    )
+    assert {h.doc_id for h in resp_auditor.hits} == {"alice-priv", "perm-gated", "role-gated"}
+    assert resp_auditor.total == 3

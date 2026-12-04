@@ -126,25 +126,50 @@ async def try_hybrid_page(
     sem_ids = await semantic_rank_authorized(
         db, tenant_id, query, auth_ids, limit=HYBRID_CANDIDATE_K
     )
-    if sem_ids is None:
+    if not sem_ids:
         return None
     fused = reciprocal_rank_fusion([int(i) for i in kw_top if i is not None], sem_ids)
     if not fused:
         return None
+
     page_slice = fused[clamped_offset : clamped_offset + clamped_limit]
     page_ids = [doc_id for doc_id, _ in page_slice]
     score_map = dict(page_slice)
-    rows_by_id = {
-        row.id: row
-        for row in (
+
+    if len(page_ids) < clamped_limit and total_kw > len(fused):
+        fused_ids = {doc_id for doc_id, _ in fused}
+        tail_offset = max(0, clamped_offset - len(fused))
+        tail_limit = clamped_limit - len(page_ids)
+        tail_rows = (
             await db.execute(
-                select(SearchDocumentRow).where(
-                    col(SearchDocumentRow.tenant_id) == tenant_id,
-                    col(SearchDocumentRow.id).in_(page_ids),
-                )
+                select(col(SearchDocumentRow.id), score_expr.label("_score"))
+                .where(full_predicate, col(SearchDocumentRow.id).notin_(fused_ids))
+                .order_by(score_expr.desc(), col(SearchDocumentRow.id).desc())
+                .offset(tail_offset)
+                .limit(tail_limit)
             )
-        ).scalars()
-    }
+        ).all()
+        for doc_id, raw_score in tail_rows:
+            if doc_id is not None:
+                int_id = int(doc_id)
+                page_ids.append(int_id)
+                score_map[int_id] = float(raw_score or 0.0)
+
+    if not page_ids:
+        rows_by_id: dict[int | None, SearchDocumentRow] = {}
+    else:
+        rows_by_id = {
+            row.id: row
+            for row in (
+                await db.execute(
+                    select(SearchDocumentRow).where(
+                        authorized_predicate,
+                        col(SearchDocumentRow.tenant_id) == tenant_id,
+                        col(SearchDocumentRow.id).in_(page_ids),
+                    )
+                )
+            ).scalars()
+        }
     hits = tuple(
         row_to_hit(rows_by_id[doc_id], query, score_map[doc_id])
         for doc_id in page_ids
