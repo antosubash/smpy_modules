@@ -102,5 +102,9 @@ class AnalyticsModule(ModuleBase):
         if state.settings.scheduler_enabled:
             state.task = asyncio.create_task(state.run(app.state.sm.db.session_factory))
 
+        from sm_analytics.core.chat_provider import register_chat_provider_if_installed
+
+        register_chat_provider_if_installed(app)
+
     async def on_shutdown(self, app: FastAPI) -> None:
         await app.state.sm_analytics.stop()

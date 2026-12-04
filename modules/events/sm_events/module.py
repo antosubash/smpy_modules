@@ -98,6 +98,10 @@ class EventsModule(ModuleBase):
         boot.wire_public(app)
         load_extensions()  # the registry: built-ins, then every plugin's, then frozen
 
+        from sm_events.core.chat_provider import register_chat_provider_if_installed
+
+        register_chat_provider_if_installed(app)
+
     def register_routes(self, api_router: APIRouter, view_router: APIRouter) -> None:
         from simple_module_hosting.auth.csrf import RequiresCsrf
 

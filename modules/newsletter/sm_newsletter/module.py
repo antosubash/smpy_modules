@@ -184,6 +184,10 @@ class NewsletterModule(ModuleBase):
         if (session_class := getattr(db, "sync_session_class", None)) is not None:
             tenancy.install_guard(session_class)
 
+        from sm_newsletter.content.chat_provider import register_chat_provider_if_installed
+
+        register_chat_provider_if_installed(app)
+
     def register_permissions(self, registry: PermissionRegistry) -> None:
         registry.add_group(
             constants.PERM_GROUP, list(constants.PERMISSIONS), label_key=constants.PERM_GROUP_KEY
