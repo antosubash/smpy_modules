@@ -192,6 +192,7 @@ export class RealtimeManager {
       this.currentStreamId = null;
       if (source.readyState === Source.CLOSED) this.scheduleRetry();
       else {
+        this.resetBackoffIfStable();
         this.openedAt = undefined;
         this.setStatus('connecting');
       }
@@ -225,10 +226,14 @@ export class RealtimeManager {
     this.throttle?.queue(ids);
   }
 
-  private scheduleRetry() {
+  private resetBackoffIfStable() {
     if (this.openedAt !== undefined && performance.now() - this.openedAt >= MAX_RETRY_MS) {
       this.attempt = 0;
     }
+  }
+
+  private scheduleRetry() {
+    this.resetBackoffIfStable();
     this.closeSource();
     this.cancelDebounce();
     const base = Math.min(MAX_RETRY_MS, 1000 * 2 ** this.attempt);

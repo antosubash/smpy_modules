@@ -29,6 +29,13 @@ def test_parse_topics_rejects_bad_and_caps_32():
     ]
 
 
+def test_parse_topics_accepts_maximum_channel_and_key_lengths():
+    channel = "r" * 64
+    key = "x" * 128
+
+    assert parse_topics([f"{channel}:{key}"]) == [(channel, key)]
+
+
 def _request(*permissions: str) -> Request:
     return Request(
         {

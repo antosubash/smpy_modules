@@ -4,7 +4,9 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
+import pytest
 from fastapi import FastAPI
+from pydantic import ValidationError
 from simple_module_core.access.tenancy import TenancyMode
 from simple_module_core.web.health import HealthRegistry, HealthStatus
 from sm_realtime import module as realtime_module
@@ -13,7 +15,6 @@ from sm_realtime.core.settings import RealtimeSettings, get_app_services
 from sm_realtime.hub import redis_transport
 from sm_realtime.hub.hub import topic
 from sm_realtime.module import RealtimeModule
-
 from tests.support.fake_redis import FakeBroker
 
 
@@ -42,6 +43,27 @@ def test_permissions_registered() -> None:
         "realtime", ["realtime.view_diagnostics"], label_key="realtime.permission_group"
     )
     registry.map_role.assert_called_once_with("admin", ["realtime.view_diagnostics"])
+
+
+@pytest.mark.parametrize(
+    ("field", "minimum", "maximum"),
+    [
+        ("heartbeat_seconds", 5, 60),
+        ("max_stream_seconds", 60, 3600),
+        ("client_throttle_ms", 100, 10000),
+        ("max_streams_per_user", 1, None),
+        ("max_streams_per_tenant", 1, None),
+        ("max_streams_per_ip", 1, None),
+    ],
+)
+def test_settings_bounds(field, minimum, maximum):
+    assert getattr(RealtimeSettings(**{field: minimum}), field) == minimum
+    with pytest.raises(ValidationError):
+        RealtimeSettings(**{field: minimum - 1})
+    if maximum is not None:
+        assert getattr(RealtimeSettings(**{field: maximum}), field) == maximum
+        with pytest.raises(ValidationError):
+            RealtimeSettings(**{field: maximum + 1})
 
 
 def test_fresh_app_uses_its_own_settings() -> None:

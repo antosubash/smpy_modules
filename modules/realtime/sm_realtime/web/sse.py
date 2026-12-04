@@ -63,6 +63,10 @@ async def stream_events(
 ) -> AsyncGenerator[str, None]:
     closing = asyncio.create_task(hub.closing.wait())
     try:
+        # Sending response headers can suspend after the stream has been registered.
+        if stream.closed_reason is not None:
+            yield _frame("bye", {"reason": stream.closed_reason})
+            return
         start = clock()
         expires = start + max_age
         next_ping = start + heartbeat
