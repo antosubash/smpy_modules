@@ -29,6 +29,7 @@ dependencies = [
     "simple_module_analytics[geoip]",
     "simple_module_newsletter",
     "simple_module_events",
+    "simple_module_search",
 ]
 
 # Host is an application, not a distributable package.
@@ -76,4 +77,7 @@ dev = [
 ]
 
 [tool.uv.sources.simple_module_analytics]
+workspace = true
+
+[tool.uv.sources.simple_module_search]
 workspace = true
