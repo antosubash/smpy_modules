@@ -15,6 +15,7 @@ TS = re.compile(
 ALLOWED = {
     "integrations/pagebuilder.py",  # PR 4's guarded optional integration
     "core/chat_provider.py",  # guarded optional simple_module_chat / sm_ai provider
+    "core/_chat_helpers.py",  # helper for guarded optional simple_module_chat / sm_ai provider
 }
 # PR 7: the blocks. These (and only these) may import pagebuilder's package entry, and nothing
 # else of a sibling's; ``ui/blocks/boundary.test.ts`` pins the same rule from the TS side.
