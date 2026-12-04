@@ -14,7 +14,7 @@ const copy = keys.workflows.waits;
 
 function outcomeNotice({ result }: { result: ResumeOutcome }): Notice {
   if (result === 'not_found') {
-    return { tone: 'error', text: translate(keys.workflows.actions.not_found) };
+    return { tone: 'error', text: translate(keys.workflows.actions.wait_closed) };
   }
   return { tone: 'info', text: translate(result === 'delivered' ? copy.delivered : copy.pending) };
 }

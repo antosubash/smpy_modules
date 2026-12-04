@@ -8,7 +8,6 @@ from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
 
-import pytest
 from fastapi import FastAPI
 from simple_module_core.runtime.schedule import ScheduleRegistry
 from simple_module_test import run_schedule
@@ -72,16 +71,22 @@ def test_advance_task_runs_on_the_worker_session_factory(monkeypatch):
     assert discovered == [True]
 
 
-async def test_advance_task_runs_inline_from_a_running_loop(monkeypatch):
-    """Eager mode: the after-commit publish runs the task inside a request's loop."""
+async def test_advance_task_runs_in_the_background_from_a_running_loop(monkeypatch):
+    """Eager mode: the after-commit publish runs the task inside a request's loop.
+
+    The task runs on its own thread and the loop is not blocked meanwhile.
+    """
+    import asyncio
     import threading
 
     from simple_module_core.runtime.correlation import correlation_id
 
     factory = object()
     seen: list[tuple[Any, str, int, str]] = []
+    release = threading.Event()
 
     async def fake_advance(session_factory: Any, run_id: str) -> Any:
+        release.wait(5)
         seen.append((session_factory, run_id, threading.get_ident(), correlation_id.get()))
         return SimpleNamespace(value="completed")
 
@@ -89,22 +94,28 @@ async def test_advance_task_runs_inline_from_a_running_loop(monkeypatch):
     monkeypatch.setattr("sm_workflows.engine.advance_run", fake_advance)
     token = correlation_id.set("req-42")
     try:
-        assert tasks.advance_task.run("run-1") == "completed"
+        assert tasks.advance_task.run("run-1") is None
     finally:
         correlation_id.reset(token)
+    await asyncio.sleep(0)  # the loop is free while the task waits
+    assert seen == []
+    release.set()
+    worker.join_eager_tasks(5)
     ((used, run_id, thread, corr),) = seen
     assert (used, run_id, corr) == (factory, "run-1", "req-42")
     assert thread != threading.get_ident()
 
 
-async def test_inline_task_errors_propagate_from_a_running_loop(monkeypatch):
+async def test_background_task_errors_are_logged(monkeypatch, caplog):
     async def boom(session_factory: Any, run_id: str) -> Any:
         raise LookupError("nope")
 
     monkeypatch.setattr(worker, "worker_session_factory", lambda: object())
     monkeypatch.setattr("sm_workflows.engine.advance_run", boom)
-    with pytest.raises(LookupError):
-        tasks.advance_task.run("run-1")
+    with caplog.at_level("ERROR", logger="sm_workflows.core.worker"):
+        assert tasks.advance_task.run("run-1") is None
+        worker.join_eager_tasks(5)
+    assert "eager task failed" in caplog.text
 
 
 def test_sweep_task_runs_on_the_worker_session_factory(monkeypatch):

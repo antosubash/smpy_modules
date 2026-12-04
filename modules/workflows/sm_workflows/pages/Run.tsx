@@ -92,7 +92,7 @@ function Run({ run, steps, waits, can }: RunProps) {
           <StepTimeline
             runId={run.id}
             steps={steps}
-            canReplay={can.manage && run.status !== 'running'}
+            canReplay={can.manage && run.status !== 'running' && run.status !== 'cancelled'}
             action={action}
           />
           <WaitsPanel runId={run.id} waits={waits} resume={can.resume} action={action} />

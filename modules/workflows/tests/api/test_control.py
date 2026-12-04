@@ -126,3 +126,24 @@ async def test_replay_from_keeps_a_no_deadline_wait_open(sf, clock):
     assert await resume_by_name(
         sf, run_id, "ok", {"approved": False}, principal=ADMIN_PRINCIPAL
     ) == Delivered(run_id)
+
+
+async def test_replay_refuses_an_unrecorded_step_and_a_cancelled_run(sf, clock, dispatched):
+    clock.freeze()
+
+    async def flow(run: Run, data: Empty) -> None:
+        await run.wait_for("pay", model=Decision)
+
+    define("t.replay-guard", flow)
+    run_id = (await start(sf, "t.replay-guard")).run_id
+    assert await advance_run(sf, run_id) is AdvanceOutcome.SUSPENDED
+    dispatched.clear()
+
+    assert not await control(sf, api.replay_from, run_id, 1)  # only step 0 is recorded
+    assert (await load(sf, run_id)).status == RunStatus.WAITING
+    assert [s.name for s in await steps(sf, run_id)] == ["pay"]
+
+    assert await control(sf, api.cancel, run_id)
+    assert not await control(sf, api.replay_from, run_id, 0)
+    assert (await load(sf, run_id)).status == RunStatus.CANCELLED
+    dispatched.assert_enqueued(TASK_ADVANCE, count=0)

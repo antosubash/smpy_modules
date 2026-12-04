@@ -4,12 +4,20 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+import logging
 import os
 import threading
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-__all__ = ["reset_worker_runtime", "run_platform", "worker_session_factory"]
+__all__ = [
+    "join_eager_tasks",
+    "reset_worker_runtime",
+    "run_platform",
+    "worker_session_factory",
+]
+
+logger = logging.getLogger(__name__)
 
 _lock = threading.Lock()
 _engine: tuple[int, tuple[Any, ...], Any] | None = None
@@ -83,33 +91,47 @@ def _loop_running() -> bool:
     return True
 
 
-def _run_in_thread[T](main: Callable[[], Awaitable[T]]) -> T:
+_eager: set[threading.Thread] = set()
+
+
+def _run_in_thread(main: Callable[[], Awaitable[Any]]) -> None:
     """``asyncio.run`` on a thread of its own, in a copy of this context.
 
     An eager publish (``task_always_eager``, the no-worker dev host) runs the
     task inside the request's event loop, which cannot start a nested one.
-    The copied context keeps the correlation id and execution context.
+    The thread is not joined: blocking the loop while the task waits for a
+    database lock another request on that loop holds (SQLite's single
+    writer) would stall both until the lock times out. A failure is logged,
+    as a worker would; the sweep relaunches anything left undone. The copied
+    context keeps the correlation id and execution context.
     """
     context = contextvars.copy_context()
-    result: list[T] = []
-    error: list[BaseException] = []
 
     def target() -> None:
         try:
-            result.append(context.run(asyncio.run, main()))  # type: ignore[arg-type]
-        except BaseException as exc:  # re-raised on the caller's thread
-            error.append(exc)
+            context.run(asyncio.run, main())  # type: ignore[arg-type]
+        except Exception:
+            logger.exception("workflows: eager task failed")
+        finally:
+            _eager.discard(thread)
 
     thread = threading.Thread(target=target, name="workflows-eager-task")
+    _eager.add(thread)
     thread.start()
-    thread.join()
-    if error:
-        raise error[0]
-    return result[0]
 
 
-def run_platform[T](body: Callable[[Any], Awaitable[T]]) -> T:
-    """Run a platform body (enumerates tenants itself) with no tenant bound."""
+def join_eager_tasks(timeout: float | None = None) -> None:
+    """Wait for eager tasks started from a running loop (tests, shutdown)."""
+    for thread in list(_eager):
+        thread.join(timeout)
+
+
+def run_platform[T](body: Callable[[Any], Awaitable[T]]) -> T | None:
+    """Run a platform body (enumerates tenants itself) with no tenant bound.
+
+    From inside a running loop (eager mode) the body runs in the background
+    and this returns ``None`` at once.
+    """
     from simple_module_db import no_tenant
 
     factory = worker_session_factory()
@@ -119,5 +141,6 @@ def run_platform[T](body: Callable[[Any], Awaitable[T]]) -> T:
             return await body(factory)
 
     if _loop_running():
-        return _run_in_thread(main)
+        _run_in_thread(main)
+        return None
     return asyncio.run(main())

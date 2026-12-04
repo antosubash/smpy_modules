@@ -11,7 +11,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 from simple_module_db.engine.deps import get_db
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -37,7 +37,7 @@ class ReplayBody(BaseModel):
 
 
 class ResumeBody(BaseModel):
-    approved: bool
+    approved: StrictBool
     note: str = Field(default="", max_length=constants.MAX_NOTE_LEN)
 
 

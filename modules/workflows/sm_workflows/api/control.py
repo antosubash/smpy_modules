@@ -85,8 +85,10 @@ async def retry(db: AsyncSession, run_id: str) -> bool:
 
 
 async def replay_from(db: AsyncSession, run_id: str, seq: int) -> bool:
-    """Forget the steps from ``seq`` on and run the tail again (any run not
-    being advanced right now).
+    """Forget the steps from ``seq`` on and run the tail again.
+
+    Applies to a run that is neither being advanced right now nor cancelled
+    (a cancel is final), and only to a ``seq`` the run has recorded.
 
     A token recorded in the tail goes with it (replay mints a new one); a
     wait in the tail whose token was minted earlier gets that token back
@@ -94,8 +96,17 @@ async def replay_from(db: AsyncSession, run_id: str, seq: int) -> bool:
     with no timeout, which keeps never expiring (``tokens.NO_DEADLINE``).
     """
     tenant = bound_tenant()
+    recorded = (
+        select(col(WorkflowStep.id))
+        .where(col(WorkflowStep.run_id) == run_id, col(WorkflowStep.seq) == seq)
+        .exists()
+    )
     if seq < 0 or not await _update_run(
-        db, run_id, col(WorkflowRun.status) != RunStatus.RUNNING.value, **_RESET
+        db,
+        run_id,
+        col(WorkflowRun.status).not_in((RunStatus.RUNNING.value, RunStatus.CANCELLED.value)),
+        recorded,
+        **_RESET,
     ):
         return False
     tail = (

@@ -4,7 +4,7 @@ import { Head, router } from '@inertiajs/react';
 import { PageShell } from '@simple-module-py/ui/components/PageShell';
 import { Button } from '@simple-module-py/ui/components/ui/button';
 import { AuthenticatedLayout } from '@simple-module-py/ui/layouts/AuthenticatedLayout';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { RunsFilterBar } from '../ui/components/RunsFilterBar';
 import { RunsTable } from '../ui/components/RunsTable';
@@ -22,11 +22,15 @@ function Runs({ runs, counts, filters, definitions, page, pages, total, can }: R
   const copy = keys.workflows.runs;
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false); // a second click before the re-render disables the button
 
   async function onStartDemo() {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setStarting(true);
     setError(null);
     const result = await startDemo();
+    inFlight.current = false;
     setStarting(false);
     if (result.ok) router.visit(runUrl(result.data.run_id));
     else setError(t(copy.start_demo_failed));

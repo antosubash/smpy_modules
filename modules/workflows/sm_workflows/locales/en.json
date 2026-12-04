@@ -61,7 +61,7 @@
   "run": {
     "back": "All runs",
     "version": "Version {version}",
-    "attempts": "Attempts",
+    "attempts": "Recovery attempts",
     "started": "Started",
     "updated": "Updated",
     "finished": "Finished",
@@ -86,6 +86,7 @@
     "dismiss": "Keep as is",
     "conflict": "The run is no longer in a state this action applies to. The page has been refreshed.",
     "not_found": "This run or wait no longer exists.",
+    "wait_closed": "This wait is no longer open: it was answered, it expired, or the run ended.",
     "failed": "The action failed. Try again."
   },
   "steps": {

@@ -21,6 +21,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "host"))
 
 import demo_workflows  # noqa: E402
+from sm_workflows.contracts import get_definition  # noqa: E402
 from sm_workflows.core import constants  # noqa: E402
 from sm_workflows.core.status import RunStatus  # noqa: E402
 
@@ -35,6 +36,10 @@ def host(migrated_db, monkeypatch):
     monkeypatch.setenv("SM_USERS_BOOTSTRAP_PASSWORD", ADMIN[1])
     monkeypatch.setenv("SM_RATE_LIMIT_PUBLIC", "100000/minute")
     monkeypatch.delenv(demo_workflows.SLEEP_ENV, raising=False)
+    if get_definition(constants.DEMO_WORKFLOW) is None:
+        # Another suite's tests reset the registry; the import-time
+        # registration has to run again.
+        importlib.reload(demo_workflows)
     sys.modules.pop("main", None)
     try:
         yield importlib.import_module("main").app

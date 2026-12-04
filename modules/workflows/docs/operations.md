@@ -48,7 +48,7 @@ page) and shows one run with its steps, error and waits (token metadata only). T
 | --- | --- | --- |
 | Cancel | `workflows.manage` | An active run becomes `cancelled`, its unconsumed tokens are closed. An advance in flight gives up at its next write |
 | Retry | `workflows.manage` | A `failed` run goes back to `pending`; completed steps replay, the failed one runs again |
-| Replay from step | `workflows.manage` | Forget the steps from `seq` on and run the tail again (any run not being advanced) |
+| Replay from step | `workflows.manage` | Forget the steps from a recorded `seq` on and run the tail again (any run not being advanced and not cancelled: a cancel is final) |
 | Resume a wait | `workflows.resume` | Deliver an approve / reject payload `{approved, note}` to a waiting step, honouring its actor binding |
 | Start demo run | `workflows.manage` | Only offered when the host registers `demo.approval` |
 

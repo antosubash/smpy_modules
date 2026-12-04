@@ -61,7 +61,7 @@
   "run": {
     "back": "Alle Läufe",
     "version": "Version {version}",
-    "attempts": "Versuche",
+    "attempts": "Wiederherstellungsversuche",
     "started": "Gestartet",
     "updated": "Aktualisiert",
     "finished": "Beendet",
@@ -86,6 +86,7 @@
     "dismiss": "Nicht ändern",
     "conflict": "Der Lauf ist nicht mehr in einem Zustand, für den diese Aktion gilt. Die Seite wurde aktualisiert.",
     "not_found": "Dieser Lauf oder Wartepunkt existiert nicht mehr.",
+    "wait_closed": "Dieser Wartepunkt ist nicht mehr offen: Er wurde beantwortet, ist abgelaufen oder der Lauf ist beendet.",
     "failed": "Die Aktion ist fehlgeschlagen. Bitte erneut versuchen."
   },
   "steps": {

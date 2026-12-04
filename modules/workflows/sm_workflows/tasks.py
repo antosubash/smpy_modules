@@ -16,8 +16,9 @@ from sm_workflows.core.constants import TASK_ADVANCE, TASK_SWEEP
 
 
 @shared_task(name=TASK_ADVANCE)
-def advance_task(run_id: str) -> str:
-    """Advance one run (``sm_workflows.engine.advance_run``); returns the outcome."""
+def advance_task(run_id: str) -> str | None:
+    """Advance one run (``sm_workflows.engine.advance_run``); returns the outcome
+    (``None`` when eager mode runs it in the background)."""
     from sm_workflows.contracts.registry import discover_definitions
     from sm_workflows.core.worker import run_platform
     from sm_workflows.engine import advance_run
@@ -31,7 +32,7 @@ def advance_task(run_id: str) -> str:
 
 
 @shared_task(name=TASK_SWEEP)
-def sweep_task() -> dict[str, int]:
+def sweep_task() -> dict[str, int] | None:
     """Wake due runs, relaunch lost ones and fail stuck ones, tenant by tenant."""
     from dataclasses import asdict
 
