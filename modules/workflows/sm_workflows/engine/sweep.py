@@ -21,9 +21,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlmodel import col
 
 from sm_workflows.core import tenancy
-from sm_workflows.core.status import ACTIVE, ErrorCode, RunStatus
+from sm_workflows.core.constants import STUCK_AFTER_MINUTES
+from sm_workflows.core.status import ACTIVE, ErrorCode, RunStatus, StepKind, StepStatus
 from sm_workflows.engine.dispatch import schedule_advance
-from sm_workflows.models import WorkflowRun
+from sm_workflows.models import WorkflowRun, WorkflowStep, WorkflowToken
 
 __all__ = [
     "DEFAULT_LOST_AFTER",
@@ -35,7 +36,7 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_STUCK_AFTER: Final = timedelta(minutes=15)
+DEFAULT_STUCK_AFTER: Final = timedelta(minutes=STUCK_AFTER_MINUTES)
 DEFAULT_LOST_AFTER: Final = timedelta(seconds=60)
 DEFAULT_MAX_ATTEMPTS: Final = 5
 BATCH: Final = 500
@@ -47,7 +48,8 @@ class SweepSummary:
     woken: int = 0
     """Sleeping or waiting runs whose ``wake_at`` passed."""
     relaunched: int = 0
-    """Pending runs whose first advance was lost, and stalled running runs."""
+    """Pending runs whose first advance was lost, waiting runs whose delivery
+    advance was lost, and stalled running runs."""
     stuck_failed: int = 0
     """Stalled running runs out of re-advances, failed with ``stuck``."""
 
@@ -97,6 +99,8 @@ async def sweep(
 
     - ``sleeping``/``waiting`` with ``wake_at <= now``: woken;
     - ``pending`` not touched for ``lost_after``: its send was lost, relaunched;
+    - ``waiting`` with a delivered payload, not touched for ``lost_after``:
+      the advance ``resume`` sent was lost, relaunched;
     - ``running`` with no heartbeat for ``stuck_after``: relaunched, or failed
       with ``stuck`` once it has had ``max_attempts`` advances since it last
       suspended.
@@ -149,12 +153,22 @@ async def _sweep_tenant(
             status == RunStatus.PENDING.value,
             col(WorkflowRun.updated_at) <= limits.now - limits.lost_after,
         )
+        lost += await _ids(
+            db,
+            mine,
+            status == RunStatus.WAITING.value,
+            col(WorkflowRun.updated_at) <= limits.now - limits.lost_after,
+            _delivered(),
+        )
         relaunch, failed = await _stalled(db, mine, limits)
         if lost:
             # Restart the clock: a run is resent once per ``lost_after``, not every sweep.
             await db.execute(
                 update(WorkflowRun)
-                .where(col(WorkflowRun.id).in_(lost), status == RunStatus.PENDING.value)
+                .where(
+                    col(WorkflowRun.id).in_(lost),
+                    status.in_([RunStatus.PENDING.value, RunStatus.WAITING.value]),
+                )
                 .values(updated_at=limits.now)
                 .execution_options(synchronize_session=False)
             )
@@ -162,6 +176,24 @@ async def _sweep_tenant(
             schedule_advance(db, _Ref(run_id, tenant))
         await db.commit()
     return SweepSummary(len(due), len(lost) + len(relaunch), failed)
+
+
+def _delivered() -> Any:
+    """The run is parked on a wait whose token already carries a payload."""
+    parked = select(col(WorkflowStep.name)).where(
+        col(WorkflowStep.run_id) == col(WorkflowRun.id),
+        col(WorkflowStep.kind) == StepKind.WAIT.value,
+        col(WorkflowStep.status) == StepStatus.WAITING.value,
+    )
+    return (
+        select(col(WorkflowToken.id))
+        .where(
+            col(WorkflowToken.run_id) == col(WorkflowRun.id),
+            col(WorkflowToken.consumed_at).is_not(None),
+            col(WorkflowToken.name).in_(parked),
+        )
+        .exists()
+    )
 
 
 async def _stalled(db: AsyncSession, mine: Any, limits: _Limits) -> tuple[list[str], int]:

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
-from sm_workflows.contracts import Run
+from sm_workflows.contracts import Delivered, Run
 from sm_workflows.core.constants import QUEUE, TASK_ADVANCE
 from sm_workflows.core.status import ErrorCode, RunStatus
 from sm_workflows.core.tenancy import tenant_scope
@@ -13,7 +13,7 @@ from sm_workflows.engine import AdvanceOutcome, advance_run
 from sm_workflows.engine.sweep import SweepSummary, sweep
 from sm_workflows.models import WorkflowRun
 
-from tests.api.support import Decision
+from tests.api.support import ADMIN, Decision, resume_by_name
 from tests.engine.support import Empty, define, insert_run, load
 
 
@@ -160,3 +160,29 @@ async def test_sweep_ignores_terminal_and_future_runs(sf, clock, dispatched):
 
     assert await sweep(sf) == SweepSummary()
     dispatched.assert_not_enqueued(TASK_ADVANCE)
+
+
+async def test_sweep_relaunches_waiting_run_whose_delivery_advance_was_lost(sf, clock, dispatched):
+    clock.freeze()
+
+    async def waiter(run: Run, data: Empty) -> bool:
+        return (await run.wait_for("ok", model=Decision, timeout=timedelta(days=3))).approved
+
+    define("t.lost-delivery", waiter)
+    run_id = await insert_run(sf, "t.lost-delivery")
+    assert await advance_run(sf, run_id) is AdvanceOutcome.SUSPENDED
+    result = await resume_by_name(sf, run_id, "ok", {"approved": True}, principal=ADMIN)
+    assert result == Delivered(run_id)
+    dispatched.clear()  # the advance the resume sent never arrives
+
+    assert await sweep(sf) == SweepSummary()
+    clock.advance(seconds=61)
+    assert await sweep(sf) == SweepSummary(relaunched=1)
+    _sent(dispatched, run_id)
+
+    dispatched.clear()
+    clock.advance(seconds=30)
+    assert await sweep(sf) == SweepSummary()  # resent once per lost_after, not every sweep
+
+    assert await advance_run(sf, run_id) is AdvanceOutcome.COMPLETED
+    assert (await load(sf, run_id)).status == RunStatus.COMPLETED
