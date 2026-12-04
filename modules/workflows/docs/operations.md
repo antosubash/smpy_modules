@@ -85,6 +85,14 @@ volume (the module's tests run on both).
 - A claim pre-created at start takes the binding `run.token` later asks for
   when it is unbound and unanswered; a conflicting or already answered claim
   fails the run rather than accept an answer from the wrong actor.
+  It also takes `run.token`'s `ttl` when that expires sooner.
+- The implicit token of a `wait_for` with no `timeout` never expires: it has no
+  raw string (only `resume_by_name` reaches it), so the 30-day bearer cap does
+  not apply.
+- A payload the wait's model rejects is not fatal: the engine reopens the
+  token, keeps the wait `waiting`, records `rejected` (the validation errors,
+  at most 500 characters, never the payload) in the wait step's output, and
+  logs a warning with the run id and wait name. Resume again with a valid one.
 - Resume collapses every failure (unknown, expired, consumed, other tenant,
   wrong actor, finished run) into `NotFound`, so it is no oracle.
   `resume_by_name` has no raw token and therefore always needs a principal.

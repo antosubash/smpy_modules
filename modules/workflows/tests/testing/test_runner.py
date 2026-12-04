@@ -13,7 +13,7 @@ from sm_workflows.core.status import RunStatus, StepKind
 from sm_workflows.engine import dispatch
 from sm_workflows.testing import FakeWorkflows, RunNotIdle, WorkflowTestRunner
 
-from tests.api.support import ADMIN, Decision
+from tests.api.support import ADMIN_PRINCIPAL, Decision
 from tests.engine.support import Counter, Empty, define
 
 _raws: dict[str, str] = {}
@@ -59,9 +59,9 @@ async def test_three_day_sleep_and_wait_finish_without_real_sleeps(
         assert await runner.advance(days=1) is RunStatus.SLEEPING
         assert await runner.advance(days=2) is RunStatus.WAITING
 
-        assert await runner.resume(_raws["approve"], {"approved": True}, principal=ADMIN) == (
-            Delivered(run_id)
-        )
+        assert await runner.resume(
+            _raws["approve"], {"approved": True}, principal=ADMIN_PRINCIPAL
+        ) == (Delivered(run_id))
         assert await runner.run_until_idle() is RunStatus.COMPLETED
 
         assert (await runner.get()).output == {"order": "o-1", "approved": True}

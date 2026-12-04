@@ -8,12 +8,11 @@ from typing import Final
 
 from simple_module_core.runtime.schedule import ScheduleContext, ScheduledJob
 
-from sm_workflows.core.constants import TASK_SWEEP
+from sm_workflows.core.constants import SWEEP_EXPIRES_SECONDS, TASK_SWEEP
 from sm_workflows.task_config import SWEEP_INTERVAL_SECONDS
 
-__all__ = ["SWEEP_JOB_TIMEOUT", "SWEEP_JOB_TTL", "sweep_job", "sweep_schedule"]
+__all__ = ["SWEEP_JOB_TIMEOUT", "sweep_job", "sweep_schedule"]
 
-SWEEP_JOB_TTL: Final = 25.0
 SWEEP_JOB_TIMEOUT: Final = 20.0
 
 
@@ -30,7 +29,7 @@ def sweep_schedule() -> ScheduledJob:
         handler=sweep_job,
         interval_seconds=SWEEP_INTERVAL_SECONDS,
         scope="platform",
-        ttl=SWEEP_JOB_TTL,
+        ttl=float(SWEEP_EXPIRES_SECONDS),
         timeout=SWEEP_JOB_TIMEOUT,
         description="Wake due workflow runs, relaunch lost ones and fail stuck ones",
     )

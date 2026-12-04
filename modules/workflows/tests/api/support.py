@@ -8,8 +8,8 @@ from typing import Any
 from pydantic import BaseModel
 from sm_workflows import api
 
-ADMIN = SimpleNamespace(id="admin-1", roles=["admin"])
-VIEWER = SimpleNamespace(id="viewer-1", roles=["viewer"])
+ADMIN_PRINCIPAL = SimpleNamespace(id="admin-1", roles=["admin"])
+VIEWER_PRINCIPAL = SimpleNamespace(id="viewer-1", roles=["viewer"])
 
 
 class Decision(BaseModel):

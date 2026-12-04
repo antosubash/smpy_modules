@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sm_workflows.core.constants import QUEUE, TASK_ADVANCE, TASK_SWEEP
+from sm_workflows.core.constants import QUEUE, SWEEP_EXPIRES_SECONDS, TASK_ADVANCE, TASK_SWEEP
 
 QUEUES = {QUEUE}
 
@@ -12,7 +12,6 @@ TASK_ROUTES = {
 }
 
 SWEEP_INTERVAL_SECONDS = 30.0
-SWEEP_EXPIRES_SECONDS = 25
 
 BEAT_SCHEDULE = {
     "workflows-sweep": {

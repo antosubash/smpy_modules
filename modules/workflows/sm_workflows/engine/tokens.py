@@ -13,7 +13,7 @@ import hashlib
 import hmac
 import secrets
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
 from simple_module_core.runtime.crypto import derive_key
@@ -29,6 +29,7 @@ from sm_workflows.models import WorkflowStep, WorkflowToken
 
 __all__ = [
     "MAX_TOKEN_TTL",
+    "NO_DEADLINE",
     "TokenRow",
     "close_token",
     "consume",
@@ -39,9 +40,16 @@ __all__ = [
     "has_delivery",
     "hash_token",
     "mint",
+    "reopen",
+    "tighten",
 ]
 
 MAX_TOKEN_TTL: Final = timedelta(days=30)
+# The expiry of the implicit token behind a ``wait_for`` with no timeout. Its
+# raw string is never handed out (only ``resume_by_name`` reaches it), so the
+# bearer cap ``MAX_TOKEN_TTL`` does not apply: the wait has no deadline and its
+# token never expires. 9999-01-01 (not 12-31) keeps any timezone shift in range.
+NO_DEADLINE: Final = datetime(9999, 1, 1, tzinfo=UTC)
 
 
 def mint(run_id: str, name: str, nonce: str) -> str:
@@ -142,6 +150,29 @@ async def bind(db: AsyncSession, token_id: int, *, user_id: str | None, role: st
             col(WorkflowToken.consumed_at).is_(None),
         )
         .values(user_id=user_id, role=role)
+        .execution_options(synchronize_session=False)
+    )
+    return (await db.execute(stmt)).rowcount == 1  # type: ignore[attr-defined]
+
+
+async def tighten(db: AsyncSession, token_id: int, expires_at: datetime) -> bool:
+    """Bring the token's expiry forward to ``expires_at`` (never push it back)."""
+    stmt = (
+        update(WorkflowToken)
+        .where(col(WorkflowToken.id) == token_id, col(WorkflowToken.expires_at) > expires_at)
+        .values(expires_at=expires_at)
+        .execution_options(synchronize_session=False)
+    )
+    return (await db.execute(stmt)).rowcount == 1  # type: ignore[attr-defined]
+
+
+async def reopen(db: AsyncSession, token_id: int) -> bool:
+    """Undo a consume whose payload the wait rejected: the token is open again
+    (same expiry and binding). Conditional on it still being consumed."""
+    stmt = (
+        update(WorkflowToken)
+        .where(col(WorkflowToken.id) == token_id, col(WorkflowToken.consumed_at).is_not(None))
+        .values(consumed_at=None, payload=None)
         .execution_options(synchronize_session=False)
     )
     return (await db.execute(stmt)).rowcount == 1  # type: ignore[attr-defined]

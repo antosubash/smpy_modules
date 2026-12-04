@@ -14,7 +14,7 @@ from simple_module_core.runtime.schedule import ScheduleRegistry
 from simple_module_test import run_schedule
 from sm_workflows import task_config, tasks
 from sm_workflows.core import worker
-from sm_workflows.core.constants import QUEUE, TASK_ADVANCE, TASK_SWEEP
+from sm_workflows.core.constants import QUEUE, SWEEP_EXPIRES_SECONDS, TASK_ADVANCE, TASK_SWEEP
 from sm_workflows.core.status import RunStatus
 from sm_workflows.engine.sweep import SweepSummary
 from sm_workflows.module import WorkflowsModule
@@ -128,6 +128,15 @@ def test_module_registers_the_sweep_schedule():
     job = registry.get(TASK_SWEEP)
     assert job is not None
     assert (job.scope, job.interval_seconds, job.ttl, job.timeout) == ("platform", 30.0, 25.0, 20.0)
+
+
+def test_beat_expiry_and_job_ttl_share_one_constant():
+    registry = ScheduleRegistry()
+    WorkflowsModule().register_schedules(registry)
+    job = registry.get(TASK_SWEEP)
+    assert job is not None
+    (entry,) = task_config.BEAT_SCHEDULE.values()
+    assert entry["options"]["expires"] == job.ttl == SWEEP_EXPIRES_SECONDS
 
 
 async def test_run_schedule_sweeps_through_the_app(sf, clock, dispatched):

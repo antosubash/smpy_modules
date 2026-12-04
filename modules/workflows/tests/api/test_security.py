@@ -13,7 +13,15 @@ from sm_workflows.models import WorkflowToken
 from sqlalchemy import update
 from sqlmodel import col
 
-from tests.api.support import ADMIN, VIEWER, Decision, control, resume, resume_by_name, start
+from tests.api.support import (
+    ADMIN_PRINCIPAL,
+    VIEWER_PRINCIPAL,
+    Decision,
+    control,
+    resume,
+    resume_by_name,
+    start,
+)
 from tests.engine.support import Empty, bump_fence, define, load
 
 
@@ -31,9 +39,9 @@ async def test_operator_calls_never_reach_another_tenants_run(sf, clock, dispatc
         assert not await control(sf, api.cancel, run_id)
         assert not await control(sf, api.replay_from, run_id, 0)
         assert not await control(sf, api.retry, run_id)
-        assert await resume_by_name(sf, run_id, "pay", {"approved": True}, principal=ADMIN) == (
-            NotFound()
-        )
+        assert await resume_by_name(
+            sf, run_id, "pay", {"approved": True}, principal=ADMIN_PRINCIPAL
+        ) == (NotFound())
 
     assert (await load(sf, run_id)).status == RunStatus.WAITING
 
@@ -62,8 +70,8 @@ async def test_token_binding_applies_to_an_unbound_claim(sf, clock, dispatched):
 
     raw = started.tokens["approval"]
     assert await resume(sf, raw, {"approved": True}) == NotFound()
-    assert await resume(sf, raw, {"approved": True}, principal=VIEWER) == NotFound()
-    assert await resume(sf, raw, {"approved": True}, principal=ADMIN) != NotFound()
+    assert await resume(sf, raw, {"approved": True}, principal=VIEWER_PRINCIPAL) == NotFound()
+    assert await resume(sf, raw, {"approved": True}, principal=ADMIN_PRINCIPAL) != NotFound()
 
 
 async def test_token_binding_conflicting_with_claim_fails_run(sf, clock, dispatched):

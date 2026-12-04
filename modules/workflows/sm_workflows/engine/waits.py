@@ -8,13 +8,19 @@ until it settles: with the delivered payload, or with ``{"timeout": true}``.
 Delivery beats timeout: the timeout path first closes the token with an
 atomic conditional update, so a payload consumed before it wins and one
 arriving after it finds the token expired (``NotFound``) - never both.
+
+A delivered payload the wait's ``model`` rejects does not fail the run: the
+token is reopened, the wait step stays ``waiting`` with a short ``rejected``
+summary in its output, and the run waits for a valid answer.
 """
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final
 
+from pydantic import ValidationError
 from simple_module_core.runtime.datetimes import utcnow
 
 from sm_workflows.contracts.types import M, WaitTimeout, WorkflowError
@@ -28,7 +34,10 @@ if TYPE_CHECKING:
 
 __all__ = ["TOKEN_STEP_PREFIX", "token", "token_step_name", "wait_for"]
 
+logger = logging.getLogger(__name__)
+
 TOKEN_STEP_PREFIX: Final = "token:"  # noqa: S105 - a step-name prefix, not a secret
+MAX_REJECTED_LEN: Final = 500
 
 
 def token_step_name(name: str) -> str:
@@ -69,6 +78,9 @@ async def token(
             ctx.db, run_id, name, expires_at=expires_at, user_id=user_id, role=role
         )
     else:  # pre-created by a claim at start (now carrying this call's binding)
+        # The stricter expiry wins: the claim's default, or this call's ttl.
+        # The step row written above took the run's lock, fenced.
+        await tokens.tighten(ctx.db, row.id, expires_at)
         raw = tokens.mint(run_id, name, row.nonce)
     await ctx.commit(True)
     return raw
@@ -113,7 +125,7 @@ async def wait_for(ctx: RunContext, name: str, *, model: type[M], timeout: timed
         deadline = ctx.now() + timeout if timeout is not None else None
         row = await tokens.get_token(ctx.db, ctx.run.id, name)
         if row is not None and row.consumed_at is not None:
-            return await _deliver(ctx, seq, name, row.payload, None, model)
+            return await _deliver(ctx, seq, name, row, None, deadline, model)
         stored = await ctx.record(
             seq,
             name,
@@ -123,10 +135,7 @@ async def wait_for(ctx: RunContext, name: str, *, model: type[M], timeout: timed
         )
         if row is None:  # implicit token, so resume_by_name can reach this wait
             await tokens.create_token(
-                ctx.db,
-                ctx.run.id,
-                name,
-                expires_at=deadline or ctx.now() + tokens.MAX_TOKEN_TTL,
+                ctx.db, ctx.run.id, name, expires_at=deadline or tokens.NO_DEADLINE
             )
         await ctx.commit(True)
     raw_deadline = stored.output.get("deadline") if stored.output else None
@@ -144,7 +153,7 @@ async def _settle(
 ) -> M:
     db, run_id = ctx.db, ctx.run.id
     if row := await _answered(db, run_id, name):
-        return await _deliver(ctx, seq, name, row.payload, stored, model)
+        return await _deliver(ctx, seq, name, row, stored, deadline, model)
     if deadline is not None and deadline <= utcnow():
         if not await store.touch(db, run_id, ctx.fence):
             await ctx.commit(False)
@@ -152,7 +161,7 @@ async def _settle(
         if not await tokens.close_token(db, run_id, name) and (
             row := await _answered(db, run_id, name)
         ):
-            return await _deliver(ctx, seq, name, row.payload, stored, model)
+            return await _deliver(ctx, seq, name, row, stored, deadline, model)
         await ctx.record(
             seq,
             name,
@@ -170,7 +179,7 @@ async def _settle(
     )
     if ok and (row := await _answered(db, run_id, name)):
         await db.rollback()
-        return await _deliver(ctx, seq, name, row.payload, stored, model)
+        return await _deliver(ctx, seq, name, row, stored, deadline, model)
     await ctx.commit(ok)
     raise Suspend
 
@@ -185,18 +194,58 @@ async def _deliver(
     ctx: RunContext,
     seq: int,
     name: str,
-    payload: Any,
+    row: tokens.TokenRow,
     stored: StepRecord | None,
+    deadline: datetime | None,
     model: type[M],
 ) -> M:
-    value = model.model_validate(payload)
+    try:
+        value = model.model_validate(row.payload)
+    except ValidationError as exc:
+        stored = await _reject(ctx, seq, name, row, stored, deadline, exc)
+        return await _settle(ctx, seq, name, stored, deadline, model)
     await ctx.record(
         seq,
         name,
         StepKind.WAIT,
         StepStatus.COMPLETED,
-        output={"payload": payload},
+        output={"payload": row.payload},
         existing=stored,
     )
     await ctx.commit(True)
     return value
+
+
+def _summary(exc: ValidationError) -> str:
+    """Where and why the payload failed; never the payload's own values."""
+    parts = (
+        f"{'.'.join(map(str, e['loc'])) or '(root)'}: {e['msg']}"
+        for e in exc.errors(include_url=False, include_input=False, include_context=False)
+    )
+    return "; ".join(parts)[:MAX_REJECTED_LEN]
+
+
+async def _reject(
+    ctx: RunContext,
+    seq: int,
+    name: str,
+    row: tokens.TokenRow,
+    stored: StepRecord | None,
+    deadline: datetime | None,
+    exc: ValidationError,
+) -> StepRecord:
+    """Refuse a payload ``model`` cannot parse: reopen the token and keep waiting."""
+    output = {"deadline": deadline.isoformat() if deadline else None, "rejected": _summary(exc)}
+    # The step write is fenced and takes the run's lock before the token's.
+    stored = await ctx.record(
+        seq, name, StepKind.WAIT, StepStatus.WAITING, output=output, existing=stored
+    )
+    await tokens.reopen(ctx.db, row.id)
+    await ctx.commit(True)
+    logger.warning(
+        "workflows: run %s wait %r rejected a payload (%d validation errors); waiting again",
+        ctx.run.id,
+        name,
+        exc.error_count(),
+    )
+    return stored

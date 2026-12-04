@@ -21,6 +21,9 @@ DEPENDS_ON: Final[tuple[str, ...]] = ()
 QUEUE: Final = "workflows"
 TASK_ADVANCE: Final = "workflows.advance"
 TASK_SWEEP: Final = "workflows.sweep"
+# A sweep not started within this many seconds is dropped (the next one is due
+# soon after): the Celery beat entry's ``expires`` and the in-process job's ``ttl``.
+SWEEP_EXPIRES_SECONDS: Final = 25
 
 ROUTE_PREFIX_API: Final = "/api/workflows"
 ADMIN_VIEW_PREFIX: Final = "/admin/workflows"

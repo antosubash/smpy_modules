@@ -8,7 +8,7 @@ from sm_workflows.core.constants import TASK_ADVANCE
 from sm_workflows.core.status import ErrorCode, RunStatus
 from sm_workflows.engine import AdvanceOutcome, advance_run
 
-from tests.api.support import Decision, control, resume, start
+from tests.api.support import ADMIN_PRINCIPAL, Decision, control, resume, resume_by_name, start
 from tests.engine.support import Counter, Empty, define, load, steps
 
 
@@ -103,3 +103,26 @@ async def test_replay_from_wait_reopens_its_token(sf, clock):
     assert await resume(sf, raws[0], {"approved": False}) == Delivered(run_id)
     assert await advance_run(sf, run_id) is AdvanceOutcome.COMPLETED
     assert (await load(sf, run_id)).output is False
+
+
+async def test_replay_from_keeps_a_no_deadline_wait_open(sf, clock):
+    """An implicit token of a wait with no timeout never expires, replay included."""
+    clock.freeze()
+
+    async def flow(run: Run, data: Empty) -> bool:
+        return (await run.wait_for("ok", model=Decision)).approved
+
+    define("t.reopen-open", flow)
+    run_id = (await start(sf, "t.reopen-open")).run_id
+    await advance_run(sf, run_id)
+    assert await resume_by_name(
+        sf, run_id, "ok", {"approved": True}, principal=ADMIN_PRINCIPAL
+    ) == Delivered(run_id)
+    assert await advance_run(sf, run_id) is AdvanceOutcome.COMPLETED
+
+    assert await control(sf, api.replay_from, run_id, 0)
+    await advance_run(sf, run_id)
+    clock.advance(days=40)
+    assert await resume_by_name(
+        sf, run_id, "ok", {"approved": False}, principal=ADMIN_PRINCIPAL
+    ) == Delivered(run_id)

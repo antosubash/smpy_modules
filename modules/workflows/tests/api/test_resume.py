@@ -11,7 +11,14 @@ from sm_workflows.core.constants import TASK_ADVANCE
 from sm_workflows.core.status import RunStatus, StepKind, StepStatus
 from sm_workflows.engine import AdvanceOutcome, advance_run
 
-from tests.api.support import ADMIN, VIEWER, Decision, resume, resume_by_name, start
+from tests.api.support import (
+    ADMIN_PRINCIPAL,
+    VIEWER_PRINCIPAL,
+    Decision,
+    resume,
+    resume_by_name,
+    start,
+)
 from tests.engine.support import Empty, define, load, steps
 
 _raws: dict[str, str] = {}
@@ -43,9 +50,9 @@ async def test_wait_then_resume_delivers(sf, clock, dispatched):
     assert await advance_run(sf, run_id) is AdvanceOutcome.NOT_RUNNABLE
     dispatched.clear()
 
-    assert await resume(sf, _raws["approve"], {"approved": True}, principal=ADMIN) == Delivered(
-        run_id
-    )
+    assert await resume(
+        sf, _raws["approve"], {"approved": True}, principal=ADMIN_PRINCIPAL
+    ) == Delivered(run_id)
     dispatched.assert_enqueued(TASK_ADVANCE, args=[run_id], count=1)
     assert await advance_run(sf, run_id) is AdvanceOutcome.COMPLETED
     assert (await load(sf, run_id)).output == {"approved": True}
@@ -61,8 +68,8 @@ async def test_resume_race_single_use(file_db_state, clock):
     raw = _raws["approve"]
 
     results = await asyncio.gather(
-        resume(sf, raw, {"approved": True}, principal=ADMIN),
-        resume(sf, raw, {"approved": False}, principal=ADMIN),
+        resume(sf, raw, {"approved": True}, principal=ADMIN_PRINCIPAL),
+        resume(sf, raw, {"approved": False}, principal=ADMIN_PRINCIPAL),
     )
     winners = [r for r in results if not isinstance(r, NotFound)]
     assert len(winners) == 1 and winners[0] == Delivered(run_id)
@@ -97,7 +104,10 @@ async def test_wait_timeout_raises(sf, clock):
     assert (await load(sf, run_id)).output == {"status": "expired"}
     assert (await steps(sf, run_id))[-1].output == {"timeout": True}
     # The timeout closed the token: a late payload is never also delivered.
-    assert await resume(sf, _raws["approve"], {"approved": True}, principal=ADMIN) == NotFound()
+    assert (
+        await resume(sf, _raws["approve"], {"approved": True}, principal=ADMIN_PRINCIPAL)
+        == NotFound()
+    )
 
 
 async def test_resume_before_timeout_advance_wins(sf, clock):
@@ -105,9 +115,9 @@ async def test_resume_before_timeout_advance_wins(sf, clock):
     run_id = await _waiting_run(sf)
     clock.advance(hours=2)  # the wait's timeout has passed; the sweep has not run yet
 
-    assert await resume(sf, _raws["approve"], {"approved": True}, principal=ADMIN) == Delivered(
-        run_id
-    )
+    assert await resume(
+        sf, _raws["approve"], {"approved": True}, principal=ADMIN_PRINCIPAL
+    ) == Delivered(run_id)
     assert await advance_run(sf, run_id) is AdvanceOutcome.COMPLETED
     assert (await load(sf, run_id)).output == {"approved": True}
 
@@ -119,20 +129,26 @@ async def test_resume_wrong_tenant_wrong_actor_expired_consumed_all_notfound(sf,
 
     assert await resume(sf, "not-a-token", {"approved": True}) == NotFound()
     assert await resume(sf, approve, {"approved": True}) == NotFound()  # no principal
-    assert await resume(sf, approve, {"approved": True}, principal=VIEWER) == NotFound()
-    assert await resume(sf, mine, {"approved": True}, principal=ADMIN) == NotFound()
+    assert await resume(sf, approve, {"approved": True}, principal=VIEWER_PRINCIPAL) == NotFound()
+    assert await resume(sf, mine, {"approved": True}, principal=ADMIN_PRINCIPAL) == NotFound()
     with tenant_context("other"):
-        assert await resume(sf, approve, {"approved": True}, principal=ADMIN) == NotFound()
         assert (
-            await resume_by_name(sf, run_id, "approve", {"approved": True}, principal=ADMIN)
+            await resume(sf, approve, {"approved": True}, principal=ADMIN_PRINCIPAL) == NotFound()
+        )
+        assert (
+            await resume_by_name(
+                sf, run_id, "approve", {"approved": True}, principal=ADMIN_PRINCIPAL
+            )
             == NotFound()
         )
 
-    assert await resume(sf, approve, {"approved": True}, principal=ADMIN) == Delivered(run_id)
-    assert await resume(sf, approve, {"approved": False}, principal=ADMIN) == NotFound()
+    assert await resume(sf, approve, {"approved": True}, principal=ADMIN_PRINCIPAL) == Delivered(
+        run_id
+    )
+    assert await resume(sf, approve, {"approved": False}, principal=ADMIN_PRINCIPAL) == NotFound()
 
     clock.advance(hours=2)  # ``mine`` had a one-hour TTL
-    owner = type(ADMIN)(id="u-1", roles=[])
+    owner = type(ADMIN_PRINCIPAL)(id="u-1", roles=[])
     assert await resume(sf, mine, {"approved": True}, principal=owner) == NotFound()
 
 
@@ -147,7 +163,9 @@ async def test_resume_by_name_reaches_implicit_token(sf, clock):
     assert await advance_run(sf, run_id) is AdvanceOutcome.SUSPENDED
     assert (await load(sf, run_id)).wake_at is None
 
-    result = await resume_by_name(sf, run_id, "review", {"approved": True}, principal=VIEWER)
+    result = await resume_by_name(
+        sf, run_id, "review", {"approved": True}, principal=VIEWER_PRINCIPAL
+    )
     assert result == Delivered(run_id)
     assert await advance_run(sf, run_id) is AdvanceOutcome.COMPLETED
     assert (await load(sf, run_id)).output is True

@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from simple_module_core.runtime.datetimes import utcnow
-from sqlalchemy import delete, select, update
+from sqlalchemy import case, delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
@@ -90,7 +90,8 @@ async def replay_from(db: AsyncSession, run_id: str, seq: int) -> bool:
 
     A token recorded in the tail goes with it (replay mints a new one); a
     wait in the tail whose token was minted earlier gets that token back
-    unconsumed, with a fresh default TTL.
+    unconsumed, with a fresh default TTL - except an implicit token of a wait
+    with no timeout, which keeps never expiring (``tokens.NO_DEADLINE``).
     """
     tenant = bound_tenant()
     if seq < 0 or not await _update_run(
@@ -124,7 +125,14 @@ async def replay_from(db: AsyncSession, run_id: str, seq: int) -> bool:
         await db.execute(
             update(WorkflowToken)
             .where(token_of_run, col(WorkflowToken.name).in_(reopened))
-            .values(consumed_at=None, payload=None, expires_at=utcnow() + DEFAULT_TOKEN_TTL)
+            .values(
+                consumed_at=None,
+                payload=None,
+                expires_at=case(
+                    (col(WorkflowToken.expires_at) == tokens.NO_DEADLINE, tokens.NO_DEADLINE),
+                    else_=utcnow() + DEFAULT_TOKEN_TTL,
+                ),
+            )
             .execution_options(**_NO_SYNC)
         )
     schedule_advance(db, run_id, tenant)

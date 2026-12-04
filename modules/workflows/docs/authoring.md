@@ -89,9 +89,16 @@ means no retry.
 `wait_for(name, ...)` parks the run as `waiting`. Delivery wins over timeout:
 a payload consumed first is returned even if the deadline has passed, and one
 arriving after the timeout finds the token expired. Without `run.token`, a
-wait still gets an implicit token so an admin can resume it by name. TTL must
-be positive and at most 30 days (`ValueError` otherwise). To give a human a
-link, call `run.token(name)` first and send it from a step.
+wait still gets an implicit token so an admin can resume it by name; it expires
+at the wait's `timeout`, and with no `timeout` it never expires (its raw string
+is never handed out, so the 30-day cap below does not apply). A `run.token` TTL
+must be positive and at most 30 days (`ValueError` otherwise). To give a human
+a link, call `run.token(name)` first and send it from a step.
+
+A delivered payload that `model` rejects does not fail the run: the token is
+reopened (same expiry and binding), the wait stays `waiting` with a short
+`rejected` summary of the validation errors in its step output (never the
+payload), a warning is logged, and a later valid resume completes the wait.
 
 ### JSON only
 
@@ -111,8 +118,12 @@ caller's transaction, and the first advance is enqueued after commit.
 from sm_workflows.contracts import start_workflow, resume, resume_by_name, cancel
 
 started = await start_workflow(
-    db, "expenses.approval", Input(user_id="u1"),
-    key="report-42", claims=["manager"], initiator_user_id=user.id,
+    db,
+    "expenses.approval",
+    Input(user_id="u1"),
+    key="report-42",
+    claims=["manager"],
+    initiator_user_id=user.id,
 )
 # Started(run_id, created, tokens)
 ```
@@ -123,7 +134,9 @@ started = await start_workflow(
   arrives before the run reaches `wait_for` is **buffered** (`Pending`). Their
   raw strings are in `Started.tokens`. If the workflow later asks for a binding
   with `run.token`, an unbound, unconsumed claim takes it; a claim already
-  answered, or bound differently, fails the run (`step_failed`).
+  answered, or bound differently, fails the run (`step_failed`). A `run.token`
+  `ttl` shorter than the claim's remaining TTL tightens the claim's expiry (the
+  earlier of the two wins).
 - `resume(db, raw_token, payload, principal=None)` returns `Delivered`
   (the run was waiting; an advance is enqueued), `Pending` (buffered), or
   `NotFound` (unknown, expired, consumed, another tenant's, wrong actor, run

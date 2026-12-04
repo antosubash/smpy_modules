@@ -14,7 +14,7 @@ from sm_workflows.engine import sweep as sweep_module
 from sm_workflows.engine.sweep import SweepSummary, sweep
 from sm_workflows.models import WorkflowRun
 
-from tests.api.support import ADMIN, Decision, resume_by_name
+from tests.api.support import ADMIN_PRINCIPAL, Decision, resume_by_name
 from tests.engine.support import Empty, define, insert_run, load
 
 
@@ -172,7 +172,7 @@ async def test_sweep_relaunches_waiting_run_whose_delivery_advance_was_lost(sf, 
     define("t.lost-delivery", waiter)
     run_id = await insert_run(sf, "t.lost-delivery")
     assert await advance_run(sf, run_id) is AdvanceOutcome.SUSPENDED
-    result = await resume_by_name(sf, run_id, "ok", {"approved": True}, principal=ADMIN)
+    result = await resume_by_name(sf, run_id, "ok", {"approved": True}, principal=ADMIN_PRINCIPAL)
     assert result == Delivered(run_id)
     dispatched.clear()  # the advance the resume sent never arrives
 
