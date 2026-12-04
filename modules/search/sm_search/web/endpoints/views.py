@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from simple_module_core.access.permissions import grants
 from simple_module_hosting.frontend.inertia_deps import InertiaDep
@@ -80,6 +82,9 @@ async def public_search_view(
     return await _render_public_search(request, inertia, q, locale)
 
 
+_LOCALE_SEGMENT_RE = re.compile(r"^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$")
+
+
 def build_locale_public_router(prefix: str = constants.PUBLIC_VIEW_PREFIX) -> APIRouter:
     """Router for ``/{locale}<prefix>`` (default ``/{locale}/search``)."""
     clean_prefix = "/" + prefix.strip("/")
@@ -94,7 +99,7 @@ def build_locale_public_router(prefix: str = constants.PUBLIC_VIEW_PREFIX) -> AP
         q: str = Query(default="", max_length=constants.MAX_QUERY_LEN),
         _tenant_id: str = Depends(bind_public),
     ) -> InertiaResponse:
-        if len(locale) > 12 or "/" in locale:
+        if not _LOCALE_SEGMENT_RE.fullmatch(locale):
             raise HTTPException(status_code=404, detail=constants.NOT_FOUND_DETAIL)
         return await _render_public_search(request, inertia, q, locale)
 

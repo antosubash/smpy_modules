@@ -6,6 +6,7 @@ from sm_search.contracts.outbox import (
     enqueue_delete,
     enqueue_reindex_source,
     enqueue_upsert,
+    resolve_session_factory,
 )
 from sm_search.contracts.registry import (
     clear_search_sources,
@@ -38,4 +39,5 @@ __all__ = [
     "get_search_source",
     "list_search_sources",
     "register_search_source",
+    "resolve_session_factory",
 ]

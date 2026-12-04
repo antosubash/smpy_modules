@@ -131,7 +131,7 @@ class SearchModule(ModuleBase):
                 public_routes.add_exact(prefix, methods=constants.PUBLIC_METHODS)
                 public_routes.add_prefix(f"{prefix}/", methods=constants.PUBLIC_METHODS)
                 public_routes.add_regex(
-                    rf"^/[A-Za-z0-9_-]{{2,12}}{re.escape(prefix)}(?:/|$)",
+                    rf"^/[a-z]{{2,3}}(?:-[A-Za-z0-9]{{2,8}})*{re.escape(prefix)}(?:/|$)",
                     methods=constants.PUBLIC_METHODS,
                 )
             rate_limits = get_rate_limit_rules(app)

@@ -74,6 +74,8 @@ billing = ["simple_module_billing>=0.0.14,<0.1"]
 pagebuilder = ["simple_module_pagebuilder>=0.0.12,<0.1"]
 # floor: 0.0.20 - ChatProvider, ChatContext, ChatSuggestedPrompt, and register_chat_provider shipped in 0.0.20.
 chat = ["simple_module_chat>=0.0.20,<0.1"]
+# floor: 0.0.21 - SearchSource, SearchDocument, register_search_source, and outbox enqueue helpers ship in 0.0.21.
+search = ["simple_module_search>=0.0.21,<0.1"]
 
 [build-system]
 requires = ["hatchling"]
@@ -121,3 +123,4 @@ simple_module_ai = { workspace = true }
 simple_module_billing = { workspace = true }
 simple_module_chat = { workspace = true }
 simple_module_pagebuilder = { workspace = true }
+simple_module_search = { workspace = true }

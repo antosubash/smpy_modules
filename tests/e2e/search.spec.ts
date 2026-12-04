@@ -7,7 +7,7 @@ test.describe('Search module (Admin & Public)', () => {
     page,
   }) => {
     await login(page);
-    await page.goto('/admin/search-index/');
+    await page.goto('/admin/search/');
 
     await expect(page.getByRole('heading', { name: 'Search Index' })).toBeVisible();
     await expect(page.getByTestId('admin-search-input')).toBeVisible();

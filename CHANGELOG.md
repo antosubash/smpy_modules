@@ -7,6 +7,19 @@ name the module they affect.
 
 ### Added
 
+- **search: new `simple_module_search` module** (#399). Unified full-text
+  search index (`TSVector` + GIN on Postgres, escaped `ILIKE` fallback on
+  SQLite) with optional `sm_ai` hybrid semantic RRF ranking, durable
+  `search_outbox` + Celery draining, `smpy search` CLI (`import`, `flush`,
+  `status`, `pause`, `resume`), admin console (`/admin/search/`), public site
+  search (`/search`, `/{locale}/search`), `SiteSearch` PageBuilder Puck block,
+  and optional read-only `ChatProvider` (`search__query`).
+- **pagebuilder, news, images, events, records: optional `SearchSource`
+  integrations** (#399). Each module registers an optional `SearchSource`
+  (`pages`, `articles`, `images`, `events`, `records`) and enqueues outbox
+  updates without hard-depending on `simple_module_search`. Enforces SQL-level
+  visibility policies (`ImagesCollectionPolicy`, `CalendarPolicy`), zero-PII
+  indexing, and public-only/non-embeddable indexing for `records`.
 - **chat: generic cross-module workspace assistant** (`simple_module_chat` /
   `@simple-module-py/chat`, #536). Adds the `ChatProvider` contract, the
   `/chat/` console workspace, `<ChatDrawerHost />` slide-over drawer, HITL
@@ -19,6 +32,8 @@ name the module they affect.
 
 ### Removed
 
+- **news: retired legacy `/admin/search` screen and sidebar item** (#399).
+  Replaced by the unified `/admin/search/` console in `simple_module_search`.
 - **pagebuilder_remote: dropped before its first release.** The
   `smpy_pagebuilder_remote` CLI provider (#478) is removed. PageBuilder's admin
   API accepts API tokens, so `simple_module_remote` already generates a command

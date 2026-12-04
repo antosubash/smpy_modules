@@ -118,14 +118,6 @@ class TestMenu:
         item = next(i for i in registry.all_items if i.url == constants.MENU_URL)
         assert item.group == constants.MENU_GROUP
 
-    def test_search_sits_outside_the_news_group(self):
-        """Where pagebuilder is installed it searches pages and media too, so
-        filing it under News would say something untrue about what it covers."""
-        registry = MenuRegistry()
-        NewsModule().register_menu_items(registry)
-        item = next(i for i in registry.all_items if i.url == constants.ADMIN_SEARCH_URL)
-        assert item.group != constants.MENU_GROUP
-
     def test_menu_url_ends_in_a_slash(self):
         # The list route is registered at "/" under the view prefix, so the
         # bare prefix costs a 307 on every navigation.

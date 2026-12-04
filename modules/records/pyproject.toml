@@ -48,6 +48,8 @@ pagebuilder = ["simple_module_pagebuilder>=0.0.16,<0.1"]
 # floor: 0.0.17: ``sm_events.contracts.registration.resolve_public`` first ships in 0.0.17.
 # The plugin registry and seat contract shipped in 0.0.16; registration now needs slug resolution.
 events = ["simple_module_events>=0.0.17,<0.1"]
+# floor: 0.0.21 - SearchSource, SearchDocument, register_search_source, and outbox enqueue helpers ship in 0.0.21.
+search = ["simple_module_search>=0.0.21,<0.1"]
 
 [build-system]
 requires = ["hatchling"]
@@ -96,3 +98,4 @@ addopts = "-m 'not perf'"
 [tool.uv.sources]
 simple_module_pagebuilder = { workspace = true }
 simple_module_events = { workspace = true }
+simple_module_search = { workspace = true }

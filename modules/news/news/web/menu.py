@@ -49,16 +49,4 @@ def menu_items() -> list[MenuItem]:
             group=constants.MENU_GROUP,
             group_key=constants.MENU_GROUP_KEY,
         ),
-        # Its own group: where pagebuilder is installed the screen
-        # searches pages and media as well, so listing it under News
-        # would say something untrue about what it covers.
-        MenuItem(
-            label=constants.MENU_LABEL_SEARCH,
-            label_key=constants.MENU_LABEL_KEY_SEARCH,
-            url=constants.ADMIN_SEARCH_URL,
-            icon=constants.MENU_ICON_SEARCH,
-            order=10,
-            group=constants.MENU_GROUP_SEARCH,
-            group_key=constants.MENU_GROUP_KEY_SEARCH,
-        ),
     ]

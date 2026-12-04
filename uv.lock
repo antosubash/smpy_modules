@@ -3313,6 +3313,9 @@ dev = [
 pagebuilder = [
     { name = "simple-module-pagebuilder" },
 ]
+search = [
+    { name = "simple-module-search" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -3335,11 +3338,12 @@ requires-dist = [
     { name = "simple-module-hosting", specifier = ">=0.0.50,<0.1" },
     { name = "simple-module-inertia", specifier = ">=0.0.44,<0.1" },
     { name = "simple-module-pagebuilder", marker = "extra == 'pagebuilder'", editable = "modules/pagebuilder" },
+    { name = "simple-module-search", marker = "extra == 'search'", editable = "modules/search" },
     { name = "simple-module-settings", specifier = ">=0.0.44,<0.1" },
     { name = "simple-module-sharing", specifier = ">=0.0.44,<0.1" },
     { name = "simple-module-test", marker = "extra == 'dev'", specifier = ">=0.0.44,<0.1" },
 ]
-provides-extras = ["pagebuilder", "chat", "dev"]
+provides-extras = ["pagebuilder", "chat", "search", "dev"]
 
 [[package]]
 name = "simple-module-feature-flags"
@@ -3440,6 +3444,9 @@ pagebuilder = [
 quality = [
     { name = "opencv-python-headless" },
 ]
+search = [
+    { name = "simple-module-search" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -3465,11 +3472,12 @@ requires-dist = [
     { name = "simple-module-hosting", specifier = ">=0.0.50,<0.1" },
     { name = "simple-module-inertia", specifier = ">=0.0.41,<0.1" },
     { name = "simple-module-pagebuilder", marker = "extra == 'pagebuilder'", editable = "modules/pagebuilder" },
+    { name = "simple-module-search", marker = "extra == 'search'", editable = "modules/search" },
     { name = "simple-module-settings", specifier = ">=0.0.41,<0.1" },
     { name = "simple-module-sharing", specifier = ">=0.0.44,<0.1" },
     { name = "simple-module-test", marker = "extra == 'dev'", specifier = ">=0.0.41,<0.1" },
 ]
-provides-extras = ["dev", "quality", "anonymize", "ai", "billing", "pagebuilder", "chat"]
+provides-extras = ["dev", "quality", "anonymize", "ai", "billing", "pagebuilder", "chat", "search"]
 
 [[package]]
 name = "simple-module-inertia"
@@ -3528,6 +3536,9 @@ dev = [
 pagebuilder = [
     { name = "simple-module-pagebuilder" },
 ]
+search = [
+    { name = "simple-module-search" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -3541,11 +3552,12 @@ requires-dist = [
     { name = "simple-module-hosting", specifier = ">=0.0.50,<0.1" },
     { name = "simple-module-inertia", specifier = ">=0.0.36,<0.1" },
     { name = "simple-module-pagebuilder", marker = "extra == 'pagebuilder'", editable = "modules/pagebuilder" },
+    { name = "simple-module-search", marker = "extra == 'search'", editable = "modules/search" },
     { name = "simple-module-settings", specifier = ">=0.0.36,<0.1" },
     { name = "simple-module-test", marker = "extra == 'dev'", specifier = ">=0.0.36,<0.1" },
     { name = "sqlalchemy", specifier = ">=2.0" },
 ]
-provides-extras = ["dev", "pagebuilder", "ai", "chat"]
+provides-extras = ["dev", "pagebuilder", "ai", "chat", "search"]
 
 [[package]]
 name = "simple-module-newsletter"
@@ -3643,6 +3655,9 @@ dev = [
     { name = "pytest-asyncio" },
     { name = "simple-module-test" },
 ]
+search = [
+    { name = "simple-module-search" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -3656,12 +3671,13 @@ requires-dist = [
     { name = "simple-module-db", specifier = ">=0.0.50,<0.1" },
     { name = "simple-module-hosting", specifier = ">=0.0.50,<0.1" },
     { name = "simple-module-inertia", specifier = ">=0.0.36,<0.1" },
+    { name = "simple-module-search", marker = "extra == 'search'", editable = "modules/search" },
     { name = "simple-module-settings", specifier = ">=0.0.36,<0.1" },
     { name = "simple-module-test", marker = "extra == 'dev'", specifier = ">=0.0.36,<0.1" },
     { name = "sqlalchemy", specifier = ">=2.0" },
     { name = "sqlmodel", specifier = ">=0.0.21" },
 ]
-provides-extras = ["dev", "ai", "chat"]
+provides-extras = ["dev", "ai", "chat", "search"]
 
 [[package]]
 name = "simple-module-permissions"
@@ -3740,6 +3756,9 @@ events = [
 pagebuilder = [
     { name = "simple-module-pagebuilder" },
 ]
+search = [
+    { name = "simple-module-search" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -3754,10 +3773,11 @@ requires-dist = [
     { name = "simple-module-hosting", specifier = ">=0.0.50,<0.1" },
     { name = "simple-module-inertia", specifier = ">=0.0.38,<0.1" },
     { name = "simple-module-pagebuilder", marker = "extra == 'pagebuilder'", editable = "modules/pagebuilder" },
+    { name = "simple-module-search", marker = "extra == 'search'", editable = "modules/search" },
     { name = "simple-module-settings", specifier = ">=0.0.44,<0.1" },
     { name = "simple-module-test", marker = "extra == 'dev'", specifier = ">=0.0.36,<0.1" },
 ]
-provides-extras = ["dev", "pagebuilder", "events"]
+provides-extras = ["dev", "pagebuilder", "events", "search"]
 
 [[package]]
 name = "simple-module-search"

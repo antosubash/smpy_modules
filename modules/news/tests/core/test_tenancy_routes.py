@@ -11,7 +11,6 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 from fastapi.dependencies.models import Dependant
-from news.core import constants
 from news.core.settings import active
 from news.core.tenancy import bind_admin, bind_public, bind_public_viewer
 from news.module import NewsModule
@@ -61,7 +60,6 @@ async def test_every_news_route_binds_a_tenant(bilingual) -> None:
         prefixes = (
             meta.route_prefix,
             meta.view_prefix,
-            constants.ADMIN_SEARCH_PREFIX,
             public,
             f"/de{public}",
             f"/en{public}",
@@ -73,7 +71,6 @@ async def test_every_news_route_binds_a_tenant(bilingual) -> None:
         assert f"/de{public}/{{slug}}" in paths, "second language not mounted"
         assert f"/en{public}/{{slug}}" in paths, "default-locale alias not mounted"
         assert f"{public}/sitemap.xml" in paths, "sitemap not mounted"
-        assert f"{constants.ADMIN_SEARCH_PREFIX}/search" in paths, "admin search not mounted"
         unbound = sorted(f"{sorted(r.methods)} {r.path}" for r in routes if not _guarded(r))
         assert not unbound, f"routes without a tenant binder: {unbound}"
     finally:

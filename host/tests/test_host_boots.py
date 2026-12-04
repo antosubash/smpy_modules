@@ -120,7 +120,7 @@ def test_search_routes_mounted(app):
     assert "/api/search/public" in api_paths
     assert "/api/search/public/suggest" in api_paths
     assert "/api/search/status" in api_paths
-    assert "/admin/search-index/" in _route_paths(app)
+    assert "/admin/search/" in _route_paths(app)
 
 
 def _repo_module_names() -> set[str]:
@@ -191,7 +191,19 @@ def test_only_the_newsletter_mirror_subscribes_to_record_events(booted_host):
                 if bus._emitter.listeners(bus._event_key(getattr(events, name)))
             }
 
-    assert asyncio.run(listening_inside_lifespan()) == {"SubscriptionChanged"}
+    # Newsletter listens to SubscriptionChanged; search's records source does an O(1)
+    # outbox enqueue on record/type lifecycle events (swallowing failures, async drain).
+    assert asyncio.run(listening_inside_lifespan()) == {
+        "SubscriptionChanged",
+        "RecordCreated",
+        "RecordUpdated",
+        "RecordTrashed",
+        "RecordRestored",
+        "RecordPurged",
+        "RecordTypeChanged",
+        "RecordTypeDeleted",
+        "RecordTypeMoved",
+    }
 
 
 def test_images_object_intents_work_in_the_real_app(booted_host):

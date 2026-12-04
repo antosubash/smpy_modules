@@ -17,7 +17,12 @@ from sm_search.contracts.types import IndexStatus, SearchResponse
 from sm_search.core import constants
 from sm_search.core.settings import current_settings, get_app_services, persist_indexing_paused
 from sm_search.core.tenancy import bind_admin, bind_public
-from sm_search.indexing.service import drain_outbox, get_index_status, reindex_source
+from sm_search.indexing.service import (
+    drain_outbox,
+    drain_outbox_if_eager,
+    get_index_status,
+    reindex_source,
+)
 from sm_search.query.engine import search_admin, search_public, suggest_public
 
 router = APIRouter()
@@ -125,6 +130,9 @@ async def api_search_admin(
 
     response.headers["Cache-Control"] = constants.PRIVATE_CACHE_CONTROL
     settings = current_settings(request.app)
+    await drain_outbox_if_eager(
+        db, {s.id: s for s in sources}, tenant_id=tenant_id, settings=settings
+    )
     result = await search_admin(
         db,
         tenant_id,
@@ -158,11 +166,15 @@ async def api_search_public(
     settings = current_settings(request.app)
     if not settings.public_enabled:
         raise HTTPException(status_code=404, detail=constants.NOT_FOUND_DETAIL)
+    sources = list_search_sources(request.app)
+    await drain_outbox_if_eager(
+        db, {s.id: s for s in sources}, tenant_id=tenant_id, settings=settings
+    )
     result = await search_public(
         db,
         tenant_id,
         q,
-        list_search_sources(request.app),
+        sources,
         locale=locale,
         source_ids=source,
         limit=limit,
@@ -187,6 +199,10 @@ async def api_search_public_suggest(
     settings = current_settings(request.app)
     if not settings.public_enabled:
         raise HTTPException(status_code=404, detail=constants.NOT_FOUND_DETAIL)
+    sources = list_search_sources(request.app)
+    await drain_outbox_if_eager(
+        db, {s.id: s for s in sources}, tenant_id=tenant_id, settings=settings
+    )
     items = await suggest_public(db, tenant_id, q, locale=locale, limit=limit)
     return {"query": q.strip(), "suggestions": items}
 
