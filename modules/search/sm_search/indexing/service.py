@@ -181,9 +181,10 @@ async def reindex_source(
     """Full reindex of ``source`` for ``tenant_id``, pruning stale documents."""
     seen_keys: set[tuple[str, str]] = set()
     docs: list[SearchDocument] = []
-    async for doc in source.iter_documents(db, tenant_id):
-        seen_keys.add((doc.doc_id, doc.locale))
-        docs.append(doc)
+    with tenant_scope(tenant_id):
+        async for doc in source.iter_documents(db, tenant_id):
+            seen_keys.add((doc.doc_id, doc.locale))
+            docs.append(doc)
     indexed = await upsert_documents(db, tenant_id, docs, with_embeddings=with_embeddings)
     with tenant_scope(tenant_id):
         existing = (

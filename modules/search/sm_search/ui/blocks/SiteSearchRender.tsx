@@ -1,5 +1,6 @@
 /** Render component for the `SiteSearch` PageBuilder Puck block. */
 
+import { usePage } from '@inertiajs/react';
 import { safeHref } from '@simple-module-py/pagebuilder';
 import { Search } from 'lucide-react';
 import type React from 'react';
@@ -28,6 +29,23 @@ export function clampMaxResults(value: unknown): number {
   return Math.max(MIN_RESULTS, Math.min(MAX_RESULTS, Math.round(parsed)));
 }
 
+interface SearchSharedPageProps {
+  search?: {
+    public_route_prefix?: string;
+  };
+}
+
+function normalizePrefix(raw: unknown): string {
+  if (typeof raw !== 'string') return '/search';
+  const cleaned = `/${raw.trim().replace(/^\/+|\/+$/g, '')}`;
+  return cleaned === '/' ? '/search' : cleaned;
+}
+
+function usePublicSearchPrefix(): string {
+  const page = usePage() as { props?: SearchSharedPageProps } | undefined;
+  return normalizePrefix(page?.props?.search?.public_route_prefix);
+}
+
 export function SiteSearchRender({
   mode = 'redirect',
   placeholder,
@@ -36,6 +54,7 @@ export function SiteSearchRender({
 }: SiteSearchProps) {
   const { t } = useT();
   const copy = keys.search.block;
+  const searchPrefix = usePublicSearchPrefix();
   const [query, setQuery] = useState('');
   const [selectedSource, setSelectedSource] = useState('');
   const [response, setResponse] = useState<SearchResponse | null>(null);
@@ -91,7 +110,7 @@ export function SiteSearchRender({
     event.preventDefault();
     const trimmed = query.trim();
     if (mode === 'redirect') {
-      const target = trimmed ? `/search?q=${encodeURIComponent(trimmed)}` : '/search';
+      const target = trimmed ? `${searchPrefix}?q=${encodeURIComponent(trimmed)}` : searchPrefix;
       if (typeof window !== 'undefined') {
         window.location.assign(target);
       }
@@ -182,7 +201,7 @@ export function SiteSearchRender({
               </ul>
               {response.total > response.hits.length && (
                 <a
-                  href={`/search?q=${encodeURIComponent(query.trim())}`}
+                  href={`${searchPrefix}?q=${encodeURIComponent(query.trim())}`}
                   className="inline-block pt-1 text-xs font-medium text-primary hover:underline"
                 >
                   {t(copy.view_all_results)}

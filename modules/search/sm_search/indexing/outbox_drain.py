@@ -135,7 +135,8 @@ async def drain_outbox(
                 if latest.action == constants.OUTBOX_ACTION_DELETE:
                     await delete_document(db, tid, sid, did)
                 else:
-                    docs = await source.get_document(db, tid, did)
+                    with tenant_scope(tid):
+                        docs = await source.get_document(db, tid, did)
                     await delete_document(db, tid, sid, did)
                     if docs:
                         await upsert_documents(

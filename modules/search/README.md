@@ -30,27 +30,31 @@ make migrate
 
 ### Registering a `SearchSource`
 
-Any module can register a searchable source during `on_startup` (startup-order independent):
+Implement `register_search_sources(app)` on your `ModuleBase` subclass (or expose a factory via the `[project.entry-points."simple_module_search.sources"]` entry point) so both web startup and standalone Celery workers discover the source automatically:
 
 ```python
 from sm_search.contracts import SearchDocument, SearchSource, register_search_source
 
-register_search_source(
-    app,
-    SearchSource(
-        id="articles",
-        label="Articles",
-        label_key="news.menu.articles",
-        searchable_fields=("title", "summary", "body"),
-        filterable_fields=("locale", "category"),
-        sortable_fields=("relevance", "sort_date", "title"),
-        read_permissions=("news.view",),
-        draft_permissions=("news.edit",),
-        iter_documents=iter_articles,
-        get_document=get_article_docs,
-    ),
-)
+class NewsModule(ModuleBase):
+    def register_search_sources(self, app) -> None:
+        register_search_source(
+            app,
+            SearchSource(
+                id="articles",
+                label="Articles",
+                label_key="news.menu.articles",
+                searchable_fields=("title", "summary", "body"),
+                filterable_fields=("locale", "category"),
+                sortable_fields=("relevance", "sort_date", "title"),
+                read_permissions=("news.view",),
+                draft_permissions=("news.edit",),
+                iter_documents=iter_articles,
+                get_document=get_article_docs,
+            ),
+        )
 ```
+
+For web-only or test wiring, you can also call `register_search_source(app, source)` directly during `on_startup` (startup-order independent).
 
 ### Enqueuing Outbox Updates
 

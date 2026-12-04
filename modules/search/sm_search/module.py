@@ -99,10 +99,18 @@ class SearchModule(ModuleBase):
         return {constants.LOCALE_NAMESPACE: base}
 
     async def on_startup(self, app: FastAPI) -> None:
+        from simple_module_hosting.frontend.shared_props import register_inertia_shared_provider
+
+        from sm_search.contracts.registry import (
+            discover_worker_search_sources,
+            get_search_source,
+            register_search_source,
+        )
         from sm_search.core import tenancy
         from sm_search.core.settings import get_app_services
         from sm_search.integrations.chat_provider import register_chat_provider_if_installed
         from sm_search.web.endpoints.views import build_locale_public_router, public_router
+        from sm_search.web.shared_props import search_shared_props
 
         tenancy.configure(app)
         db = getattr(getattr(app.state, "sm", None), "db", None)
@@ -132,6 +140,11 @@ class SearchModule(ModuleBase):
                 rule = RateLimitRule(rate, key="ip", methods=constants.PUBLIC_METHODS)
                 rate_limits.add_exact(constants.PUBLIC_API_PATH, rule)
                 rate_limits.add_exact(constants.PUBLIC_SUGGEST_API_PATH, rule)
+            register_inertia_shared_provider(app, search_shared_props)
             services.public_wired = True
+
+        for src in discover_worker_search_sources().values():
+            if get_search_source(app, src.id) is None:
+                register_search_source(app, src, replace=False)
 
         register_chat_provider_if_installed(app)

@@ -5,15 +5,22 @@ from __future__ import annotations
 import importlib.metadata
 from types import SimpleNamespace
 
+from fastapi import FastAPI
+from simple_module_db.models.listeners import current_tenant_id
+from sm_search.contracts import enqueue_upsert
 from sm_search.contracts.registry import (
     clear_process_search_sources,
     discover_worker_search_sources,
+    get_search_source,
     register_search_source,
 )
+from sm_search.contracts.types import SearchSource
 from sm_search.core.settings import SearchSettings
 from sm_search.indexing import embeddings
-from sm_search.indexing.service import upsert_documents
+from sm_search.indexing.service import drain_outbox, reindex_source, upsert_documents
+from sm_search.module import SearchModule
 from sm_search.query.engine import search_admin, search_public
+from sm_search.web.shared_props import search_shared_props
 
 from tests.conftest import make_doc, make_memory_source
 
@@ -154,3 +161,66 @@ def test_worker_discovers_sources_when_process_registry_is_empty(monkeypatch) ->
     found_mod = discover_worker_search_sources()
     assert "mod_docs" in found_mod
     clear_process_search_sources()
+
+
+async def test_startup_registers_discovered_sources_and_shared_props(monkeypatch) -> None:
+    """Pass 3 #1 & #3: on_startup registers discovered sources (no overwrite) and shared props."""
+    clear_process_search_sources()
+    app = FastAPI()
+    direct_src = make_memory_source("articles", {}, label="Direct Articles")
+    worker_override = make_memory_source("articles", {}, label="Worker Articles")
+    worker_extra = make_memory_source("pages", {}, label="Worker Pages")
+    register_search_source(app, direct_src)
+
+    monkeypatch.setattr(
+        "sm_search.contracts.registry.discover_worker_search_sources",
+        lambda: {"articles": worker_override, "pages": worker_extra},
+    )
+    mod = SearchModule()
+    mod.settings = SearchSettings(public_route_prefix="/find")
+    mod.register_settings(app)
+    await mod.on_startup(app)
+
+    assert get_search_source(app, "articles") is direct_src
+    assert get_search_source(app, "pages") is worker_extra
+
+    req = SimpleNamespace(app=app)
+    props = await search_shared_props(req)  # type: ignore[arg-type]
+    assert props == {"search": {"public_route_prefix": "/find"}}
+    clear_process_search_sources()
+
+
+async def test_source_callbacks_receive_bound_tenant_context(db_session) -> None:
+    """Pass 3 #2: iter_documents and get_document run with current_tenant_id bound."""
+    observed_iter: list[str | None] = []
+    observed_get: list[str | None] = []
+
+    async def iter_docs(_db, tid: str):
+        observed_iter.append(current_tenant_id.get())
+        yield make_doc(tenant_id=tid, doc_id="1", title="Tenant Bound")
+
+    async def get_doc(_db, tid: str, doc_id: str):
+        observed_get.append(current_tenant_id.get())
+        return [make_doc(tenant_id=tid, doc_id=doc_id, title="Tenant Bound")]
+
+    src = SearchSource(
+        id="articles",
+        label="Articles",
+        label_key="articles.label",
+        searchable_fields=("title",),
+        filterable_fields=(),
+        sortable_fields=("relevance",),
+        read_permissions=("articles.view",),
+        draft_permissions=(),
+        iter_documents=iter_docs,
+        get_document=get_doc,
+    )
+
+    assert await reindex_source(db_session, "acme", src) == 1
+    assert observed_iter == ["acme"]
+
+    await enqueue_upsert(db_session, "beta", "articles", "2")
+    await db_session.flush()
+    res = await drain_outbox(db_session, {"articles": src}, settings=SearchSettings())
+    assert res["processed"] == 1
+    assert observed_get == ["beta"]
