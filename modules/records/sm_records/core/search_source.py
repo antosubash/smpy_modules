@@ -3,8 +3,8 @@
 STRICT PRIVACY BOUNDARY:
 - Indexes ONLY ``RecordType.is_public == True`` and ``Record.status == PUBLISHED``
   and ``Record.is_deleted == False``.
-- Non-public / private record types (e.g. user submissions, internal forms) are
-  NEVER indexed.
+- Indexes ONLY declared non-system ``RecordType.fields`` (never ``_orphaned``
+  retained deleted fields or ``sm_*`` system fields).
 - ``embeddable = False`` ALWAYS so record payloads are NEVER sent to external AI
   embedding models.
 """
@@ -12,42 +12,55 @@ STRICT PRIVACY BOUNDARY:
 from __future__ import annotations
 
 import html
-import logging
+import json
 import re
 from collections.abc import AsyncIterator, Iterator
 from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI
-from simple_module_core.eventing.events import EventBus
+from sqlalchemy import Text, cast, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
-from sm_records.contracts.events import (
-    RecordCreated,
-    RecordPurged,
-    RecordRestored,
-    RecordTrashed,
-    RecordTypeChanged,
-    RecordTypeDeleted,
-    RecordTypeMoved,
-    RecordUpdated,
-)
 from sm_records.core import constants
+from sm_records.core.search_sync import SOURCE_ID, register_search_event_handlers
 from sm_records.core.tenancy import tenant_scope
 from sm_records.models import RecordStatus, RecordType, tables_for
+from sm_records.records.services._access import type_grants
 
 if TYPE_CHECKING:
     from sm_search.contracts import SearchDocument, SearchSource
 
-logger = logging.getLogger(__name__)
+__all__ = [
+    "SOURCE_ID",
+    "SOURCE_LABEL",
+    "SOURCE_LABEL_KEY",
+    "build_search_source",
+    "get_record_documents",
+    "iter_record_documents",
+    "record_sql_visibility_filter",
+    "record_to_document",
+    "register_search_event_handlers",
+    "register_search_source_if_installed",
+]
 
-SOURCE_ID = "records"
 SOURCE_LABEL = "Records"
 SOURCE_LABEL_KEY = constants.MENU_GROUP_KEY_TYPES
 _MAX_BODY_CHARS = 8_000
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"\s+")
 _URL_RE = re.compile(r"^(?:https?://|mailto:|tel:|data:)", re.IGNORECASE)
+_ORPHANED_KEY = "_orphaned"
+
+
+def _declared_field_keys(rtype: RecordType) -> set[str]:
+    keys: set[str] = set()
+    for field in rtype.fields or ():
+        if isinstance(field, dict):
+            key = field.get("key")
+            if isinstance(key, str) and key and key != _ORPHANED_KEY and not key.startswith("sm_"):
+                keys.add(key)
+    return keys
 
 
 def _walk_strings(value: object) -> Iterator[str]:
@@ -65,19 +78,28 @@ def _walk_strings(value: object) -> Iterator[str]:
             yield from _walk_strings(item)
     elif isinstance(value, dict):
         for key, item in value.items():
-            if isinstance(key, str) and key.startswith("sm_"):
+            if isinstance(key, str) and (key == _ORPHANED_KEY or key.startswith("sm_")):
                 continue
             yield from _walk_strings(item)
 
 
-def _extract_record_body(data: dict[str, Any] | None) -> str:
+def _extract_record_body(rtype: RecordType, data: dict[str, Any] | None) -> str:
+    """Extract plain text ONLY from declared non-system fields (never ``_orphaned``)."""
     if not isinstance(data, dict):
+        return ""
+    allowed = _declared_field_keys(rtype)
+    if not allowed:
         return ""
     parts: list[str] = []
     total = 0
-    for fragment in _walk_strings(data):
-        parts.append(fragment)
-        total += len(fragment) + 1
+    for key, val in data.items():
+        if key not in allowed:
+            continue
+        for fragment in _walk_strings(val):
+            parts.append(fragment)
+            total += len(fragment) + 1
+            if total >= _MAX_BODY_CHARS:
+                break
         if total >= _MAX_BODY_CHARS:
             break
     return "\n".join(parts)[:_MAX_BODY_CHARS].strip()
@@ -88,12 +110,12 @@ def record_to_document(rtype: RecordType, record: Any) -> SearchDocument:
     from sm_search.contracts import SearchDocument
 
     title = (record.display_title or record.slug or record.uuid or "").strip()
-    body = _extract_record_body(record.data)
+    body = _extract_record_body(rtype, record.data)
     allowed_roles = tuple(str(r).strip() for r in (rtype.allowed_roles or ()) if str(r).strip())
     return SearchDocument(
         source_id=SOURCE_ID,
         doc_id=f"{rtype.key}:{record.uuid}",
-        tenant_id=record.tenant_id,
+        tenant_id=record.tenant_id or "",
         locale=record.locale or "",
         title=title,
         summary="",
@@ -121,10 +143,7 @@ async def iter_record_documents(
     """Stream published, non-deleted records belonging to ``is_public == True`` record types."""
     type_stmt = (
         select(RecordType)
-        .where(
-            col(RecordType.tenant_id) == tenant_id,
-            col(RecordType.is_public).is_(True),
-        )
+        .where(col(RecordType.tenant_id) == tenant_id, col(RecordType.is_public).is_(True))
         .order_by(col(RecordType.id).asc())
     )
     with tenant_scope(tenant_id):
@@ -180,6 +199,40 @@ async def get_record_documents(
     return [record_to_document(rtype, rec)]
 
 
+def _principal_roles(principal: Any) -> set[str]:
+    roles: set[str] = set()
+    raw_roles = getattr(principal, "roles", None)
+    if raw_roles is not None and not isinstance(raw_roles, (str, bytes)):
+        for item in raw_roles:
+            name = getattr(item, "name", item)
+            if isinstance(name, str) and name.strip():
+                roles.add(name.strip())
+    single = getattr(principal, "role", None)
+    if isinstance(single, str) and single.strip():
+        roles.add(single.strip())
+    return roles
+
+
+def record_sql_visibility_filter(principal: Any, doc_model: Any) -> Any:
+    """Enforce ``allowed_roles`` widened by explicit ``records.type.<key>`` grants in SQL."""
+    compact_roles = func.replace(cast(col(doc_model.allowed_roles), Text), " ", "")
+    clauses: list[Any] = [col(doc_model.allowed_roles).is_(None), compact_roles == "[]"]
+    for role in sorted(_principal_roles(principal)):
+        encoded = json.dumps(role)
+        clauses.extend(
+            (
+                compact_roles.contains(f"[{encoded}]", autoescape=True),
+                compact_roles.contains(f"[{encoded},", autoescape=True),
+                compact_roles.contains(f",{encoded},", autoescape=True),
+                compact_roles.contains(f",{encoded}]", autoescape=True),
+            )
+        )
+    raw_perms = getattr(principal, "permissions", None) or ()
+    for type_key in sorted(type_grants([str(p) for p in raw_perms])):
+        clauses.append(col(doc_model.doc_id).startswith(f"{type_key}:", autoescape=True))
+    return or_(*clauses)
+
+
 def build_search_source() -> SearchSource:
     """Build the Records :class:`SearchSource` descriptor."""
     from sm_search.contracts import SearchSource
@@ -195,6 +248,7 @@ def build_search_source() -> SearchSource:
         draft_permissions=(),
         iter_documents=iter_record_documents,
         get_document=get_record_documents,
+        sql_visibility_filter=record_sql_visibility_filter,
     )
 
 
@@ -205,51 +259,3 @@ def register_search_source_if_installed(app: FastAPI) -> None:
     except ImportError:
         return
     register_search_source(app, build_search_source(), replace=True)
-
-
-async def _enqueue(
-    app: FastAPI, tenant_id: str, doc_id: str, action: str
-) -> None:
-    try:
-        from sm_search.contracts import enqueue_delete, enqueue_reindex_source, enqueue_upsert
-    except ImportError:
-        return
-    db_holder = getattr(getattr(app.state, "sm", None), "db", None)
-    factory = getattr(db_holder, "session_factory", None)
-    if factory is None:
-        return
-    try:
-        async with factory() as db:
-            if action == "reindex":
-                await enqueue_reindex_source(db, tenant_id, SOURCE_ID)
-            elif action == "delete":
-                await enqueue_delete(db, tenant_id, SOURCE_ID, doc_id)
-            else:
-                await enqueue_upsert(db, tenant_id, SOURCE_ID, doc_id)
-            await db.commit()
-    except Exception as exc:
-        logger.warning("records.search: failed to enqueue %s (%s)", doc_id or SOURCE_ID, exc)
-
-
-def register_search_event_handlers(bus: EventBus, app: FastAPI | None) -> None:
-    """Subscribe to ``sm_records.contracts.events.*`` to keep the search outbox in sync."""
-    if app is None:
-        return
-
-    async def _on_upsert(event: RecordCreated | RecordUpdated | RecordRestored) -> None:
-        await _enqueue(app, event.tenant_id, f"{event.type_key}:{event.uuid}", "upsert")
-
-    async def _on_delete(event: RecordTrashed | RecordPurged) -> None:
-        await _enqueue(app, event.tenant_id, f"{event.type_key}:{event.uuid}", "delete")
-
-    async def _on_reindex(
-        event: RecordTypeChanged | RecordTypeDeleted | RecordTypeMoved,
-    ) -> None:
-        await _enqueue(app, event.tenant_id, "", "reindex")
-
-    for ev_cls in (RecordCreated, RecordUpdated, RecordRestored):
-        bus.subscribe(ev_cls, _on_upsert)
-    for ev_cls in (RecordTrashed, RecordPurged):
-        bus.subscribe(ev_cls, _on_delete)
-    for ev_cls in (RecordTypeChanged, RecordTypeDeleted, RecordTypeMoved):
-        bus.subscribe(ev_cls, _on_reindex)

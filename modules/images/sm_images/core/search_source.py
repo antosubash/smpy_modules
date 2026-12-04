@@ -25,9 +25,10 @@ from sm_images.contracts.events import (
     PromptResultReviewed,
 )
 from sm_images.core import constants
-from sm_images.core.access import POLICY
+from sm_images.core.access import POLICY, redaction
 from sm_images.core.tenancy import tenant_scope
 from sm_images.models import Collection, Image, PromptResult, ReviewStatus, Visibility
+from sm_images.pipeline.steps.caption import CAPTION_STEP_ID
 
 if TYPE_CHECKING:
     from sm_search.contracts import SearchDocument, SearchSource
@@ -41,49 +42,45 @@ _REVIEWED_STATES = (ReviewStatus.ACCEPTED, ReviewStatus.CORRECTED)
 _MAX_CAPTIONS_PER_COLLECTION = 200
 
 
-def _extract_reviewed_caption(result: PromptResult) -> str | None:
-    if result.review_status not in _REVIEWED_STATES:
-        return None
-    if isinstance(result.reviewed_data, dict):
-        text = result.reviewed_data.get("caption")
+def _extract_reviewed_caption(reviewed_data: Any) -> str | None:
+    """Extract only the reviewed caption string (matches ``public_gallery._accepted_captions``).
+
+    Never falls back to unredacted ``result_text`` or ``result_data``.
+    """
+    if isinstance(reviewed_data, dict):
+        text = reviewed_data.get("caption")
         if isinstance(text, str) and text.strip():
             return text.strip()
-    if isinstance(result.result_data, dict):
-        text = result.result_data.get("caption")
-        if isinstance(text, str) and text.strip():
-            return text.strip()
-    if isinstance(result.result_text, str) and result.result_text.strip():
-        return result.result_text.strip()
     return None
 
 
-async def _reviewed_captions_for_collections(
-    db: AsyncSession, tenant_id: str, collection_ids: Sequence[uuid.UUID]
-) -> dict[uuid.UUID, list[str]]:
-    if not collection_ids:
-        return {}
+async def _reviewed_captions_for_collection(
+    db: AsyncSession, tenant_id: str, collection: Collection
+) -> list[str]:
+    """Return reviewed ``CAPTION_STEP_ID`` captions for non-deleted, redaction-ready images."""
     stmt = (
-        select(col(Image.collection_id), PromptResult)
+        select(col(PromptResult.reviewed_data))
         .join(Image, col(Image.id) == col(PromptResult.image_id))
         .where(
-            col(Image.collection_id).in_(list(collection_ids)),
+            col(Image.collection_id) == collection.id,
             col(Image.is_deleted).is_(False),
             col(Image.tenant_id) == tenant_id,
+            redaction.ready_clause(collection),
             col(PromptResult.tenant_id) == tenant_id,
+            col(PromptResult.step) == CAPTION_STEP_ID,
             col(PromptResult.review_status).in_(_REVIEWED_STATES),
+            col(PromptResult.reviewed_data).is_not(None),
         )
         .order_by(col(PromptResult.id).asc())
+        .limit(_MAX_CAPTIONS_PER_COLLECTION)
     )
-    rows = (await db.execute(stmt)).all()
-    grouped: dict[uuid.UUID, list[str]] = {}
-    for cid, result in rows:
-        caption = _extract_reviewed_caption(result)
-        if not caption:
-            continue
-        bucket = grouped.setdefault(cid, [])
-        if len(bucket) < _MAX_CAPTIONS_PER_COLLECTION:
-            bucket.append(caption)
-    return grouped
+    rows = (await db.execute(stmt)).scalars().all()
+    captions: list[str] = []
+    for reviewed_data in rows:
+        caption = _extract_reviewed_caption(reviewed_data)
+        if caption:
+            captions.append(caption)
+    return captions
 
 
 def collection_to_document(
@@ -133,9 +130,12 @@ async def iter_collection_documents(
     )
     with tenant_scope(tenant_id):
         rows = list((await db.execute(stmt)).scalars().all())
-        captions = await _reviewed_captions_for_collections(db, tenant_id, [c.id for c in rows])
-    for coll in rows:
-        yield collection_to_document(coll, captions.get(coll.id, ()))
+        docs: list[SearchDocument] = []
+        for coll in rows:
+            captions = await _reviewed_captions_for_collection(db, tenant_id, coll)
+            docs.append(collection_to_document(coll, captions))
+    for doc in docs:
+        yield doc
 
 
 async def get_collection_documents(
@@ -155,8 +155,8 @@ async def get_collection_documents(
         coll = (await db.execute(stmt)).scalars().first()
         if coll is None:
             return []
-        captions = await _reviewed_captions_for_collections(db, tenant_id, [coll.id])
-    return [collection_to_document(coll, captions.get(coll.id, ()))]
+        captions = await _reviewed_captions_for_collection(db, tenant_id, coll)
+    return [collection_to_document(coll, captions)]
 
 
 def _to_resource_principal(principal: Any) -> ResourcePrincipal:
@@ -224,14 +224,13 @@ async def enqueue_collection_upsert(db: AsyncSession, collection: Collection) ->
 
 
 async def _enqueue_from_event(
-    app: FastAPI, tenant_id: str, collection_id: str, *, delete: bool
+    app: FastAPI | None, tenant_id: str, collection_id: str, *, delete: bool
 ) -> None:
     try:
-        from sm_search.contracts import enqueue_delete, enqueue_upsert
+        from sm_search.contracts import enqueue_delete, enqueue_upsert, resolve_session_factory
     except ImportError:
         return
-    db_holder = getattr(getattr(app.state, "sm", None), "db", None)
-    factory = getattr(db_holder, "session_factory", None)
+    factory = resolve_session_factory(app)
     if factory is None:
         return
     try:
@@ -246,9 +245,7 @@ async def _enqueue_from_event(
 
 
 def register_search_event_handlers(bus: EventBus, app: FastAPI | None) -> None:
-    """Subscribe to collection/image domain events to keep the search outbox in sync."""
-    if app is None:
-        return
+    """Subscribe to collection/image domain events (both web and worker processes)."""
 
     async def _on_upsert(
         event: CollectionVisibilityChanged | ImageProcessed | PromptResultReviewed,

@@ -5,6 +5,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from fastapi import FastAPI
+from simple_module_core.eventing.events import EventBus
+from sm_records.contracts.events import RecordCreated
 from sm_records.core import constants
 from sm_records.core.search_source import (
     SOURCE_ID,
@@ -58,6 +60,8 @@ async def test_only_public_published_records_indexed_and_never_embeddable(
             "title": "Energy Transitions 2030",
             "abstract": "<p>Clean grid pathways</p>",
             "sm_ip": "192.168.1.99",
+            "_orphaned": {"legacy_ssn": "SECRET_ORPHANED_FIELD_VALUE"},
+            "undeclared_blob": "UNDECLARED_SECRET_VALUE",
         },
         status=RecordStatus.PUBLISHED,
         display_title="Energy Transitions 2030",
@@ -98,6 +102,8 @@ async def test_only_public_published_records_indexed_and_never_embeddable(
     assert "Clean grid pathways" in doc.body
     assert "<p>" not in doc.body
     assert "192.168.1.99" not in doc.body
+    assert "SECRET_ORPHANED_FIELD_VALUE" not in doc.body
+    assert "UNDECLARED_SECRET_VALUE" not in doc.body
 
     assert len(await src.get_document(db, "default", f"publications:{pub_rec.uuid}")) == 1
     assert await src.get_document(db, "default", f"contact_submissions:{priv_rec.uuid}") == []
@@ -156,3 +162,25 @@ async def test_allowed_roles_enforced_in_admin_search(
         f"datasets:{r_open.uuid}",
         f"restricted_reports:{r_role.uuid}",
     }
+
+    # Finding #7: explicit records.type.<key> grant admits viewer without the role.
+    grantee = SimpleNamespace(id="u3", roles=["viewer"])
+    g_resp = await search_admin(
+        db,
+        "default",
+        "Climate",
+        [src],
+        {constants.PERM_VIEW, f"{constants.PERM_TYPE_PREFIX}restricted_reports"},
+        grantee,
+    )
+    assert {h.doc_id for h in g_resp.hits} == {
+        f"datasets:{r_open.uuid}",
+        f"restricted_reports:{r_role.uuid}",
+    }
+
+
+def test_worker_register_event_handlers_registers_when_app_is_none() -> None:
+    """Finding #8: worker processes (app=None) still subscribe to RecordCreated."""
+    bus = EventBus()
+    RecordsModule().register_event_handlers(bus, app=None)
+    assert bus._emitter.listeners(bus._event_key(RecordCreated))

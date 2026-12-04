@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from sqlmodel import select
 
 from pagebuilder.content.diff import revision_diff
+from pagebuilder.content.search_source import enqueue_page_upsert
 from pagebuilder.content.service._host import HostBase
 from pagebuilder.content.snapshots.history import restore_markers
 from pagebuilder.contracts.schemas import (
@@ -102,4 +103,5 @@ class RevisionsMixin(HostBase):
         self.db.add(page)
         await self.db.flush()
         await self.db.refresh(page)
+        await enqueue_page_upsert(self.db, page)
         return page

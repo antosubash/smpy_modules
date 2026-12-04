@@ -19,6 +19,7 @@ from sm_events.content.fields import has_live_children
 from sm_events.content.guard import claim
 from sm_events.core.access.events import load_event, require
 from sm_events.core.errors import HasSubEvents, InvalidParent
+from sm_events.core.search_source import enqueue_event_delete, enqueue_event_upsert
 from sm_events.models import Event
 
 __all__ = ["restore_event", "trash_event"]
@@ -36,6 +37,7 @@ async def trash_event(db: Any, who: ResourcePrincipal, event_id: uuid.UUID, expe
         await db.flush()
         await revisions.record(db, event, action="trashed", actor=who.user_id)
         bus.emit(db, notices.deleted(event))
+    await enqueue_event_delete(db, event.tenant_id, event.id)
 
 
 async def restore_event(
@@ -57,4 +59,5 @@ async def restore_event(
         await db.flush()
         await revisions.record(db, event, action="restored", actor=who.user_id)
         bus.emit(db, notices.restored(event))
+    await enqueue_event_upsert(db, event)
     return event

@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from news.content._host import HostBase
+from news.integrations.search_source import enqueue_article_upsert
 from news.models import NewsArticle, NewsArticleRevision, RevisionEvent
 
 
@@ -93,4 +94,5 @@ class RevisionsMixin(HostBase):
         self.db.add(article)
         await self.db.flush()
         await self.db.refresh(article)
+        await enqueue_article_upsert(self.db, article)
         return article

@@ -9,7 +9,9 @@ from pagebuilder.content.search_source import (
     register_search_source_if_installed,
 )
 from pagebuilder.content.service.pages import PagesService
-from pagebuilder.contracts.schemas import PageCreate, PageUpdate
+from pagebuilder.contracts.schemas import PageCreate, PageTranslationCreate, PageUpdate
+from pagebuilder.core import locales
+from pagebuilder.core.settings import PagebuilderSettings
 from pagebuilder.module import PagebuilderModule
 from sm_search.contracts import get_search_source
 from sm_search.models import Base as SearchBase
@@ -159,3 +161,44 @@ async def test_pages_service_enqueues_outbox_events(db: AsyncSession) -> None:
     )
     actions = [r.action for r in rows if r.doc_id == str(page.id)]
     assert actions == ["upsert", "upsert", "delete", "upsert", "delete", "delete"]
+
+
+async def test_restore_revision_and_create_translation_enqueue_outbox(db: AsyncSession) -> None:
+    """Finding #10: restore_revision and create_translation enqueue search outbox upserts."""
+    await _ensure_search_tables(db)
+    locales.use(PagebuilderSettings(content_locales=("en", "de")))
+    try:
+        svc = PagesService(db)
+        page = await svc.create(PageCreate(title="Original Page", slug="orig-page"))
+        assert page.id is not None
+        await svc.publish(page.id)
+        revs = await svc.list_revisions(page.id)
+        assert revs and revs[0].id is not None
+
+        await svc.restore_revision(page.id, revs[0].id)
+        trans = await svc.create_translation(
+            page.id, PageTranslationCreate(locale="de", title="Original Seite")
+        )
+        assert trans.id is not None
+
+        rows = list(
+            (
+                await db.execute(
+                    select(SearchOutboxRow)
+                    .where(SearchOutboxRow.source_id == SOURCE_ID)
+                    .order_by(SearchOutboxRow.id.asc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        # create + publish + restore_revision => 3 upserts for original page
+        assert [r.action for r in rows if r.doc_id == str(page.id)] == [
+            "upsert",
+            "upsert",
+            "upsert",
+        ]
+        # create_translation => 1 upsert for translated page
+        assert [r.action for r in rows if r.doc_id == str(trans.id)] == ["upsert"]
+    finally:
+        locales.reset()

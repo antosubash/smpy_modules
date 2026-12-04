@@ -132,3 +132,31 @@ async def test_articles_service_enqueues_outbox_events(db: AsyncSession) -> None
     )
     actions = [r.action for r in rows if r.doc_id == str(art.id)]
     assert actions == ["upsert", "upsert", "delete", "upsert", "delete"]
+
+
+async def test_restore_revision_enqueues_outbox(db: AsyncSession) -> None:
+    """Finding #10: restore_revision enqueues a search outbox upsert."""
+    await _ensure_search_tables(db)
+    svc = ArticlesService(db)
+    art = await svc.create(title="Revision Article", slug="rev-article")
+    assert art.id is not None
+    await svc.publish(art.id)
+    revs = await svc.list_revisions(art.id)
+    assert revs and revs[0].id is not None
+
+    await svc.restore_revision(art.id, revs[0].id)
+    rows = list(
+        (
+            await db.execute(
+                select(SearchOutboxRow)
+                .where(
+                    SearchOutboxRow.source_id == SOURCE_ID,
+                    SearchOutboxRow.doc_id == str(art.id),
+                )
+                .order_by(SearchOutboxRow.id.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert [r.action for r in rows] == ["upsert", "upsert", "upsert"]

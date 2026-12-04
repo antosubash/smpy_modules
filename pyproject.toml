@@ -147,7 +147,9 @@ include = [
     "modules/news/news/integrations/search_source.py",
     "modules/images/sm_images/core/search_source.py",
     "modules/events/sm_events/core/search_source.py",
+    "modules/events/sm_events/core/search_sync.py",
     "modules/records/sm_records/core/search_source.py",
+    "modules/records/sm_records/core/search_sync.py",
     "modules/search/sm_search/integrations/chat_provider.py",
 ]
 

@@ -26,6 +26,7 @@ from sm_events.content.guard import Unchanged
 from sm_events.core.access.events import load_event, require
 from sm_events.core.access.rights import writable_calendar
 from sm_events.core.errors import ImageOffSite
+from sm_events.core.search_source import enqueue_event_upsert
 from sm_events.core.web_urls import is_site_image
 from sm_events.models import Event
 from sm_events.web.schemas.events_in import EventCreate, EventPatch
@@ -55,7 +56,9 @@ async def create_event(
     """A new draft at revision 1, with its texts and a ``created`` history row."""
     _check_image(data.image, None, site_origin)
     calendar = await writable_calendar(db, who, data.calendar_id)
-    return await create_core(db, calendar, data, actor=who.user_id, locales=locales, viewer=viewer)
+    event = await create_core(db, calendar, data, actor=who.user_id, locales=locales, viewer=viewer)
+    await enqueue_event_upsert(db, event)
+    return event
 
 
 async def update_event(
@@ -79,4 +82,6 @@ async def update_event(
         await apply_patch(db, who.user_id, event, data, locales, viewer=viewer)
     except Unchanged:
         await db.refresh(event)  # the savepoint rolled back: the stored revision
+    else:
+        await enqueue_event_upsert(db, event)
     return event
