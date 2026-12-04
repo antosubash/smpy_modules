@@ -10,6 +10,7 @@ from pathlib import Path
 from fastapi import APIRouter, FastAPI
 from simple_module_core.access.permissions import PermissionRegistry
 from simple_module_core.modules.module import ModuleBase, ModuleMeta
+from simple_module_core.runtime.schedule import ScheduleRegistry
 from simple_module_core.web.menu import MenuItem, MenuRegistry, MenuSection
 
 from sm_workflows.core import constants
@@ -61,6 +62,11 @@ class WorkflowsModule(ModuleBase):
         base = Path(str(importlib.resources.files(__package__) / "locales"))
         return {constants.LOCALE_NAMESPACE: base}
 
+    def register_schedules(self, registry: ScheduleRegistry) -> None:
+        from sm_workflows.schedules import sweep_schedule
+
+        registry.register(sweep_schedule())
+
     @staticmethod
     def _install_secret(app: FastAPI) -> None:
         """Resume tokens are keyed by the running app's own secret (hosts may
@@ -85,3 +91,6 @@ class WorkflowsModule(ModuleBase):
         db = getattr(getattr(app.state, "sm", None), "db", None)
         if (session_class := getattr(db, "sync_session_class", None)) is not None:
             tenancy.install_guard(session_class)
+        from sm_workflows.contracts.registry import discover_definitions
+
+        discover_definitions()

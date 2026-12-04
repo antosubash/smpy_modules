@@ -2,16 +2,42 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any, Final, Protocol
 
 from sm_workflows.core.constants import QUEUE, TASK_ADVANCE
 
-__all__ = ["COUNTDOWN_MAX", "countdown_until", "schedule_advance"]
+__all__ = [
+    "COUNTDOWN_MAX",
+    "LocalDispatch",
+    "countdown_until",
+    "schedule_advance",
+    "set_local_dispatch",
+]
 
 COUNTDOWN_MAX: Final = timedelta(hours=1)
 """Longer waits get no countdown message: Redis would redeliver it once its
 visibility timeout passed. The sweep wakes them instead."""
+
+
+type LocalDispatch = Callable[[str, str, float | None], None]
+"""``(run_id, tenant_id, countdown)``: where advances go instead of Celery."""
+
+_local: LocalDispatch | None = None
+
+
+def set_local_dispatch(target: LocalDispatch | None) -> LocalDispatch | None:
+    """Send every advance to ``target`` instead of Celery (``None`` restores
+    Celery); returns the previous target.
+
+    For :class:`sm_workflows.testing.WorkflowTestRunner`, which advances runs
+    inline. The target is called at once, not after commit: an advance for a
+    rolled-back run finds no run and does nothing.
+    """
+    global _local
+    previous, _local = _local, target
+    return previous
 
 
 class RunRef(Protocol):
@@ -39,6 +65,9 @@ def schedule_advance(db: Any, run: RunRef, *, countdown: float | None = None) ->
     the worker's task module; once registered, Celery routes through it (and
     runs it inline in eager mode).
     """
+    if _local is not None:
+        _local(run.id, run.tenant_id, countdown)
+        return
     from background_tasks import enqueue_after_commit
     from background_tasks.executions.tenant_context import TENANT_HEADER
     from celery import signature
