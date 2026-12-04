@@ -141,6 +141,8 @@ class RealtimeModule(ModuleBase):
 
     async def on_shutdown(self, app: FastAPI) -> None:
         services = get_app_services(app)
+        # Consumers register channels even when realtime is disabled.
+        services.channels.clear()
         hub = services.hub
         if hub is None:
             return
@@ -154,8 +156,6 @@ class RealtimeModule(ModuleBase):
             services.uninstall_exit_hook = None
             services.hub = None
             services.transport = None
-            # Consumers register channels at startup; a restarted app registers them again.
-            services.channels.clear()
             set_active_hub(None)
             configure_publish_tenancy(None)
 

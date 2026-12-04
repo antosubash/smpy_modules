@@ -77,20 +77,25 @@ async def test_reconnected_flag_from_last_event_id():
     ("auth_kind", "enabled"), [("session", True), ("session", False), ("token", True), (None, True)]
 )
 async def test_shared_props_session_only(auth_kind, enabled):
-    from sm_realtime.web.shared_props import realtime_shared_props
+    from sm_realtime.web.shared_props import realtime_shared_props, tenant_stream_url
 
     user = session_user() if auth_kind else None
     if user:
         user.auth_kind = auth_kind
     async with web_app(user=user, enabled=enabled, client_throttle_ms=2000) as app:
-        request = Request({"type": "http", "app": app, "state": {"user": user}})
+        state = {"user": user, "tenant_id": "t1"}
+        request = Request({"type": "http", "app": app, "state": state})
+        url = tenant_stream_url("t1")
         expected = (
-            {"realtime": {"enabled": True, "url": URL, "throttleMs": 2000}}
+            {"realtime": {"enabled": True, "url": url, "throttleMs": 2000}}
             if auth_kind == "session" and enabled
             else {}
         )
         assert await realtime_shared_props(request) == expected
         assert realtime_shared_props in app.state.inertia_shared_providers
+        # Without a resolved tenant the stream would be refused, so no client config.
+        no_tenant = Request({"type": "http", "app": app, "state": {"user": user}})
+        assert await realtime_shared_props(no_tenant) == {}
 
 
 async def test_full_framework_stack_streams_hello_incrementally(tmp_path):
