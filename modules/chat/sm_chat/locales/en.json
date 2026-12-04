@@ -1,0 +1,88 @@
+{
+  "menu": {
+    "assistant": "Assistant"
+  },
+  "permission_group": "Chat",
+  "page": {
+    "head_title": "Workspace Assistant",
+    "title": "Workspace Assistant",
+    "subtitle": "Ask questions or draft content across your workspace."
+  },
+  "drawer": {
+    "open": "Open assistant",
+    "close": "Close assistant",
+    "open_full_page": "Open full page",
+    "title": "Assistant",
+    "shortcut_hint": "Press {shortcut} to toggle"
+  },
+  "sidebar": {
+    "title": "Conversations",
+    "new_chat": "New chat",
+    "empty": "No conversations yet.",
+    "delete": "Delete conversation",
+    "delete_confirm": "Delete this conversation?",
+    "untitled": "Untitled conversation",
+    "loading": "Loading conversations…"
+  },
+  "composer": {
+    "placeholder": "Ask about your workspace or request a draft…",
+    "send": "Send",
+    "stop": "Stop",
+    "hint": "Press Enter to send, Shift+Enter for a new line."
+  },
+  "messages": {
+    "you": "You",
+    "assistant": "Assistant",
+    "thinking": "Thinking…",
+    "streaming": "Responding…",
+    "copy": "Copy message",
+    "copied": "Copied",
+    "cancelled": "Response stopped."
+  },
+  "tools": {
+    "running": "Running {tool}…",
+    "completed": "Used {tool}",
+    "failed": "{tool} failed",
+    "show_details": "Show details",
+    "hide_details": "Hide details"
+  },
+  "approval": {
+    "title": "Approval required",
+    "subtitle": "Review this draft action before continuing.",
+    "provider_label": "Module",
+    "action_label": "Action",
+    "approve": "Approve",
+    "deny": "Deny",
+    "approving": "Approving…",
+    "denying": "Denying…",
+    "approved": "Approved",
+    "denied": "Denied",
+    "denial_reason_placeholder": "Optional reason for denying…"
+  },
+  "prompts": {
+    "title": "Suggested prompts",
+    "empty": "Ask anything about your workspace to get started."
+  },
+  "empty": {
+    "title": "How can I help?",
+    "description": "Ask questions about your pages, articles, media, analytics, newsletters, or events — or ask me to prepare a draft.",
+    "no_providers": "No workspace tools are available for your account permissions yet."
+  },
+  "errors": {
+    "not_configured_title": "AI is not configured",
+    "not_configured_body": "Configure an AI provider in AI settings to start chatting.",
+    "open_ai_settings": "Open AI settings",
+    "load_context_failed": "Could not load assistant context.",
+    "load_threads_failed": "Could not load conversations.",
+    "send_failed": "Could not send message. Try again.",
+    "cancel_failed": "Could not stop the current response.",
+    "approval_failed": "Could not submit your approval decision.",
+    "delete_failed": "Could not delete conversation."
+  },
+  "settings": {
+    "drawer_enabled": "Enable floating assistant drawer",
+    "system_prompt_extra": "Additional workspace guidance",
+    "max_requests": "Max requests per turn",
+    "max_tokens": "Max tokens per turn"
+  }
+}

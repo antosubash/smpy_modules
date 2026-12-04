@@ -29,6 +29,7 @@ RECORDS = "modules/records/sm_records"
 IMAGES = "modules/images/sm_images"
 NEWSLETTER = "modules/newsletter/sm_newsletter"
 EVENTS = "modules/events/sm_events"
+CHAT = "modules/chat/sm_chat"
 
 _RECORDS_ADMIN = (
     "Records' admin rule (#112): on a multi-tenant host an anonymous request is "
@@ -55,6 +56,7 @@ TENANCY_FAMILIES: tuple[Family, ...] = (
             Copy(f"{IMAGES}/core/tenancy/_mode.py", {"logger": "_log"}),
             Copy(f"{NEWSLETTER}/core/tenancy/_mode.py", {"logger": "_log"}),
             Copy(f"{EVENTS}/core/tenancy/_mode.py", {"logger": "_log"}),
+            Copy(f"{CHAT}/core/tenancy/_mode.py", {"logger": "_log"}),
         ),
         shared=(
             "TenancyMode",

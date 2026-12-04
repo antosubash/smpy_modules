@@ -100,6 +100,16 @@ def test_ai_routes_mounted(app):
     assert "/api/ai/test" in paths
 
 
+def test_chat_registered(app):
+    assert "Chat" in _module_names(app)
+
+
+def test_chat_routes_mounted(app):
+    api_paths = set(app.openapi()["paths"])
+    assert "/api/chat/context" in api_paths
+    assert "/chat/" in _route_paths(app)
+
+
 def _repo_module_names() -> set[str]:
     """Every repo module's ``ModuleMeta.name``, discovered from ``modules/*/pyproject.toml``."""
     names: set[str] = set()
