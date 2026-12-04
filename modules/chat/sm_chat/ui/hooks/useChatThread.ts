@@ -59,6 +59,7 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
   const pendingApprovalsRef = useRef<PendingApprovalItem[]>(pendingApprovals);
   pendingApprovalsRef.current = pendingApprovals;
   const selectionGenRef = useRef(0);
+  const listGenRef = useRef(0);
   const renameGenRef = useRef<Map<string, number>>(new Map());
   const stagedDecisionsRef = useRef<StagedApprovalMap>({});
 
@@ -73,13 +74,17 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
 
   const refreshThreads = useCallback(async () => {
     if (!enabled) return;
+    const gen = ++listGenRef.current;
     setThreadsLoading(true);
     try {
-      setThreads(await listThreads(agentId));
+      const next = await listThreads(agentId);
+      if (listGenRef.current !== gen) return;
+      setThreads(next);
     } catch (err) {
+      if (listGenRef.current !== gen) return;
       setError(toParsedError(err, keys.chat.errors.load_threads_failed));
     } finally {
-      setThreadsLoading(false);
+      if (listGenRef.current === gen) setThreadsLoading(false);
     }
   }, [agentId, enabled]);
 
@@ -229,6 +234,7 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
     async (threadId: string) => {
       try {
         await deleteThread(threadId, csrfToken);
+        listGenRef.current += 1;
         setThreads((prev) => prev.filter((t) => t.id !== threadId));
         if (activeThreadRef.current === threadId) {
           startNewThread();
@@ -249,6 +255,7 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
       try {
         const updated = await apiRenameThread(threadId, trimmed, csrfToken);
         if (renameGenRef.current.get(threadId) !== gen) return;
+        listGenRef.current += 1;
         setThreads((prev) => prev.map((t) => (t.id === threadId ? updated : t)));
       } catch (err) {
         if (renameGenRef.current.get(threadId) !== gen) return;

@@ -37,8 +37,14 @@ function makeThread(id: string, title: string): ThreadSummary {
   };
 }
 
-function Harness({ onValue }: { onValue: (value: UseChatThreadResult) => void }) {
-  onValue(useChatThread({ enabled: true }));
+function Harness({
+  enabled = true,
+  onValue,
+}: {
+  enabled?: boolean;
+  onValue: (value: UseChatThreadResult) => void;
+}) {
+  onValue(useChatThread({ enabled }));
   return null;
 }
 
@@ -104,5 +110,48 @@ describe('useChatThread.renameThread', () => {
       await p1;
     });
     expect(latest.threads[0]?.title).toBe('Second');
+  });
+
+  it('prevents an older listThreads refresh from overwriting a newer rename', async () => {
+    let resolveStaleRefresh!: (rows: ThreadSummary[]) => void;
+    listThreadsMock.mockResolvedValueOnce([makeThread('t1', 'Original')]).mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          resolveStaleRefresh = r;
+        }),
+    );
+    renameThreadMock.mockResolvedValueOnce(makeThread('t1', 'Renamed'));
+
+    let latest!: UseChatThreadResult;
+    const capture = (v: UseChatThreadResult) => {
+      latest = v;
+    };
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => {
+      root?.render(<Harness enabled={true} onValue={capture} />);
+    });
+    expect(latest.threads[0]?.title).toBe('Original');
+
+    // Trigger a second listThreads refresh that stays in flight
+    await act(async () => {
+      root?.render(<Harness enabled={false} onValue={capture} />);
+    });
+    await act(async () => {
+      root?.render(<Harness enabled={true} onValue={capture} />);
+    });
+
+    // Rename succeeds while the older refresh is still pending
+    await act(async () => {
+      await latest.renameThread('t1', 'Renamed');
+    });
+    expect(latest.threads[0]?.title).toBe('Renamed');
+
+    // Stale refresh resolves afterwards and must not revert the title
+    await act(async () => {
+      resolveStaleRefresh([makeThread('t1', 'Original')]);
+    });
+    expect(latest.threads[0]?.title).toBe('Renamed');
   });
 });
