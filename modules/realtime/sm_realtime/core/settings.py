@@ -68,28 +68,18 @@ def install(services: RealtimeServices) -> RealtimeServices:
     return services
 
 
-def reset() -> None:
-    """Drop the installed services."""
-    global _current
-    _current = None
-
-
 def get_app_services(app: FastAPI) -> RealtimeServices:
     """Return the app's services, creating a container if absent."""
     existing = getattr(app.state, constants.PACKAGE, None)
     if isinstance(existing, RealtimeServices):
         return existing
-    created = RealtimeServices(settings=current_settings())
+    created = RealtimeServices(settings=_installed_settings())
     setattr(app.state, constants.PACKAGE, created)
     return created
 
 
-def current_settings(app: FastAPI | None = None) -> RealtimeSettings:
-    """Return the app's settings or fall back to the installed host defaults."""
-    if app is not None:
-        services = getattr(app.state, constants.PACKAGE, None)
-        if isinstance(services, RealtimeServices):
-            return services.settings
+def _installed_settings() -> RealtimeSettings:
+    """Use the installed host settings when available."""
     if _current is not None:
         return _current.settings
     return RealtimeSettings()

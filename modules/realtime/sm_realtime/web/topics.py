@@ -33,17 +33,19 @@ async def authorize_topics(
     request: Request,
     specs: Mapping[str, ChannelSpec],
     parsed: list[tuple[str, str | None]],
-) -> tuple[list[str], list[str]]:
+) -> tuple[list[str], list[str], list[tuple[str, str | None]]]:
     granted: list[str] = []
     denied: list[str] = []
+    approved: list[tuple[str, str | None]] = []
     for channel, key in parsed:
         raw = channel if key is None else f"{channel}:{key}"
         spec = specs.get(channel)
         if spec is not None and await _authorized(request, spec, key):
             granted.append(raw)
+            approved.append((channel, key))
         else:
             denied.append(raw)
-    return granted, denied
+    return granted, denied, approved
 
 
 async def _authorized(request: Request, spec: ChannelSpec, key: str | None) -> bool:

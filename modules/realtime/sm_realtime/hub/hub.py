@@ -59,9 +59,6 @@ class RealtimeHub:
         self._topics: dict[str, set[Stream]] = defaultdict(set)
         self._unkeyed: dict[tuple[str, str], set[Stream]] = defaultdict(set)
 
-    def set_transport(self, transport: Transport | None) -> None:
-        self.transport = transport
-
     def open_stream(self, user_id: str, tenant: str, ip: str, topics: set[str]) -> Stream:
         stream = Stream(
             uuid4().hex, user_id, tenant, ip, frozenset(topics), asyncio.Queue(self.queue_size)
@@ -128,9 +125,14 @@ class RealtimeHub:
                 stream._clear_queue()
                 stream.queue.put_nowait(("bye", reason))
 
-    async def shutdown(self) -> None:
+    def close_all(self, reason: str = "shutdown") -> None:
+        if self.closing.is_set():
+            return
         self.closing.set()
-        self.revoke(None, "shutdown")
+        self.revoke(None, reason)
+
+    async def shutdown(self) -> None:
+        self.close_all()
 
     def stats(self, tenant: str | None = None) -> dict[str, int | dict[str, int]]:
         """Stream counts, restricted to one tenant when ``tenant`` is given."""

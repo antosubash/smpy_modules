@@ -1,24 +1,21 @@
 """Administrative diagnostics for the current replica."""
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from simple_module_core.access.tenancy import TenancyMode, request_tenant_id
 from simple_module_hosting.auth.permissions import RequiresPermission
-from simple_module_hosting.pipeline.tenancy import single_tenant_id, tenancy_mode
 
 from sm_realtime.contracts import broadcast
 from sm_realtime.core.constants import CHANNEL_DIAGNOSTICS, PERM_VIEW_DIAGNOSTICS
 from sm_realtime.core.settings import get_app_services
+from sm_realtime.web.tenant import resolve_request_tenant
 
 router = APIRouter(dependencies=[Depends(RequiresPermission(PERM_VIEW_DIAGNOSTICS))])
 
 
 def diagnostics_tenant(request: Request) -> str:
-    tenant = request_tenant_id(request)
-    if tenant is not None:
-        return tenant
-    if tenancy_mode(request.app) is TenancyMode.MULTI:
+    tenant = resolve_request_tenant(request)
+    if tenant is None:
         raise HTTPException(status_code=403, detail="tenant_required")
-    return single_tenant_id(request.app)
+    return tenant
 
 
 def diagnostics_stats(request: Request) -> dict:

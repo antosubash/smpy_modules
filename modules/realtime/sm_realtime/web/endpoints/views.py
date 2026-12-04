@@ -6,9 +6,7 @@ from random import SystemRandom
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
-from simple_module_core.access.tenancy import TenancyMode, request_tenant_id
 from simple_module_hosting.frontend.inertia_deps import InertiaDep
-from simple_module_hosting.pipeline.tenancy import single_tenant_id, tenancy_mode
 from simple_module_inertia import InertiaResponse
 from starlette.types import Receive, Scope, Send
 
@@ -18,6 +16,7 @@ from sm_realtime.hub.hub import topic
 from sm_realtime.web.endpoints.api import diagnostics_stats, diagnostics_tenant
 from sm_realtime.web.shared_props import is_session_request
 from sm_realtime.web.sse import stream_events
+from sm_realtime.web.tenant import resolve_request_tenant
 from sm_realtime.web.topics import authorize_topics, parse_topics
 
 router = APIRouter()
@@ -64,20 +63,13 @@ async def realtime_stream(request: Request) -> Response:
     if not is_session_request(request):
         return JSONResponse({"detail": "authentication_required"}, status_code=401)
 
-    tenant = request_tenant_id(request)
+    tenant = resolve_request_tenant(request)
     if tenant is None:
-        if tenancy_mode(request.app) is TenancyMode.MULTI:
-            return JSONResponse({"detail": "tenant_required"}, status_code=403)
-        tenant = single_tenant_id(request.app)
+        return JSONResponse({"detail": "tenant_required"}, status_code=403)
 
     parsed = parse_topics(request.query_params.getlist("c"))
-    granted, denied = await authorize_topics(request, services.channels, parsed)
-    allowed = set(granted)
-    topics = {
-        topic(tenant, channel, key)
-        for channel, key in parsed
-        if (channel if key is None else f"{channel}:{key}") in allowed
-    }
+    granted, denied, approved = await authorize_topics(request, services.channels, parsed)
+    topics = {topic(tenant, channel, key) for channel, key in approved}
     user = str(request.state.user.id)
     ip = request.client.host if request.client else ""
     settings = services.settings
