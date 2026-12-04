@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, literal_column, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
@@ -30,9 +30,19 @@ async def _update_pg_search_vector(db: AsyncSession, row: SearchDocumentRow) -> 
     if not _is_postgres(db) or row.id is None:
         return
     vec_expr = (
-        func.setweight(func.to_tsvector("simple", func.coalesce(row.title, "")), "A")
-        .op("||")(func.setweight(func.to_tsvector("simple", func.coalesce(row.summary, "")), "B"))
-        .op("||")(func.setweight(func.to_tsvector("simple", func.coalesce(row.body, "")), "C"))
+        func.setweight(
+            func.to_tsvector("simple", func.coalesce(row.title, "")), literal_column("'A'")
+        )
+        .op("||")(
+            func.setweight(
+                func.to_tsvector("simple", func.coalesce(row.summary, "")), literal_column("'B'")
+            )
+        )
+        .op("||")(
+            func.setweight(
+                func.to_tsvector("simple", func.coalesce(row.body, "")), literal_column("'C'")
+            )
+        )
     )
     await db.execute(
         update(SearchDocumentRow)
