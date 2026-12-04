@@ -175,3 +175,34 @@ async def test_startup_discovers_definitions(monkeypatch):
     )
     await WorkflowsModule().on_startup(FastAPI())
     assert calls == [True]
+
+
+async def test_eager_threads_take_database_leases_on_the_worker_engine(monkeypatch):
+    """The app's database leases sit on its pooled engine, bound to the request's
+    loop; an eager thread takes them on the worker's pool-less engine."""
+    from simple_module_db.engine.leases import DbLeaseBackend
+    from sm_workflows.engine import advance
+
+    def engine(name: str) -> Any:
+        return SimpleNamespace(dialect=SimpleNamespace(name="postgresql"), label=name)
+
+    worker_engine = engine("worker")
+    seen: list[Any] = []
+
+    async def fake_advance(session_factory: Any, run_id: str) -> Any:
+        seen.append(advance._leases.get())
+        return SimpleNamespace(value="completed")
+
+    monkeypatch.setattr(
+        "simple_module_core.runtime.leases.get_leases", lambda: DbLeaseBackend(engine("app"))
+    )
+    monkeypatch.setattr(worker, "worker_session_factory", lambda: object())
+    monkeypatch.setattr(worker, "_engine", (0, (), SimpleNamespace(engine=worker_engine)))
+    monkeypatch.setattr("sm_workflows.engine.advance_run", fake_advance)
+
+    assert tasks.advance_task.run("run-1") is None
+    worker.join_eager_tasks(5)
+    ((backend,),) = [seen]
+    assert isinstance(backend, DbLeaseBackend)
+    assert backend._engine is worker_engine
+    assert advance._leases.get() is None

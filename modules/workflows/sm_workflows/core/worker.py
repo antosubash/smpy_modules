@@ -130,6 +130,20 @@ def join_eager_tasks(timeout: float | None = None) -> None:
                 return
 
 
+def _thread_leases() -> Any:
+    """The lease backend an eager thread uses: the app's database leases sit
+    on its pooled engine, bound to the request's loop, so the thread takes
+    them on the worker's pool-less engine instead. Others serve any loop."""
+    from simple_module_core.runtime.leases import get_leases
+    from simple_module_db.engine.leases import DbLeaseBackend
+
+    if not isinstance(get_leases(), DbLeaseBackend):
+        return None
+    worker_session_factory()
+    assert _engine is not None  # set by worker_session_factory
+    return DbLeaseBackend(_engine[2].engine)
+
+
 def run_platform[T](body: Callable[[Any], Awaitable[T]]) -> T | None:
     """Run a platform body (enumerates tenants itself) with no tenant bound.
 
@@ -145,6 +159,14 @@ def run_platform[T](body: Callable[[Any], Awaitable[T]]) -> T | None:
             return await body(factory)
 
     if _loop_running():
-        _run_in_thread(main)
+        leases = _thread_leases()
+
+        async def threaded() -> T:
+            from sm_workflows.engine.advance import leases_from
+
+            with leases_from(leases):
+                return await main()
+
+        _run_in_thread(threaded)
         return None
     return asyncio.run(main())

@@ -8,14 +8,16 @@ own, so a crash loses at most the step in flight (at-least-once steps).
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from enum import StrEnum
 from typing import Any
 
 from simple_module_core.runtime.context import sm_context
 from simple_module_core.runtime.correlation import correlation_id, validated_correlation_id
 from simple_module_core.runtime.datetimes import utcnow
-from simple_module_core.runtime.leases import lease
+from simple_module_core.runtime.leases import LeaseBackend, lease
 from simple_module_db import all_tenants as unscoped
 from simple_module_db import tenant_context
 from sqlalchemy import select
@@ -33,11 +35,30 @@ from sm_workflows.engine.suspend import FenceLost, RunFailed, Suspend
 from sm_workflows.engine.tokens import has_delivery
 from sm_workflows.models import WorkflowRun
 
-__all__ = ["DEFAULT_LEASE_TTL", "AdvanceOutcome", "advance_run", "lease_name"]
+__all__ = [
+    "DEFAULT_LEASE_TTL",
+    "AdvanceOutcome",
+    "advance_run",
+    "lease_name",
+    "leases_from",
+]
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_LEASE_TTL = 300.0
+
+_leases: ContextVar[LeaseBackend | None] = ContextVar("workflows_leases", default=None)
+
+
+@contextmanager
+def leases_from(backend: LeaseBackend | None) -> Iterator[None]:
+    """Take run leases from *backend* instead of the process-wide one (the
+    eager runner's own event loop cannot use the app's pooled engine)."""
+    token = _leases.set(backend)
+    try:
+        yield
+    finally:
+        _leases.reset(token)
 
 
 class AdvanceOutcome(StrEnum):
@@ -101,7 +122,7 @@ async def _advance(db: AsyncSession, run_id: str, lease_ttl: float) -> AdvanceOu
     await db.commit()  # end the read before anyone else's write
     if not runnable:
         return AdvanceOutcome.NOT_RUNNABLE
-    held = lease(lease_name(run_id), lease_ttl, blocking=False)
+    held = lease(lease_name(run_id), lease_ttl, blocking=False, backend=_leases.get())
     if not await held.acquire():
         return AdvanceOutcome.BUSY
     try:
