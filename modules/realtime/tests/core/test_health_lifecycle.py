@@ -27,3 +27,10 @@ async def test_redis_health_check_uses_current_transport_after_restart(monkeypat
             assert (await check.check()).status == HealthStatus.HEALTHY
         finally:
             await module.on_shutdown(app)
+
+
+async def test_redis_health_check_without_running_transport_is_healthy():
+    from sm_realtime.hub.redis_transport import redis_health_check
+
+    result = await redis_health_check(lambda: None).check()
+    assert result.status == HealthStatus.HEALTHY

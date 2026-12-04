@@ -127,7 +127,8 @@ export default function NotePage({ note }: { note: { id: string; title: string }
 }
 ```
 
-The hook shares one EventSource per tab and returns `{ status }`. When
+The hook shares one EventSource per tab and returns `{ status }`. The stream
+URL carries a digest of the current tenant, so switching tenants reconnects. When
 enabled for the signed-in session, it requests the specified topic and
 coalesces received invalidations into Inertia partial reloads. A notice with
 a nonempty `only` list supplies the props for that reload. Otherwise the hook

@@ -11,7 +11,7 @@ from pydantic import Field
 from simple_module_core.settings.settings_base import DbBackedSettings
 
 from sm_realtime.core import constants
-from sm_realtime.web.caps import StreamCaps
+from sm_realtime.hub.caps import StreamCaps
 
 if TYPE_CHECKING:
     from sm_realtime.contracts import ChannelSpec

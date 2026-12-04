@@ -3,7 +3,7 @@ import asyncio
 import pytest
 from sm_realtime.contracts import ChannelSpec, register_channel
 from sm_realtime.core.settings import RealtimeSettings, get_app_services
-from sm_realtime.web.caps import StreamCaps
+from sm_realtime.hub.caps import StreamCaps
 from tests.support.web import URL, get, hello, session_user, streaming_request, web_app
 
 
