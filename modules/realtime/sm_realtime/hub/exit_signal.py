@@ -13,6 +13,7 @@ import logging
 import signal
 import threading
 from collections.abc import Callable
+from contextlib import suppress
 from types import FrameType
 from typing import Any
 
@@ -43,11 +44,12 @@ def install_exit_hook(
     previous: dict[int, _Handler] = {}
 
     def handler(signum: int, frame: FrameType | None) -> None:
-        loop.call_soon_threadsafe(hub.close_all)
+        with suppress(RuntimeError):
+            loop.call_soon_threadsafe(hub.close_all)
         chained = previous.get(signum)
         if callable(chained):
             chained(signum, frame)
-        elif chained != signal.SIG_IGN:
+        else:
             # The default action (terminate, or KeyboardInterrupt for SIGINT)
             # must still happen: restore it and deliver the signal again.
             setsignal(signum, signal.SIG_DFL if chained is None else chained)
@@ -55,7 +57,10 @@ def install_exit_hook(
 
     for sig in _SIGNALS:
         try:
-            previous[sig] = getsignal(sig)
+            original = getsignal(sig)
+            if original == signal.SIG_IGN:
+                continue
+            previous[sig] = original
             setsignal(sig, handler)
         except (ValueError, OSError) as exc:
             logger.debug("Cannot chain realtime exit hook on %s (%s)", sig, exc)

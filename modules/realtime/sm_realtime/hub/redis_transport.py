@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections.abc import Callable
 from contextlib import suppress
+from time import monotonic
 
 from redis.asyncio import Redis
 from simple_module_core.web.health import HealthCheck, HealthCheckResult, HealthStatus
@@ -87,15 +88,19 @@ class RedisTransport:
         minimum, maximum = self._backoff
         delay = minimum
         while True:
+            subscribed_at: float | None = None
             try:
                 async with client.pubsub() as subscription:
                     await subscription.subscribe(self._channel)
+                    subscribed_at = monotonic()
                     async for frame in subscription.listen():
-                        delay = minimum
                         if frame["type"] == "message":
+                            delay = minimum
                             self._deliver(frame["data"])
             except Exception as exc:
                 logger.warning("Realtime Redis listener disconnected (%s)", type(exc).__name__)
+            if subscribed_at is not None and monotonic() - subscribed_at >= maximum:
+                delay = minimum
             await asyncio.sleep(delay)
             delay = min(delay * 2, maximum)
 

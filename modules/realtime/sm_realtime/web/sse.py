@@ -13,7 +13,9 @@ def _frame(event: str, data: dict[str, object], event_id: str | None = None) -> 
     # IDs from the Redis wire are strings. Don't let an invalid one add SSE fields.
     prefix = (
         f"id: {event_id}\n"
-        if event_id is not None and not any(c in event_id for c in "\r\n\x00")
+        if event_id is not None
+        and event_id.isascii()
+        and not any(c in event_id for c in "\r\n\x00")
         else ""
     )
     return f"{prefix}event: {event}\ndata: {json.dumps(data, separators=(',', ':'))}\n\n"
@@ -82,8 +84,6 @@ async def stream_events(
             reason = stream.closed_reason
             if reason is None and hub.closing.is_set():
                 reason = "shutdown"
-            if reason is None and isinstance(item, tuple) and item[0] == "bye":
-                reason = item[1]
             if reason is None and now >= expires:
                 reason = "expired"
             if reason is not None:
@@ -104,7 +104,7 @@ async def stream_events(
                     },
                     item.id,
                 )
-            elif item is not None:
+            elif item == ("resync",):
                 yield _frame("resync", {})
             item = await _wait_for_item(stream, closing, min(next_ping, expires) - clock(), timer)
     finally:

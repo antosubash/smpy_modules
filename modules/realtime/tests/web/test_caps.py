@@ -17,14 +17,19 @@ from tests.support.web import URL, get, hello, session_user, streaming_request, 
 )
 def test_caps_use_independent_keys_and_reject_atomically(limit, matching):
     caps = StreamCaps()
-    settings = RealtimeSettings(**{f"max_streams_per_{limit}": 1})
-    original = ("u1", "t1", "ip1")
-    assert caps.try_acquire(*original, settings) is None
+    settings = RealtimeSettings()
+    users = [("u1", f"t{i}", f"ip{i}") for i in range(3, 8)]
+    tenants = [(f"u{i}", "t1", f"ip{i}") for i in range(3, 503)]
+    ips = [(f"u{i}", f"t{i}", "ip1") for i in range(3, 23)]
+    originals = {"user": users, "tenant": tenants, "ip": ips}[limit]
+    assert len(originals) == getattr(settings, f"max_streams_per_{limit}")
+    for original in originals:
+        assert caps.try_acquire(*original, settings) is None
     assert caps.try_acquire(*matching, settings) == limit
-    caps.release(*original)
+    caps.release(*originals[0])
     assert caps.try_acquire(*matching, settings) is None
     caps.release(*matching)
-    assert caps.try_acquire(*original, settings) is None
+    assert caps.try_acquire(*originals[0], settings) is None
 
 
 @pytest.mark.parametrize("limit", ["user", "tenant", "ip"])

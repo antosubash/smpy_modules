@@ -55,8 +55,7 @@ async def test_default_handler_is_restored_and_signal_redelivered():
     assert fake.handlers[signal.SIGTERM] == signal.SIG_DFL
     assert fake.raised == [signal.SIGTERM]
 
-    fake.handlers[signal.SIGINT](signal.SIGINT, None)
-    assert fake.raised == [signal.SIGTERM]
+    assert fake.handlers[signal.SIGINT] == signal.SIG_IGN
 
 
 async def test_uninstall_restores_and_off_main_thread_is_noop():
@@ -70,3 +69,32 @@ async def test_uninstall_restores_and_off_main_thread_is_noop():
 
     _install(hub, fake, main=False)()
     assert fake.handlers[signal.SIGTERM] is server
+
+
+async def test_ignored_signal_does_not_close_streams():
+    hub = RealtimeHub()
+    fake = FakeSignals({signal.SIGTERM: signal.SIG_IGN})
+    uninstall = _install(hub, fake)
+    try:
+        handler = fake.handlers[signal.SIGTERM]
+        if callable(handler):
+            handler(signal.SIGTERM, None)
+        await asyncio.sleep(0)
+        assert not hub.closing.is_set()
+    finally:
+        uninstall()
+
+
+def test_closed_app_loop_does_not_prevent_original_signal_handler():
+    calls = []
+    fake = FakeSignals({signal.SIGTERM: lambda s, f: calls.append(s)})
+
+    async def install():
+        return _install(RealtimeHub(), fake)
+
+    uninstall = asyncio.run(install())
+    try:
+        fake.handlers[signal.SIGTERM](signal.SIGTERM, None)
+        assert calls == [signal.SIGTERM]
+    finally:
+        uninstall()

@@ -1,5 +1,7 @@
 """The session-only SSE view, with authorization before the response starts."""
 
+import asyncio
+import logging
 from collections.abc import AsyncGenerator, Callable
 from contextlib import aclosing
 from random import SystemRandom
@@ -8,7 +10,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from simple_module_hosting.frontend.inertia_deps import InertiaDep
 from simple_module_inertia import InertiaResponse
-from starlette.types import Receive, Scope, Send
+from starlette.requests import ClientDisconnect
+from starlette.types import Message, Receive, Scope, Send
 
 from sm_realtime.core.constants import _PAGE_DIAGNOSTICS, STREAM_PATH
 from sm_realtime.core.settings import get_app_services
@@ -20,7 +23,11 @@ from sm_realtime.web.tenant import resolve_request_tenant
 from sm_realtime.web.topics import authorize_topics, parse_topics
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 _jitter = SystemRandom().uniform
+# A client that stops reading fills the socket buffer and blocks every send,
+# which would keep its cap slot past the stream's lifetime or a shutdown.
+SEND_TIMEOUT_SECONDS = 30.0
 
 
 async def diagnostics(request: Request, inertia: InertiaDep) -> InertiaResponse:
@@ -46,9 +53,17 @@ class _StreamResponse(StreamingResponse):
         self._cleanup = cleanup
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async def send_with_deadline(message: Message) -> None:
+            async with asyncio.timeout(SEND_TIMEOUT_SECONDS):
+                await send(message)
+
         try:
             async with aclosing(self._events):
-                await super().__call__(scope, receive, send)
+                await super().__call__(scope, receive, send_with_deadline)
+        except (TimeoutError, ClientDisconnect):
+            # Starlette reports a failed send (TimeoutError is an OSError) as
+            # ClientDisconnect under ASGI 2.4; either way the stream is over.
+            logger.debug("Realtime stream ended by a stalled or gone client")
         finally:
             # A disconnect can interrupt the first send before iteration starts.
             self._cleanup()
@@ -67,8 +82,11 @@ async def realtime_stream(request: Request) -> Response:
     if tenant is None:
         return JSONResponse({"detail": "tenant_required"}, status_code=403)
 
+    generation = getattr(request.state, "realtime_revocation_generation", hub.revocation_generation)
     parsed = parse_topics(request.query_params.getlist("c"))
     granted, denied, approved = await authorize_topics(request, services.channels, parsed)
+    if generation != hub.revocation_generation:
+        return JSONResponse({"detail": "authorization_changed"}, status_code=403)
     topics = {topic(tenant, channel, key) for channel, key in approved}
     user = str(request.state.user.id)
     ip = request.client.host if request.client else ""
