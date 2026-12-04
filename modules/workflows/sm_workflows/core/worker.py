@@ -7,11 +7,17 @@ import contextvars
 import logging
 import os
 import threading
-from collections.abc import Awaitable, Callable
-from typing import Any
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from simple_module_core.runtime.leases import LeaseBackend
 
 __all__ = [
+    "current_leases",
     "join_eager_tasks",
+    "leases_from",
     "reset_worker_runtime",
     "run_platform",
     "worker_session_factory",
@@ -92,6 +98,25 @@ def _loop_running() -> bool:
 
 
 _eager: set[threading.Thread] = set()
+_leases: contextvars.ContextVar[LeaseBackend | None] = contextvars.ContextVar(
+    "workflows_leases", default=None
+)
+
+
+def current_leases() -> LeaseBackend | None:
+    """The lease backend set by :func:`leases_from`, or ``None`` for the process-wide one."""
+    return _leases.get()
+
+
+@contextmanager
+def leases_from(backend: LeaseBackend | None) -> Iterator[None]:
+    """Take run leases from *backend* instead of the process-wide one (the
+    eager runner's own event loop cannot use the app's pooled engine)."""
+    token = _leases.set(backend)
+    try:
+        yield
+    finally:
+        _leases.reset(token)
 
 
 def _run_in_thread(main: Callable[[], Awaitable[Any]]) -> None:
@@ -162,8 +187,6 @@ def run_platform[T](body: Callable[[Any], Awaitable[T]]) -> T | None:
         leases = _thread_leases()
 
         async def threaded() -> T:
-            from sm_workflows.engine.advance import leases_from
-
             with leases_from(leases):
                 return await main()
 

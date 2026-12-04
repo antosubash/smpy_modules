@@ -181,7 +181,6 @@ async def test_eager_threads_take_database_leases_on_the_worker_engine(monkeypat
     """The app's database leases sit on its pooled engine, bound to the request's
     loop; an eager thread takes them on the worker's pool-less engine."""
     from simple_module_db.engine.leases import DbLeaseBackend
-    from sm_workflows.engine import advance
 
     def engine(name: str) -> Any:
         return SimpleNamespace(dialect=SimpleNamespace(name="postgresql"), label=name)
@@ -190,7 +189,7 @@ async def test_eager_threads_take_database_leases_on_the_worker_engine(monkeypat
     seen: list[Any] = []
 
     async def fake_advance(session_factory: Any, run_id: str) -> Any:
-        seen.append(advance._leases.get())
+        seen.append(worker.current_leases())
         return SimpleNamespace(value="completed")
 
     monkeypatch.setattr(
@@ -205,4 +204,4 @@ async def test_eager_threads_take_database_leases_on_the_worker_engine(monkeypat
     ((backend,),) = [seen]
     assert isinstance(backend, DbLeaseBackend)
     assert backend._engine is worker_engine
-    assert advance._leases.get() is None
+    assert worker.current_leases() is None

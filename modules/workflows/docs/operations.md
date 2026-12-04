@@ -16,7 +16,11 @@ stored `host.secret_key` row) to mint and verify tokens, and refuses to run
 a `token()` step without one.
 
 For local work without a worker, `SM_BG_TASKS_TASK_ALWAYS_EAGER=true` runs the
-tasks inline.
+tasks inline. A task published from a request runs on a background thread with
+its own event loop (and its own pool-less engine and leases), so the request
+returns at once; a failure there is logged and the sweep picks the run up again.
+On SQLite, concurrent requests can still hit `database is locked` in this mode
+(simple_module_python#1378); use Postgres or a worker for anything concurrent.
 
 ## The sweep
 
