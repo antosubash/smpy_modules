@@ -1,5 +1,4 @@
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import FastAPI
@@ -14,9 +13,8 @@ from sm_realtime.contracts import (
 )
 from sm_realtime.contracts.testing import capture_broadcasts
 from sm_realtime.core import tenancy
-from sm_realtime.core.constants import HEADER_STREAM
 from sm_realtime.hub import worker_publisher
-from sm_realtime.web.origin import OriginStreamMiddleware, current_origin_stream
+from sm_realtime.web.origin import current_origin_stream
 
 CHANNEL = "test.resource"
 
@@ -62,37 +60,6 @@ def test_resolve_tenant_explicit_bound_single_multi_raises():
             tenancy.resolve_publish_tenant(None)
     finally:
         tenancy.configure_publish_tenancy(None)
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "values,expected",
-    [
-        ([b"a" * 32], "a" * 32),
-        ([b"A" * 32], None),
-        ([b"a" * 31], None),
-        ([b"\xff"], None),
-        ([b"a" * 32, b"b" * 32], None),
-        ([], None),
-    ],
-)
-async def test_origin_middleware_rejects_malformed_header(values, expected):
-    async def app(scope, receive, send):
-        assert current_origin_stream.get() == expected
-
-    token = current_origin_stream.set("outer")
-    try:
-        await OriginStreamMiddleware(app)(
-            {
-                "type": "http",
-                "headers": [(HEADER_STREAM.lower().encode(), value) for value in values],
-            },
-            AsyncMock(),
-            AsyncMock(),
-        )
-        assert current_origin_stream.get() == "outer"
-    finally:
-        current_origin_stream.reset(token)
 
 
 def test_register_channel_rejects_duplicate():

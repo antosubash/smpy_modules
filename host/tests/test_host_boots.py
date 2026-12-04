@@ -291,4 +291,3 @@ def test_no_module_imports_the_deprecated_settings_shim():
         check=False,
     )
     assert result.returncode == 0, result.stderr[-2000:]
-

@@ -6,40 +6,14 @@ from simple_module_hosting.auth.permissions import RequiresPermission
 from sm_realtime.contracts import broadcast
 from sm_realtime.core.constants import CHANNEL_DIAGNOSTICS, PERM_VIEW_DIAGNOSTICS
 from sm_realtime.core.settings import get_app_services
-from sm_realtime.web.tenant import resolve_request_tenant
+from sm_realtime.web.diagnostics import diagnostics_stats, diagnostics_tenant
 
 router = APIRouter(dependencies=[Depends(RequiresPermission(PERM_VIEW_DIAGNOSTICS))])
 
 
-def diagnostics_tenant(request: Request) -> str:
-    tenant = resolve_request_tenant(request)
-    if tenant is None:
-        raise HTTPException(status_code=403, detail="tenant_required")
-    return tenant
-
-
-def diagnostics_stats(request: Request) -> dict:
-    services = get_app_services(request.app)
-    hub = services.hub
-    settings = services.settings
-    # Tenant admins see only their own tenant's streams, never the replica's.
-    tenant = diagnostics_tenant(request)
-    stats = hub.stats(tenant) if hub else {"streams": 0, "by_channel": {}}
-    return {
-        **stats,
-        "mine": hub.count(user=str(request.state.user.id), tenant=tenant) if hub else 0,
-        "transport": "redis" if services.transport else "in-process",
-        "caps": {
-            "per_user": settings.max_streams_per_user,
-            "per_tenant": settings.max_streams_per_tenant,
-            "per_ip": settings.max_streams_per_ip,
-        },
-    }
-
-
 @router.get("/stats")
 async def get_stats(request: Request) -> dict:
-    stats = diagnostics_stats(request)
+    stats = diagnostics_stats(request, diagnostics_tenant(request))
     transport = get_app_services(request.app).transport
     if transport is not None:
         stats["redis_healthy"] = await transport.ping()

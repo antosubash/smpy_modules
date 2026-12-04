@@ -59,7 +59,6 @@ async def stream_events(
     denied: list[str],
     clock: Callable[[], float] = monotonic,
     timer: Callable[[float], Awaitable[None]] = asyncio.sleep,
-    on_close: Callable[[], None] | None = None,
 ) -> AsyncGenerator[str, None]:
     closing = asyncio.create_task(hub.closing.wait())
     try:
@@ -94,8 +93,10 @@ async def stream_events(
                 yield _frame("bye", {"reason": reason})
                 return
             if now >= next_ping:
-                next_ping = now + heartbeat
                 yield ": ping\n\n"
+                # The send can take longer than the interval. Give queued events
+                # a chance to drain before another heartbeat is due.
+                next_ping = clock() + heartbeat
                 continue
             if isinstance(item, RealtimeMessage):
                 yield _frame(
@@ -114,6 +115,4 @@ async def stream_events(
     finally:
         closing.cancel()
         hub.close_stream(stream)
-        if on_close is not None:
-            on_close()
         await asyncio.gather(closing, return_exceptions=True)

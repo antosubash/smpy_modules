@@ -14,6 +14,8 @@ class FakeSignals:
         return self.handlers.get(sig)
 
     def setsignal(self, sig, handler):
+        if handler is None:
+            raise TypeError("expected a signal handler")
         previous = self.handlers.get(sig)
         self.handlers[sig] = handler
         return previous
@@ -34,7 +36,7 @@ def _install(hub, fake, main=True):
 
 async def test_sigterm_says_bye_to_streams_then_runs_server_handler():
     hub = RealtimeHub()
-    stream = hub.open_stream("u1", "t", "ip", {"t/c/"})
+    stream = hub.open_stream("u1", "t", {"t/c/"})
     calls = []
     fake = FakeSignals({signal.SIGTERM: lambda s, f: calls.append(s), signal.SIGINT: None})
     _install(hub, fake)
@@ -83,6 +85,15 @@ async def test_ignored_signal_does_not_close_streams():
         assert not hub.closing.is_set()
     finally:
         uninstall()
+
+
+async def test_preserves_signal_handler_installed_by_native_code():
+    # getsignal returns None for a handler Python cannot represent or restore.
+    fake = FakeSignals({signal.SIGTERM: None, signal.SIGINT: signal.SIG_IGN})
+    uninstall = _install(RealtimeHub(), fake)
+    assert fake.handlers[signal.SIGTERM] is None
+    uninstall()
+    assert fake.handlers[signal.SIGTERM] is None
 
 
 def test_closed_app_loop_does_not_prevent_original_signal_handler():

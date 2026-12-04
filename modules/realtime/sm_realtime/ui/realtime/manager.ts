@@ -1,6 +1,10 @@
 import { createThrottle } from './throttle';
 
 const MAX_RETRY_MS = 30_000;
+// Match the server's query parser so unusable topics cannot fill the URL.
+const MAX_TOPICS = 32;
+const CHANNEL = /^[a-z][a-z0-9_.-]{0,63}$/;
+const KEY = /^[A-Za-z0-9_.:-]{1,128}$/;
 
 export type InvalidateEvent = {
   channel: string;
@@ -124,10 +128,12 @@ export class RealtimeManager {
   private streamUrl() {
     const topics = new Set<string>();
     for (const { channel, key } of this.subscribers.values()) {
+      if (!CHANNEL.test(channel) || (key !== undefined && !KEY.test(key))) continue;
       topics.add(key === undefined ? channel : `${channel}:${key}`);
     }
     const query = [...topics]
       .sort()
+      .slice(0, MAX_TOPICS)
       .map((topic) => `c=${encodeURIComponent(topic).replaceAll('%3A', ':')}`)
       .join('&');
     const [url, fragment] = this.options.url.split('#', 2);

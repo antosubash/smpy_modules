@@ -1,7 +1,7 @@
 """Tenant resolution for publish calls in both web and worker processes."""
 
+import os
 from functools import cache
-from os import register_at_fork
 
 from fastapi import FastAPI
 from simple_module_core.access.tenancy import TenancyMode
@@ -19,7 +19,8 @@ def _worker_host_settings() -> Settings:
     return merge_host_settings()
 
 
-register_at_fork(after_in_child=_worker_host_settings.cache_clear)
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_worker_host_settings.cache_clear)
 
 
 class TenantUnbound(RuntimeError):  # noqa: N818 - public contract name
