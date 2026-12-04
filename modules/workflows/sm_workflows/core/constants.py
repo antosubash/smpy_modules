@@ -7,6 +7,7 @@ task name appears as a bare literal (enforced by
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Final
 
 DISTRIBUTION: Final = "simple_module_workflows"
@@ -93,3 +94,9 @@ HASH_LEN: Final = 64
 NONCE_LEN: Final = 64
 RUN_ID_LEN: Final = 32
 CORRELATION_ID_LEN: Final = 128
+
+# The expiry of the implicit token behind a ``wait_for`` with no timeout. Its
+# raw string is never handed out (only ``resume_by_name`` reaches it), so the
+# bearer cap ``MAX_TOKEN_TTL`` does not apply: the wait has no deadline and its
+# token never expires. 9999-01-01 (not 12-31) keeps any timezone shift in range.
+NO_DEADLINE: Final = datetime(9999, 1, 1, tzinfo=UTC)

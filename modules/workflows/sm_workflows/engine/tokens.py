@@ -13,7 +13,7 @@ import hashlib
 import hmac
 import secrets
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any, Final
 
 from simple_module_core.runtime.crypto import derive_key
@@ -22,7 +22,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
-from sm_workflows.core.constants import TOKEN_KEY_INFO
+from sm_workflows.core.constants import NO_DEADLINE, TOKEN_KEY_INFO
 from sm_workflows.core.secret import resolve_secret
 from sm_workflows.core.status import StepKind, StepStatus
 from sm_workflows.models import WorkflowStep, WorkflowToken
@@ -45,11 +45,6 @@ __all__ = [
 ]
 
 MAX_TOKEN_TTL: Final = timedelta(days=30)
-# The expiry of the implicit token behind a ``wait_for`` with no timeout. Its
-# raw string is never handed out (only ``resume_by_name`` reaches it), so the
-# bearer cap ``MAX_TOKEN_TTL`` does not apply: the wait has no deadline and its
-# token never expires. 9999-01-01 (not 12-31) keeps any timezone shift in range.
-NO_DEADLINE: Final = datetime(9999, 1, 1, tzinfo=UTC)
 
 
 def mint(run_id: str, name: str, nonce: str) -> str:

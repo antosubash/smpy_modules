@@ -88,7 +88,7 @@ volume (the module's tests run on both).
   It also takes `run.token`'s `ttl` when that expires sooner.
 - The implicit token of a `wait_for` with no `timeout` never expires: it has no
   raw string (only `resume_by_name` reaches it), so the 30-day bearer cap does
-  not apply.
+  not apply. The admin run page shows such a wait as "No deadline".
 - A payload the wait's model rejects is not fatal: the engine reopens the
   token, keeps the wait `waiting`, records `rejected` (the validation errors,
   at most 500 characters, never the payload) in the wait step's output, and

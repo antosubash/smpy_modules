@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sm_workflows.engine.tokens import NO_DEADLINE
+from sm_workflows.core.constants import NO_DEADLINE
 from sm_workflows.models import WorkflowRun, WorkflowStep, WorkflowToken
 
 __all__ = ["iso", "run_detail", "run_row", "step_row", "wait_row"]
