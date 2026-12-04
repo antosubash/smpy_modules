@@ -25,6 +25,11 @@ Repository = "https://github.com/antosubash/smpy_modules"
 [project.entry-points.simple_module]
 workflows = "sm_workflows.module:WorkflowsModule"
 
+# The ``fake_workflows`` and ``workflow_runner`` fixtures, for any suite that
+# installs this module.
+[project.entry-points.pytest11]
+sm_workflows = "sm_workflows.testing.pytest_plugin"
+
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "pytest-asyncio>=0.24", "simple_module_test>=0.0.52,<0.1"]
 
