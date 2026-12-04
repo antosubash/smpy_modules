@@ -113,3 +113,13 @@ def dispatched(captured_tasks):
     current_app.conf.task_always_eager = True
     yield captured_tasks
     current_app.conf.task_always_eager = before
+
+
+@pytest.fixture(autouse=True)
+def _secret():
+    """The root secret resume tokens are minted under."""
+    from sm_workflows.core import secret
+
+    secret.set_secret_provider(lambda: "workflows-test-secret")
+    yield
+    secret.set_secret_provider(None)

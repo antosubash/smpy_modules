@@ -23,7 +23,7 @@ from sm_workflows.contracts.types import (
     WorkflowError,
 )
 from sm_workflows.core.status import ErrorCode, RunStatus, StepKind, StepStatus
-from sm_workflows.engine import store
+from sm_workflows.engine import store, waits
 from sm_workflows.engine.dispatch import countdown_until, schedule_advance
 from sm_workflows.engine.suspend import FenceLost, ReplayMismatch, RunFailed, Suspend
 
@@ -237,7 +237,7 @@ class RunContext:
         user_id: str | None = None,
         role: str | None = None,
     ) -> str:
-        raise NotImplementedError("run.token arrives with resume tokens")
+        return await waits.token(self, name, ttl=ttl, user_id=user_id, role=role)
 
     async def wait_for(self, name: str, *, model: type[M], timeout: timedelta | None = None) -> M:
-        raise NotImplementedError("run.wait_for arrives with resume tokens")
+        return await waits.wait_for(self, name, model=model, timeout=timeout)

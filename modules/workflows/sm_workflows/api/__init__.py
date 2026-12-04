@@ -1,48 +1,13 @@
 """Starting, resuming and controlling runs (re-exported by ``sm_workflows.contracts``).
 
-Placeholders until the token and resume engine lands; the signatures are the
-ones ``sm_workflows.contracts`` forwards to.
+Every function joins the caller's transaction and never commits; an advance
+it needs is enqueued to run once that transaction commits.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-from typing import TYPE_CHECKING, Any
+from sm_workflows.api.control import cancel, replay_from, retry
+from sm_workflows.api.resume import resume, resume_by_name
+from sm_workflows.api.start import start_workflow
 
-if TYPE_CHECKING:
-    from pydantic import BaseModel
-    from sqlalchemy.ext.asyncio import AsyncSession
-
-    from sm_workflows.contracts.types import ResumeResult, Started
-
-__all__ = ["cancel", "resume", "resume_by_name", "start_workflow"]
-
-_NOT_YET = "sm_workflows.api is not implemented yet"
-
-
-async def start_workflow(
-    db: AsyncSession,
-    name: str,
-    input: BaseModel | dict[str, Any],
-    *,
-    key: str | None = None,
-    claims: Iterable[str] = (),
-    initiator_user_id: str | None = None,
-) -> Started:
-    raise NotImplementedError(_NOT_YET)
-
-
-async def resume(
-    db: AsyncSession, raw_token: str, payload: Any, *, principal: Any = None
-) -> ResumeResult:
-    raise NotImplementedError(_NOT_YET)
-
-
-async def resume_by_name(
-    db: AsyncSession, run_id: str, name: str, payload: Any, *, principal: Any
-) -> ResumeResult:
-    raise NotImplementedError(_NOT_YET)
-
-
-async def cancel(db: AsyncSession, run_id: str) -> bool:
-    raise NotImplementedError(_NOT_YET)
+__all__ = ["cancel", "replay_from", "resume", "resume_by_name", "retry", "start_workflow"]

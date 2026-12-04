@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.metadata
 import importlib.resources
+import weakref
 from pathlib import Path
 
 from fastapi import APIRouter, FastAPI
@@ -60,10 +61,27 @@ class WorkflowsModule(ModuleBase):
         base = Path(str(importlib.resources.files(__package__) / "locales"))
         return {constants.LOCALE_NAMESPACE: base}
 
+    @staticmethod
+    def _install_secret(app: FastAPI) -> None:
+        """Resume tokens are keyed by the running app's own secret (hosts may
+        inject it through ``create_app(settings=...)``); held through a weakref
+        because the provider is process-global."""
+        from sm_workflows.core import secret
+
+        app_ref = weakref.ref(app)
+
+        def live_secret() -> str:
+            live_app = app_ref()
+            sm = getattr(getattr(live_app, "state", None), "sm", None)
+            return getattr(getattr(sm, "settings", None), "secret_key", "") or ""
+
+        secret.set_secret_provider(live_secret)
+
     async def on_startup(self, app: FastAPI) -> None:
         from sm_workflows.core import tenancy
 
         tenancy.configure(app)
+        self._install_secret(app)
         db = getattr(getattr(app.state, "sm", None), "db", None)
         if (session_class := getattr(db, "sync_session_class", None)) is not None:
             tenancy.install_guard(session_class)

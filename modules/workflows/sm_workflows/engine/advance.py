@@ -31,6 +31,7 @@ from sm_workflows.core.status import ACTIVE, ErrorCode, RunStatus
 from sm_workflows.engine import store
 from sm_workflows.engine.context import RunContext
 from sm_workflows.engine.suspend import FenceLost, RunFailed, Suspend
+from sm_workflows.engine.tokens import has_delivery
 from sm_workflows.models import WorkflowRun
 
 __all__ = ["DEFAULT_LEASE_TTL", "AdvanceOutcome", "advance_run", "lease_name"]
@@ -88,7 +89,9 @@ async def _runnable(db: AsyncSession, run: store.RunSnapshot) -> bool:
         return False
     if run.status not in (RunStatus.SLEEPING, RunStatus.WAITING):
         return True
-    return run.wake_at is not None and run.wake_at <= utcnow()
+    if run.wake_at is not None and run.wake_at <= utcnow():
+        return True
+    return run.status == RunStatus.WAITING and await has_delivery(db, run.id)
 
 
 async def _advance(db: AsyncSession, run_id: str, lease_ttl: float) -> AdvanceOutcome:

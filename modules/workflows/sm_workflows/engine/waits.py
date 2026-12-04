@@ -1,0 +1,171 @@
+"""``run.token`` and ``run.wait_for``: the engine side of resume tokens.
+
+A token call is recorded as a ``token`` step named ``token:<name>`` (step
+names are unique per run, and the wait it serves is recorded under the bare
+``<name>``). A wait is recorded as a ``wait`` step that stays ``waiting``
+until it settles: with the delivered payload, or with ``{"timeout": true}``.
+
+Delivery beats timeout: the timeout path first closes the token with an
+atomic conditional update, so a payload consumed before it wins and one
+arriving after it finds the token expired (``NotFound``) - never both.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from typing import TYPE_CHECKING, Any, Final
+
+from simple_module_core.runtime.datetimes import utcnow
+
+from sm_workflows.contracts.types import M, WaitTimeout
+from sm_workflows.core.status import RunStatus, StepKind, StepStatus
+from sm_workflows.engine import store, tokens
+from sm_workflows.engine.suspend import Suspend
+
+if TYPE_CHECKING:
+    from sm_workflows.engine.context import RunContext
+    from sm_workflows.engine.store import StepRecord
+
+__all__ = ["TOKEN_STEP_PREFIX", "token", "token_step_name", "wait_for"]
+
+TOKEN_STEP_PREFIX: Final = "token:"  # noqa: S105 - a step-name prefix, not a secret
+
+
+def token_step_name(name: str) -> str:
+    return f"{TOKEN_STEP_PREFIX}{name}"
+
+
+async def token(
+    ctx: RunContext,
+    name: str,
+    *,
+    ttl: timedelta,
+    user_id: str | None,
+    role: str | None,
+) -> str:
+    if ttl <= timedelta(0) or ttl > tokens.MAX_TOKEN_TTL:
+        raise ValueError(f"token ttl must be positive and at most {tokens.MAX_TOKEN_TTL}")
+    run_id = ctx.run.id
+    seq, stored = ctx.next_call(token_step_name(name), StepKind.TOKEN)
+    row = await tokens.get_token(ctx.db, run_id, name)
+    if stored is not None and row is not None:
+        await ctx.db.commit()  # end the read
+        return tokens.mint(run_id, name, row.nonce)
+    expires_at = ctx.now() + ttl
+    if stored is None:
+        await ctx.record(
+            seq,
+            token_step_name(name),
+            StepKind.TOKEN,
+            StepStatus.COMPLETED,
+            output={"expires_at": expires_at.isoformat(), "user_id": user_id, "role": role},
+        )
+    elif not await store.touch(ctx.db, run_id, ctx.fence):
+        await ctx.commit(False)
+    if row is None:  # first call, or the row went with a replay-from
+        raw = await tokens.create_token(
+            ctx.db, run_id, name, expires_at=expires_at, user_id=user_id, role=role
+        )
+    else:  # pre-created by a claim at start: the claim's binding stands
+        raw = tokens.mint(run_id, name, row.nonce)
+    await ctx.commit(True)
+    return raw
+
+
+def _replayed(name: str, output: Any, model: type[M]) -> M:
+    if output.get("timeout"):
+        raise WaitTimeout(name)
+    return model.model_validate(output["payload"])
+
+
+async def wait_for(ctx: RunContext, name: str, *, model: type[M], timeout: timedelta | None) -> M:
+    seq, stored = ctx.next_call(name, StepKind.WAIT)
+    if stored is not None and stored.status == StepStatus.COMPLETED:
+        return _replayed(name, stored.output, model)
+    if stored is None:
+        deadline = ctx.now() + timeout if timeout is not None else None
+        row = await tokens.get_token(ctx.db, ctx.run.id, name)
+        if row is not None and row.consumed_at is not None:
+            return await _deliver(ctx, seq, name, row.payload, None, model)
+        stored = await ctx.record(
+            seq,
+            name,
+            StepKind.WAIT,
+            StepStatus.WAITING,
+            output={"deadline": deadline.isoformat() if deadline else None},
+        )
+        if row is None:  # implicit token, so resume_by_name can reach this wait
+            await tokens.create_token(
+                ctx.db,
+                ctx.run.id,
+                name,
+                expires_at=deadline or ctx.now() + tokens.MAX_TOKEN_TTL,
+            )
+        await ctx.commit(True)
+    raw_deadline = stored.output.get("deadline") if stored.output else None
+    deadline = datetime.fromisoformat(raw_deadline) if raw_deadline else None
+    return await _settle(ctx, seq, name, stored, deadline, model)
+
+
+async def _settle(
+    ctx: RunContext,
+    seq: int,
+    name: str,
+    stored: StepRecord,
+    deadline: datetime | None,
+    model: type[M],
+) -> M:
+    db, run_id = ctx.db, ctx.run.id
+    row = await tokens.get_token(db, run_id, name)
+    if row is not None and row.consumed_at is not None:
+        return await _deliver(ctx, seq, name, row.payload, stored, model)
+    if deadline is not None and deadline <= utcnow():
+        if not await store.touch(db, run_id, ctx.fence):
+            await ctx.commit(False)
+        if not await tokens.close_token(db, run_id, name):
+            row = await tokens.get_token(db, run_id, name)
+            if row is not None and row.consumed_at is not None:  # delivered first: it wins
+                return await _deliver(ctx, seq, name, row.payload, stored, model)
+        await ctx.record(
+            seq,
+            name,
+            StepKind.WAIT,
+            StepStatus.COMPLETED,
+            output={"timeout": True},
+            existing=stored,
+        )
+        await ctx.commit(True)
+        raise WaitTimeout(name)
+    # Park. The status write takes the run's lock first; a resume that read
+    # ``running`` before it has committed by now, so its payload is seen here.
+    ok = await store.set_status(
+        db, run_id, ctx.fence, RunStatus.WAITING.value, wake_at=deadline, attempts=0
+    )
+    if ok:
+        row = await tokens.get_token(db, run_id, name)
+        if row is not None and row.consumed_at is not None:
+            await db.rollback()
+            return await _deliver(ctx, seq, name, row.payload, stored, model)
+    await ctx.commit(ok)
+    raise Suspend
+
+
+async def _deliver(
+    ctx: RunContext,
+    seq: int,
+    name: str,
+    payload: Any,
+    stored: StepRecord | None,
+    model: type[M],
+) -> M:
+    value = model.model_validate(payload)
+    await ctx.record(
+        seq,
+        name,
+        StepKind.WAIT,
+        StepStatus.COMPLETED,
+        output={"payload": payload},
+        existing=stored,
+    )
+    await ctx.commit(True)
+    return value

@@ -1,0 +1,38 @@
+"""Helpers the API tests share: start or resume in a session of their own."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Any
+
+from pydantic import BaseModel
+from sm_workflows import api
+
+ADMIN = SimpleNamespace(id="admin-1", roles=["admin"])
+VIEWER = SimpleNamespace(id="viewer-1", roles=["viewer"])
+
+
+class Decision(BaseModel):
+    approved: bool
+    note: str = ""
+
+
+async def start(sf, name: str, input: Any = None, **kw: Any):
+    async with sf() as db:
+        started = await api.start_workflow(db, name, input or {}, **kw)
+        await db.commit()
+        return started
+
+
+async def resume(sf, raw: str, payload: Any, *, principal: Any = None):
+    async with sf() as db:
+        result = await api.resume(db, raw, payload, principal=principal)
+        await db.commit()
+        return result
+
+
+async def resume_by_name(sf, run_id: str, name: str, payload: Any, *, principal: Any):
+    async with sf() as db:
+        result = await api.resume_by_name(db, run_id, name, payload, principal=principal)
+        await db.commit()
+        return result
