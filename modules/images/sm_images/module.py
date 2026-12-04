@@ -239,6 +239,10 @@ class ImagesModule(ModuleBase):
             intents.use_session_factory(factory)
             self._use_runtime(app, factory)
 
+        from sm_images.core.chat_provider import register_chat_provider_if_installed
+
+        register_chat_provider_if_installed(app)
+
     @staticmethod
     def mount_public_pages(app: FastAPI) -> None:
         """``/images/c/{slug}`` at the app root, beside the console's prefix

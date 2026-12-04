@@ -146,6 +146,10 @@ class PagebuilderModule(ModuleBase):
         if settings.scheduler_enabled:
             self._scheduler.start(app, settings)
 
+        from pagebuilder.content.chat_provider import register_chat_provider_if_installed
+
+        register_chat_provider_if_installed(app)
+
     async def on_shutdown(self, app: FastAPI) -> None:
         """Stop the scheduler's polling task.
 

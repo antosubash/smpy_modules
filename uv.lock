@@ -3416,6 +3416,9 @@ anonymize = [
 billing = [
     { name = "simple-module-billing" },
 ]
+chat = [
+    { name = "simple-module-chat" },
+]
 dev = [
     { name = "pmtiles" },
     { name = "pytest" },
@@ -3446,6 +3449,7 @@ requires-dist = [
     { name = "simple-module-ai", marker = "extra == 'ai'", editable = "modules/ai" },
     { name = "simple-module-background-tasks", specifier = ">=0.0.44,<0.1" },
     { name = "simple-module-billing", marker = "extra == 'billing'", editable = "modules/billing" },
+    { name = "simple-module-chat", marker = "extra == 'chat'", editable = "modules/chat" },
     { name = "simple-module-core", specifier = ">=0.0.50,<0.1" },
     { name = "simple-module-db", specifier = ">=0.0.50,<0.1" },
     { name = "simple-module-file-storage", specifier = ">=0.0.44,<0.1" },
@@ -3456,7 +3460,7 @@ requires-dist = [
     { name = "simple-module-sharing", specifier = ">=0.0.44,<0.1" },
     { name = "simple-module-test", marker = "extra == 'dev'", specifier = ">=0.0.41,<0.1" },
 ]
-provides-extras = ["dev", "quality", "anonymize", "ai", "billing", "pagebuilder"]
+provides-extras = ["dev", "quality", "anonymize", "ai", "billing", "pagebuilder", "chat"]
 
 [[package]]
 name = "simple-module-inertia"
@@ -3504,6 +3508,9 @@ dependencies = [
 ai = [
     { name = "simple-module-ai" },
 ]
+chat = [
+    { name = "simple-module-chat" },
+]
 dev = [
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -3519,6 +3526,7 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24" },
     { name = "simple-module-ai", marker = "extra == 'ai'", editable = "modules/ai" },
+    { name = "simple-module-chat", marker = "extra == 'chat'", editable = "modules/chat" },
     { name = "simple-module-core", specifier = ">=0.0.50,<0.1" },
     { name = "simple-module-db", specifier = ">=0.0.50,<0.1" },
     { name = "simple-module-hosting", specifier = ">=0.0.50,<0.1" },
@@ -3528,7 +3536,7 @@ requires-dist = [
     { name = "simple-module-test", marker = "extra == 'dev'", specifier = ">=0.0.36,<0.1" },
     { name = "sqlalchemy", specifier = ">=2.0" },
 ]
-provides-extras = ["dev", "pagebuilder", "ai"]
+provides-extras = ["dev", "pagebuilder", "ai", "chat"]
 
 [[package]]
 name = "simple-module-newsletter"
@@ -3614,6 +3622,9 @@ dependencies = [
 ai = [
     { name = "simple-module-ai" },
 ]
+chat = [
+    { name = "simple-module-chat" },
+]
 dev = [
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -3627,6 +3638,7 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24" },
     { name = "simple-module-ai", marker = "extra == 'ai'", editable = "modules/ai" },
+    { name = "simple-module-chat", marker = "extra == 'chat'", editable = "modules/chat" },
     { name = "simple-module-core", specifier = ">=0.0.50,<0.1" },
     { name = "simple-module-db", specifier = ">=0.0.50,<0.1" },
     { name = "simple-module-hosting", specifier = ">=0.0.50,<0.1" },
@@ -3636,7 +3648,7 @@ requires-dist = [
     { name = "sqlalchemy", specifier = ">=2.0" },
     { name = "sqlmodel", specifier = ">=0.0.21" },
 ]
-provides-extras = ["dev", "ai"]
+provides-extras = ["dev", "ai", "chat"]
 
 [[package]]
 name = "simple-module-permissions"
