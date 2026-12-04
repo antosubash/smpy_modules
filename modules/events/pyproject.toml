@@ -41,6 +41,8 @@ events = "sm_events.module:EventsModule"
 # ``localizeFields`` from the ``@simple-module-py/pagebuilder`` entry point (``index.ts``, first
 # released in 0.0.16) and which pagebuilder's ``puck-blocks.ts`` globs in from sibling packages.
 pagebuilder = ["simple_module_pagebuilder>=0.0.16,<0.1"]
+# floor: 0.0.20 - ChatProvider, ChatContext, ChatSuggestedPrompt, and register_chat_provider shipped in 0.0.20.
+chat = ["simple_module_chat>=0.0.20,<0.1"]
 dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.24",
@@ -86,4 +88,5 @@ markers = [
 # Resolve the sibling module from the workspace during development. Tool config only: the
 # published wheel still carries the ranges above.
 [tool.uv.sources]
+simple_module_chat = { workspace = true }
 simple_module_pagebuilder = { workspace = true }
