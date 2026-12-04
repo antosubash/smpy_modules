@@ -46,19 +46,19 @@ def install_exit_hook(
     def handler(signum: int, frame: FrameType | None) -> None:
         with suppress(RuntimeError):
             loop.call_soon_threadsafe(hub.close_all)
-        chained = previous.get(signum)
+        chained = previous[signum]
         if callable(chained):
             chained(signum, frame)
         else:
-            # The default action (terminate, or KeyboardInterrupt for SIGINT)
-            # must still happen: restore it and deliver the signal again.
-            setsignal(signum, signal.SIG_DFL if chained is None else chained)
+            # Restore and re-deliver to preserve the OS default action.
+            setsignal(signum, chained)
             raise_signal(signum)
 
     for sig in _SIGNALS:
         try:
             original = getsignal(sig)
-            if original == signal.SIG_IGN:
+            # A native handler cannot be chained or restored through Python.
+            if original is None or original == signal.SIG_IGN:
                 continue
             previous[sig] = original
             setsignal(sig, handler)

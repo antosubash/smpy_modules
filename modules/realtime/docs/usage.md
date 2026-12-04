@@ -9,7 +9,7 @@ handler. Keep sensitive data out of channel keys and event fields.
 
 Call `register_channel(app, ChannelSpec(...))` during your module's startup.
 For a channel that every holder of a permission can subscribe to, supply the
-channel name and permission. For a keyed channel, also supply an async
+channel name and permission. For resource-specific access, also supply an async
 `authorize(request, principal, key)` callback. This example uses a notes
 module's existing model, permission and `ResourcePolicy`.
 
@@ -125,8 +125,10 @@ export default function NotePage({ note }: { note: { id: string; title: string }
 ```
 
 The hook shares one EventSource per tab and returns `{ status }`. When
-enabled for the signed-in session, it subscribes to the specified topic and
-coalesces invalidations into Inertia partial reloads. Supply the `note` prop
+enabled for the signed-in session, it requests the specified topic and
+coalesces received invalidations into Inertia partial reloads. A notice with
+a nonempty `only` list supplies the props for that reload. Otherwise the hook
+uses its own `only` list. Supply the `note` prop
 as a callable on the server if you want to skip its computation when a
 partial reload requests other props.
 
@@ -200,9 +202,10 @@ async def test_note_invalidation(db, note, tenant_id):
   closure. Across replicas the framework's cache-invalidation bus needs its own
   Redis transport, which `background_tasks` installs when `SM_REDIS_URL` is set
   and `broadcast_invalidations` is on (the default). Without it, a stream on
-  another replica stays open until its lifetime ends, and its next connect is
-  re-authorized.
+  another replica may stay open until its lifetime ends. The next connection
+  is re-authorized.
 - Each ASGI send has a **30-second** deadline. An in-progress send can hold a
   cap slot beyond the stream's lifetime until the send returns or times out.
-- The reload throttle is the `client_throttle_ms` setting (default 1000 ms).
-  One EventSource serves every hook in a tab, so hooks don't set their own.
+- The browser initializes its shared reload throttle from the
+  `client_throttle_ms` setting (default 1000 ms). Reload the page to apply a
+  settings change to a tab with active subscriptions.
