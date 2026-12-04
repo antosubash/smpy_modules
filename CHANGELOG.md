@@ -7,6 +7,8 @@ name the module they affect.
 
 ### Added
 
+- **realtime: new simple_module_realtime module** — SSE invalidation broadcasting with a useRealtime hook (#514)
+
 - **search: new `simple_module_search` module** (#399). Unified full-text
   search index (`TSVector` + GIN on Postgres, escaped `ILIKE` fallback on
   SQLite) with optional `sm_ai` hybrid semantic RRF ranking, durable
