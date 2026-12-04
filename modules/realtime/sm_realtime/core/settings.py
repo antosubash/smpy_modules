@@ -55,6 +55,7 @@ class RealtimeServices:
     caps: StreamCaps = field(default_factory=StreamCaps)
     transport: RedisTransport | None = None
     uninstall_exit_hook: Callable[[], None] | None = None
+    pings: dict[str, int] = field(default_factory=dict)
 
 
 _current: RealtimeServices | None = None

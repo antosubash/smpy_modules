@@ -7,18 +7,33 @@ from random import SystemRandom
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from simple_module_core.access.tenancy import TenancyMode, request_tenant_id
+from simple_module_hosting.frontend.inertia_deps import InertiaDep
 from simple_module_hosting.pipeline.tenancy import single_tenant_id, tenancy_mode
+from simple_module_inertia import InertiaResponse
 from starlette.types import Receive, Scope, Send
 
-from sm_realtime.core.constants import STREAM_PATH
+from sm_realtime.core.constants import _PAGE_DIAGNOSTICS, STREAM_PATH
 from sm_realtime.core.settings import get_app_services
 from sm_realtime.hub.hub import topic
+from sm_realtime.web.endpoints.api import diagnostics_stats, diagnostics_tenant
 from sm_realtime.web.shared_props import is_session_request
 from sm_realtime.web.sse import stream_events
 from sm_realtime.web.topics import authorize_topics, parse_topics
 
 router = APIRouter()
 _jitter = SystemRandom().uniform
+
+
+async def diagnostics(request: Request, inertia: InertiaDep) -> InertiaResponse:
+    tenant = diagnostics_tenant(request)
+    services = get_app_services(request.app)
+    return await inertia.render(
+        _PAGE_DIAGNOSTICS,
+        {
+            "pings": lambda: services.pings.get(tenant, 0),
+            "stats": lambda: diagnostics_stats(request),
+        },
+    )
 
 
 class _StreamResponse(StreamingResponse):
