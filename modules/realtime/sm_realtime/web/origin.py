@@ -3,8 +3,9 @@
 import re
 from contextvars import ContextVar
 
-from sm_realtime.core.constants import HEADER_STREAM
 from starlette.types import ASGIApp, Receive, Scope, Send
+
+from sm_realtime.core.constants import HEADER_STREAM
 
 current_origin_stream: ContextVar[str | None] = ContextVar("realtime_origin_stream", default=None)
 _HEADER = HEADER_STREAM.lower().encode("ascii")

@@ -1,10 +1,20 @@
 """Tests for the realtime module's host registration."""
 
+import asyncio
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
-from sm_realtime.core.settings import RealtimeSettings
+from fastapi import FastAPI
+from simple_module_core.access.tenancy import TenancyMode
+from simple_module_core.web.health import HealthRegistry, HealthStatus
+from sm_realtime import module as realtime_module
+from sm_realtime.contracts import broadcast, broadcast_sync
+from sm_realtime.core.settings import RealtimeSettings, get_app_services
+from sm_realtime.hub import redis_transport
+from sm_realtime.hub.hub import topic
 from sm_realtime.module import RealtimeModule
+
+from tests.support.fake_redis import FakeBroker
 
 
 def test_meta_and_settings_defaults() -> None:
@@ -32,3 +42,45 @@ def test_permissions_registered() -> None:
         "realtime", ["realtime.view_diagnostics"], label_key="realtime.permission_group"
     )
     registry.map_role.assert_called_once_with("admin", ["realtime.view_diagnostics"])
+
+
+async def test_redis_lifecycle_and_active_publisher(monkeypatch, caplog):
+    broker = FakeBroker()
+    monkeypatch.setattr(redis_transport, "_redis_client", broker.client)
+    monkeypatch.setattr(realtime_module, "web_channel", AsyncMock(return_value="sm.realtime.test"))
+    app = FastAPI()
+    health = HealthRegistry()
+    app.state.sm = SimpleNamespace(
+        settings=SimpleNamespace(redis_url="redis://fake"),
+        health_registry=health,
+        tenancy=TenancyMode.SINGLE,
+        db=SimpleNamespace(default_tenant_id="install"),
+    )
+    module = RealtimeModule()
+    module.register_settings(app)
+    await module.on_startup(app)
+    try:
+        subscription = await broker.subscribed()
+        assert subscription.channel == "sm.realtime.test"
+        hub = get_app_services(app).hub
+        assert hub.transport is get_app_services(app).transport
+        (check,) = health.all_checks
+        assert check.name == "realtime.redis"
+        assert not check.probe
+        assert (await check.check()).status == HealthStatus.HEALTHY
+
+        stream = hub.open_stream("u1", "install", "ip", {topic("install", "records", None)})
+        await broadcast("records", event="async")
+        await subscription.drained()
+        assert (await asyncio.wait_for(stream.queue.get(), 1)).event == "async"
+        assert broadcast_sync("records", event="sync")
+        assert (await asyncio.wait_for(stream.queue.get(), 1)).event == "sync"
+    finally:
+        await module.on_shutdown(app)
+
+    assert stream.queue.get_nowait() == ("bye", "shutdown")
+    assert get_app_services(app).hub is None
+    assert not broker.subscribers["sm.realtime.test"]
+    with caplog.at_level("DEBUG"):
+        await broadcast("records")
+    assert "no hub is active" in caplog.text

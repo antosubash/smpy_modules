@@ -1,0 +1,137 @@
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+from fastapi import Request
+from fastapi.routing import iter_route_contexts
+from simple_module_hosting import Settings, create_app
+from simple_module_hosting.auth.token_guard import GATE_PAGE, dependant_gate_kinds
+from simple_module_hosting.pipeline._route_access import check_unguarded_api_routes
+from sm_realtime.contracts import ChannelSpec, register_channel
+from sm_realtime.core.settings import get_app_services
+from sm_realtime.module import RealtimeModule
+from tests.support.web import URL, get, hello, session_user, streaming_request, web_app
+
+
+async def test_anonymous_401():
+    async with web_app() as app:
+        response = await get(app)
+    assert response.status_code == 401
+    assert response.json() == {"detail": "authentication_required"}
+
+
+@pytest.mark.parametrize("auth_kind", ["token", "bearer", "pat", "service"])
+async def test_token_principal_refused(auth_kind):
+    user = session_user()
+    user.auth_kind = auth_kind
+    async with web_app(user=user) as app:
+        route = next(route for route in iter_route_contexts(app.routes) if route.path == URL)
+        assert GATE_PAGE in dependant_gate_kinds(route.dependant)
+        assert (await get(app)).status_code in {401, 403}
+
+
+async def test_disabled_returns_404():
+    async with web_app(user=session_user(), enabled=False) as app:
+        assert (await get(app)).status_code == 404
+
+
+async def test_missing_tenant_is_refused():
+    async with web_app(user=session_user(), tenant=None) as app:
+        assert (await get(app)).status_code == 403
+        assert get_app_services(app).hub.count() == 0
+
+
+async def test_hello_lists_granted_and_denied():
+    async with web_app(user=session_user(), permissions={"records.view"}) as app:
+        register_channel(app, ChannelSpec("records", permission="records.view"))
+        register_channel(app, ChannelSpec("private", permission="private.view"))
+        async with streaming_request(app, url=f"{URL}?c=records:a&c=private") as (frames, _):
+            data = hello((await asyncio.wait_for(frames.get(), 3))["body"])
+            assert data["granted"] == ["records:a"]
+            assert data["denied"] == ["private"]
+            assert data["heartbeat"] == 15
+            assert 810 <= data["max_age"] <= 990
+            assert data["stream"]
+            assert data["reconnected"] is False
+
+
+async def test_unknown_channel_denied_not_error():
+    async with (
+        web_app(user=session_user()) as app,
+        streaming_request(app, url=f"{URL}?c=unknown:1") as (frames, _),
+    ):
+        data = hello((await asyncio.wait_for(frames.get(), 3))["body"])
+        assert data["granted"] == []
+        assert data["denied"] == ["unknown:1"]
+
+
+async def test_reconnected_flag_from_last_event_id():
+    async with (
+        web_app(user=session_user()) as app,
+        streaming_request(app, headers={"Last-Event-ID": ""}) as (frames, _),
+    ):
+        assert hello((await asyncio.wait_for(frames.get(), 3))["body"])["reconnected"] is True
+
+
+@pytest.mark.parametrize(
+    ("auth_kind", "enabled"), [("session", True), ("session", False), ("token", True), (None, True)]
+)
+async def test_shared_props_session_only(auth_kind, enabled):
+    from sm_realtime.web.shared_props import realtime_shared_props
+
+    user = session_user() if auth_kind else None
+    if user:
+        user.auth_kind = auth_kind
+    async with web_app(user=user, enabled=enabled, client_throttle_ms=2000) as app:
+        request = Request({"type": "http", "app": app, "state": {"user": user}})
+        expected = (
+            {"realtime": {"enabled": True, "url": URL, "throttleMs": 2000}}
+            if auth_kind == "session" and enabled
+            else {}
+        )
+        assert await realtime_shared_props(request) == expected
+        assert realtime_shared_props in app.state.inertia_shared_providers
+
+
+async def test_full_framework_stack_streams_hello_incrementally(tmp_path):
+    async def resolve_user(request):
+        return session_user() if request.headers.get("x-test-session") else None
+
+    app = create_app(
+        Settings(
+            environment="testing",
+            modules_enabled=["auth", "realtime"],
+            database_url=f"sqlite+aiosqlite:///{tmp_path / 'stream.db'}",
+            redis_url=None,
+        )
+    )
+    app.state.auth.auth_provider = SimpleNamespace(
+        resolve_user=resolve_user,
+        is_bearer_request=lambda _: False,
+        get_login_url=lambda *_: "/login",
+    )
+    module = RealtimeModule()
+    await module.on_startup(app)
+    try:
+        assert not check_unguarded_api_routes(app)
+        anonymous = await get(app)
+        assert anonymous.status_code == 401
+        assert anonymous.json() == {"detail": "authentication_required"}
+
+        async with streaming_request(
+            app, headers={"X-Test-Session": "yes", "Accept-Encoding": "gzip"}
+        ) as (frames, response):
+            frame = await asyncio.wait_for(frames.get(), 3)
+            assert frame["more_body"]
+            assert hello(frame["body"])["granted"] == []
+            assert get_app_services(app).hub.count() == 1
+            assert not response.done()
+            await get_app_services(app).hub.shutdown()
+            status, headers, body = await asyncio.wait_for(response, 3)
+            assert status == 200
+            assert headers["content-type"].startswith("text/event-stream")
+            assert headers["cache-control"] == "no-store"
+            assert headers["x-accel-buffering"] == "no"
+            assert b'event: bye\ndata: {"reason":"shutdown"}\n\n' in body
+    finally:
+        await module.on_shutdown(app)
