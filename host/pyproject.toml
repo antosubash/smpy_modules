@@ -23,6 +23,7 @@ dependencies = [
     "simple_module_news",
     "simple_module_ai",
     "simple_module_chat",
+    "simple_module_realtime",
     "simple_module_records",
     "simple_module_billing",
     "simple_module_images",
@@ -48,6 +49,9 @@ workspace = true
 workspace = true
 
 [tool.uv.sources.simple_module_chat]
+workspace = true
+
+[tool.uv.sources.simple_module_realtime]
 workspace = true
 
 [tool.uv.sources.simple_module_records]
