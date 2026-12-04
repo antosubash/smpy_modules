@@ -22,7 +22,7 @@ from sqlmodel import col
 
 from sm_workflows.core import tenancy
 from sm_workflows.core.constants import STUCK_AFTER_MINUTES
-from sm_workflows.core.status import ACTIVE, ErrorCode, RunStatus, StepKind, StepStatus
+from sm_workflows.core.status import ACTIVE_VALUES, ErrorCode, RunStatus, StepKind, StepStatus
 from sm_workflows.engine.dispatch import schedule_advance
 from sm_workflows.models import WorkflowRun, WorkflowStep, WorkflowToken
 
@@ -62,12 +62,6 @@ class SweepSummary:
 
 
 @dataclass(frozen=True)
-class _Ref:
-    id: str
-    tenant_id: str
-
-
-@dataclass(frozen=True)
 class _Limits:
     now: datetime
     stuck_after: timedelta
@@ -81,7 +75,7 @@ async def _active_tenants(session_factory: async_sessionmaker[AsyncSession]) -> 
         async with session_factory() as db:
             stmt = tenancy.all_tenants(
                 select(col(WorkflowRun.tenant_id))
-                .where(col(WorkflowRun.status).in_([s.value for s in ACTIVE]))
+                .where(col(WorkflowRun.status).in_(ACTIVE_VALUES))
                 .distinct()
             )
             return sorted((await db.execute(stmt)).scalars())
@@ -173,7 +167,7 @@ async def _sweep_tenant(
                 .execution_options(synchronize_session=False)
             )
         for run_id in (*due, *lost, *relaunch):
-            schedule_advance(db, _Ref(run_id, tenant))
+            schedule_advance(db, run_id, tenant)
         await db.commit()
     return SweepSummary(len(due), len(lost) + len(relaunch), failed)
 

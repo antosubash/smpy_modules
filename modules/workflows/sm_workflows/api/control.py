@@ -7,7 +7,6 @@ it moves the run out of ``running``, and every engine write requires
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Any
 
 from simple_module_core.runtime.datetimes import utcnow
@@ -16,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from sm_workflows.contracts.types import DEFAULT_TOKEN_TTL
-from sm_workflows.core.status import ACTIVE, ErrorCode, RunStatus, StepKind, StepStatus
+from sm_workflows.core.status import ACTIVE_VALUES, ErrorCode, RunStatus, StepKind, StepStatus
 from sm_workflows.core.tenancy import bound_tenant
 from sm_workflows.engine import tokens
 from sm_workflows.engine.dispatch import schedule_advance
@@ -26,12 +25,6 @@ from sm_workflows.models import WorkflowRun, WorkflowStep, WorkflowToken
 __all__ = ["cancel", "replay_from", "retry"]
 
 _NO_SYNC = {"synchronize_session": False}
-
-
-@dataclass(frozen=True)
-class _Ref:
-    id: str
-    tenant_id: str
 
 
 async def _update_run(db: AsyncSession, run_id: str, *where: Any, **values: Any) -> bool:
@@ -60,7 +53,7 @@ async def cancel(db: AsyncSession, run_id: str) -> bool:
     cancelled = await _update_run(
         db,
         run_id,
-        col(WorkflowRun.status).in_([s.value for s in ACTIVE]),
+        col(WorkflowRun.status).in_(ACTIVE_VALUES),
         status=RunStatus.CANCELLED.value,
         error={"code": ErrorCode.CANCELLED.value},
         finished_at=utcnow(),
@@ -87,7 +80,7 @@ async def retry(db: AsyncSession, run_id: str) -> bool:
         )
         .execution_options(**_NO_SYNC)
     )
-    schedule_advance(db, _Ref(run_id, tenant))
+    schedule_advance(db, run_id, tenant)
     return True
 
 
@@ -134,5 +127,5 @@ async def replay_from(db: AsyncSession, run_id: str, seq: int) -> bool:
             .values(consumed_at=None, payload=None, expires_at=utcnow() + DEFAULT_TOKEN_TTL)
             .execution_options(**_NO_SYNC)
         )
-    schedule_advance(db, _Ref(run_id, tenant))
+    schedule_advance(db, run_id, tenant)
     return True

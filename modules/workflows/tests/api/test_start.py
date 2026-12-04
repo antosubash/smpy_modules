@@ -14,7 +14,7 @@ from sm_workflows.engine import tokens
 from sm_workflows.models import WorkflowRun, WorkflowToken
 from sqlalchemy import select
 
-from tests.api.support import start
+from tests.api.support import control, start
 from tests.engine.support import define, load
 
 
@@ -70,9 +70,7 @@ async def test_start_idempotent_key(sf):
     other = await start(sf, "t.start", {"order_id": "o-2"}, key="order:o-2")
     assert other.run_id != first.run_id
 
-    async with sf() as db:
-        assert await api.cancel(db, first.run_id)
-        await db.commit()
+    assert await control(sf, api.cancel, first.run_id)
     fresh = await start(sf, "t.start", {"order_id": "o-1"}, key="order:o-1")
     assert fresh.created and fresh.run_id != first.run_id
 

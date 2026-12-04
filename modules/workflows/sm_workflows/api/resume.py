@@ -6,7 +6,6 @@ actor, a finished run - is the same ``NotFound``, so resume is no oracle.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import select
@@ -59,15 +58,9 @@ async def _deliver(
     # Read again now that this transaction holds the write: an advance that
     # parks the run after this commits will see the payload itself.
     if await _run_status(db, row.run_id) == RunStatus.WAITING:
-        schedule_advance(db, _Ref(row.run_id, tenant))
+        schedule_advance(db, row.run_id, tenant)
         return Delivered(run_id=row.run_id)
     return Pending(run_id=row.run_id)
-
-
-@dataclass(frozen=True)
-class _Ref:
-    id: str
-    tenant_id: str
 
 
 async def resume(

@@ -36,3 +36,11 @@ async def resume_by_name(sf, run_id: str, name: str, payload: Any, *, principal:
         result = await api.resume_by_name(db, run_id, name, payload, principal=principal)
         await db.commit()
         return result
+
+
+async def control(sf, fn, run_id: str, *args) -> bool:
+    """Run an operator call (cancel, retry, replay_from) in a session of its own."""
+    async with sf() as db:
+        done = await fn(db, run_id, *args)
+        await db.commit()
+        return done

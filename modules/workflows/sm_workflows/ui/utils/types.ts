@@ -11,6 +11,8 @@ export const RUN_STATUSES = [
 ] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
 export type StatusFilter = RunStatus | 'stuck';
+/** Every status a list can filter on, in display order. */
+export const STATUS_FILTERS: readonly StatusFilter[] = [...RUN_STATUSES, 'stuck'];
 
 export type StepKind = 'step' | 'sleep' | 'wait' | 'token';
 export type StepStatus = 'completed' | 'failed' | 'waiting';

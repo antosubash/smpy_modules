@@ -17,7 +17,7 @@ from sqlmodel import col
 from sm_workflows.contracts.registry import get_definition
 from sm_workflows.contracts.serialization import dump_json
 from sm_workflows.contracts.types import DEFAULT_TOKEN_TTL, Started, WorkflowError
-from sm_workflows.core.status import ACTIVE
+from sm_workflows.core.status import ACTIVE_VALUES
 from sm_workflows.core.tenancy import bound_tenant
 from sm_workflows.engine import tokens
 from sm_workflows.engine.dispatch import schedule_advance
@@ -30,7 +30,7 @@ async def _active_with_key(db: AsyncSession, name: str, key: str) -> str | None:
     stmt = select(col(WorkflowRun.id)).where(
         col(WorkflowRun.name) == name,
         col(WorkflowRun.start_key) == key,
-        col(WorkflowRun.status).in_([s.value for s in ACTIVE]),
+        col(WorkflowRun.status).in_(ACTIVE_VALUES),
     )
     return (await db.execute(stmt)).scalar_one_or_none()
 
@@ -82,5 +82,5 @@ async def start_workflow(
     expires_at = utcnow() + DEFAULT_TOKEN_TTL
     for claim in dict.fromkeys(claims):
         raws[claim] = await tokens.create_token(db, run.id, claim, expires_at=expires_at)
-    schedule_advance(db, run)
+    schedule_advance(db, run.id, tenant)
     return Started(run_id=run.id, created=True, tokens=raws)

@@ -19,11 +19,16 @@ from sm_workflows import api
 from sm_workflows.contracts import Delivered, Pending, ResumeResult, get_definition
 from sm_workflows.core import constants
 from sm_workflows.web import queries
-from sm_workflows.web.endpoints.deps import CurrentActor, Tenant, require_manage, require_resume
+from sm_workflows.web.endpoints.deps import (
+    CurrentActor,
+    RunId,
+    Tenant,
+    require_manage,
+    require_resume,
+)
 
 router = APIRouter()
 
-RunId = Path(max_length=constants.RUN_ID_LEN)
 WaitName = Path(max_length=constants.STEP_NAME_LEN)
 
 

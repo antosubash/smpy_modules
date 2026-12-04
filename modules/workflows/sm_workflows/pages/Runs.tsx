@@ -60,11 +60,7 @@ function Runs({ runs, counts, filters, definitions, page, pages, total, can }: R
             active={filters.status}
             onSelect={(status) => visit({ ...filters, status })}
           />
-          <RunsFilterBar
-            filters={filters}
-            definitions={definitions}
-            onChange={(next) => visit(next)}
-          />
+          <RunsFilterBar filters={filters} definitions={definitions} onChange={visit} />
           <RunsTable runs={runs} />
           <div className="flex items-center justify-between gap-3">
             <Button

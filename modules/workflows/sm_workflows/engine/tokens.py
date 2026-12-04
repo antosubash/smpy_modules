@@ -38,7 +38,6 @@ __all__ = [
     "has_delivery",
     "hash_token",
     "mint",
-    "new_nonce",
 ]
 
 MAX_TOKEN_TTL: Final = timedelta(days=30)
@@ -52,10 +51,6 @@ def mint(run_id: str, name: str, nonce: str) -> str:
 
 def hash_token(raw: str) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
-
-
-def new_nonce() -> str:
-    return secrets.token_urlsafe(32)
 
 
 @dataclass(frozen=True)
@@ -118,7 +113,7 @@ async def create_token(
     role: str | None = None,
 ) -> str:
     """Insert the row for wait ``name`` and return its raw token."""
-    nonce = new_nonce()
+    nonce = secrets.token_urlsafe(32)
     raw = mint(run_id, name, nonce)
     db.add(
         WorkflowToken(

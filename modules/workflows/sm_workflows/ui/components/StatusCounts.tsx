@@ -2,9 +2,7 @@ import { cn } from '@simple-module-py/ui/lib/utils';
 
 import { keys, useT } from '../utils/i18n';
 import { STATUS_LABEL } from '../utils/labels';
-import { RUN_STATUSES, type RunCounts, type StatusFilter } from '../utils/types';
-
-const FILTERS: readonly StatusFilter[] = [...RUN_STATUSES, 'stuck'];
+import { type RunCounts, STATUS_FILTERS, type StatusFilter } from '../utils/types';
 
 interface StatusCountsProps {
   counts: RunCounts;
@@ -21,7 +19,7 @@ export function StatusCounts({ counts, active, onSelect }: StatusCountsProps) {
       data-testid="run-counts"
       className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8"
     >
-      {FILTERS.map((status) => {
+      {STATUS_FILTERS.map((status) => {
         const selected = active === status;
         const warn = status === 'stuck' || status === 'failed';
         return (

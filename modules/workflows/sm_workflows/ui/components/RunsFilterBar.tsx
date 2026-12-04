@@ -3,9 +3,7 @@ import { NativeSelect } from '@simple-module-py/ui/components/ui/native-select';
 
 import { keys, useT } from '../utils/i18n';
 import { STATUS_LABEL } from '../utils/labels';
-import { RUN_STATUSES, type RunsFilters, type StatusFilter } from '../utils/types';
-
-const OPTIONS: readonly StatusFilter[] = [...RUN_STATUSES, 'stuck'];
+import { type RunsFilters, STATUS_FILTERS, type StatusFilter } from '../utils/types';
 
 interface RunsFilterBarProps {
   filters: RunsFilters;
@@ -33,7 +31,7 @@ export function RunsFilterBar({ filters, definitions, onChange }: RunsFilterBarP
           }
         >
           <option value="">{t(copy.all_statuses)}</option>
-          {OPTIONS.map((status) => (
+          {STATUS_FILTERS.map((status) => (
             <option key={status} value={status}>
               {t(STATUS_LABEL[status])}
             </option>

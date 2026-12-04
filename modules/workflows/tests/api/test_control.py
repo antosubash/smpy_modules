@@ -8,15 +8,8 @@ from sm_workflows.core.constants import TASK_ADVANCE
 from sm_workflows.core.status import ErrorCode, RunStatus
 from sm_workflows.engine import AdvanceOutcome, advance_run
 
-from tests.api.support import Decision, resume, start
+from tests.api.support import Decision, control, resume, start
 from tests.engine.support import Counter, Empty, define, load, steps
-
-
-async def _control(sf, fn, run_id: str, *args) -> bool:
-    async with sf() as db:
-        done = await fn(db, run_id, *args)
-        await db.commit()
-        return done
 
 
 async def test_cancel_expires_tokens(sf, clock, dispatched):
@@ -29,12 +22,12 @@ async def test_cancel_expires_tokens(sf, clock, dispatched):
     started = await start(sf, "t.cancel", claims=("pay",))
     assert await advance_run(sf, started.run_id) is AdvanceOutcome.SUSPENDED
 
-    assert await _control(sf, api.cancel, started.run_id)
+    assert await control(sf, api.cancel, started.run_id)
     run = await load(sf, started.run_id)
     assert (run.status, run.error) == (RunStatus.CANCELLED, {"code": ErrorCode.CANCELLED})
     assert run.finished_at == clock.now
     assert await resume(sf, started.tokens["pay"], {"approved": True}) == NotFound()
-    assert not await _control(sf, api.cancel, started.run_id)
+    assert not await control(sf, api.cancel, started.run_id)
     assert await advance_run(sf, started.run_id) is AdvanceOutcome.NOT_RUNNABLE
 
 
@@ -55,10 +48,10 @@ async def test_retry_resumes_from_stored_steps(sf, dispatched):
     define("t.retry-run", flow)
     run_id = (await start(sf, "t.retry-run")).run_id
     assert await advance_run(sf, run_id) is AdvanceOutcome.FAILED
-    assert not await _control(sf, api.replay_from, run_id, -1)
+    assert not await control(sf, api.replay_from, run_id, -1)
     dispatched.clear()
 
-    assert await _control(sf, api.retry, run_id)
+    assert await control(sf, api.retry, run_id)
     dispatched.assert_enqueued(TASK_ADVANCE, args=[run_id], count=1)
     run = await load(sf, run_id)
     assert (run.status, run.error, run.attempts) == (RunStatus.PENDING, None, 0)
@@ -67,7 +60,7 @@ async def test_retry_resumes_from_stored_steps(sf, dispatched):
     assert await advance_run(sf, run_id) is AdvanceOutcome.COMPLETED
     assert (await load(sf, run_id)).output == "up"
     assert (count.calls, len(b_calls)) == ({"a": 1}, 2)
-    assert not await _control(sf, api.retry, run_id)  # only a failed run retries
+    assert not await control(sf, api.retry, run_id)  # only a failed run retries
 
 
 async def test_replay_from_step_reexecutes_tail(sf):
@@ -80,7 +73,7 @@ async def test_replay_from_step_reexecutes_tail(sf):
     run_id = (await start(sf, "t.replay")).run_id
     assert await advance_run(sf, run_id) is AdvanceOutcome.COMPLETED
 
-    assert await _control(sf, api.replay_from, run_id, 1)
+    assert await control(sf, api.replay_from, run_id, 1)
     run = await load(sf, run_id)
     assert (run.status, run.output) == (RunStatus.PENDING, None)
     assert [s.name for s in await steps(sf, run_id)] == ["a"]
@@ -103,7 +96,7 @@ async def test_replay_from_wait_reopens_its_token(sf, clock):
     assert await resume(sf, raws[0], {"approved": True}) == Delivered(run_id)
     assert await advance_run(sf, run_id) is AdvanceOutcome.COMPLETED
 
-    assert await _control(sf, api.replay_from, run_id, 1)  # the wait, not the token
+    assert await control(sf, api.replay_from, run_id, 1)  # the wait, not the token
     await advance_run(sf, run_id)
     assert (await load(sf, run_id)).status == RunStatus.WAITING
     assert raws[-1] == raws[0]

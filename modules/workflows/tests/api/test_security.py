@@ -13,15 +13,8 @@ from sm_workflows.models import WorkflowToken
 from sqlalchemy import update
 from sqlmodel import col
 
-from tests.api.support import ADMIN, VIEWER, Decision, resume, resume_by_name, start
+from tests.api.support import ADMIN, VIEWER, Decision, control, resume, resume_by_name, start
 from tests.engine.support import Empty, define, load
-
-
-async def _control(sf, fn, run_id: str, *args) -> bool:
-    async with sf() as db:
-        done = await fn(db, run_id, *args)
-        await db.commit()
-        return done
 
 
 async def test_operator_calls_never_reach_another_tenants_run(sf, clock, dispatched):
@@ -35,9 +28,9 @@ async def test_operator_calls_never_reach_another_tenants_run(sf, clock, dispatc
     assert await advance_run(sf, run_id) is AdvanceOutcome.SUSPENDED
 
     with tenant_context("other"):
-        assert not await _control(sf, api.cancel, run_id)
-        assert not await _control(sf, api.replay_from, run_id, 0)
-        assert not await _control(sf, api.retry, run_id)
+        assert not await control(sf, api.cancel, run_id)
+        assert not await control(sf, api.replay_from, run_id, 0)
+        assert not await control(sf, api.retry, run_id)
         assert await resume_by_name(sf, run_id, "pay", {"approved": True}, principal=ADMIN) == (
             NotFound()
         )

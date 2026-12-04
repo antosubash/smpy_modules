@@ -17,7 +17,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
-from sm_workflows.core.status import ACTIVE, RunStatus, StepKind, StepStatus
+from sm_workflows.core.status import ACTIVE_VALUES, RunStatus, StepKind, StepStatus
 from sm_workflows.models import WorkflowRun, WorkflowStep
 
 __all__ = [
@@ -126,7 +126,7 @@ async def claim(
         .where(
             col(WorkflowRun.id) == run_id,
             col(WorkflowRun.fence) == observed_fence,
-            col(WorkflowRun.status).in_([s.value for s in ACTIVE]),
+            col(WorkflowRun.status).in_(ACTIVE_VALUES),
         )
         .values(
             fence=fence,

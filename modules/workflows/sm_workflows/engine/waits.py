@@ -141,16 +141,16 @@ async def _settle(
     model: type[M],
 ) -> M:
     db, run_id = ctx.db, ctx.run.id
-    row = await tokens.get_token(db, run_id, name)
-    if row is not None and row.consumed_at is not None:
+    if row := await _answered(db, run_id, name):
         return await _deliver(ctx, seq, name, row.payload, stored, model)
     if deadline is not None and deadline <= utcnow():
         if not await store.touch(db, run_id, ctx.fence):
             await ctx.commit(False)
-        if not await tokens.close_token(db, run_id, name):
-            row = await tokens.get_token(db, run_id, name)
-            if row is not None and row.consumed_at is not None:  # delivered first: it wins
-                return await _deliver(ctx, seq, name, row.payload, stored, model)
+        # A close that lost means a resume consumed the token first: it wins.
+        if not await tokens.close_token(db, run_id, name) and (
+            row := await _answered(db, run_id, name)
+        ):
+            return await _deliver(ctx, seq, name, row.payload, stored, model)
         await ctx.record(
             seq,
             name,
@@ -166,13 +166,17 @@ async def _settle(
     ok = await store.set_status(
         db, run_id, ctx.fence, RunStatus.WAITING.value, wake_at=deadline, attempts=0
     )
-    if ok:
-        row = await tokens.get_token(db, run_id, name)
-        if row is not None and row.consumed_at is not None:
-            await db.rollback()
-            return await _deliver(ctx, seq, name, row.payload, stored, model)
+    if ok and (row := await _answered(db, run_id, name)):
+        await db.rollback()
+        return await _deliver(ctx, seq, name, row.payload, stored, model)
     await ctx.commit(ok)
     raise Suspend
+
+
+async def _answered(db: Any, run_id: str, name: str) -> tokens.TokenRow | None:
+    """The token's row, only once a resume has consumed it."""
+    row = await tokens.get_token(db, run_id, name)
+    return row if row is not None and row.consumed_at is not None else None
 
 
 async def _deliver(

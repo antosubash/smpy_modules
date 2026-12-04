@@ -147,7 +147,7 @@ class RunContext:
         if ok and wake_at is not None and status is RunStatus.SLEEPING:
             countdown = countdown_until(wake_at, utcnow())
             if countdown is not None:
-                schedule_advance(self.db, self.run, countdown=countdown)
+                schedule_advance(self.db, self.run.id, self.run.tenant_id, countdown=countdown)
         await self.commit(ok)
         raise Suspend
 

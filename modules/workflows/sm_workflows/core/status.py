@@ -22,6 +22,9 @@ ACTIVE: Final[frozenset[RunStatus]] = frozenset(
 )
 """A run in one of these can still make progress; the rest are terminal."""
 
+ACTIVE_VALUES: Final = tuple(s.value for s in ACTIVE)
+"""``ACTIVE`` as stored strings, for ``status IN (...)`` filters."""
+
 
 class StepKind(StrEnum):
     STEP = "step"

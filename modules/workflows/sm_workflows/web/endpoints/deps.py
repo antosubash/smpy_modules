@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Path
 from simple_module_core.access.resources import ResourcePrincipal
 from simple_module_hosting.auth.permissions import RequiresPermission
 from simple_module_hosting.auth.resource_deps import resource_principal
@@ -16,6 +16,9 @@ from sm_workflows.web.queries import Actor
 require_view = Depends(RequiresPermission(constants.PERM_VIEW))
 require_manage = Depends(RequiresPermission(constants.PERM_MANAGE))
 require_resume = Depends(RequiresPermission(constants.PERM_RESUME))
+
+# One definition so every run-id path parameter shares the same length cap.
+RunId = Path(max_length=constants.RUN_ID_LEN)
 
 Tenant = Annotated[str, Depends(bind_admin)]
 

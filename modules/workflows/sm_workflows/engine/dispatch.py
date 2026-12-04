@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime, timedelta
-from typing import Any, Final, Protocol
+from typing import Any, Final
 
 from sm_workflows.core.constants import QUEUE, TASK_ADVANCE
 
@@ -40,14 +40,6 @@ def set_local_dispatch(target: LocalDispatch | None) -> LocalDispatch | None:
     return previous
 
 
-class RunRef(Protocol):
-    @property
-    def id(self) -> str: ...
-
-    @property
-    def tenant_id(self) -> str: ...
-
-
 def countdown_until(wake_at: datetime, now: datetime) -> float | None:
     """Seconds from ``now`` to ``wake_at`` when that is short enough to send as
     a Celery countdown, else ``None`` (left to the sweep)."""
@@ -57,22 +49,24 @@ def countdown_until(wake_at: datetime, now: datetime) -> float | None:
     return max(0.0, delta.total_seconds())
 
 
-def schedule_advance(db: Any, run: RunRef, *, countdown: float | None = None) -> None:
-    """Send ``workflows.advance(run.id)`` on the ``workflows`` queue, stamped
-    with the run's tenant, after ``db`` commits (never if it rolls back).
+def schedule_advance(
+    db: Any, run_id: str, tenant_id: str, *, countdown: float | None = None
+) -> None:
+    """Send ``workflows.advance(run_id)`` on the ``workflows`` queue, stamped
+    with ``tenant_id``, after ``db`` commits (never if it rolls back).
 
     The task is named, not imported, so this stays usable before (and without)
     the worker's task module; once registered, Celery routes through it (and
     runs it inline in eager mode).
     """
     if _local is not None:
-        _local(run.id, run.tenant_id, countdown)
+        _local(run_id, tenant_id, countdown)
         return
     from background_tasks import enqueue_after_commit
     from background_tasks.executions.tenant_context import TENANT_HEADER
     from celery import signature
 
-    options: dict[str, Any] = {"queue": QUEUE, "headers": {TENANT_HEADER: run.tenant_id}}
+    options: dict[str, Any] = {"queue": QUEUE, "headers": {TENANT_HEADER: tenant_id}}
     if countdown is not None:
         options["countdown"] = countdown
-    enqueue_after_commit(db, signature(TASK_ADVANCE, options=options), run.id)
+    enqueue_after_commit(db, signature(TASK_ADVANCE, options=options), run_id)

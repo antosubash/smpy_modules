@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from simple_module_db.engine.deps import get_db
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_workflows.core import constants
 from sm_workflows.web import queries
-from sm_workflows.web.endpoints.deps import Principal, Tenant, require_view
+from sm_workflows.web.endpoints.deps import Principal, RunId, Tenant, require_view
 
 router = APIRouter(prefix="/runs", dependencies=[require_view])
 
@@ -31,7 +31,7 @@ async def list_runs(
 async def get_run(
     tenant: Tenant,
     principal: Principal,
-    run_id: str = Path(max_length=constants.RUN_ID_LEN),
+    run_id: str = RunId,
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     props = await queries.run_props(db, tenant, run_id, principal)
