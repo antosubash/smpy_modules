@@ -136,6 +136,9 @@ uses its own `only` list. Supply the `note` prop
 as a callable on the server if you want to skip its computation when a
 partial reload requests other props.
 
+The server resolves the tenant from the request and ignores the URL's `t`
+parameter.
+
 Inertia visits get the stream header automatically. For a same-origin
 mutation using `fetch`, merge `realtimeHeaders()` with the request's other
 headers. It returns an empty object until the stream has an ID. Continue to

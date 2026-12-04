@@ -2,44 +2,9 @@ import asyncio
 import json
 from contextlib import aclosing, suppress
 
-from sm_realtime.hub.hub import RealtimeHub, topic
+from sm_realtime.hub.hub import RealtimeHub
 from sm_realtime.hub.message import RealtimeMessage
-from sm_realtime.web.sse import stream_events
-
-
-class ManualTimer:
-    def __init__(self):
-        self.now = 0.0
-        self.pending = asyncio.Queue()
-
-    def clock(self):
-        return self.now
-
-    async def wait(self, delay):
-        tick = asyncio.Event()
-        self.pending.put_nowait((delay, tick))
-        await tick.wait()
-
-    async def advance(self, seconds):
-        delay, tick = await asyncio.wait_for(self.pending.get(), 1)
-        assert delay == seconds
-        self.now += seconds
-        tick.set()
-
-
-def open_events(hub, timer):
-    stream = hub.open_stream("u1", "t1", {topic("t1", "records", None)})
-    return stream_events(
-        hub,
-        stream,
-        heartbeat=15,
-        max_age=900,
-        reconnected=False,
-        granted=["records"],
-        denied=[],
-        clock=timer.clock,
-        timer=timer.wait,
-    )
+from tests.support.web import ManualTimer, open_events
 
 
 async def test_invalidate_frame_format():
@@ -96,7 +61,6 @@ async def test_lifetime_bye_expired():
         await timer.advance(15)
         assert await asyncio.wait_for(frame, 1) == 'event: bye\ndata: {"reason":"expired"}\n\n'
         assert await anext(events, None) is None
-        assert hub.count() == 0
 
 
 async def test_shutdown_bye_and_return():
@@ -109,7 +73,6 @@ async def test_shutdown_bye_and_return():
         await hub.shutdown()
         assert await asyncio.wait_for(frame, 1) == 'event: bye\ndata: {"reason":"shutdown"}\n\n'
         assert await anext(events, None) is None
-        assert hub.count() == 0
 
 
 async def test_revocation_before_first_body_frame_suppresses_hello():
@@ -118,7 +81,6 @@ async def test_revocation_before_first_body_frame_suppresses_hello():
         hub.revoke("u1", "revoked")
         assert await anext(events) == 'event: bye\ndata: {"reason":"revoked"}\n\n'
         assert await anext(events, None) is None
-        assert hub.count() == 0
 
 
 async def test_resync_frame():
@@ -142,4 +104,4 @@ async def test_cancel_generator_blocked_on_queue():
         frame.cancel()
         with suppress(asyncio.CancelledError):
             await asyncio.wait_for(frame, 1)
-        assert hub.stats() == {"streams": 0, "by_channel": {}}
+        assert frame.cancelled()

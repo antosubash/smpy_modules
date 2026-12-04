@@ -68,10 +68,31 @@ it('headers_include_stream_id_after_hello', () => {
       only: ['type'],
     }),
   );
-  expect(reload).toHaveBeenCalledWith({ only: ['type'] });
+  expect(reload).toHaveBeenCalledWith({ only: ['type'], onFinish: expect.any(Function) });
   usePage.mockReturnValue({ props: {} });
   act(() => root.render(<Harness report={report} />));
   expect(report).toHaveBeenLastCalledWith('idle');
   expect(source.readyState).toBe(FakeEventSource.CLOSED);
   expect(realtimeHeaders()).toEqual({});
+});
+
+it('replaces the stream when the tenant URL changes with the same topic', () => {
+  const report = vi.fn();
+  usePage.mockReturnValue({
+    props: { realtime: { enabled: true, url: '/realtime/stream?t=first' } },
+  });
+  act(() => root.render(<Harness report={report} />));
+  act(() => vi.advanceTimersByTime(250));
+  const previous = FakeEventSource.latest();
+  expect(previous.url).toBe('/realtime/stream?t=first&c=records.type');
+  act(() => previous.emit('hello', { stream: 'first-stream' }));
+
+  usePage.mockReturnValue({
+    props: { realtime: { enabled: true, url: '/realtime/stream?t=second' } },
+  });
+  act(() => root.render(<Harness report={report} />));
+  expect(previous.readyState).toBe(FakeEventSource.CLOSED);
+  expect(realtimeHeaders()).toEqual({});
+  act(() => vi.advanceTimersByTime(250));
+  expect(FakeEventSource.latest().url).toBe('/realtime/stream?t=second&c=records.type');
 });
