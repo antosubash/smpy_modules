@@ -78,8 +78,8 @@ async def _menu(app, locale: str) -> list[dict]:
 
 async def test_every_entry_has_a_label_key(app):
     items = await _ours(app)
-    # 20 + records' "My registrations" (events installed) + newsletter's 6 entries.
-    assert len(items) == 27
+    # 20 + records' "My registrations" (events installed) + newsletter's 6 entries + chat's 1 entry.
+    assert len(items) == 28
     missing = [i.label for i in items if not i.label_key.startswith(_OUR_NAMESPACES)]
     assert not missing, f"menu items without a module label_key: {missing}"
     no_group_key = [i.label for i in items if i.group and not i.group_key]
