@@ -12,10 +12,12 @@ from collections import Counter
 from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI
+from simple_module_core.access.resources import ACTION_VIEW, ResourcePrincipal
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
 from sm_images.core import constants
+from sm_images.core.access import POLICY
 from sm_images.core.tenancy import tenant_scope
 from sm_images.models.collection import Collection
 from sm_images.models.enums import ReviewStatus, StepStatus
@@ -103,27 +105,36 @@ def _parse_uuid(raw: str) -> uuid.UUID | None:
         return None
 
 
+def _principal_for(ctx: RunContext[ChatContext]) -> ResourcePrincipal:
+    ai = ctx.deps.ai_context
+    return ResourcePrincipal(
+        user_id=ai.user_id or None,
+        roles=ai.roles,
+        permissions=ai.permissions,
+        tenant_id=ai.tenant_id,
+    )
+
+
 def build_chat_provider() -> ChatProvider:
     """Build the Images ``ChatProvider`` descriptor."""
     from pydantic_ai.toolsets import FunctionToolset
     from sm_ai.contracts import ToolPolicy
     from sm_chat.contracts import ChatSuggestedPrompt
 
-    toolset: FunctionToolset[ChatContext] = FunctionToolset()
+    toolset: FunctionToolset[ChatContext] = FunctionToolset(sequential=True)
 
     @toolset.tool
     async def list_collections(
         ctx: RunContext[ChatContext],
         limit: int = 20,
     ) -> list[dict[str, Any]]:
-        """List image collections in the current tenant."""
+        """List image collections visible to the requesting user in the current tenant."""
         db = _require_session(ctx)
         clamped = _clamp_limit(limit, 20)
-        stmt = (
-            select(Collection)
-            .where(col(Collection.is_deleted).is_(False))
-            .order_by(col(Collection.created_at).desc())
-            .limit(clamped)
+        stmt = POLICY.filter(
+            _principal_for(ctx),
+            ACTION_VIEW,
+            select(Collection).where(col(Collection.is_deleted).is_(False)).order_by(col(Collection.created_at).desc()).limit(clamped),
         )
         with tenant_scope(ctx.deps.ai_context.tenant_id):
             rows = list((await db.execute(stmt)).scalars().all())
@@ -149,10 +160,10 @@ def build_chat_provider() -> ChatProvider:
         if cid is None:
             return {"error": f"Invalid collection_id: {collection_id!r}"}
         with tenant_scope(ctx.deps.ai_context.tenant_id):
-            coll_stmt = select(Collection).where(
-                col(Collection.id) == cid,
-                col(Collection.is_deleted).is_(False),
+            base = select(Collection).where(
+                col(Collection.id) == cid, col(Collection.is_deleted).is_(False)
             )
+            coll_stmt = POLICY.filter(_principal_for(ctx), ACTION_VIEW, base)
             collection = (await db.execute(coll_stmt)).scalars().first()
             if collection is None:
                 return {"error": "Collection not found"}
@@ -212,7 +223,9 @@ def build_chat_provider() -> ChatProvider:
                 return []
 
         needle = query.strip().lower()
-        stmt = (
+        stmt = POLICY.filter(
+            _principal_for(ctx),
+            ACTION_VIEW,
             select(Image, PromptResult)
             .join(Collection, col(Collection.id) == col(Image.collection_id))
             .outerjoin(
@@ -225,7 +238,7 @@ def build_chat_provider() -> ChatProvider:
                 col(Image.is_deleted).is_(False),
             )
             .order_by(col(Image.created_at).desc())
-            .limit(_SEARCH_SCAN_LIMIT if needle else clamped)
+            .limit(_SEARCH_SCAN_LIMIT if needle else clamped),
         )
         if cid is not None:
             stmt = stmt.where(col(Image.collection_id) == cid)

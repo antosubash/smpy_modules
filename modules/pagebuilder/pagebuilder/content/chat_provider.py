@@ -126,7 +126,7 @@ def build_chat_provider() -> ChatProvider:
     from sm_ai.contracts import ToolPolicy
     from sm_chat.contracts import ChatSuggestedPrompt
 
-    toolset: FunctionToolset[ChatContext] = FunctionToolset()
+    toolset: FunctionToolset[ChatContext] = FunctionToolset(sequential=True)
 
     @toolset.tool
     async def list_pages(

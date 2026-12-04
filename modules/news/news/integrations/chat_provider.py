@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from fastapi import FastAPI
+from simple_module_core.access.permissions import grants  # pyright: ignore[reportPrivateImportUsage] - public re-export
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from news.content import service as news_service
@@ -97,7 +98,7 @@ def build_chat_provider() -> ChatProvider:
     from sm_ai.contracts import ToolPolicy
     from sm_chat.contracts import ChatSuggestedPrompt
 
-    toolset: FunctionToolset[ChatContext] = FunctionToolset()
+    toolset: FunctionToolset[ChatContext] = FunctionToolset(sequential=True)
 
     @toolset.tool
     async def list_articles(
@@ -109,15 +110,18 @@ def build_chat_provider() -> ChatProvider:
         """List News articles filtered by optional status and locale."""
         db = _require_session(ctx)
         clamped = _clamp_limit(limit, 20)
+        can_edit = grants(ctx.deps.ai_context.permissions, constants.PERM_EDIT)
         clean_status = status.strip().lower() if status and status.strip() else None
+        if not can_edit and clean_status and clean_status != ArticleStatus.PUBLISHED.value:
+            return []
         clean_locale = locale.strip() if locale and locale.strip() else None
         with tenant_scope(ctx.deps.ai_context.tenant_id):
             items, _ = await news_service.list_articles(
                 db,
-                status=clean_status,
+                status=clean_status if can_edit else ArticleStatus.PUBLISHED.value,
                 locale=clean_locale,
                 limit=clamped,
-                include_drafts=True,
+                include_drafts=can_edit,
                 with_total=False,
             )
         return [
@@ -149,11 +153,15 @@ def build_chat_provider() -> ChatProvider:
             aid = int(article_id)
         except ValueError:
             return {"error": f"Invalid article_id: {article_id!r}"}
+        can_edit = grants(ctx.deps.ai_context.permissions, constants.PERM_EDIT)
         with tenant_scope(ctx.deps.ai_context.tenant_id):
             try:
                 article = await ArticlesService(db).get_article(aid)
             except ArticleNotFound:
                 return {"error": "Article not found"}
+        if not can_edit and article.status != ArticleStatus.PUBLISHED:
+            return {"error": "Article not found"}
+        body_source = article.draft_data if can_edit else article.published_data
         return {
             "id": str(article.id),
             "title": article.title,
@@ -166,7 +174,7 @@ def build_chat_provider() -> ChatProvider:
             "index_in_search": article.index_in_search,
             "category": article.category,
             "published_at": article.published_at.isoformat() if article.published_at else None,
-            "body_summary": _extract_plain_body(article.draft_data),
+            "body_summary": _extract_plain_body(body_source),
             "admin_url": _article_admin_url(article.id),
         }
 

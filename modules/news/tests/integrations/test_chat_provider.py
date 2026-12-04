@@ -96,7 +96,25 @@ async def test_read_tools_return_articles_and_categories(db: AsyncSession) -> No
     db.add(article)
     await db.flush()
 
-    ctx = _run_ctx(db, permissions=frozenset({constants.PERM_VIEW}))
+    # Viewer-only principal cannot see unpublished drafts
+    viewer_ctx = _run_ctx(db, permissions=frozenset({constants.PERM_VIEW}))
+    viewer_tools = await composite.get_tools(viewer_ctx)
+    assert (
+        await composite.call_tool(
+            "news__list_articles", {}, viewer_ctx, viewer_tools["news__list_articles"]
+        )
+        == []
+    )
+    hidden = await composite.call_tool(
+        "news__get_article",
+        {"article_id": str(article.id)},
+        viewer_ctx,
+        viewer_tools["news__get_article"],
+    )
+    assert hidden == {"error": "Article not found"}
+
+    # Editor principal can read drafts and categories
+    ctx = _run_ctx(db, permissions=frozenset({constants.PERM_VIEW, constants.PERM_EDIT}))
     tools = await composite.get_tools(ctx)
 
     listed = await composite.call_tool("news__list_articles", {}, ctx, tools["news__list_articles"])

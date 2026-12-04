@@ -119,7 +119,24 @@ async def test_collection_summary_caption_coverage_and_no_pii_leak(db: AsyncSess
     )
     await db.flush()
 
-    ctx = _run_ctx(db)
+    # Non-owner viewer cannot see another owner's private collection
+    other_ctx = _run_ctx(db)
+    other_tools = await composite.get_tools(other_ctx)
+    assert (
+        await composite.call_tool(
+            "images__list_collections", {}, other_ctx, other_tools["images__list_collections"]
+        )
+        == []
+    )
+    assert (
+        await composite.call_tool(
+            "images__search_images", {}, other_ctx, other_tools["images__search_images"]
+        )
+        == []
+    )
+
+    # Manager (images.manage) sees the collection without exposing owner/uploader PII
+    ctx = _run_ctx(db, permissions=frozenset({constants.PERM_VIEW, constants.PERM_MANAGE}))
     tools = await composite.get_tools(ctx)
 
     collections = await composite.call_tool(
