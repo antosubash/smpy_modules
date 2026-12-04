@@ -15,7 +15,8 @@ name the module they affect.
 - **pagebuilder, news, images, analytics, newsletter, events: workspace chat
   providers** (#537, #538). Registers editorial and aggregate-only read tools,
   HITL draft-creation actions where applicable, and active-screen
-  `context_resolver`s with zero user/subscriber/attendee PII.
+  `context_resolver`s. Tools return editorial metadata and aggregate metrics,
+  never individual user, subscriber or attendee records.
 - **ai: `PATCH /api/ai/threads/{id}` renames a thread** (#540). The chat
   workspace uses it, so `simple_module_chat` requires `simple_module_ai>=0.0.20`.
 
@@ -93,7 +94,7 @@ tagged afterwards on the staged commit the packages were built from.
   `exports` (`"."` and `"./widgets-base.css"`), and updated
   `host/client_app/styles.css` to import `@simple-module-py/pagebuilder/widgets-base.css`.
 
-## 0.0.16
+## 0.0.16 (unreleased)
 
 ### Added
 
