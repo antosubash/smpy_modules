@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from pagebuilder.content import redirects
+from pagebuilder.content.search_source import enqueue_page_upsert
 from pagebuilder.content.service._common import _UNSET, _normalize_to_utc
 from pagebuilder.content.service._fresh import ensure_fresh_for_write
 from pagebuilder.content.service._revisions import RevisionsMixin
@@ -237,6 +238,7 @@ class PagesService(WorkflowMixin, RevisionsMixin, TrashMixin, TranslationsMixin)
                 status_code=409, detail=f"Slug already in use in {locale}"
             ) from exc
         await self.db.refresh(page)
+        await enqueue_page_upsert(self.db, page)
         return page
 
     async def update(self, page_id: int, data: PageUpdate) -> Page:
@@ -271,4 +273,5 @@ class PagesService(WorkflowMixin, RevisionsMixin, TrashMixin, TranslationsMixin)
             locale=locale,
         )
         await self.db.refresh(page)
+        await enqueue_page_upsert(self.db, page)
         return page

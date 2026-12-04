@@ -20,9 +20,7 @@ _MODULE_SETTINGS: Final = "Settings"
 DEPENDS_ON: Final = (_MODULE_SETTINGS,)
 
 ROUTE_PREFIX_API: Final = "/api/search"
-# PR 1 mounts admin view at /admin/search-index so it does not collide with
-# news's /admin/search before PR 2 retires news's duplicate screen.
-ADMIN_VIEW_PREFIX: Final = "/admin/search-index"
+ADMIN_VIEW_PREFIX: Final = "/admin/search"
 ADMIN_VIEW_URL: Final = f"{ADMIN_VIEW_PREFIX}/"
 PUBLIC_VIEW_PREFIX: Final = "/search"
 

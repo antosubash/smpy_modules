@@ -18,6 +18,7 @@ from simple_module_hosting.auth.resource_deps import resource_principal
 
 from sm_images.core import constants, events
 from sm_images.core.access import CollectionEdit, CollectionOwner, CollectionView
+from sm_images.core.search_source import enqueue_collection_upsert
 from sm_images.ingest.imports.cleanup import cancel_for_collection
 from sm_images.jobs.regroup.control import cancel_for_collection as cancel_regroups
 from sm_images.models import Collection
@@ -74,6 +75,7 @@ async def create_collection(
         slug=body.slug,
         visibility=body.visibility,
     )
+    await enqueue_collection_upsert(db, row)
     return await out(db, row, who)
 
 
@@ -89,6 +91,7 @@ async def update_collection(
     body: CollectionUpdate, collection: CollectionEdit, who: Principal, db=Depends(get_db)
 ) -> CollectionOut:
     service.update(collection, body.model_dump(exclude_unset=True))
+    await enqueue_collection_upsert(db, collection)
     return await out(db, collection, who)
 
 

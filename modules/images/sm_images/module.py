@@ -32,6 +32,7 @@ from sm_images.core import constants
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
+    from simple_module_core.eventing.events import EventBus
 
 # Read from installed package metadata so pyproject.toml is the single source
 # of truth. The lockstep release bump edits pyproject only.
@@ -207,6 +208,16 @@ class ImagesModule(ModuleBase):
         api_router.include_router(public)
         view_router.include_router(views)
 
+    def register_event_handlers(self, bus: EventBus, app: FastAPI | None = None) -> None:
+        from sm_images.core.search_source import register_search_event_handlers
+
+        register_search_event_handlers(bus, app)
+
+    def register_search_sources(self, app: FastAPI) -> None:
+        from sm_images.core.search_source import register_search_source_if_installed
+
+        register_search_source_if_installed(app)
+
     async def on_startup(self, app: FastAPI) -> None:
         """Everything that needs the hydrated settings and an open database:
         the tenancy mode, the CDN base public URLs use, the fail-closed guard,
@@ -242,6 +253,7 @@ class ImagesModule(ModuleBase):
         from sm_images.core.chat_provider import register_chat_provider_if_installed
 
         register_chat_provider_if_installed(app)
+        self.register_search_sources(app)
 
     @staticmethod
     def mount_public_pages(app: FastAPI) -> None:

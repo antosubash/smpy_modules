@@ -1,4 +1,4 @@
-/** Admin search index console page (`/admin/search-index/`). */
+/** Admin search index console page (`/admin/search/`). */
 
 import { Head, usePage } from '@inertiajs/react';
 import { Button } from '@simple-module-py/ui/components/ui/button';

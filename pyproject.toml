@@ -143,6 +143,11 @@ include = [
     "modules/newsletter/sm_newsletter/web/schemas/subscribers.py",
     "modules/newsletter/sm_newsletter/web/services/unsubscribe.py",
     "modules/records/sm_records/public_submissions/captcha.py",
+    "modules/pagebuilder/pagebuilder/content/search_source.py",
+    "modules/news/news/integrations/search_source.py",
+    "modules/images/sm_images/core/search_source.py",
+    "modules/events/sm_events/core/search_source.py",
+    "modules/records/sm_records/core/search_source.py",
     "modules/search/sm_search/integrations/chat_provider.py",
 ]
 

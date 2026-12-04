@@ -179,5 +179,5 @@ async def test_localized_public_search_routes_registered_as_public() -> None:
     assert public_routes.matches("GET", "/de/search")
     assert public_routes.matches("GET", "/de/search/")
     assert public_routes.matches("GET", "/en-US/search")
-    assert not public_routes.matches("GET", "/admin/search-index")
+    assert not public_routes.matches("GET", "/admin/search")
     assert not public_routes.matches("GET", "/de/search-index")

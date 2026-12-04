@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 
 from news.content._revisions import RevisionsMixin
 from news.core.naive_utc import as_utc
+from news.integrations.search_source import enqueue_article_delete, enqueue_article_upsert
 from news.models import NewsArticle
 
 
@@ -29,6 +30,7 @@ class TrashMixin(RevisionsMixin):
         self.db.add(article)
         await self.db.flush()
         await self.db.refresh(article)
+        await enqueue_article_delete(self.db, article.tenant_id, article_id)
         return article
 
     async def restore(self, article_id: int) -> NewsArticle:
@@ -54,4 +56,5 @@ class TrashMixin(RevisionsMixin):
         self.db.add(article)
         await self.db.flush()
         await self.db.refresh(article)
+        await enqueue_article_upsert(self.db, article)
         return article

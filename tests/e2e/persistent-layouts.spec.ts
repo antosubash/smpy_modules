@@ -17,7 +17,7 @@ const SHELLED_PAGES = [
   '/admin/news/',
   '/admin/news/categories',
   '/admin/news/trash',
-  '/admin/search',
+  '/admin/search/',
   '/pagebuilder/',
   '/pagebuilder/media',
   '/pagebuilder/pending',

@@ -184,7 +184,6 @@ class NewsModule(ModuleBase):
         reconcile after the fact.
         """
         from news.core import tenancy
-        from news.web.endpoints.views import admin_router
 
         # Single- or multi-tenant, read once off the built middleware stack,
         # before anything below can touch a news table. Also refuses a host
@@ -202,11 +201,6 @@ class NewsModule(ModuleBase):
         # Articles join pagebuilder's content bundle (#80) and media-usage check (#452).
         boot.register_pagebuilder_hooks(app)
 
-        # Mounted here rather than through ``register_routes`` because that
-        # router is hard-prefixed with ``view_prefix``; this screen spans more
-        # than the news console and belongs at the app root.
-        app.include_router(admin_router, prefix=constants.ADMIN_SEARCH_PREFIX)
-
         # The public viewer and the archive, at the address articles serve on.
         settings = self._live_settings(app)
         # Absolute URLs from the client's Host header in production (#355).
@@ -223,6 +217,12 @@ class NewsModule(ModuleBase):
         from news.integrations.chat_provider import register_chat_provider_if_installed
 
         register_chat_provider_if_installed(app)
+        self.register_search_sources(app)
+
+    def register_search_sources(self, app: FastAPI) -> None:
+        from news.integrations.search_source import register_search_source_if_installed
+
+        register_search_source_if_installed(app)
 
     async def on_shutdown(self, app: FastAPI) -> None:
         """Stop the scheduler's polling task.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from types import SimpleNamespace
 from typing import Any
 
 from simple_module_core.access.permissions import grants
@@ -252,7 +253,17 @@ def admin_predicates(
         if req_perm_clause is not None:
             per_source.append(req_perm_clause)
         if source.sql_visibility_filter is not None:
-            vis_clause = source.sql_visibility_filter(principal, SearchDocumentRow)
+            vis_principal = (
+                principal
+                if principal is None or hasattr(principal, "permissions")
+                else SimpleNamespace(
+                    user_id=_principal_user_id(principal),
+                    id=getattr(principal, "id", None),
+                    roles=_principal_roles(principal),
+                    permissions=frozenset(held),
+                )
+            )
+            vis_clause = source.sql_visibility_filter(vis_principal, SearchDocumentRow)
             if vis_clause is not None:
                 per_source.append(vis_clause)
         else:

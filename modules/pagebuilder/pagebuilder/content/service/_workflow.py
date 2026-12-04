@@ -13,6 +13,7 @@ from functools import partial
 
 from fastapi import HTTPException
 
+from pagebuilder.content.search_source import enqueue_page_upsert
 from pagebuilder.content.service._claims import (
     claim,
     due_candidates,
@@ -59,6 +60,7 @@ class WorkflowMixin(RevisionsMixin):
         self._record_revision(page, event=RevisionEvent.PUBLISH, note=note)
         await self.db.flush()
         await self.db.refresh(page)
+        await enqueue_page_upsert(self.db, page)
         return page
 
     async def unpublish(self, page_id: int, note: str | None = None) -> Page:
@@ -71,6 +73,7 @@ class WorkflowMixin(RevisionsMixin):
         self._record_revision(page, event=RevisionEvent.UNPUBLISH, note=note)
         await self.db.flush()
         await self.db.refresh(page)
+        await enqueue_page_upsert(self.db, page)
         return page
 
     async def schedule(
@@ -228,6 +231,7 @@ class WorkflowMixin(RevisionsMixin):
         self._record_revision(page, event=RevisionEvent.APPROVE, note=note)
         await self.db.flush()
         await self.db.refresh(page)
+        await enqueue_page_upsert(self.db, page)
         return page
 
     async def reject(self, page_id: int, note: str) -> Page:

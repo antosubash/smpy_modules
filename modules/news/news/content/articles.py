@@ -32,6 +32,7 @@ from news.content._slugs import free_slug, slug_exhausted, slug_for_title, slug_
 from news.content._workflow import WorkflowMixin
 from news.core import locales
 from news.core.errors import ArticleNotFound
+from news.integrations.search_source import enqueue_article_delete, enqueue_article_upsert
 from news.models import NOT_TRASHED, ArticleStatus, ArticleTranslationJob, NewsArticle
 
 __all__ = ["ArticlesService", "empty_article_document", "slug_for_title"]
@@ -174,6 +175,7 @@ class ArticlesService(WorkflowMixin):
             await self.db.rollback()
             raise slug_taken() from exc
         await self.db.refresh(article)
+        await enqueue_article_upsert(self.db, article)
         return article
 
     async def update(self, article_id: int, fields: dict[str, Any]) -> NewsArticle:
@@ -208,6 +210,7 @@ class ArticlesService(WorkflowMixin):
             locale=article.locale,
         )
         await self.db.refresh(article)
+        await enqueue_article_upsert(self.db, article)
         return article
 
     async def save_body(
@@ -230,6 +233,7 @@ class ArticlesService(WorkflowMixin):
         self.db.add(article)
         await self.db.flush()
         await self.db.refresh(article)
+        await enqueue_article_upsert(self.db, article)
         return article
 
     async def purge(self, article_id: int) -> None:
@@ -241,6 +245,7 @@ class ArticlesService(WorkflowMixin):
         and nothing here sets it.
         """
         article = await self.get_article(article_id, include_trashed=True)
+        tenant_id = article.tenant_id
         await redirects.clear_for_article(self.db, article_id)
         await clear_revisions(self.db, article_id)
         await self.db.execute(
@@ -253,3 +258,4 @@ class ArticlesService(WorkflowMixin):
         )
         await self.db.delete(article)
         await self.db.flush()
+        await enqueue_article_delete(self.db, tenant_id, article_id)

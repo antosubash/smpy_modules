@@ -28,6 +28,7 @@ from sqlalchemy import update as sa_update
 from sqlmodel import select
 
 from pagebuilder.content import redirects
+from pagebuilder.content.search_source import enqueue_page_delete, enqueue_page_upsert
 from pagebuilder.content.service._host import TrashHostBase
 from pagebuilder.contracts.events import PageDeleted
 from pagebuilder.models import Page, PageRevision, PageStatus, PageTranslationJob
@@ -83,6 +84,7 @@ class TrashMixin(TrashHostBase):
         page.deleted_at = datetime.now(UTC)
         self.db.add(page)
         await self.db.flush()
+        await enqueue_page_delete(self.db, page.tenant_id, page_id)
 
     async def restore(self, page_id: int) -> Page:
         """Bring a page back out of the trash, as a draft.
@@ -101,6 +103,7 @@ class TrashMixin(TrashHostBase):
         self.db.add(page)
         await self.db.flush()
         await self.db.refresh(page)
+        await enqueue_page_upsert(self.db, page)
         return page
 
     async def list_trash(self) -> list[Page]:
@@ -132,6 +135,7 @@ class TrashMixin(TrashHostBase):
         """
         page = await self._trashed_or_404(page_id)
         slug = page.slug
+        tenant_id = page.tenant_id
         await self.db.execute(
             sa_delete(PageRevision).where(PageRevision.page_id == page_id)
         )
@@ -152,6 +156,7 @@ class TrashMixin(TrashHostBase):
         await redirects.clear_for_page(self.db, page_id)
         await self.db.delete(page)
         await self.db.flush()
+        await enqueue_page_delete(self.db, tenant_id, page_id)
         if self.event_bus is None:
             return
         # Commit *before* publishing. A subscriber runs on its own session, so

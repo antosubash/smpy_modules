@@ -150,3 +150,28 @@ async def drain_outbox(
             failed += 1
 
     return {"paused": 0, "processed": processed, "failed": failed, "coalesced": coalesced}
+
+
+def _is_celery_eager() -> bool:
+    try:
+        from celery import current_app
+
+        return bool(current_app.conf.task_always_eager)
+    except Exception:
+        return False
+
+
+async def drain_outbox_if_eager(
+    db: AsyncSession,
+    sources: Mapping[str, SearchSource],
+    *,
+    tenant_id: str,
+    settings: SearchSettings | None = None,
+) -> None:
+    """Drain pending outbox entries inline when running in Celery eager mode (dev/E2E)."""
+    cfg = settings or current_settings()
+    if cfg.indexing_paused or not sources or not _is_celery_eager():
+        return
+    summary = await drain_outbox(db, sources, tenant_id=tenant_id, settings=cfg)
+    if summary.get("processed", 0) > 0 or summary.get("failed", 0) > 0:
+        await db.commit()

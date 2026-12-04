@@ -101,6 +101,12 @@ class EventsModule(ModuleBase):
         from sm_events.core.chat_provider import register_chat_provider_if_installed
 
         register_chat_provider_if_installed(app)
+        self.register_search_sources(app)
+
+    def register_search_sources(self, app: FastAPI) -> None:
+        from sm_events.core.search_source import register_search_source_if_installed
+
+        register_search_source_if_installed(app)
 
     def register_routes(self, api_router: APIRouter, view_router: APIRouter) -> None:
         from simple_module_hosting.auth.csrf import RequiresCsrf
@@ -147,11 +153,13 @@ class EventsModule(ModuleBase):
         serves nothing anyway, so this only removes the rows."""
         if app is None:
             return
+        from sm_events.core.search_source import register_search_event_handlers
         from sm_events.feeds.tokens import cleanup
         from sm_events.reminders import cleanup as reminder_cleanup
 
         cleanup.subscribe(bus, app)
         reminder_cleanup.subscribe(bus, app)
+        register_search_event_handlers(bus, app)
 
     def register_body_limits(self, registry: BodyLimitRegistry) -> None:
         """The import upload's body ceiling: the largest file an operator may allow plus 1 MiB of

@@ -15,7 +15,7 @@ from collections.abc import AsyncIterator
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from news.core.constants import ADMIN_SEARCH_PREFIX, ROUTE_PREFIX_API, VIEW_PREFIX
+from news.core.constants import ROUTE_PREFIX_API, VIEW_PREFIX
 from simple_module_hosting.auth.csrf import CSRF_HEADER
 
 from tests.support.app import ROLE_EDITOR, _build_app
@@ -125,12 +125,3 @@ async def test_the_shared_token_is_what_the_api_accepts(bare) -> None:
     assert updated.json()["title"] == "Renamed"
     deleted = await bare.delete(url, headers={CSRF_HEADER: token})
     assert deleted.status_code == 204, deleted.text
-
-
-async def test_the_search_screen_shares_the_same_token(bare) -> None:
-    """One session, one token — the screen mounted outside VIEW_PREFIX has it too."""
-    from news.web.endpoints.views import admin_router
-
-    bare.app.include_router(admin_router, prefix=ADMIN_SEARCH_PREFIX)  # on_startup does this
-    first = await _token_from_console(bare)
-    assert await _token_from_console(bare, f"{ADMIN_SEARCH_PREFIX}/search") == first

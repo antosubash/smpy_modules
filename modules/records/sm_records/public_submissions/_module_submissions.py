@@ -40,6 +40,15 @@ class SubmissionHooks:
 
         bus.subscribe_durable(NotificationDue, durable_handler(self), name=HANDLER_NAME)
 
+        from sm_records.core.search_source import register_search_event_handlers
+
+        register_search_event_handlers(bus, app)
+
+    def register_search_sources(self, app: FastAPI) -> None:
+        from sm_records.core.search_source import register_search_source_if_installed
+
+        register_search_source_if_installed(app)
+
     def register_rate_limits(self, registry: RateLimitRegistry) -> None:
         """A static backstop on the anonymous form definition. Submits are
         limited by the module itself, at rates that are settings."""

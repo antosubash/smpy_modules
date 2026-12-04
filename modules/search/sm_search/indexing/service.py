@@ -215,12 +215,13 @@ async def reindex_source(
     return indexed
 
 
-from sm_search.indexing.outbox_drain import drain_outbox  # noqa: E402
+from sm_search.indexing.outbox_drain import drain_outbox, drain_outbox_if_eager  # noqa: E402
 from sm_search.indexing.status import get_index_status  # noqa: E402
 
 __all__ = [
     "delete_document",
     "drain_outbox",
+    "drain_outbox_if_eager",
     "flush_index",
     "get_index_status",
     "reindex_source",
