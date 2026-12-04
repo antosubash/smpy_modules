@@ -4,8 +4,8 @@ uvicorn waits for open connections to finish *before* it runs the lifespan
 shutdown, so ``on_shutdown`` alone would leave every SSE stream open until its
 lifetime ran out or the graceful-shutdown timeout cancelled it. uvicorn
 installs its SIGTERM/SIGINT handlers with ``signal.signal`` before lifespan
-startup; chaining onto them from ``on_startup`` lets the hub say ``bye`` to
-every stream first, and the server's own handler still runs.
+startup. The chained handler schedules stream closure on the event loop
+and then calls the server's handler.
 """
 
 import asyncio
