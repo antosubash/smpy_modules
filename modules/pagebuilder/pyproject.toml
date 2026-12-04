@@ -33,6 +33,8 @@ pagebuilder = "pagebuilder.module:PagebuilderModule"
 dev = ["pytest>=8.0", "pytest-asyncio>=0.24", "simple_module_test>=0.0.36,<0.1"]
 # floor: 0.0.18 - first release exporting call() with tier= and @simple-module-py/ai (#387, #388)
 ai = ["simple_module_ai>=0.0.18,<0.1"]
+# floor: 0.0.20 - ChatProvider, ChatContext, ChatSuggestedPrompt, and register_chat_provider shipped in 0.0.20.
+chat = ["simple_module_chat>=0.0.20,<0.1"]
 
 [build-system]
 requires = ["hatchling"]
@@ -82,3 +84,4 @@ pythonpath = ["tests"]
 # tool config, so the published wheel still carries the range above.
 [tool.uv.sources]
 simple_module_ai = { workspace = true }
+simple_module_chat = { workspace = true }

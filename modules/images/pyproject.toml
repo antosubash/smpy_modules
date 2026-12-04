@@ -72,6 +72,8 @@ billing = ["simple_module_billing>=0.0.14,<0.1"]
 # ``components/blockRegistry``), which pagebuilder's ``puck-blocks.ts`` globs in
 # from sibling packages; that glob first shipped in 0.0.12 (#77).
 pagebuilder = ["simple_module_pagebuilder>=0.0.12,<0.1"]
+# floor: 0.0.20 - ChatProvider, ChatContext, ChatSuggestedPrompt, and register_chat_provider shipped in 0.0.20.
+chat = ["simple_module_chat>=0.0.20,<0.1"]
 
 [build-system]
 requires = ["hatchling"]
@@ -117,4 +119,5 @@ addopts = "-m 'not perf and not real_models'"
 [tool.uv.sources]
 simple_module_ai = { workspace = true }
 simple_module_billing = { workspace = true }
+simple_module_chat = { workspace = true }
 simple_module_pagebuilder = { workspace = true }
