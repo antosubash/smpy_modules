@@ -132,3 +132,13 @@ def test_wire_roundtrip():
     data = json.loads(wire)
     with pytest.raises(ValueError):
         RealtimeMessage.from_wire(json.dumps({**data, "v": 2}))
+
+
+def test_stats_scoped_to_tenant():
+    hub = RealtimeHub()
+    hub.open_stream("u1", "tenant-a", "ip", {"tenant-a/secret.channel/"})
+    hub.open_stream("u2", "tenant-b", "ip", {"tenant-b/other/"})
+
+    assert hub.stats("tenant-a") == {"streams": 1, "by_channel": {"secret.channel": 1}}
+    assert hub.stats("tenant-b") == {"streams": 1, "by_channel": {"other": 1}}
+    assert hub.stats()["streams"] == 2
