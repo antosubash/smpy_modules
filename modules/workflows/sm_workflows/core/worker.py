@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import os
 import threading
 from collections.abc import Awaitable, Callable
@@ -74,26 +75,49 @@ def reset_worker_runtime() -> None:
         _forget()
 
 
-def _no_running_loop() -> None:
+def _loop_running() -> bool:
     try:
         asyncio.get_running_loop()
     except RuntimeError:
-        return
-    raise RuntimeError(
-        "workflows task bodies start their own event loop and cannot run on a running one; "
-        "from async code await the coroutine directly"
-    )
+        return False
+    return True
+
+
+def _run_in_thread[T](main: Callable[[], Awaitable[T]]) -> T:
+    """``asyncio.run`` on a thread of its own, in a copy of this context.
+
+    An eager publish (``task_always_eager``, the no-worker dev host) runs the
+    task inside the request's event loop, which cannot start a nested one.
+    The copied context keeps the correlation id and execution context.
+    """
+    context = contextvars.copy_context()
+    result: list[T] = []
+    error: list[BaseException] = []
+
+    def target() -> None:
+        try:
+            result.append(context.run(asyncio.run, main()))  # type: ignore[arg-type]
+        except BaseException as exc:  # re-raised on the caller's thread
+            error.append(exc)
+
+    thread = threading.Thread(target=target, name="workflows-eager-task")
+    thread.start()
+    thread.join()
+    if error:
+        raise error[0]
+    return result[0]
 
 
 def run_platform[T](body: Callable[[Any], Awaitable[T]]) -> T:
     """Run a platform body (enumerates tenants itself) with no tenant bound."""
     from simple_module_db import no_tenant
 
-    _no_running_loop()
     factory = worker_session_factory()
 
     async def main() -> T:
         with no_tenant():
             return await body(factory)
 
+    if _loop_running():
+        return _run_in_thread(main)
     return asyncio.run(main())

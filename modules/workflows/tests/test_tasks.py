@@ -8,6 +8,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
 from fastapi import FastAPI
 from simple_module_core.runtime.schedule import ScheduleRegistry
 from simple_module_test import run_schedule
@@ -69,6 +70,41 @@ def test_advance_task_runs_on_the_worker_session_factory(monkeypatch):
     assert tasks.advance_task.run("run-1") == "completed"
     assert seen == [(factory, "run-1")]
     assert discovered == [True]
+
+
+async def test_advance_task_runs_inline_from_a_running_loop(monkeypatch):
+    """Eager mode: the after-commit publish runs the task inside a request's loop."""
+    import threading
+
+    from simple_module_core.runtime.correlation import correlation_id
+
+    factory = object()
+    seen: list[tuple[Any, str, int, str]] = []
+
+    async def fake_advance(session_factory: Any, run_id: str) -> Any:
+        seen.append((session_factory, run_id, threading.get_ident(), correlation_id.get()))
+        return SimpleNamespace(value="completed")
+
+    monkeypatch.setattr(worker, "worker_session_factory", lambda: factory)
+    monkeypatch.setattr("sm_workflows.engine.advance_run", fake_advance)
+    token = correlation_id.set("req-42")
+    try:
+        assert tasks.advance_task.run("run-1") == "completed"
+    finally:
+        correlation_id.reset(token)
+    ((used, run_id, thread, corr),) = seen
+    assert (used, run_id, corr) == (factory, "run-1", "req-42")
+    assert thread != threading.get_ident()
+
+
+async def test_inline_task_errors_propagate_from_a_running_loop(monkeypatch):
+    async def boom(session_factory: Any, run_id: str) -> Any:
+        raise LookupError("nope")
+
+    monkeypatch.setattr(worker, "worker_session_factory", lambda: object())
+    monkeypatch.setattr("sm_workflows.engine.advance_run", boom)
+    with pytest.raises(LookupError):
+        tasks.advance_task.run("run-1")
 
 
 def test_sweep_task_runs_on_the_worker_session_factory(monkeypatch):
