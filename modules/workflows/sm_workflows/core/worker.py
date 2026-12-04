@@ -121,9 +121,13 @@ def _run_in_thread(main: Callable[[], Awaitable[Any]]) -> None:
 
 
 def join_eager_tasks(timeout: float | None = None) -> None:
-    """Wait for eager tasks started from a running loop (tests, shutdown)."""
-    for thread in list(_eager):
-        thread.join(timeout)
+    """Wait for eager tasks started from a running loop (tests, shutdown),
+    including the ones those tasks start in turn."""
+    while threads := list(_eager):
+        for thread in threads:
+            thread.join(timeout)
+            if thread.is_alive():
+                return
 
 
 def run_platform[T](body: Callable[[Any], Awaitable[T]]) -> T | None:
