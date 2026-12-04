@@ -60,6 +60,7 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
   pendingApprovalsRef.current = pendingApprovals;
   const selectionGenRef = useRef(0);
   const listGenRef = useRef(0);
+  const refreshIdRef = useRef(0);
   const renameGenRef = useRef<Map<string, number>>(new Map());
   const stagedDecisionsRef = useRef<StagedApprovalMap>({});
 
@@ -74,6 +75,7 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
 
   const refreshThreads = useCallback(async () => {
     if (!enabled) return;
+    const refreshId = ++refreshIdRef.current;
     const gen = ++listGenRef.current;
     setThreadsLoading(true);
     try {
@@ -84,7 +86,7 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
       if (listGenRef.current !== gen) return;
       setError(toParsedError(err, keys.chat.errors.load_threads_failed));
     } finally {
-      if (listGenRef.current === gen) setThreadsLoading(false);
+      if (refreshIdRef.current === refreshId) setThreadsLoading(false);
     }
   }, [agentId, enabled]);
 

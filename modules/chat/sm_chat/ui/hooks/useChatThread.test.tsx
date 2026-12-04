@@ -148,10 +148,11 @@ describe('useChatThread.renameThread', () => {
     });
     expect(latest.threads[0]?.title).toBe('Renamed');
 
-    // Stale refresh resolves afterwards and must not revert the title
+    // Stale refresh resolves afterwards: must not revert title and must clear loading
     await act(async () => {
       resolveStaleRefresh([makeThread('t1', 'Original')]);
     });
     expect(latest.threads[0]?.title).toBe('Renamed');
+    expect(latest.threadsLoading).toBe(false);
   });
 });
