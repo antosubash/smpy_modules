@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from sm_ai.threads.protocol import ThreadRecord
 
@@ -14,6 +14,15 @@ class ThreadCreateIn(BaseModel):
     scope_type: str | None = Field(default=None, max_length=64)
     scope_id: str | None = Field(default=None, max_length=128)
     title: str = Field(default="", max_length=255)
+
+
+class ThreadUpdateIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def _strip_title(cls, value: Any) -> Any:
+        return value.strip() if isinstance(value, str) else value
 
 
 class ThreadUsageOut(BaseModel):

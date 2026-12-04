@@ -1,6 +1,6 @@
 {
   "name": "@simple-module-py/search",
-  "version": "0.0.19",
+  "version": "0.0.20",
   "private": true,
   "main": "./sm_search/index.ts",
   "exports": {

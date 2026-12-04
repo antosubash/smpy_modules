@@ -1,6 +1,6 @@
 {
   "name": "@simple-module-py/analytics",
-  "version": "0.0.19",
+  "version": "0.0.20",
   "private": true,
   "description": "Anonymous traffic and application analytics",
   "exports": {

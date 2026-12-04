@@ -22,7 +22,14 @@
     "delete": "Delete conversation",
     "delete_confirm": "Delete this conversation?",
     "untitled": "Untitled conversation",
-    "loading": "Loading conversations…"
+    "loading": "Loading conversations…",
+    "search_placeholder": "Filter conversations…",
+    "clear_search": "Clear filter",
+    "no_matches": "No matching conversations.",
+    "rename": "Rename conversation",
+    "rename_placeholder": "Conversation title",
+    "save_rename": "Save title",
+    "cancel_rename": "Cancel rename"
   },
   "composer": {
     "placeholder": "Ask about your workspace or request a draft…",
@@ -37,7 +44,10 @@
     "streaming": "Responding…",
     "copy": "Copy message",
     "copied": "Copied",
-    "cancelled": "Response stopped."
+    "cancelled": "Response stopped.",
+    "copy_markdown": "Copy Markdown",
+    "copied_markdown": "Copied",
+    "download_markdown": "Download .md"
   },
   "tools": {
     "running": "Running {tool}…",
@@ -77,7 +87,8 @@
     "send_failed": "Could not send message. Try again.",
     "cancel_failed": "Could not stop the current response.",
     "approval_failed": "Could not submit your approval decision.",
-    "delete_failed": "Could not delete conversation."
+    "delete_failed": "Could not delete conversation.",
+    "rename_failed": "Could not rename conversation."
   },
   "settings": {
     "drawer_enabled": "Enable floating assistant drawer",

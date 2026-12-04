@@ -36,6 +36,11 @@ class SearchDocumentRow(Base, AuditMixin, MultiTenantMixin, table=True):  # type
             "locale",
         ),
         Index("ix_search_documents_tenant_source", "tenant_id", "source_id"),
+        Index(
+            "ix_search_documents_search_vector_gin",
+            "search_vector",
+            postgresql_using="gin",
+        ),
     )
 
     id: int | None = Field(default=None, primary_key=True)

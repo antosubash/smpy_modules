@@ -16,6 +16,7 @@ import type {
   ChatRequestMetadata,
   PendingApprovalItem,
 } from '../utils/types';
+import { ChatExportActions } from './ChatExportActions';
 import { MessageList } from './MessageList';
 import { SuggestedPrompts } from './SuggestedPrompts';
 
@@ -27,6 +28,7 @@ export type ChatPanelProps = {
   streaming: boolean;
   error: ParsedAiError | null;
   compact?: boolean;
+  threadTitle?: string;
   requestMetadata?: ChatRequestMetadata;
   onSendMessage: (text: string, requestMetadata?: ChatRequestMetadata) => void | Promise<void>;
   onDecideApproval: (
@@ -47,6 +49,7 @@ export function ChatPanel({
   streaming,
   error,
   compact = false,
+  threadTitle,
   requestMetadata,
   onSendMessage,
   onDecideApproval,
@@ -144,14 +147,17 @@ export function ChatPanel({
       )}
 
       {hasConversation ? (
-        <MessageList
-          messages={messages}
-          pendingApprovals={pendingApprovals}
-          streaming={streaming}
-          onDecideApproval={(approval, approved, reason) =>
-            void onDecideApproval(approval, approved, reason, requestMetadata)
-          }
-        />
+        <>
+          <ChatExportActions messages={messages} threadTitle={threadTitle} />
+          <MessageList
+            messages={messages}
+            pendingApprovals={pendingApprovals}
+            streaming={streaming}
+            onDecideApproval={(approval, approved, reason) =>
+              void onDecideApproval(approval, approved, reason, requestMetadata)
+            }
+          />
+        </>
       ) : (
         <div
           className={`flex flex-1 flex-col items-center justify-center gap-5 overflow-y-auto px-6 text-center ${

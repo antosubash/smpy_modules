@@ -3,9 +3,15 @@
 import type { ParsedAiError } from '@simple-module-py/ai';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { cancelThread, createThread, deleteThread, getThread, listThreads } from '../utils/api';
+import {
+  renameThread as apiRenameThread,
+  cancelThread,
+  createThread,
+  deleteThread,
+  getThread,
+  listThreads,
+} from '../utils/api';
 import { keys } from '../utils/i18n';
-import { parseApprovalEvent, type SseChunk, streamThreadTurn } from '../utils/sse';
 import type {
   ChatMessage,
   ChatRequestMetadata,
@@ -13,13 +19,10 @@ import type {
   ThreadSummary,
 } from '../utils/types';
 import {
-  applyChunkToMessage,
   buildResumePayload,
   deriveThreadTitle,
   mapPersistedMessages,
-  mergePendingApproval,
   nextId,
-  parseRunErrorChunk,
   reloadPendingApprovals,
   type StagedApprovalMap,
   stageApprovalDecision,
@@ -27,6 +30,7 @@ import {
   type UseChatThreadOptions,
   type UseChatThreadResult,
 } from './threadMapping';
+import { useThreadStream } from './useThreadStream';
 
 export type { UseChatThreadOptions, UseChatThreadResult };
 
@@ -55,6 +59,9 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
   const pendingApprovalsRef = useRef<PendingApprovalItem[]>(pendingApprovals);
   pendingApprovalsRef.current = pendingApprovals;
   const selectionGenRef = useRef(0);
+  const listGenRef = useRef(0);
+  const refreshIdRef = useRef(0);
+  const renameGenRef = useRef<Map<string, number>>(new Map());
   const stagedDecisionsRef = useRef<StagedApprovalMap>({});
 
   const updateActiveThread = useCallback(
@@ -68,13 +75,18 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
 
   const refreshThreads = useCallback(async () => {
     if (!enabled) return;
+    const refreshId = ++refreshIdRef.current;
+    const gen = ++listGenRef.current;
     setThreadsLoading(true);
     try {
-      setThreads(await listThreads(agentId));
+      const next = await listThreads(agentId);
+      if (listGenRef.current !== gen) return;
+      setThreads(next);
     } catch (err) {
+      if (listGenRef.current !== gen) return;
       setError(toParsedError(err, keys.chat.errors.load_threads_failed));
     } finally {
-      setThreadsLoading(false);
+      if (refreshIdRef.current === refreshId) setThreadsLoading(false);
     }
   }, [agentId, enabled]);
 
@@ -110,59 +122,15 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
     };
   }, [enabled, initialThreadId, refreshThreads, selectThread]);
 
-  const runStream = useCallback(
-    async (
-      threadId: string,
-      assistantMsgId: string,
-      turn: Parameters<typeof streamThreadTurn>[1],
-      fallbackErrorKey: string,
-    ) => {
-      const controller = new AbortController();
-      abortRef.current = controller;
-      setStreaming(true);
-      setError(null);
-
-      const handleChunk = (chunk: SseChunk) => {
-        if (chunk.type === 'RUN_ERROR') {
-          setError(parseRunErrorChunk(chunk.code, chunk.message));
-          return;
-        }
-        const approval = parseApprovalEvent(chunk);
-        if (approval) {
-          setPendingApprovals((prev) => mergePendingApproval(prev, approval));
-          return;
-        }
-        setMessages((prev) =>
-          prev.map((m) => (m.id === assistantMsgId ? applyChunkToMessage(m, chunk) : m)),
-        );
-      };
-
-      try {
-        await streamThreadTurn(threadId, turn, {
-          signal: controller.signal,
-          csrfToken,
-          onChunk: handleChunk,
-        });
-        await refreshThreads();
-        return true;
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') {
-          setMessages((prev) =>
-            prev.map((m) => (m.id === assistantMsgId ? { ...m, cancelled: true } : m)),
-          );
-        } else {
-          setError(toParsedError(err, fallbackErrorKey));
-        }
-        return false;
-      } finally {
-        if (abortRef.current === controller) {
-          abortRef.current = null;
-        }
-        setStreaming(false);
-      }
-    },
-    [csrfToken, refreshThreads],
-  );
+  const runStream = useThreadStream({
+    csrfToken,
+    abortRef,
+    setStreaming,
+    setError,
+    setMessages,
+    setPendingApprovals,
+    refreshThreads,
+  });
 
   const sendMessage = useCallback(
     async (text: string, requestMetadata?: ChatRequestMetadata) => {
@@ -268,6 +236,7 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
     async (threadId: string) => {
       try {
         await deleteThread(threadId, csrfToken);
+        listGenRef.current += 1;
         setThreads((prev) => prev.filter((t) => t.id !== threadId));
         if (activeThreadRef.current === threadId) {
           startNewThread();
@@ -277,6 +246,25 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
       }
     },
     [csrfToken, startNewThread],
+  );
+
+  const renameThread = useCallback(
+    async (threadId: string, title: string) => {
+      const trimmed = title.trim();
+      if (!trimmed) return;
+      const gen = (renameGenRef.current.get(threadId) ?? 0) + 1;
+      renameGenRef.current.set(threadId, gen);
+      try {
+        const updated = await apiRenameThread(threadId, trimmed, csrfToken);
+        if (renameGenRef.current.get(threadId) !== gen) return;
+        listGenRef.current += 1;
+        setThreads((prev) => prev.map((t) => (t.id === threadId ? updated : t)));
+      } catch (err) {
+        if (renameGenRef.current.get(threadId) !== gen) return;
+        setError(toParsedError(err, keys.chat.errors.rename_failed));
+      }
+    },
+    [csrfToken],
   );
 
   const clearError = useCallback(() => setError(null), []);
@@ -295,6 +283,7 @@ export function useChatThread(options: UseChatThreadOptions = {}): UseChatThread
     selectThread,
     startNewThread,
     removeThread,
+    renameThread,
     clearError,
   };
 }
