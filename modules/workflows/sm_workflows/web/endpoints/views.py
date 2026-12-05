@@ -33,7 +33,7 @@ async def approve_page(
     inertia: InertiaDep,
     tenant: Tenant,
     principal: Principal,
-    t: str | None = Query(default=None, max_length=constants.MAX_TOKEN_LEN),
+    t: str | None = None,
     db: AsyncSession = Depends(get_db),
 ) -> InertiaResponse:
     props = await approve_props(db, tenant, t, principal)

@@ -183,10 +183,19 @@ async def test_invalid_inputs_are_422_or_invalid(client, waiting_run, sf):
     ):
         assert (await client.post(API, headers=ADMIN, json=body)).status_code == 422
     too_long = await _get(client, "x" * (c.MAX_TOKEN_LEN + 1), ADMIN)
-    assert too_long.status_code == 422
+    assert too_long.status_code == 200
+    assert too_long.json()["props"]["valid"] is False
     missing = await _get(client, None, ADMIN)
     assert missing.status_code == 200
     assert missing.json()["props"]["valid"] is False
+
+
+async def test_limits_accept_exactly_the_maximum(client, waiting_run, sf):
+    body = {"token": "x" * c.MAX_TOKEN_LEN, "approved": True, "note": "x" * c.MAX_NOTE_LEN}
+    posted = await client.post(API, headers=ADMIN, json=body)
+    assert posted.json() == {"result": "not_found"}
+    page = await _get(client, "x" * c.MAX_TOKEN_LEN, ADMIN)
+    assert page.status_code == 200
 
 
 async def test_the_run_catch_all_still_answers_404(client):

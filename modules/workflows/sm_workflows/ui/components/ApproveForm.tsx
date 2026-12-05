@@ -12,7 +12,7 @@ export const MAX_NOTE_LENGTH = 2000;
 
 const copy = keys.workflows.waits;
 
-function outcomeNotice({ result }: { result: ResumeOutcome }): Notice {
+export function outcomeNotice({ result }: { result: ResumeOutcome }): Notice {
   if (result === 'not_found') {
     return { tone: 'error', text: translate(keys.workflows.actions.wait_closed) };
   }

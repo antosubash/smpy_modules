@@ -10,18 +10,18 @@ import { Button } from '@simple-module-py/ui/components/ui/button';
 import { Label } from '@simple-module-py/ui/components/ui/label';
 import { Textarea } from '@simple-module-py/ui/components/ui/textarea';
 import { AuthenticatedLayout } from '@simple-module-py/ui/layouts/AuthenticatedLayout';
-import { cn } from '@simple-module-py/ui/lib/utils';
 import { useId, useRef, useState } from 'react';
 
-import { MAX_NOTE_LENGTH } from '../ui/components/ApproveForm';
+import { MAX_NOTE_LENGTH, outcomeNotice } from '../ui/components/ApproveForm';
 import { JsonBlock } from '../ui/components/JsonBlock';
+import { NoticeBanner } from '../ui/components/NoticeBanner';
+import type { Notice } from '../ui/hooks/useRunAction';
 import { approve, runUrl } from '../ui/utils/api';
 import { keys, useT } from '../ui/utils/i18n';
 import { formatTime } from '../ui/utils/labels';
 import type { ApproveProps } from '../ui/utils/types';
 
 type Valid = Extract<ApproveProps, { valid: true }>;
-type Outcome = { tone: 'info' | 'error'; text: string };
 
 function Details({ wait, run }: Pick<Valid, 'wait' | 'run'>) {
   const { t } = useT();
@@ -61,7 +61,7 @@ function Request({ token, wait, run, can }: Valid) {
   const waits = keys.workflows.waits;
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [outcome, setOutcome] = useState<Notice | null>(null);
   const [done, setDone] = useState(false);
   const inFlight = useRef(false); // a second click before the re-render disables the buttons
 
@@ -77,33 +77,15 @@ function Request({ token, wait, run, can }: Valid) {
       setOutcome({ tone: 'error', text: t(keys.workflows.actions.failed) });
       return;
     }
-    if (result.data.result === 'not_found') {
-      setOutcome({ tone: 'error', text: t(keys.workflows.actions.wait_closed) });
-      return;
-    }
-    // No reload: the token is spent, so the page would only say "no longer valid".
-    setOutcome({
-      tone: 'info',
-      text: t(result.data.result === 'delivered' ? waits.delivered : waits.pending),
-    });
+    // No reload: the token is spent, so the page would only say "no longer valid". A closed
+    // wait can never be answered either, so the form is done in both cases.
+    setOutcome(outcomeNotice(result.data));
     setDone(true);
   }
 
   return (
     <div className="space-y-6">
-      {outcome && (
-        <p
-          role={outcome.tone === 'error' ? 'alert' : 'status'}
-          className={cn(
-            'rounded-md border p-3 text-sm',
-            outcome.tone === 'error'
-              ? 'border-destructive/40 bg-destructive/10 text-destructive'
-              : 'border-primary/30 bg-primary/5',
-          )}
-        >
-          {outcome.text}
-        </p>
-      )}
+      {outcome && <NoticeBanner notice={outcome} />}
       <Details wait={wait} run={run} />
       <JsonBlock label={t(keys.workflows.run.input)} value={run.input} />
       {!done && (

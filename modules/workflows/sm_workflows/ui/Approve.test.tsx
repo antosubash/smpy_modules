@@ -106,6 +106,9 @@ describe('Approve', () => {
     await flush();
     expect(calls[0]?.body).toEqual({ token: 'tok+/=', approved: false });
     expect(view.host.querySelector('[role="alert"]')?.textContent).toContain('no longer open');
+    // The token can never succeed again: no second try.
+    expect(button('Approve', view.host)).toBeNull();
+    expect(button('Reject', view.host)).toBeNull();
     view.unmount();
   });
 
