@@ -132,6 +132,10 @@
     "view_run": "Lauf ansehen",
     "invalid_title": "Dieser Link ist nicht mehr gültig",
     "invalid_body": "Die Anfrage wurde bereits beantwortet, ist abgelaufen oder nicht für Ihr Konto bestimmt.",
+    "not_ready_title": "Diese Anfrage ist noch nicht bereit",
+    "not_ready_body": "Versuchen Sie es in einem Moment erneut.",
+    "reload": "Neu laden",
+    "answered": "Beantwortet",
     "assigned_you": "Sie",
     "inbox_link": "Zu Meine Freigaben"
   },

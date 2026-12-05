@@ -12,7 +12,9 @@ name the module they affect.
   the token's binding allows, with Approve/Reject and a note; every unusable
   link reads "no longer valid". `sm_workflows.contracts.approval_path(token)`
   builds the link, `POST /api/workflows/approve` answers it, and the demo
-  start returns `approval_path`.
+  start returns `approval_path`. The page answers only a wait the run is
+  parked on (earlier it shows "not ready" and the POST answers `not_ready`
+  without consuming the token) and sends `Referrer-Policy: same-origin`.
 - **workflows: "My approvals" inbox.** `GET /admin/workflows/inbox` lists the
   open waits the signed-in user may answer (bound to them or their role;
   unbound ones only with `workflows.resume`), newest first, with a note box and

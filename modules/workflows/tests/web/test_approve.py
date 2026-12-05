@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from simple_module_core.access.resources import ResourcePrincipal
 from simple_module_core.runtime.datetimes import utcnow
-from sm_workflows.contracts import approval_path
+from sm_workflows.contracts import Run, approval_path
 from sm_workflows.core import constants as c
 from sm_workflows.core.status import RunStatus
 from sm_workflows.core.tenancy import tenant_scope
@@ -18,7 +18,8 @@ from sm_workflows.web.approve import approve_props
 from sqlalchemy import update
 from sqlmodel import col
 
-from tests.engine.support import insert_run, load
+from tests.api.support import Decision, start
+from tests.engine.support import Empty, define, insert_run, load
 from tests.web.support import ADMIN, INERTIA, VIEWER, as_user, raw_token
 
 
@@ -47,6 +48,7 @@ async def test_props_are_valid_for_a_fresh_token(sf, waiting_run):
     raw = await raw_token(sf, waiting_run)
     props = await _props(sf, raw, _principal("admin-1", c.PERM_VIEW))
     assert props["valid"] is True
+    assert props["ready"] is True
     assert props["token"] == raw
     assert props["wait"]["name"] == "approve"
     assert props["wait"]["binding"] == {"user": False, "role": "admin"}
@@ -147,7 +149,7 @@ async def test_approver_without_view_opens_the_page_and_answers(client, waiting_
     assert body["component"] == c.PAGE_APPROVE
     assert body["props"]["valid"] is True
     assert body["props"]["can"] == {"view": False}
-    assert response.headers["referrer-policy"] == "no-referrer"
+    assert response.headers["referrer-policy"] == "same-origin"
     assert "no-store" in response.headers["cache-control"]
 
     answer = {"token": raw, "approved": True, "note": "fine"}
@@ -183,12 +185,63 @@ async def test_invalid_inputs_are_422_or_invalid(client, waiting_run, sf):
     ):
         assert (await client.post(API, headers=ADMIN, json=body)).status_code == 422
     too_long = await _get(client, "x" * (c.MAX_TOKEN_LEN + 1), ADMIN)
-    assert too_long.status_code == 422
+    assert too_long.status_code == 200
+    assert too_long.json()["props"]["valid"] is False
     missing = await _get(client, None, ADMIN)
     assert missing.status_code == 200
     assert missing.json()["props"]["valid"] is False
 
 
+async def test_limits_accept_exactly_the_maximum(client, waiting_run, sf):
+    body = {"token": "x" * c.MAX_TOKEN_LEN, "approved": True, "note": "x" * c.MAX_NOTE_LEN}
+    posted = await client.post(API, headers=ADMIN, json=body)
+    assert posted.json() == {"result": "not_found"}
+    page = await _get(client, "x" * c.MAX_TOKEN_LEN, ADMIN)
+    assert page.status_code == 200
+
+
 async def test_the_run_catch_all_still_answers_404(client):
     response = await client.get(f"{c.ADMIN_VIEW_PREFIX}/nope", headers=VIEWER | INERTIA)
     assert response.status_code == 404
+
+
+async def _early(run: Run, data: Empty) -> dict:
+    await run.sleep("nap", timedelta(hours=1))
+    await run.token("gate", role="admin")
+    decision = await run.wait_for("gate", model=Decision, timeout=timedelta(hours=1))
+    return {"approved": decision.approved}
+
+
+async def test_before_the_wait_the_page_is_not_ready_and_post_does_not_consume(client, sf, clock):
+    clock.freeze()
+    define("t.early", _early)
+    started = await start(sf, "t.early", claims=["gate"])
+    raw = started.tokens["gate"]
+    body = {"token": raw, "approved": True, "note": ""}
+
+    # Pending (never advanced), then sleeping: both are "not ready", nothing consumed.
+    for stage in ("pending", "sleeping"):
+        if stage == "sleeping":
+            await advance_run(sf, started.run_id)
+            assert (await load(sf, started.run_id)).status == RunStatus.SLEEPING
+        props = (await _get(client, raw, APPROVER)).json()["props"]
+        assert (props["valid"], props["ready"]) == (True, False)
+        assert "run" not in props
+        assert "token" not in props
+        posted = await client.post(API, headers=APPROVER, json=body)
+        assert posted.json() == {"result": "not_ready"}
+        async with sf() as db:
+            row = await tokens.get_token(db, started.run_id, "gate")
+        assert row is not None
+        assert row.consumed_at is None
+
+    # The nap ends, the run binds the claim and parks on the wait: now it answers.
+    clock.advance(hours=2)
+    await advance_run(sf, started.run_id)
+    assert (await load(sf, started.run_id)).status == RunStatus.WAITING
+    props = (await _get(client, raw, APPROVER)).json()["props"]
+    assert props["valid"] is True
+    assert props["ready"] is True
+    assert (await client.post(API, headers=APPROVER, json=body)).json() == {"result": "delivered"}
+    assert await advance_run(sf, started.run_id) is AdvanceOutcome.COMPLETED
+    assert (await load(sf, started.run_id)).output == {"approved": True}
