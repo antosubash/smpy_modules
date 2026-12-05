@@ -42,6 +42,31 @@ A resent run has its `updated_at` reset, so it is resent at most once per 60 s.
 A run whose definition has disappeared is still woken; its advance dead-letters
 it with `definition_missing`.
 
+## Approval page
+
+A workflow emails an approver the link `approval_path(token)`
+(`/admin/workflows/approve?t=<token>`, from `sm_workflows.contracts`; prefix
+the host's public origin). The page is for any signed-in user, with or without
+`workflows.view`: it shows the workflow, the wait, its expiry and the run's
+input, and posts `{token, approved, note}` to `POST /api/workflows/approve`.
+The token travels in the body, and the page sends `Referrer-Policy: no-referrer`
+and `Cache-Control: no-store`.
+
+- **Sign-in is required** for every token, bound or not. An unbound token works
+  for any signed-in user who holds the link; a bound one needs the matching
+  user or role (the same `actor_allowed` rule as `resume`).
+- **Every unusable link looks the same**: unknown, expired, answered, another
+  tenant's, a cancelled or finished run, or a binding that excludes the viewer
+  all render "This link is no longer valid", and the POST answers `not_found`.
+  Nothing tells a stranger which tokens exist.
+- **Login does not return to the link.** A signed-out visitor is sent to the
+  sign-in page, but after signing in the framework does not send them back to
+  the requested URL (simple_module_python#1394), so they land on the console
+  and must open the link from the mail again. Fixing that is upstream; the
+  module does not work around it.
+- The demo's "Start demo run" (`POST /api/workflows/demo/start`) returns
+  `approval_path` for its `approval` wait, so the page can be tried without mail.
+
 ## Admin console
 
 `/admin/workflows` lists runs (filter by status, name, or `stuck`, 25 per
