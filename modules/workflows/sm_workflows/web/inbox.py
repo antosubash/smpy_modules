@@ -13,8 +13,10 @@ before the run binds it, and the run would then fail.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from typing import Any
 
+from fastapi import Request
 from simple_module_core.access.resources import ResourcePrincipal
 from simple_module_core.runtime.datetimes import utcnow
 from sqlalchemy import and_, exists, func, literal, or_, select
@@ -27,6 +29,7 @@ from sm_workflows.core.status import RunStatus, StepKind, StepStatus
 from sm_workflows.engine.waits import TOKEN_STEP_PREFIX
 from sm_workflows.models import WorkflowRun, WorkflowStep, WorkflowToken
 from sm_workflows.web import serializers
+from sm_workflows.web.names import user_labels
 from sm_workflows.web.queries import Actor
 
 __all__ = ["inbox_props", "is_answerable"]
@@ -87,7 +90,11 @@ async def is_answerable(db: AsyncSession, tenant: str, run_id: str, name: str) -
 
 
 async def inbox_props(
-    db: AsyncSession, tenant: str, principal: ResourcePrincipal, page: int
+    db: AsyncSession,
+    tenant: str,
+    principal: ResourcePrincipal,
+    page: int,
+    request: Request | None = None,
 ) -> dict[str, Any]:
     actor = Actor.of(principal)
     where = (*_open(tenant), _addressed_to(actor, principal.has(constants.PERM_RESUME)))
@@ -103,13 +110,14 @@ async def inbox_props(
         .offset((page - 1) * constants.PAGE_SIZE)
         .limit(constants.PAGE_SIZE)
     )
-    rows = (await db.execute(stmt)).all()
+    rows = [
+        (token, run)
+        for token, run in (await db.execute(stmt)).all()
+        if actor_allowed(token.user_id, token.role, actor)
+    ]
+    names = await user_labels(request, db, (run.initiator_user_id for _, run in rows))
     return {
-        "items": [
-            _item(token, run)
-            for token, run in rows
-            if actor_allowed(token.user_id, token.role, actor)
-        ],
+        "items": [_item(token, run, names) for token, run in rows],
         "page": page,
         "pages": pages,
         "total": total,
@@ -117,12 +125,14 @@ async def inbox_props(
     }
 
 
-def _item(token: WorkflowToken, run: WorkflowRun) -> dict[str, Any]:
+def _item(token: WorkflowToken, run: WorkflowRun, names: Mapping[str, str]) -> dict[str, Any]:
     return {
         "run_id": run.id,
         "workflow": run.name,
         "version": run.version,
         "wait": token.name,
+        "initiator_user_id": run.initiator_user_id,
+        "initiator_name": names.get(run.initiator_user_id or ""),
         "created_at": serializers.iso(run.created_at),
         "expires_at": serializers.deadline(token.expires_at),
         "binding": {"user": token.user_id is not None, "role": token.role},
