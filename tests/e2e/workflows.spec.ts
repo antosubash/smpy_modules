@@ -5,9 +5,9 @@ import { login } from './helpers';
 // The host's `demo.approval` workflow (host/demo_workflows.py) end to end: the
 // e2e host runs Celery eager with SM_WORKFLOWS_DEMO_SLEEP_SECONDS=0
 // (scripts/e2e_env.mjs), so starting the run carries it through `prepare` and
-// `pause` to its `approval` wait inside the request, and approving it carries
-// it to the end. Each click starts a run of its own, so the spec needs nothing
-// from another file.
+// `pause` to its `approval` wait on a background thread, and approving it
+// carries it to the end; the run page reloads itself while the run moves. Each
+// click starts a run of its own, so the spec needs nothing from another file.
 
 const RUN_URL = /\/admin\/workflows\/(?!$)[^/?#]+$/;
 const TIMELINE = ['prepare', 'pause', 'token:approval', 'approval'];

@@ -206,7 +206,7 @@ describe('Run', () => {
     await flush();
     expect(calls[0]?.body).toEqual({ approved: false });
     expect(view.host.querySelector('[role="alert"]')?.textContent).toBe(
-      'This run or wait no longer exists.',
+      'This wait is no longer open: it was answered, it expired, or the run ended.',
     );
     view.unmount();
   });

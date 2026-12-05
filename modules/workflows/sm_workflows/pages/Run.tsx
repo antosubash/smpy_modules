@@ -11,6 +11,7 @@ import { RunStatusBadge } from '../ui/components/RunStatusBadge';
 import { StepTimeline } from '../ui/components/StepTimeline';
 import { WaitsPanel } from '../ui/components/WaitsPanel';
 import { useRunAction } from '../ui/hooks/useRunAction';
+import { useRunRefresh } from '../ui/hooks/useRunRefresh';
 import { RUNS_URL } from '../ui/utils/api';
 import { keys, useT } from '../ui/utils/i18n';
 import { ERROR_CODE_LABEL, formatTime, isKnownErrorCode } from '../ui/utils/labels';
@@ -20,6 +21,7 @@ function Run({ run, steps, waits, can }: RunProps) {
   const { t } = useT();
   const copy = keys.workflows.run;
   const action = useRunAction();
+  useRunRefresh(run, steps, waits);
 
   const meta: [string, string][] = [
     [t(copy.id), run.id],
