@@ -330,7 +330,8 @@ it with props to move or hide it per page:
 
 - `triggerClassName` is merged over the default placement (`cn`), so `bottom-24`
   replaces `bottom-5`.
-- `hideOn(page)` is re-evaluated on every Inertia navigation. The trigger and
-  the `Ctrl/Cmd + Shift + K` shortcut are off while it returns `true`, as on `/chat`.
+- `hideOn(page)` is evaluated for each page where the drawer would otherwise
+  show (chat enabled, not `/chat`, no `chatTrigger: false`). The trigger and the
+  `Ctrl/Cmd + Shift + K` shortcut are off while it returns `true`, as on `/chat`.
 - A server-rendered page can opt out without app code by sharing the page prop
   `chatTrigger: false`.

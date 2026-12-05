@@ -36,6 +36,12 @@ function emitSuccess(page: InertiaPageLike) {
   emitEvent('success', page);
 }
 
+function pressShortcut(mod: 'ctrlKey' | 'metaKey') {
+  return act(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'K', shiftKey: true, [mod]: true }));
+  });
+}
+
 function makeJsonResponse(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
@@ -215,11 +221,7 @@ describe('ChatDrawerHost', () => {
     expect(trigger).not.toBeNull();
 
     // Open with Ctrl+Shift+K
-    await act(async () => {
-      window.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'K', ctrlKey: true, shiftKey: true }),
-      );
-    });
+    await pressShortcut('ctrlKey');
     expect(host?.querySelector('[data-testid="chat-drawer"]')).not.toBeNull();
 
     // Navigate to another admin page — drawer stays open and updates path
@@ -262,59 +264,37 @@ describe('ChatDrawerHost', () => {
   describe('trigger placement', () => {
     const chat = { enabled: true, drawer_enabled: true };
     const trigger = () => host?.querySelector<HTMLElement>('[data-testid="chat-drawer-trigger"]');
+    const drawer = () => host?.querySelector('[data-testid="chat-drawer"]');
+    const news = { url: '/news/', component: 'News/Index', props: { chat } };
 
-    it('renders the default placement when no props are given', async () => {
-      await mount(<ChatDrawerHost initialPage={{ url: '/news/', props: { chat } }} />);
-      expect(trigger()?.className).toContain('fixed');
-      expect(trigger()?.className).toContain('right-5');
-      expect(trigger()?.className).toContain('bottom-5');
-    });
-
-    it('hideOn hides the trigger and reacts to navigation', async () => {
+    it.each([
+      ['hideOn', { url: '/map/', component: 'Map/Index', props: { chat } }],
+      ['chatTrigger: false', { url: '/x/', props: { chat, chatTrigger: false } }],
+    ])('%s hides the trigger and shortcut until navigation restores them', async (_, hidden) => {
       const hideOn = (p: InertiaPageLike) => p.component === 'Map/Index';
-      await mount(
-        <ChatDrawerHost
-          initialPage={{ url: '/map/', component: 'Map/Index', props: { chat } }}
-          hideOn={hideOn}
-        />,
-      );
+      await mount(<ChatDrawerHost initialPage={hidden} hideOn={hideOn} />);
       expect(trigger()).toBeNull();
-
-      await act(async () => {
-        emitSuccess({ url: '/news/', component: 'News/Index', props: { chat } });
-      });
+      await pressShortcut('ctrlKey');
+      expect(drawer()).toBeNull();
+      await act(async () => emitSuccess(news));
       expect(trigger()).not.toBeNull();
-
-      await act(async () => {
-        emitEvent('navigate', { url: '/map/', component: 'Map/Index', props: { chat } });
-      });
+      await pressShortcut('metaKey');
+      expect(drawer()).not.toBeNull();
+      await act(async () => emitEvent('navigate', hidden));
       expect(trigger()).toBeNull();
+      expect(drawer()).toBeNull();
     });
 
-    it('hides when the page sets chatTrigger: false', async () => {
-      await mount(<ChatDrawerHost initialPage={{ url: '/news/', props: { chat } }} />);
-      expect(trigger()).not.toBeNull();
-      await act(async () => {
-        emitSuccess({ url: '/x/', props: { chat, chatTrigger: false } });
-      });
-      expect(trigger()).toBeNull();
-      await act(async () => {
-        emitSuccess({ url: '/y/', props: { chat } });
-      });
-      expect(trigger()).not.toBeNull();
-    });
-
-    it('triggerClassName overrides the default position', async () => {
+    it.each([
+      [undefined, ['fixed', 'right-5', 'bottom-5'], []],
+      ['bottom-24 left-5', ['fixed', 'bottom-24', 'left-5'], ['bottom-5']],
+    ])('triggerClassName=%s merges over the default placement', async (cls, has, lacks) => {
       await mount(
-        <ChatDrawerHost
-          initialPage={{ url: '/news/', props: { chat } }}
-          triggerClassName="bottom-24 left-5"
-        />,
+        <ChatDrawerHost initialPage={{ url: '/news/', props: { chat } }} triggerClassName={cls} />,
       );
-      const cls = trigger()?.className ?? '';
-      expect(cls).toContain('bottom-24');
-      expect(cls).not.toContain('bottom-5');
-      expect(cls).toContain('left-5');
+      const classes = trigger()?.className.split(' ') ?? [];
+      for (const name of has) expect(classes).toContain(name);
+      for (const name of lacks) expect(classes).not.toContain(name);
     });
   });
 });
