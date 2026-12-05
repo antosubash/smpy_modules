@@ -5,7 +5,8 @@ import type { RunDetail, StepRow, WaitRow } from './utils/types';
 vi.mock('@inertiajs/react', async () => (await import('./page-test-support')).inertiaMock());
 
 const { mount, router } = await import('./page-test-support');
-const { REFRESH_MS, isMoving, useRunRefresh } = await import('./hooks/useRunRefresh');
+const { REFRESH_MS, SLEEP_FOLLOW_MS, SLEEP_REFRESH_MS, isMoving, nextDelay, useRunRefresh } =
+  await import('./hooks/useRunRefresh');
 
 const run = (status: RunDetail['status']) => ({ status }) as RunDetail;
 const step = (name: string, status: StepRow['status']) => ({ name, status }) as StepRow;
@@ -33,10 +34,37 @@ describe('isMoving', () => {
     expect(isMoving({ status: 'running', stuck: true } as RunDetail, [], [])).toBe(false);
   });
 
-  it('leaves settled and parked runs alone', () => {
-    for (const status of ['sleeping', 'completed', 'failed', 'cancelled'] as const) {
+  it('leaves settled runs alone', () => {
+    for (const status of ['completed', 'failed', 'cancelled'] as const) {
       expect(isMoving(run(status), [], [wait('approval', true)])).toBe(false);
     }
+  });
+
+  it('follows a sleeping run only when it wakes soon or is due', () => {
+    const now = Date.parse('2026-12-05T12:00:00Z');
+    const asleep = (ms: number) =>
+      ({ status: 'sleeping', wake_at: new Date(now + ms).toISOString() }) as RunDetail;
+    expect(isMoving(asleep(5_000), [], [], now)).toBe(true);
+    expect(isMoving(asleep(-60_000), [], [], now)).toBe(true); // due; the sweep wakes it
+    expect(isMoving(asleep(SLEEP_FOLLOW_MS), [], [], now)).toBe(true);
+    expect(isMoving(asleep(SLEEP_FOLLOW_MS + 1), [], [], now)).toBe(false);
+    expect(isMoving({ status: 'sleeping', wake_at: null } as RunDetail, [], [], now)).toBe(false);
+  });
+});
+
+describe('nextDelay', () => {
+  const now = Date.parse('2026-12-05T12:00:00Z');
+  const asleep = (ms: number) =>
+    ({ status: 'sleeping', wake_at: new Date(now + ms).toISOString() }) as RunDetail;
+
+  it('checks a moving run every REFRESH_MS', () => {
+    expect(nextDelay(run('running'), now)).toBe(REFRESH_MS);
+  });
+
+  it('checks a sleeping run when it is due, and no more often than SLEEP_REFRESH_MS', () => {
+    expect(nextDelay(asleep(60_000), now)).toBe(60_000);
+    expect(nextDelay(asleep(1_000), now)).toBe(SLEEP_REFRESH_MS);
+    expect(nextDelay(asleep(-30_000), now)).toBe(SLEEP_REFRESH_MS);
   });
 });
 
