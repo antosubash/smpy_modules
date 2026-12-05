@@ -13,6 +13,19 @@ from sm_notifications.models import Delivery, Notification
 BASE = "https://app.example.org"
 
 
+class Boom:
+    """A sender whose every send fails, quoting an address; ``calls`` counts the tries."""
+
+    delivers_email = True
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def send(self, message: Any) -> None:
+        self.calls += 1
+        raise ConnectionError("smtp said no to u@example.com")
+
+
 class FakeRuntime:
     """A runtime whose directory is a dict: ``user -> address``, plus fixed skip codes."""
 

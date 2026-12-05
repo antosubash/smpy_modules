@@ -11,42 +11,23 @@ is spent: the rows wait for the next tick.
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
 
-from simple_module_db import all_tenants as unscoped
 from simple_module_db import no_tenant
-from sqlalchemy import select
 from sqlmodel import col
 
 from sm_notifications.core import constants, tenancy
+from sm_notifications.core.sweep import tenants_where
 from sm_notifications.delivery import send
-from sm_notifications.delivery.claim import claim_batch
-from sm_notifications.delivery.runtime import DeliveryRuntime
+from sm_notifications.delivery.claim import claim_batch, due
+from sm_notifications.delivery.runtime import RuntimeFor
 from sm_notifications.delivery.send import DeliveryStats, deliver_batch
 from sm_notifications.models import Delivery
 
 __all__ = ["deliver_due"]
 
 logger = logging.getLogger(__name__)
-
-RuntimeFor = Callable[[Any], Awaitable[DeliveryRuntime | None]]
-
-
-async def _due_tenants(factory: Any, now: datetime) -> list[str]:
-    with unscoped():
-        async with factory() as db:
-            stmt = tenancy.all_tenants(
-                select(col(Delivery.tenant_id))
-                .where(
-                    col(Delivery.channel) == constants.CHANNEL_EMAIL,
-                    col(Delivery.status) == constants.STATUS_PENDING,
-                    col(Delivery.next_attempt_at) <= now,
-                )
-                .distinct()
-            )
-            return sorted((await db.execute(stmt)).scalars())
 
 
 async def deliver_due(
@@ -60,7 +41,7 @@ async def deliver_due(
     now = now or send._wall()
     total = DeliveryStats()
     with no_tenant():
-        for tenant in await _due_tenants(factory, now):
+        for tenant in await tenants_where(factory, col(Delivery.tenant_id), *due(now)):
             if budget <= 0:
                 break
             if not tenancy.valid_tenant(tenant):

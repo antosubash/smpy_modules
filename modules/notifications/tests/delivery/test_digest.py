@@ -3,7 +3,6 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from simple_module_core.mailer.mail import install_mail_sender
 from simple_module_test.fakes.mail import CapturedMail
 from sm_notifications.core.tenancy import tenant_scope
 from sm_notifications.delivery import digest
@@ -13,28 +12,11 @@ from sm_notifications.delivery.send import deliver_batch
 from sm_notifications.models import Delivery, Notification, UserSettings
 from sqlalchemy import select
 
-from tests.delivery.support import FakeRuntime, add_pending
+from tests.delivery.support import Boom, FakeRuntime, add_pending
 
 AT_HOUR = datetime(2026, 12, 5, 7, 0, 5, tzinfo=UTC)
 """The default ``digest_hour_utc`` (7)."""
 OFF_HOUR = AT_HOUR + timedelta(hours=3)
-
-
-@pytest.fixture
-def sender():
-    def install(s):
-        install_mail_sender(s)
-        return s
-
-    yield install
-    install_mail_sender(None)
-
-
-class Boom:
-    delivers_email = True
-
-    async def send(self, message) -> None:
-        raise ConnectionError("relay refused u@example.com")
 
 
 async def _digest_rows(db, user, n, *, created_at=None, kind="demo.k"):

@@ -3,7 +3,6 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
-from simple_module_core.mailer.mail import install_mail_sender
 from simple_module_core.runtime.datetimes import utcnow
 from simple_module_test.fakes.mail import CapturedMail
 from sm_notifications.contracts import kinds
@@ -14,32 +13,7 @@ from sm_notifications.delivery.send import deliver_batch
 from sm_notifications.models import Delivery, Notification
 from sqlalchemy import select, update
 
-from tests.delivery.support import BASE, FakeRuntime, add_pending
-
-
-@pytest.fixture
-def sender():
-    """Install a sender for one test and always take it away again."""
-    installed = []
-
-    def install(s):
-        installed.append(s)
-        install_mail_sender(s)
-        return s
-
-    yield install
-    install_mail_sender(None)
-
-
-class Boom:
-    delivers_email = True
-
-    def __init__(self) -> None:
-        self.calls = 0
-
-    async def send(self, message) -> None:
-        self.calls += 1
-        raise ConnectionError("smtp said no to u@example.com")
+from tests.delivery.support import BASE, Boom, FakeRuntime, add_pending
 
 
 async def _rows(db):

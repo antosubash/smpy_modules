@@ -32,22 +32,22 @@ exception class, never an address.
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable, Collection
+from collections.abc import Collection
 from datetime import datetime, timedelta
 from typing import Any
 
 from simple_module_core.mailer.mail import resolve_mail_sender
 from simple_module_core.runtime.datetimes import utcnow
-from simple_module_db import all_tenants as unscoped
 from simple_module_db import no_tenant
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col
 
 from sm_notifications.core import constants, tenancy
+from sm_notifications.core.sweep import tenants_where
 from sm_notifications.delivery import send
 from sm_notifications.delivery.message import render_digest
-from sm_notifications.delivery.runtime import DeliveryRuntime
+from sm_notifications.delivery.runtime import DeliveryRuntime, RuntimeFor
 from sm_notifications.models import Delivery, Notification, UserSettings
 
 __all__ = ["digest_due", "run_digest"]
@@ -56,8 +56,6 @@ logger = logging.getLogger(__name__)
 
 _wall = utcnow
 """The ``sent_at`` stamp of a digest's rows; tests replace it."""
-
-RuntimeFor = Callable[[Any], Awaitable[DeliveryRuntime | None]]
 
 
 def _waiting() -> tuple[Any, ...]:
@@ -221,21 +219,12 @@ async def run_digest(runtime: DeliveryRuntime, db: Any, now: datetime) -> int:
     return sent
 
 
-async def _digest_tenants(factory: Any) -> list[str]:
-    with unscoped():
-        async with factory() as db:
-            stmt = tenancy.all_tenants(
-                select(col(Delivery.tenant_id)).where(*_waiting()).distinct()
-            )
-            return sorted((await db.execute(stmt)).scalars())
-
-
 async def digest_due(factory: Any, *, runtime_for: RuntimeFor, now: datetime | None = None) -> int:
     """Run :func:`run_digest` in every tenant with waiting rows; the emails sent."""
     now = now or _wall()
     sent = 0
     with no_tenant():
-        for tenant in await _digest_tenants(factory):
+        for tenant in await tenants_where(factory, col(Delivery.tenant_id), *_waiting()):
             if not tenancy.valid_tenant(tenant):
                 logger.warning("notifications: digest skips rows with invalid tenant %r", tenant)
                 continue

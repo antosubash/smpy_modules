@@ -10,7 +10,7 @@ other one gets the reason it is skipped.
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -21,7 +21,7 @@ from sm_notifications.core import constants
 from sm_notifications.core.settings import NotificationsSettings, current_settings, origin_of
 from sm_notifications.core.tenancy import DEFAULT_TENANT, TenancyMode, mode_of
 
-__all__ = ["DeliveryRuntime", "Lookup", "web_runtime"]
+__all__ = ["DeliveryRuntime", "Lookup", "RuntimeFor", "web_runtime"]
 
 
 @dataclass(frozen=True)
@@ -47,6 +47,10 @@ class DeliveryRuntime(Protocol):
         ...
 
     async def lookup(self, db: Any, *, tenant_id: str, user_ids: Collection[str]) -> Lookup: ...
+
+
+RuntimeFor = Callable[[Any], Awaitable[DeliveryRuntime | None]]
+"""How a sweep gets the runtime for a session; ``None`` when the host could not be built."""
 
 
 def _reason(user: DirectoryUser | None) -> str | None:

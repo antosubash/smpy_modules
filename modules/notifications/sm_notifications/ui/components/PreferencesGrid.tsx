@@ -60,28 +60,31 @@ export function PreferencesGrid({ value, onMode, onToggle }: Props) {
           </tr>
         </thead>
         <tbody>
-          {value.kinds.map((kind) => (
-            <tr key={kind.key} className="border-b">
-              <td className="py-2">{kind.label_key ? t(kind.label_key) : kind.key}</td>
-              {CHANNELS.map((channel) => {
-                const needsInApp = channel === 'email' && !kind.channels.in_app;
-                return (
-                  <td key={channel} className="py-2">
-                    <input
-                      type="checkbox"
-                      data-kind={kind.key}
-                      data-channel={channel}
-                      aria-label={`${kind.label_key ? t(kind.label_key) : kind.key}: ${channelLabel[channel]}`}
-                      aria-describedby={needsInApp ? HINT_ID : undefined}
-                      checked={kind.channels[channel] && !needsInApp}
-                      disabled={needsInApp}
-                      onChange={(event) => onToggle(kind.key, channel, event.target.checked)}
-                    />
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
+          {value.kinds.map((kind) => {
+            const label = kind.label_key ? t(kind.label_key) : kind.key;
+            return (
+              <tr key={kind.key} className="border-b">
+                <td className="py-2">{label}</td>
+                {CHANNELS.map((channel) => {
+                  const needsInApp = channel === 'email' && !kind.channels.in_app;
+                  return (
+                    <td key={channel} className="py-2">
+                      <input
+                        type="checkbox"
+                        data-kind={kind.key}
+                        data-channel={channel}
+                        aria-label={`${label}: ${channelLabel[channel]}`}
+                        aria-describedby={needsInApp ? HINT_ID : undefined}
+                        checked={kind.channels[channel] && !needsInApp}
+                        disabled={needsInApp}
+                        onChange={(event) => onToggle(kind.key, channel, event.target.checked)}
+                      />
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
       {anyInAppOff && (

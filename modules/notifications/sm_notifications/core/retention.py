@@ -11,17 +11,17 @@ are never pruned. :func:`prune_due` runs it in every tenant with expired rows, r
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from typing import Any
 
 from simple_module_core.runtime.datetimes import utcnow
-from simple_module_db import all_tenants as unscoped
 from simple_module_db import no_tenant
 from sqlalchemy import delete, select
 from sqlmodel import col
 
 from sm_notifications.core import constants, tenancy
+from sm_notifications.core.sweep import tenants_where
+from sm_notifications.delivery.runtime import RuntimeFor
 from sm_notifications.models import Delivery, Notification
 
 __all__ = ["prune", "prune_due"]
@@ -30,8 +30,6 @@ logger = logging.getLogger(__name__)
 
 PRUNE_BATCH = constants.PRUNE_BATCH
 """Rows per batch (a module attribute, so tests can shrink it)."""
-
-RuntimeFor = Callable[[Any], Awaitable[Any]]
 
 
 async def prune(db: Any, now: datetime, retention_days: int) -> int:
@@ -69,25 +67,14 @@ async def prune(db: Any, now: datetime, retention_days: int) -> int:
     return removed
 
 
-async def _expired_tenants(factory: Any, before: datetime) -> list[str]:
-    """Every tenant with a notification older than ``before`` (the shortest retention)."""
-    with unscoped():
-        async with factory() as db:
-            stmt = tenancy.all_tenants(
-                select(col(Notification.tenant_id))
-                .where(col(Notification.created_at) < before)
-                .distinct()
-            )
-            return sorted((await db.execute(stmt)).scalars())
-
-
 async def prune_due(factory: Any, *, runtime_for: RuntimeFor, now: datetime | None = None) -> int:
     """Run :func:`prune` in every tenant that has something old enough; the rows deleted."""
     now = now or utcnow()
     removed = 0
     # A day is the least retention_days allows: every tenant past it is a candidate.
+    expired = col(Notification.created_at) < now - timedelta(days=1)
     with no_tenant():
-        for tenant in await _expired_tenants(factory, now - timedelta(days=1)):
+        for tenant in await tenants_where(factory, col(Notification.tenant_id), expired):
             if not tenancy.valid_tenant(tenant):
                 logger.warning("notifications: prune skips rows with invalid tenant %r", tenant)
                 continue

@@ -20,12 +20,12 @@ from sqlmodel import col
 from sm_notifications.core import constants
 from sm_notifications.models import Delivery
 
-__all__ = ["claim_batch"]
+__all__ = ["claim_batch", "due"]
 
 _LEASE = timedelta(minutes=constants.CLAIM_LEASE_MINUTES)
 
 
-def _due(now: datetime) -> tuple[Any, ...]:
+def due(now: datetime) -> tuple[Any, ...]:
     return (
         col(Delivery.channel) == constants.CHANNEL_EMAIL,
         col(Delivery.status) == constants.STATUS_PENDING,
@@ -39,7 +39,7 @@ async def claim_batch(
     """Take up to ``limit`` due ``pending`` email rows of the bound tenant; never commits."""
     await db.execute(
         update(Delivery)
-        .where(*_due(now), col(Delivery.attempts) >= constants.MAX_ATTEMPTS)
+        .where(*due(now), col(Delivery.attempts) >= constants.MAX_ATTEMPTS)
         .values(status=constants.STATUS_FAILED, error_code=constants.ERR_LEASE_EXPIRED)
         .execution_options(synchronize_session=False)
     )
@@ -47,7 +47,7 @@ async def claim_batch(
         return []
     stmt = (
         select(Delivery)
-        .where(*_due(now), col(Delivery.attempts) < constants.MAX_ATTEMPTS)
+        .where(*due(now), col(Delivery.attempts) < constants.MAX_ATTEMPTS)
         .order_by(col(Delivery.next_attempt_at), col(Delivery.id))
         .limit(limit)
         .with_for_update(skip_locked=True)

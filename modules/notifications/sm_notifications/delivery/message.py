@@ -58,6 +58,19 @@ def _page(loc: str, inner: str) -> str:
     )
 
 
+def _mail(
+    to: str, subject: str, lines: list[str], parts: list[str], base_url: str, loc: str
+) -> MailMessage:
+    """The message: ``lines`` and ``parts`` (the text and HTML content), each with the footer."""
+    plain_foot, rich_foot = _footer(base_url, loc)
+    return MailMessage(
+        to=to,
+        subject=_one_line(subject),
+        text="\n".join([*lines, "", plain_foot]) + "\n",
+        html=_page(loc, "".join(parts) + rich_foot),
+    )
+
+
 def render_one(notification: Any, base_url: str, locale: str, *, to: str) -> MailMessage:
     """One notification as one email to ``to``."""
     loc = catalogue_locale(locale)
@@ -70,13 +83,7 @@ def render_one(notification: Any, base_url: str, locale: str, *, to: str) -> Mai
     if url:
         lines += ["", f"{text('open', loc)}: {url}"]
         parts.append(f"<p>{_link_html(url, text('open', loc))}</p>")
-    plain_foot, rich_foot = _footer(base_url, loc)
-    return MailMessage(
-        to=to,
-        subject=_one_line(title),
-        text="\n".join([*lines, "", plain_foot]) + "\n",
-        html=_page(loc, "".join(parts) + rich_foot),
-    )
+    return _mail(to, title, lines, parts, base_url, loc)
 
 
 def render_digest(
@@ -101,10 +108,4 @@ def render_digest(
     if more:
         lines += ["", text("digest_more", loc, count=more)]
         parts.append(f"<p>{html.escape(text('digest_more', loc, count=more))}</p>")
-    plain_foot, rich_foot = _footer(base_url, loc)
-    return MailMessage(
-        to=to,
-        subject=_one_line(text("digest_subject", loc, count=count)),
-        text="\n".join([*lines, "", plain_foot]) + "\n",
-        html=_page(loc, "".join(parts) + rich_foot),
-    )
+    return _mail(to, text("digest_subject", loc, count=count), lines, parts, base_url, loc)
