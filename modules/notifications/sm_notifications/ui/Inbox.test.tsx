@@ -51,6 +51,16 @@ afterEach(() => {
 });
 
 describe('Inbox', () => {
+  it('renders an item without a body as its title alone', async () => {
+    const items = [note('a', { body: null })];
+    const view = await mount(<Inbox {...props({ notifications: { items, next_cursor: null } })} />);
+    const row = view.host.querySelector('[data-item="a"]');
+    expect(row?.textContent).toContain('Title a');
+    expect(row?.textContent).not.toContain('null');
+    expect(row?.querySelectorAll('.whitespace-pre-line')).toHaveLength(0);
+    view.unmount();
+  });
+
   it('renders items as text with the unread count in the heading', async () => {
     const view = await mount(<Inbox {...props()} />);
     const text = view.host.textContent ?? '';

@@ -7,8 +7,9 @@ For each row, in order:
    out and nothing piles up for when it is turned back on), or when the mail sender only
    logs (``no_transport``, ``delivers_email`` false): nothing piles up in a host without mail;
 2. **skipped** with the runtime's reason when the recipient is missing, inactive,
-   unverified, has no address or is not a member of the tenant;
-   (``no_notification`` when its notification is gone);
+   unverified, has no address or is not a member of the tenant
+   (``no_notification`` when its notification is gone), or ``email_off`` when the
+   recipient has since turned this email off (mode ``off``, the kind's email or in-app);
 3. **digest** when the recipient already got ``immediate_per_hour`` emails in the
    last hour (counting this batch) and the kind is digestible (an unknown kind is);
 4. rendered and sent under ``SEND_TIMEOUT_SECONDS``: success is ``sent`` and committed
@@ -210,20 +211,25 @@ async def _triage(
     stats: DeliveryStats,
 ) -> list[tuple[_Claim, Notification, str]]:  # fmt: skip
     """Skip the unreachable, move the over-cap to the digest; the rest, to send."""
+    from sm_notifications.preferences.resolve import email_refused  # cycle via contracts
+
     users = {c.user_id for c in claims}
     found = await runtime.lookup(db, tenant_id=bound_tenant(), user_ids=users)
     notes = await _notes(db, claims)
+    refused = await email_refused(db, {(n.user_id, n.kind) for n in notes.values()})
     recent = await _sent_recently(db, users, now)
     cap = runtime.settings.immediate_per_hour
     queue: list[tuple[_Claim, Notification, str]] = []
     for claim in claims:
         note = notes.get(claim.notification_id)
         address = found.emails.get(claim.user_id)
-        if note is None or address is None:
+        if note is None or address is None or (note.user_id, note.kind) in refused:
             code = (
                 constants.ERR_NO_NOTIFICATION
                 if note is None
                 else found.skipped.get(claim.user_id, constants.ERR_NO_USER)
+                if address is None
+                else constants.ERR_EMAIL_OFF
             )
             if await _write(db, claim, status=constants.STATUS_SKIPPED, error_code=code):
                 stats.skipped += 1

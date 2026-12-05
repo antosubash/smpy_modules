@@ -27,7 +27,9 @@ def test_beat_entries():
     by_task = {entry["task"]: entry for entry in beat.values()}
     assert set(by_task) == {TASK_DELIVER, TASK_DIGEST, TASK_PRUNE}
     assert by_task[TASK_DELIVER]["schedule"] == 60.0
-    assert by_task[TASK_DIGEST]["schedule"] == 3600.0
+    digest = by_task[TASK_DIGEST]["schedule"]
+    assert isinstance(digest, crontab)
+    assert digest.minute == {0} and digest.hour == set(range(24))
     prune = by_task[TASK_PRUNE]["schedule"]
     assert isinstance(prune, crontab)
     assert prune.hour == {3} and prune.minute == {0}

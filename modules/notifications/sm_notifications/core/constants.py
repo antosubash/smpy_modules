@@ -48,13 +48,12 @@ TASK_DELIVER: Final = "notifications.deliver"
 TASK_DIGEST: Final = "notifications.digest"
 TASK_PRUNE: Final = "notifications.prune"
 
-# Beat: deliver every minute, digest hourly, prune daily at 03:00 UTC.
+# Beat: deliver every minute, digest at the top of every hour, prune daily at 03:00 UTC.
 BEAT_DELIVER: Final = "notifications-deliver"
 BEAT_DIGEST: Final = "notifications-digest"
 BEAT_PRUNE: Final = "notifications-prune"
 DELIVER_INTERVAL_SECONDS: Final = 60.0
 DELIVER_EXPIRES_SECONDS: Final = 55
-DIGEST_INTERVAL_SECONDS: Final = 3600.0
 DIGEST_EXPIRES_SECONDS: Final = 3500
 PRUNE_HOUR_UTC: Final = 3
 PRUNE_EXPIRES_SECONDS: Final = 3600
@@ -105,7 +104,6 @@ ERROR_CODE_LEN: Final = 64
 EMAIL_MODE_LEN: Final = 16
 
 # Delivery channels and statuses.
-CHANNEL_INBOX: Final = "inbox"
 CHANNEL_EMAIL: Final = "email"
 STATUS_PENDING: Final = "pending"
 STATUS_DIGEST: Final = "digest"

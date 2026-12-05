@@ -46,3 +46,24 @@ async def email_modes(db: Any, user_ids: Collection[str]) -> dict[str, str]:
     for user_id, mode in rows.all():
         modes[user_id] = mode
     return modes
+
+
+async def email_refused(db: Any, pairs: Collection[tuple[str, str]]) -> set[tuple[str, str]]:
+    """The ``(user, kind)`` pairs whose email the user has turned off since the row was
+    written: email mode ``off``, or the kind's ``email`` or ``in_app`` channel off."""
+    users = {user for user, _ in pairs}
+    if not users:
+        return set()
+    off = {
+        u for u, mode in (await email_modes(db, users)).items() if mode == constants.EMAIL_MODE_OFF
+    }
+    rows = await db.execute(
+        select(col(Preference.user_id), col(Preference.kind)).where(
+            col(Preference.user_id).in_(sorted(users)),
+            col(Preference.kind).in_(sorted({kind for _, kind in pairs})),
+            col(Preference.channel).in_((constants.CHANNEL_IN_APP, constants.CHANNEL_EMAIL)),
+            col(Preference.enabled).is_(False),
+        )
+    )
+    refused = {(user, kind) for user, kind in rows.all()}
+    return {(user, kind) for user, kind in pairs if user in off or (user, kind) in refused}

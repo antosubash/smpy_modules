@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import importlib
+
 import pytest
 from sm_notifications.contracts import kinds, notify, unread_count
 from sm_notifications.contracts.kinds import NotificationKind, register_kind
@@ -9,6 +11,8 @@ from sm_notifications.models import Delivery, Notification, Preference, UserSett
 from sqlalchemy import select
 
 KIND = "demo.k"
+# ``contracts.notify`` is also the function's name in the package: fetch the module.
+notify_module = importlib.import_module("sm_notifications.contracts.notify")
 
 
 @pytest.fixture(autouse=True)
@@ -43,6 +47,42 @@ async def test_limits(db):
         await notify(db, recipients=["u1"], kind=KIND, title="x" * 201)
     with pytest.raises(ValueError):
         await notify(db, recipients=["u1"], kind=KIND, title="t", link="//evil.com")
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"dedupe_key": "k" * 129},
+        {"recipients": ["u" * 256]},
+        {"title": "a\0b"},
+        {"body": "a\0b"},
+    ],
+)
+async def test_more_limits(db, kwargs):
+    call = {"recipients": ["u1"], "kind": KIND, "title": "t", **kwargs}
+    with pytest.raises(ValueError):
+        await notify(db, **call)
+    assert await notify(db, recipients=["u" * 255], kind=KIND, title="t", dedupe_key="k" * 128)
+
+
+async def test_a_concurrent_dedupe_insert_is_a_no_op(db, monkeypatch):
+    """Another transaction inserted the same key between the pre-query and the insert."""
+    await notify(db, recipients=["u1"], kind=KIND, title="t", dedupe_key="k")
+    await db.commit()
+    real = notify_module._already_notified
+    calls = []
+
+    async def blind_once(*args, **kwargs):
+        calls.append(1)
+        return set() if len(calls) == 1 else await real(*args, **kwargs)
+
+    monkeypatch.setattr(notify_module, "_already_notified", blind_once)
+    again = await notify(db, recipients=["u1", "u2"], kind=KIND, title="t", dedupe_key="k")
+    await db.commit()
+    assert len(again) == 1
+    rows = (await db.execute(select(Notification))).scalars().all()
+    assert sorted(r.user_id for r in rows) == ["u1", "u2"]
+    assert sorted(u for u, _ in await _deliveries(db)) == ["u1", "u2"]
 
 
 @pytest.mark.unbound_tenant

@@ -8,7 +8,9 @@ from sm_notifications.core.links import check_link
 ORIGIN = "https://app.example"
 
 
-@pytest.mark.parametrize("link", ["/notifications", "/a?b=1", "https://app.example/x"])
+@pytest.mark.parametrize(
+    "link", ["/notifications", "/a?b=1", "https://app.example/x", "/a#section", "/a#tab=2"]
+)
 def test_accepts(link):
     assert check_link(link, ORIGIN) == link
 
@@ -27,6 +29,9 @@ def test_accepts(link):
         "",
         "relative/path",
         "/a\nb",
+        "/a#token=x",
+        "/a#b=1&Sig=x",
+        "https://app.example/x#code=y",
     ],
 )
 def test_refuses(link):

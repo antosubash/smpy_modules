@@ -105,8 +105,7 @@ class NotificationsModule(ModuleBase):
         from simple_module_hosting.frontend.shared_props import register_inertia_shared_provider
         from sm_realtime.contracts import ChannelSpec, register_channel
 
-        from sm_notifications import live
-        from sm_notifications.core import tenancy
+        from sm_notifications.core import live, tenancy
         from sm_notifications.core.settings import get_app_services, register_live_app
         from sm_notifications.web.shared_props import notifications_shared_props
 

@@ -9,8 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from simple_module_db.engine.deps import get_db
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_notifications import live
-from sm_notifications.core import constants
+from sm_notifications.core import constants, live
 from sm_notifications.inbox import actions, queries
 from sm_notifications.web.endpoints.deps import Tenant, UserId
 

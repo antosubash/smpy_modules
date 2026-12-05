@@ -37,18 +37,26 @@ await notify(
 - **`notify()` never commits.** It writes the inbox and delivery rows in the
   caller's transaction. The email and the live update go out after the caller's
   commit; on a rollback nothing is sent.
-- **Recipients are user ids**, at most 500 per call. A recipient with the
-  `in_app` channel off for the kind gets nothing.
+- **Recipients are user ids** (1-255 characters), at most 500 per call. A
+  recipient with the `in_app` channel off for the kind gets nothing, email
+  included: the preferences page greys out a kind's email box while its in-app
+  box is off, and the API stores `email=false` for it.
+- **Limits**: a title of 1-200 characters and a body of at most 2000, neither
+  with a NUL character; a `dedupe_key` of at most 128. A breach is `ValueError`.
 - **`dedupe_key`**: a recipient who already has a notification with the key is
-  skipped.
+  skipped, also when a concurrent call wrote it first (the insert runs in a
+  savepoint and is retried once without that recipient).
+- **Kind keys** are `<module>.<name>`, at most 64 characters; `register_kind`
+  refuses anything else with `ValueError`.
 - It returns the ids created.
 
 ## Link rules
 
 A link is a relative path (`/orders/1042`) or an absolute URL on the same
 origin (the host's public origin from its settings). Anything else is refused
-with `ValueError`, as is a query string that carries one of the keys `token`,
-`t`, `code`, `otp`, `key`, `sig` or `signature`: the link ends up in an email.
+with `ValueError`, as is a query string or a fragment (`#token=...`) that
+carries one of the keys `token`, `t`, `code`, `otp`, `key`, `sig` or
+`signature`: the link ends up in an email.
 
 ## Testing
 
@@ -69,6 +77,9 @@ this module's `tests/conftest.py` does with `captured_tasks`: `notify()` kicks
 ## Without a worker
 
 With `SM_BG_TASKS_TASK_ALWAYS_EAGER=true` delivery runs in the web process,
-through the live app, on a background thread. The host's `demo.approval`
+through the live app, on a background thread, kicked by each `notify()` commit.
+Nothing runs beat in that mode: a failed send is retried only on a later kick,
+and the daily digest and the retention prune never run (see
+[operations](operations.md)). The host's `demo.approval`
 workflow (`host/demo_workflows.py`) is a complete example: it registers a kind
 at import and notifies the run's initiator with a link to the run page.

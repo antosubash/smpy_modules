@@ -4,7 +4,8 @@ export interface NotificationItem {
   id: string;
   kind: string;
   title: string;
-  body: string;
+  /** Plain text; `null` when the notification has none. */
+  body: string | null;
   /** Validated server-side: a relative path or an absolute URL on the site's own origin. */
   link: string | null;
   created_at: string;

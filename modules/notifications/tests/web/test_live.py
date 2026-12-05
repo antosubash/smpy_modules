@@ -4,10 +4,9 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
-from sm_notifications import live
 from sm_notifications.contracts import kinds, notify
 from sm_notifications.contracts.kinds import NotificationKind, register_kind
-from sm_notifications.core import constants
+from sm_notifications.core import constants, live
 from sm_realtime.contracts.testing import capture_broadcasts
 
 

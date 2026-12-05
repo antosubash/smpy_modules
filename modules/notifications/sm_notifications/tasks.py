@@ -15,7 +15,9 @@ from celery.schedules import crontab
 from celery.signals import worker_process_init
 
 from sm_notifications.core.constants import (
+    BEAT_DIGEST,
     BEAT_PRUNE,
+    DIGEST_EXPIRES_SECONDS,
     PRUNE_EXPIRES_SECONDS,
     PRUNE_HOUR_UTC,
     QUEUE,
@@ -24,9 +26,14 @@ from sm_notifications.core.constants import (
     TASK_PRUNE,
 )
 
-# Only the entry that needs a time of day lives here (``crontab``); the others are in
+# The entries that need a time of day live here (``crontab``); the others are in
 # ``task_config.BEAT_SCHEDULE``, which is read without importing this file.
 BEAT_SCHEDULE = {
+    BEAT_DIGEST: {  # at the top of the hour, so a digest goes out at its hour, not later
+        "task": TASK_DIGEST,
+        "schedule": crontab(minute=0),
+        "options": {"queue": QUEUE, "expires": DIGEST_EXPIRES_SECONDS},
+    },
     BEAT_PRUNE: {
         "task": TASK_PRUNE,
         "schedule": crontab(minute=0, hour=PRUNE_HOUR_UTC),
