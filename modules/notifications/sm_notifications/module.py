@@ -74,17 +74,31 @@ class NotificationsModule(ModuleBase):
         from fastapi import Depends
         from simple_module_hosting.auth.csrf import RequiresCsrf
 
+        from sm_notifications.web.endpoints.inbox_api import list_notifications
+        from sm_notifications.web.endpoints.inbox_api import router as inbox
+        from sm_notifications.web.endpoints.inbox_api import write_router as inbox_writes
         from sm_notifications.web.endpoints.preferences_api import router as preferences
+        from sm_notifications.web.endpoints.views import router as views
 
+        # Static paths first: ``/preferences`` must not be read as a ``{note_id}``.
         api_router.include_router(preferences, dependencies=[Depends(RequiresCsrf())])
+        api_router.add_api_route("", list_notifications, methods=["GET"])
+        api_router.include_router(inbox)
+        api_router.include_router(inbox_writes, dependencies=[Depends(RequiresCsrf())])
+        view_router.include_router(views)
 
     def locale_dirs(self) -> dict[str, Path]:
         base = Path(str(importlib.resources.files(__package__) / "locales"))
         return {constants.LOCALE_NAMESPACE: base}
 
     async def on_startup(self, app: FastAPI) -> None:
+        from simple_module_hosting.frontend.shared_props import register_inertia_shared_provider
+        from sm_realtime.contracts import ChannelSpec, register_channel
+
+        from sm_notifications import live
         from sm_notifications.core import tenancy
         from sm_notifications.core.settings import get_app_services, register_live_app
+        from sm_notifications.web.shared_props import notifications_shared_props
 
         get_app_services(app)
         register_live_app(app)
@@ -92,3 +106,5 @@ class NotificationsModule(ModuleBase):
         db = getattr(getattr(app.state, "sm", None), "db", None)
         if (session_class := getattr(db, "sync_session_class", None)) is not None:
             tenancy.install_guard(session_class)
+        register_channel(app, ChannelSpec(name=constants.CHANNEL_NAME, authorize=live.own_key))
+        register_inertia_shared_provider(app, notifications_shared_props)

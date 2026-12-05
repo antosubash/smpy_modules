@@ -18,7 +18,12 @@ LOCALE_NAMESPACE: Final = "notifications"
 # Matched against ModuleMeta.name: settings are DB-backed, delivery runs on Celery.
 _MODULE_SETTINGS: Final = "Settings"
 _MODULE_BACKGROUND_TASKS: Final = "BackgroundTasks"
-DEPENDS_ON: Final[tuple[str, ...]] = (_MODULE_SETTINGS, _MODULE_BACKGROUND_TASKS)
+_MODULE_REALTIME: Final = "realtime"
+DEPENDS_ON: Final[tuple[str, ...]] = (
+    _MODULE_SETTINGS,
+    _MODULE_BACKGROUND_TASKS,
+    _MODULE_REALTIME,
+)
 
 ROUTE_PREFIX_API: Final = "/api/notifications"
 VIEW_PREFIX: Final = "/notifications"
@@ -56,6 +61,13 @@ PRUNE_EXPIRES_SECONDS: Final = 3600
 
 # The realtime channel the inbox listens on.
 CHANNEL_NAME: Final = "notifications"
+
+# The realtime event the inbox page reloads its props on.
+LIVE_ONLY: Final = ("notifications",)
+SHARED_PROP: Final = "notifications"
+
+PAGE_SIZE: Final = 25
+CURSOR_SEP: Final = "|"
 
 PAGE_INBOX: Final = "Notifications/Inbox"
 PAGE_PREFERENCES: Final = "Notifications/Preferences"

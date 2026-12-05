@@ -15,7 +15,9 @@ from types import SimpleNamespace
 from typing import Any
 
 from fastapi import APIRouter, FastAPI, Request
+from fastapi.responses import JSONResponse
 from simple_module_hosting.auth.csrf import get_csrf_token
+from simple_module_hosting.frontend.inertia_deps import get_inertia
 from sm_notifications.core.tenancy import configure
 from sm_notifications.module import NotificationsModule
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -41,6 +43,13 @@ class _Auth(BaseHTTPMiddleware):
         return await call_next(request)
 
 
+class FakeInertia:
+    """Answers a page render with its component and props as JSON."""
+
+    async def render(self, component: str, props: dict[str, Any]) -> JSONResponse:
+        return JSONResponse({"component": component, "props": props})
+
+
 def build_app(db_state: Any, *, session: bool = False) -> FastAPI:
     app = FastAPI()
     app.state.sm = SimpleNamespace(
@@ -52,6 +61,7 @@ def build_app(db_state: Any, *, session: bool = False) -> FastAPI:
     module.register_routes(api, views)
     app.include_router(api)
     app.include_router(views)
+    app.dependency_overrides[get_inertia] = FakeInertia
 
     @app.get("/token")
     async def token(request: Request):
