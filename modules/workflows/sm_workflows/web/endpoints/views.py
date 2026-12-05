@@ -1,4 +1,4 @@
-"""The admin console's Inertia pages: the runs list and one run."""
+"""The admin console's Inertia pages: the runs list, one run and the approval page."""
 
 from __future__ import annotations
 
@@ -10,9 +10,36 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_workflows.core import constants
 from sm_workflows.web import queries
-from sm_workflows.web.endpoints.deps import Principal, RunId, Tenant, require_view
+from sm_workflows.web.approve import approve_props
+from sm_workflows.web.endpoints.deps import (
+    Principal,
+    RunId,
+    Tenant,
+    require_signed_in,
+    require_view,
+)
 
+# Pages for any signed-in user; included before ``router`` so its ``/{run_id}``
+# catch-all never shadows them.
+approver_router = APIRouter(dependencies=[require_signed_in])
 router = APIRouter(dependencies=[require_view])
+
+# The link carries a bearer token: keep it out of Referer headers and caches.
+_PRIVATE_HEADERS = {"Referrer-Policy": "no-referrer", "Cache-Control": "no-store"}
+
+
+@approver_router.get("/approve", response_model=None)
+async def approve_page(
+    inertia: InertiaDep,
+    tenant: Tenant,
+    principal: Principal,
+    t: str | None = Query(default=None, max_length=constants.MAX_TOKEN_LEN),
+    db: AsyncSession = Depends(get_db),
+) -> InertiaResponse:
+    props = await approve_props(db, tenant, t, principal)
+    response = await inertia.render(constants.PAGE_APPROVE, props)
+    response.headers.update(_PRIVATE_HEADERS)
+    return response
 
 
 @router.get("/", response_model=None)

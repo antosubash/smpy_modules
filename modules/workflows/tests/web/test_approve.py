@@ -12,15 +12,14 @@ from sm_workflows.contracts import approval_path
 from sm_workflows.core import constants as c
 from sm_workflows.core.status import RunStatus
 from sm_workflows.core.tenancy import tenant_scope
-from sm_workflows.engine import tokens
+from sm_workflows.engine import AdvanceOutcome, advance_run, tokens
 from sm_workflows.models import WorkflowRun, WorkflowToken
 from sm_workflows.web.approve import approve_props
 from sqlalchemy import update
 from sqlmodel import col
 
 from tests.engine.support import insert_run, load
-
-INVALID_KEYS = {"valid"}
+from tests.web.support import ADMIN, INERTIA, VIEWER, as_user, raw_token
 
 
 def _principal(
@@ -29,13 +28,6 @@ def _principal(
     return ResourcePrincipal(
         user_id=user_id, permissions=frozenset(perms), roles=frozenset(roles), tenant_id="default"
     )
-
-
-async def _raw(sf, run_id: str, name: str = "approve") -> str:
-    async with sf() as db:
-        row = await tokens.get_token(db, run_id, name)
-    assert row is not None
-    return tokens.mint(run_id, name, row.nonce)
 
 
 async def _props(sf, raw: str | None, principal=None, tenant: str = "default") -> dict:
@@ -52,7 +44,7 @@ def test_approval_path_round_trips_a_token():
 
 
 async def test_props_are_valid_for_a_fresh_token(sf, waiting_run):
-    raw = await _raw(sf, waiting_run)
+    raw = await raw_token(sf, waiting_run)
     props = await _props(sf, raw, _principal("admin-1", c.PERM_VIEW))
     assert props["valid"] is True
     assert props["token"] == raw
@@ -72,15 +64,15 @@ async def test_unknown_and_empty_tokens_are_invalid(sf, waiting_run):
 
 
 async def test_wrong_role_and_wrong_user_are_invalid(sf, waiting_run):
-    raw = await _raw(sf, waiting_run)
+    raw = await raw_token(sf, waiting_run)
     assert await _props(sf, raw, _principal("u", roles=("editor",))) == {"valid": False}
-    mine = await _raw(sf, waiting_run, "mine")
+    mine = await raw_token(sf, waiting_run, "mine")
     assert await _props(sf, mine, _principal("someone")) == {"valid": False}
     assert (await _props(sf, mine, _principal("u-1", roles=())))["valid"] is True
 
 
 async def test_expired_and_consumed_tokens_are_invalid(sf, waiting_run):
-    raw = await _raw(sf, waiting_run)
+    raw = await raw_token(sf, waiting_run)
     async with sf() as db:
         await db.execute(
             update(WorkflowToken)
@@ -90,7 +82,7 @@ async def test_expired_and_consumed_tokens_are_invalid(sf, waiting_run):
         await db.commit()
     assert await _props(sf, raw) == {"valid": False}
 
-    consumed = await _raw(sf, waiting_run, "mine")
+    consumed = await raw_token(sf, waiting_run, "mine")
     async with sf() as db:
         await db.execute(
             update(WorkflowToken)
@@ -102,7 +94,7 @@ async def test_expired_and_consumed_tokens_are_invalid(sf, waiting_run):
 
 
 async def test_cancelled_run_is_invalid(sf, waiting_run):
-    raw = await _raw(sf, waiting_run)
+    raw = await raw_token(sf, waiting_run)
     async with sf() as db:
         await db.execute(
             update(WorkflowRun)
@@ -126,3 +118,77 @@ async def test_other_tenants_token_is_invalid(sf):
         assert (await _props(sf, raw, tenant="other"))["valid"] is True
     with tenant_scope("default"):
         assert await _props(sf, raw) == {"valid": False}
+
+
+APPROVE = c.APPROVE_VIEW_PATH
+API = f"{c.ROUTE_PREFIX_API}/approve"
+# Signed in, holding neither workflows.view nor workflows.resume, but the bound role.
+APPROVER = as_user("approver-1", roles=("admin",))
+
+
+async def _get(client, raw: str | None, headers: dict):
+    params = {} if raw is None else {c.TOKEN_QUERY: raw}
+    return await client.get(APPROVE, headers=headers | INERTIA, params=params)
+
+
+async def test_signed_out_is_401(client, waiting_run, sf):
+    raw = await raw_token(sf, waiting_run)
+    assert (await _get(client, raw, {})).status_code == 401
+    body = {"token": raw, "approved": True, "note": ""}
+    assert (await client.post(API, json=body)).status_code == 401
+    assert (await load(sf, waiting_run)).status == RunStatus.WAITING
+
+
+async def test_approver_without_view_opens_the_page_and_answers(client, waiting_run, sf):
+    raw = await raw_token(sf, waiting_run)
+    response = await _get(client, raw, APPROVER)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["component"] == c.PAGE_APPROVE
+    assert body["props"]["valid"] is True
+    assert body["props"]["can"] == {"view": False}
+    assert response.headers["referrer-policy"] == "no-referrer"
+    assert "no-store" in response.headers["cache-control"]
+
+    answer = {"token": raw, "approved": True, "note": "fine"}
+    posted = await client.post(API, headers=APPROVER, json=answer)
+    assert posted.status_code == 200, posted.text
+    assert posted.json() == {"result": "delivered"}
+    # The same link in a second tab: no longer open, and the run completes once.
+    again = await client.post(API, headers=APPROVER, json=answer)
+    assert again.json() == {"result": "not_found"}
+    assert (await _get(client, raw, APPROVER)).json()["props"]["valid"] is False
+    assert await advance_run(sf, waiting_run) is AdvanceOutcome.COMPLETED
+    assert (await load(sf, waiting_run)).output == {"approved": True, "note": "fine"}
+
+
+async def test_wrong_role_sees_invalid_and_post_is_not_found(client, waiting_run, sf):
+    raw = await raw_token(sf, waiting_run)
+    editor = as_user("e-1", c.PERM_VIEW, c.PERM_RESUME, roles=("editor",))
+    response = await _get(client, raw, editor)
+    assert response.status_code == 200
+    assert response.json()["props"]["valid"] is False
+    body = {"token": raw, "approved": True, "note": ""}
+    assert (await client.post(API, headers=editor, json=body)).json() == {"result": "not_found"}
+    assert (await load(sf, waiting_run)).status == RunStatus.WAITING
+
+
+async def test_invalid_inputs_are_422_or_invalid(client, waiting_run, sf):
+    raw = await raw_token(sf, waiting_run)
+    for body in (
+        {"token": "", "approved": True},
+        {"token": "x" * (c.MAX_TOKEN_LEN + 1), "approved": True},
+        {"token": raw, "approved": "yes"},
+        {"token": raw, "approved": True, "note": "x" * (c.MAX_NOTE_LEN + 1)},
+    ):
+        assert (await client.post(API, headers=ADMIN, json=body)).status_code == 422
+    too_long = await _get(client, "x" * (c.MAX_TOKEN_LEN + 1), ADMIN)
+    assert too_long.status_code == 422
+    missing = await _get(client, None, ADMIN)
+    assert missing.status_code == 200
+    assert missing.json()["props"]["valid"] is False
+
+
+async def test_the_run_catch_all_still_answers_404(client):
+    response = await client.get(f"{c.ADMIN_VIEW_PREFIX}/nope", headers=VIEWER | INERTIA)
+    assert response.status_code == 404

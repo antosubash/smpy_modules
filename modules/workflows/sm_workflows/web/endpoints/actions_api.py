@@ -25,6 +25,7 @@ from sm_workflows.web.endpoints.deps import (
     Tenant,
     require_manage,
     require_resume,
+    require_signed_in,
 )
 
 router = APIRouter()
@@ -37,6 +38,12 @@ class ReplayBody(BaseModel):
 
 
 class ResumeBody(BaseModel):
+    approved: StrictBool
+    note: str = Field(default="", max_length=constants.MAX_NOTE_LEN)
+
+
+class ApproveBody(BaseModel):
+    token: str = Field(min_length=1, max_length=constants.MAX_TOKEN_LEN)
     approved: StrictBool
     note: str = Field(default="", max_length=constants.MAX_NOTE_LEN)
 
@@ -94,6 +101,17 @@ async def resume_wait(
 ) -> dict[str, str]:
     payload = {"approved": body.approved, "note": body.note}
     result = await api.resume_by_name(db, run_id, name, payload, principal=actor)
+    await db.commit()
+    return {"result": _result(result)}
+
+
+@router.post("/approve", dependencies=[require_signed_in])
+async def approve(
+    body: ApproveBody, _tenant: Tenant, actor: CurrentActor, db: AsyncSession = Depends(get_db)
+) -> dict[str, str]:
+    """Answer a wait through its emailed token; the actor binding decides, not a permission."""
+    payload = {"approved": body.approved, "note": body.note}
+    result = await api.resume(db, body.token, payload, principal=actor)
     await db.commit()
     return {"result": _result(result)}
 

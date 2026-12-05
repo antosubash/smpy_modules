@@ -62,11 +62,13 @@ class WorkflowsModule(ModuleBase):
 
         from sm_workflows.web.endpoints.actions_api import router as actions
         from sm_workflows.web.endpoints.runs_api import router as runs
+        from sm_workflows.web.endpoints.views import approver_router
         from sm_workflows.web.endpoints.views import router as views
 
         csrf = [Depends(RequiresCsrf())]
         api_router.include_router(runs, dependencies=csrf)
         api_router.include_router(actions, dependencies=csrf)
+        view_router.include_router(approver_router)
         view_router.include_router(views)
 
     def locale_dirs(self) -> dict[str, Path]:

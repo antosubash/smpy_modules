@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import Depends, Path
+from fastapi import Depends, HTTPException, Path
 from simple_module_core.access.resources import ResourcePrincipal
 from simple_module_hosting.auth.permissions import RequiresPermission
 from simple_module_hosting.auth.resource_deps import resource_principal
@@ -24,6 +24,16 @@ Tenant = Annotated[str, Depends(bind_admin)]
 
 # The framework's view of the caller: user id, resolved permissions and roles.
 Principal = Annotated[ResourcePrincipal, Depends(resource_principal)]
+
+
+async def _signed_in(principal: Principal) -> None:
+    if principal.user_id is None:
+        raise HTTPException(status_code=401, detail="Authentication required")
+
+
+# Any signed-in user, whatever they hold: the approval page and the inbox are
+# for approvers, who often have no workflows permission.
+require_signed_in = Depends(_signed_in)
 
 
 async def current_actor(principal: Principal) -> Actor:
