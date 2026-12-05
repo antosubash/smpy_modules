@@ -10,5 +10,43 @@
     "digest_subject": "Your notifications: {count} new",
     "digest_intro": "Here is what happened since your last summary.",
     "digest_more": "And {count} more in your inbox."
+  },
+  "page": {
+    "inbox_title": "Notifications",
+    "inbox_subtitle": "What happened that concerns you.",
+    "preferences_title": "Notification settings",
+    "preferences_subtitle": "Choose how you hear about things."
+  },
+  "inbox": {
+    "heading_unread": "Notifications ({count} unread)",
+    "tab_all": "All",
+    "tab_unread": "Unread",
+    "mark_all_read": "Mark all read",
+    "load_more": "Load more",
+    "empty": "You have no notifications.",
+    "empty_unread": "Nothing unread.",
+    "load_failed": "The notifications could not be loaded.",
+    "unread_dot": "Unread",
+    "settings": "Settings"
+  },
+  "bell": {
+    "label": "Notifications",
+    "label_unread": "Notifications, {count} unread"
+  },
+  "preferences": {
+    "email_mode": "Email",
+    "mode_immediate": "Immediately",
+    "mode_daily": "Once a day, as a summary",
+    "mode_off": "No email",
+    "email_unavailable": "Email is not set up on this site, so these choices have no effect.",
+    "kinds": "What to notify me about",
+    "kind": "Kind",
+    "channel_in_app": "In the app",
+    "channel_email": "Email",
+    "save": "Save",
+    "saved": "Settings saved.",
+    "save_failed": "The settings could not be saved.",
+    "load_failed": "The settings could not be loaded.",
+    "back": "Back to notifications"
   }
 }

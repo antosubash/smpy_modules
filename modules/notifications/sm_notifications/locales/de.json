@@ -10,5 +10,43 @@
     "digest_subject": "Ihre Benachrichtigungen: {count} neu",
     "digest_intro": "Das ist seit Ihrer letzten Zusammenfassung passiert.",
     "digest_more": "Und {count} weitere in Ihrem Posteingang."
+  },
+  "page": {
+    "inbox_title": "Benachrichtigungen",
+    "inbox_subtitle": "Was Sie betrifft.",
+    "preferences_title": "Benachrichtigungseinstellungen",
+    "preferences_subtitle": "Legen Sie fest, wie Sie informiert werden."
+  },
+  "inbox": {
+    "heading_unread": "Benachrichtigungen ({count} ungelesen)",
+    "tab_all": "Alle",
+    "tab_unread": "Ungelesen",
+    "mark_all_read": "Alle als gelesen markieren",
+    "load_more": "Mehr laden",
+    "empty": "Sie haben keine Benachrichtigungen.",
+    "empty_unread": "Nichts Ungelesenes.",
+    "load_failed": "Die Benachrichtigungen konnten nicht geladen werden.",
+    "unread_dot": "Ungelesen",
+    "settings": "Einstellungen"
+  },
+  "bell": {
+    "label": "Benachrichtigungen",
+    "label_unread": "Benachrichtigungen, {count} ungelesen"
+  },
+  "preferences": {
+    "email_mode": "E-Mail",
+    "mode_immediate": "Sofort",
+    "mode_daily": "Einmal täglich als Zusammenfassung",
+    "mode_off": "Keine E-Mail",
+    "email_unavailable": "E-Mail ist auf dieser Website nicht eingerichtet; diese Auswahl hat keine Wirkung.",
+    "kinds": "Worüber ich informiert werden möchte",
+    "kind": "Art",
+    "channel_in_app": "In der App",
+    "channel_email": "E-Mail",
+    "save": "Speichern",
+    "saved": "Einstellungen gespeichert.",
+    "save_failed": "Die Einstellungen konnten nicht gespeichert werden.",
+    "load_failed": "Die Einstellungen konnten nicht geladen werden.",
+    "back": "Zurück zu den Benachrichtigungen"
   }
 }

@@ -5,6 +5,10 @@ import '@simple-module-py/i18n';
 
 export const keys = {
   notifications: {
+    bell: {
+      label: 'notifications.bell.label',
+      label_unread: 'notifications.bell.label_unread',
+    },
     email: {
       digest_intro: 'notifications.email.digest_intro',
       digest_more: 'notifications.email.digest_more',
@@ -13,22 +17,86 @@ export const keys = {
       manage: 'notifications.email.manage',
       open: 'notifications.email.open',
     },
+    inbox: {
+      empty: 'notifications.inbox.empty',
+      empty_unread: 'notifications.inbox.empty_unread',
+      heading_unread: 'notifications.inbox.heading_unread',
+      load_failed: 'notifications.inbox.load_failed',
+      load_more: 'notifications.inbox.load_more',
+      mark_all_read: 'notifications.inbox.mark_all_read',
+      settings: 'notifications.inbox.settings',
+      tab_all: 'notifications.inbox.tab_all',
+      tab_unread: 'notifications.inbox.tab_unread',
+      unread_dot: 'notifications.inbox.unread_dot',
+    },
     menu: {
       notifications: 'notifications.menu.notifications',
     },
+    page: {
+      inbox_subtitle: 'notifications.page.inbox_subtitle',
+      inbox_title: 'notifications.page.inbox_title',
+      preferences_subtitle: 'notifications.page.preferences_subtitle',
+      preferences_title: 'notifications.page.preferences_title',
+    },
     permission_group: 'notifications.permission_group',
+    preferences: {
+      back: 'notifications.preferences.back',
+      channel_email: 'notifications.preferences.channel_email',
+      channel_in_app: 'notifications.preferences.channel_in_app',
+      email_mode: 'notifications.preferences.email_mode',
+      email_unavailable: 'notifications.preferences.email_unavailable',
+      kind: 'notifications.preferences.kind',
+      kinds: 'notifications.preferences.kinds',
+      load_failed: 'notifications.preferences.load_failed',
+      mode_daily: 'notifications.preferences.mode_daily',
+      mode_immediate: 'notifications.preferences.mode_immediate',
+      mode_off: 'notifications.preferences.mode_off',
+      save: 'notifications.preferences.save',
+      save_failed: 'notifications.preferences.save_failed',
+      saved: 'notifications.preferences.saved',
+    },
   },
 } as const;
 
 type ModuleTranslationResources = {
+  readonly 'notifications.bell.label': '';
+  readonly 'notifications.bell.label_unread': '';
   readonly 'notifications.email.digest_intro': '';
   readonly 'notifications.email.digest_more': '';
   readonly 'notifications.email.digest_subject': '';
   readonly 'notifications.email.footer': '';
   readonly 'notifications.email.manage': '';
   readonly 'notifications.email.open': '';
+  readonly 'notifications.inbox.empty': '';
+  readonly 'notifications.inbox.empty_unread': '';
+  readonly 'notifications.inbox.heading_unread': '';
+  readonly 'notifications.inbox.load_failed': '';
+  readonly 'notifications.inbox.load_more': '';
+  readonly 'notifications.inbox.mark_all_read': '';
+  readonly 'notifications.inbox.settings': '';
+  readonly 'notifications.inbox.tab_all': '';
+  readonly 'notifications.inbox.tab_unread': '';
+  readonly 'notifications.inbox.unread_dot': '';
   readonly 'notifications.menu.notifications': '';
+  readonly 'notifications.page.inbox_subtitle': '';
+  readonly 'notifications.page.inbox_title': '';
+  readonly 'notifications.page.preferences_subtitle': '';
+  readonly 'notifications.page.preferences_title': '';
   readonly 'notifications.permission_group': '';
+  readonly 'notifications.preferences.back': '';
+  readonly 'notifications.preferences.channel_email': '';
+  readonly 'notifications.preferences.channel_in_app': '';
+  readonly 'notifications.preferences.email_mode': '';
+  readonly 'notifications.preferences.email_unavailable': '';
+  readonly 'notifications.preferences.kind': '';
+  readonly 'notifications.preferences.kinds': '';
+  readonly 'notifications.preferences.load_failed': '';
+  readonly 'notifications.preferences.mode_daily': '';
+  readonly 'notifications.preferences.mode_immediate': '';
+  readonly 'notifications.preferences.mode_off': '';
+  readonly 'notifications.preferences.save': '';
+  readonly 'notifications.preferences.save_failed': '';
+  readonly 'notifications.preferences.saved': '';
 };
 
 declare module '@simple-module-py/i18n' {

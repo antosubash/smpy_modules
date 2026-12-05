@@ -1,0 +1,87 @@
+/** Shared harness for the notifications UI tests: an Inertia stand-in and a DOM mount. */
+
+import * as React from 'react';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { vi } from 'vitest';
+
+// `@simple-module-py/ui` is compiled against a global `React`.
+(globalThis as unknown as { React: unknown }).React = React;
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+export const router = { get: vi.fn(), reload: vi.fn(), visit: vi.fn() };
+export const page = { props: {} as Record<string, unknown> };
+
+function Head() {
+  return null;
+}
+
+function Link({ href, children, ...rest }: { href: string; children: React.ReactNode }) {
+  return (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  );
+}
+
+export function inertiaMock() {
+  return { Head, Link, router, usePage: () => ({ url: '/notifications', props: page.props }) };
+}
+
+export interface Call {
+  url: string;
+  method: string;
+  body: unknown;
+}
+
+/** Answer `fetch` from `routes` (`"GET /path"` → [status, body]); record each call. */
+export function stubFetch(routes: Record<string, [number, unknown]>): Call[] {
+  const calls: Call[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: Request) => {
+      const url = new URL(input.url);
+      const full = url.pathname + url.search;
+      const text = await input.text();
+      calls.push({ url: full, method: input.method, body: text ? JSON.parse(text) : null });
+      const [status, body] = routes[`${input.method} ${full}`] ?? [500, { detail: 'unexpected' }];
+      return status === 204 ? new Response(null, { status }) : Response.json(body, { status });
+    }),
+  );
+  return calls;
+}
+
+export interface Mounted {
+  host: HTMLDivElement;
+  unmount: () => void;
+}
+
+export async function mount(node: React.ReactNode): Promise<Mounted> {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root: Root = createRoot(host);
+  await act(async () => root.render(node));
+  return {
+    host,
+    unmount: () => {
+      act(() => root.unmount());
+      host.remove();
+    },
+  };
+}
+
+export async function click(element: Element | null | undefined): Promise<void> {
+  if (!element) throw new Error('nothing to click');
+  await act(async () => (element as HTMLElement).click());
+}
+
+export async function flush(): Promise<void> {
+  await act(async () => {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+export function button(label: string, scope: ParentNode = document): HTMLButtonElement | null {
+  return [...scope.querySelectorAll('button')].find((b) => b.textContent?.trim() === label) ?? null;
+}
