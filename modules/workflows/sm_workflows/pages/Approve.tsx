@@ -4,7 +4,7 @@
  * when the token is open and its binding allows this user.
  */
 
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { PageShell } from '@simple-module-py/ui/components/PageShell';
 import { Button } from '@simple-module-py/ui/components/ui/button';
 import { Label } from '@simple-module-py/ui/components/ui/label';
@@ -21,9 +21,9 @@ import { keys, useT } from '../ui/utils/i18n';
 import { formatTime } from '../ui/utils/labels';
 import type { ApproveProps } from '../ui/utils/types';
 
-type Valid = Extract<ApproveProps, { valid: true }>;
+type Valid = Extract<ApproveProps, { ready: true }>;
 
-function Details({ wait, run }: Pick<Valid, 'wait' | 'run'>) {
+function Details({ wait, run, answered }: Pick<Valid, 'wait' | 'run'> & { answered: boolean }) {
   const { t } = useT();
   const copy = keys.workflows.approve;
   const waits = keys.workflows.waits;
@@ -37,7 +37,7 @@ function Details({ wait, run }: Pick<Valid, 'wait' | 'run'>) {
       t(copy.workflow),
       `${run.name} ${t(keys.workflows.run.version_short, { version: run.version })}`,
     ],
-    [t(copy.wait), wait.name],
+    [t(answered ? copy.answered : copy.wait), wait.name],
     [t(copy.started), formatTime(run.created_at)],
     [t(copy.initiator), run.initiator_user_id ?? t(keys.workflows.runs.system)],
     [t(copy.expires), wait.expires_at ? formatTime(wait.expires_at) : t(waits.no_deadline)],
@@ -63,6 +63,7 @@ function Request({ token, wait, run, can }: Valid) {
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Notice | null>(null);
   const [done, setDone] = useState(false);
+  const [notReady, setNotReady] = useState(false);
   const inFlight = useRef(false); // a second click before the re-render disables the buttons
 
   async function answer(approved: boolean) {
@@ -79,14 +80,20 @@ function Request({ token, wait, run, can }: Valid) {
     }
     // No reload: the token is spent, so the page would only say "no longer valid". A closed
     // wait can never be answered either, so the form is done in both cases.
+    if (result.data.result === 'not_ready') {
+      setNotReady(true);
+      return;
+    }
     setOutcome(outcomeNotice(result.data));
     setDone(true);
   }
 
+  if (notReady) return <NotReady />;
+
   return (
     <div className="space-y-6">
       {outcome && <NoticeBanner notice={outcome} />}
-      <Details wait={wait} run={run} />
+      <Details wait={wait} run={run} answered={done} />
       <JsonBlock label={t(keys.workflows.run.input)} value={run.input} />
       {!done && (
         <div className="space-y-2">
@@ -117,21 +124,35 @@ function Request({ token, wait, run, can }: Valid) {
   );
 }
 
+function NotReady() {
+  const { t } = useT();
+  const copy = keys.workflows.approve;
+  return (
+    <PageShell title={t(copy.not_ready_title)} description={t(copy.not_ready_body)}>
+      <Button type="button" variant="outline" onClick={() => router.reload()}>
+        {t(copy.reload)}
+      </Button>
+    </PageShell>
+  );
+}
+
 function Approve(props: ApproveProps) {
   const { t } = useT();
   const copy = keys.workflows.approve;
   return (
     <>
       <Head title={t(keys.workflows.page.approve_title)} />
-      {props.valid ? (
-        <PageShell title={props.run.name} titleClassName="font-mono" mono>
-          <Request {...props} />
-        </PageShell>
-      ) : (
+      {!props.valid ? (
         <PageShell title={t(copy.invalid_title)} description={t(copy.invalid_body)}>
           <Link href="/" className="text-sm underline">
             {t(copy.home)}
           </Link>
+        </PageShell>
+      ) : !props.ready ? (
+        <NotReady />
+      ) : (
+        <PageShell title={props.run.name} titleClassName="font-mono" mono>
+          <Request {...props} />
         </PageShell>
       )}
     </>

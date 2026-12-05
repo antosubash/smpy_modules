@@ -16,6 +16,9 @@ export function outcomeNotice({ result }: { result: ResumeOutcome }): Notice {
   if (result === 'not_found') {
     return { tone: 'error', text: translate(keys.workflows.actions.wait_closed) };
   }
+  if (result === 'not_ready') {
+    return { tone: 'info', text: translate(keys.workflows.approve.not_ready_title) };
+  }
   return { tone: 'info', text: translate(result === 'delivered' ? copy.delivered : copy.pending) };
 }
 

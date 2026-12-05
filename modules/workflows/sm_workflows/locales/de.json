@@ -131,6 +131,10 @@
     "invalid_title": "Dieser Link ist nicht mehr gültig",
     "invalid_body": "Die Anfrage wurde bereits beantwortet, ist abgelaufen oder nicht für Ihr Konto bestimmt.",
     "home": "Zurück zur Konsole",
-    "assigned_you": "Sie"
+    "assigned_you": "Sie",
+    "not_ready_title": "Diese Anfrage ist noch nicht bereit",
+    "not_ready_body": "Versuchen Sie es in einem Moment erneut.",
+    "reload": "Neu laden",
+    "answered": "Beantwortet"
   }
 }

@@ -25,6 +25,7 @@ from sm_workflows.contracts import (
 )
 from sm_workflows.core import constants
 from sm_workflows.web import queries
+from sm_workflows.web.approve import is_not_ready
 from sm_workflows.web.endpoints.deps import (
     CurrentActor,
     RunId,
@@ -88,7 +89,7 @@ async def replay_run(
     return await _control(db, tenant, run_id, lambda: api.replay_from(db, run_id, body.seq))
 
 
-def _result(result: ResumeResult) -> Literal["delivered", "pending", "not_found"]:
+def _result(result: ResumeResult) -> Literal["delivered", "pending", "not_found", "not_ready"]:
     if isinstance(result, Delivered):
         return "delivered"
     if isinstance(result, Pending):
@@ -113,9 +114,13 @@ async def resume_wait(
 
 @router.post("/approve", dependencies=[require_signed_in])
 async def approve(
-    body: ApproveBody, _tenant: Tenant, actor: CurrentActor, db: AsyncSession = Depends(get_db)
+    body: ApproveBody, tenant: Tenant, actor: CurrentActor, db: AsyncSession = Depends(get_db)
 ) -> dict[str, str]:
     """Answer a wait through its emailed token; the actor binding decides, not a permission."""
+    # Answer only a wait the run is parked on: an early answer would consume the
+    # token before ``run.token`` binds it, and the run would then fail.
+    if await is_not_ready(db, tenant, body.token, actor):
+        return {"result": "not_ready"}
     payload = {"approved": body.approved, "note": body.note}
     result = await api.resume(db, body.token, payload, principal=actor)
     await db.commit()

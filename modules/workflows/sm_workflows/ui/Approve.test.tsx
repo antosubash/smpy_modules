@@ -16,9 +16,10 @@ const { default: Approve } = await import('../pages/Approve');
 
 const URL_ = '/api/workflows/approve';
 
-function valid(overrides: Partial<Extract<ApproveProps, { valid: true }>> = {}): ApproveProps {
+function valid(overrides: Partial<Extract<ApproveProps, { ready: true }>> = {}): ApproveProps {
   return {
     valid: true,
+    ready: true,
     token: 'tok+/=',
     wait: {
       name: 'approval',
@@ -122,6 +123,37 @@ describe('Approve', () => {
     view.unmount();
   });
 
+  it('shows the not-ready state with a Reload button, and no form', async () => {
+    const view = await mount(<Approve valid ready={false} />);
+    expect(view.host.textContent).toContain("This request isn't ready yet");
+    expect(button('Approve', view.host)).toBeNull();
+    expect(view.host.querySelector('textarea')).toBeNull();
+    await click(button('Reload', view.host));
+    expect(router.reload).toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it('turns into the not-ready state when the answer is not ready', async () => {
+    stubFetch({ [`POST ${URL_}`]: [200, { result: 'not_ready' }] });
+    const view = await mount(<Approve {...valid()} />);
+    await click(button('Approve', view.host));
+    await flush();
+    expect(view.host.textContent).toContain("This request isn't ready yet");
+    expect(button('Reload', view.host)).not.toBeNull();
+    view.unmount();
+  });
+
+  it('shows an answered state instead of "Waiting for" once answered', async () => {
+    stubFetch({ [`POST ${URL_}`]: [200, { result: 'delivered' }] });
+    const view = await mount(<Approve {...valid()} />);
+    expect(view.host.textContent).toContain('Waiting for');
+    await click(button('Approve', view.host));
+    await flush();
+    expect(view.host.textContent).not.toContain('Waiting for');
+    expect(view.host.textContent).toContain('Answered');
+    view.unmount();
+  });
+
   it('speaks German', async () => {
     updateI18n({ locale: 'de', messages: flat(de, 'workflows') });
     const view = await mount(<Approve {...valid()} />);
@@ -131,5 +163,9 @@ describe('Approve', () => {
     const invalid = await mount(<Approve valid={false} />);
     expect(invalid.host.textContent).toContain('Dieser Link ist nicht mehr gültig');
     invalid.unmount();
+    const early = await mount(<Approve valid ready={false} />);
+    expect(early.host.textContent).toContain('noch nicht bereit');
+    expect(button('Neu laden', early.host)).not.toBeNull();
+    early.unmount();
   });
 });

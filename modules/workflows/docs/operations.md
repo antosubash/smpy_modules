@@ -49,8 +49,9 @@ A workflow emails an approver the link `approval_path(token)`
 the host's public origin). The page is for any signed-in user, with or without
 `workflows.view`: it shows the workflow, the wait, its expiry and the run's
 input, and posts `{token, approved, note}` to `POST /api/workflows/approve`.
-The token travels in the body, and the page sends `Referrer-Policy: no-referrer`
-and `Cache-Control: no-store`.
+The token travels in the body, and the page sends `Referrer-Policy: same-origin`
+(the token never leaves the origin, and the top bar's language switch can
+redirect back to the page) and `Cache-Control: no-store`.
 
 - **Sign-in is required** for every token, bound or not. An unbound token works
   for any signed-in user who holds the link; a bound one needs the matching
@@ -59,11 +60,15 @@ and `Cache-Control: no-store`.
   tenant's, a cancelled or finished run, or a binding that excludes the viewer
   all render "This link is no longer valid", and the POST answers `not_found`.
   Nothing tells a stranger which tokens exist.
-- **Login does not return to the link.** A signed-out visitor is sent to the
-  sign-in page, but after signing in the framework does not send them back to
-  the requested URL (simple_module_python#1394), so they land on the console
-  and must open the link from the mail again. Fixing that is upstream; the
-  module does not work around it.
+- **Not ready yet.** An open token is answered only once its run is parked on
+  that token's wait (run `waiting`, the wait step open). A signed-in actor the
+  binding allows who opens the link earlier (the run is still sleeping or
+  pending, as with the demo's early claim) sees "This request isn't ready yet"
+  with a Reload button, and the POST answers `not_ready` without consuming the
+  token. The engine's own `resume` still buffers an early answer; this guard is
+  only on the page and `POST /api/workflows/approve`.
+- **Sign-in returns to the link.** A signed-out visitor is sent to the sign-in
+  page and, after signing in, back to the approval link.
 - The demo's "Start demo run" (`POST /api/workflows/demo/start`) returns
   `approval_path` for its `approval` wait, so the page can be tried without mail.
 

@@ -103,11 +103,16 @@ export const ACTIVE_STATUSES: ReadonlySet<RunStatus> = new Set([
   'waiting',
 ]);
 
-/** `Workflows/Approve` (`web/approve.py`): every unusable link is the same `{ valid: false }`. */
+/**
+ * `Workflows/Approve` (`web/approve.py`): every unusable link is the same `{ valid: false }`;
+ * `ready: false` is an open token whose run is not yet waiting on it (nothing else is sent).
+ */
 export type ApproveProps =
   | { valid: false }
+  | { valid: true; ready: false }
   | {
       valid: true;
+      ready: true;
       token: string;
       wait: {
         name: string;

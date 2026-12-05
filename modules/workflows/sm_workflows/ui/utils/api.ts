@@ -23,7 +23,7 @@ export interface StartedDemo {
   approval_path: string;
 }
 
-export type ResumeOutcome = 'delivered' | 'pending' | 'not_found';
+export type ResumeOutcome = 'delivered' | 'pending' | 'not_found' | 'not_ready';
 
 const runPath = (id: string) => `${API_BASE}/runs/${encodeURIComponent(id)}`;
 

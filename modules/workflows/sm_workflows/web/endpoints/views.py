@@ -24,8 +24,9 @@ from sm_workflows.web.endpoints.deps import (
 approver_router = APIRouter(dependencies=[require_signed_in])
 router = APIRouter(dependencies=[require_view])
 
-# The link carries a bearer token: keep it out of Referer headers and caches.
-_PRIVATE_HEADERS = {"Referrer-Policy": "no-referrer", "Cache-Control": "no-store"}
+# The link carries a bearer token: keep it out of caches and off other origins. Same-origin
+# Referer stays, so the top bar's language switch can redirect back to this page.
+_PRIVATE_HEADERS = {"Referrer-Policy": "same-origin", "Cache-Control": "no-store"}
 
 
 @approver_router.get("/approve", response_model=None)
