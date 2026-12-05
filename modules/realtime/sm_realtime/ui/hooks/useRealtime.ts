@@ -58,7 +58,7 @@ function getRealtimeManager(url: string, throttleMs: number): RealtimeManager {
       // a slower realtime reload, which Inertia would apply last.
       serialReload.visitStarting(visit);
     });
-    router.on('finish', () => serialReload.visitFinished());
+    router.on('finish', (event) => serialReload.visitFinished(event.detail.visit));
     listening = true;
   }
   return singleton.manager;
