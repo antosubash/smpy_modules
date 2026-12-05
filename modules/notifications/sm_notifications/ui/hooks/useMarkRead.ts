@@ -9,10 +9,16 @@ import type { NotificationItem } from '../utils/types';
 const COUNT_PROP = ['unread'];
 /** The props that make up the page's cached copy in browser history. */
 const PAGE_PROPS = ['unread', 'notifications'];
+const REFRESH_TIMEOUT_MS = 2000;
 
 /** Refresh the page props and wait, so the history entry holds them before we navigate away. */
 function refresh(only: string[]): Promise<void> {
-  return new Promise((resolve) => router.reload({ only, onFinish: () => resolve() }));
+  const reloaded = new Promise<void>((resolve) =>
+    router.reload({ only, onFinish: () => resolve() }),
+  );
+  // A hung reload must not hold the user on this page.
+  const timeout = new Promise<void>((resolve) => setTimeout(resolve, REFRESH_TIMEOUT_MS));
+  return Promise.race([reloaded, timeout]);
 }
 
 /** Same origin: an in-app visit with the path; otherwise a full navigation (Inertia would error). */
@@ -27,7 +33,19 @@ export function useMarkRead(patch: (change: (item: NotificationItem) => Notifica
   const [markingAll, setMarkingAll] = useState(false);
   const stamp = () => new Date().toISOString();
 
+  const opening = useRef(false);
+
   async function open(item: NotificationItem): Promise<void> {
+    if (opening.current) return;
+    opening.current = true;
+    try {
+      await openItem(item);
+    } finally {
+      opening.current = false;
+    }
+  }
+
+  async function openItem(item: NotificationItem): Promise<void> {
     if (item.read_at === null) {
       const result = await markRead(item.id);
       if (result.ok) {

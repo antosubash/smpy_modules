@@ -53,12 +53,16 @@ function Preferences() {
     inFlight.current = true;
     setSaving(true);
     setError(null);
-    const result = await savePreferences({
-      email_mode: value.email_mode,
-      kinds: value.kinds.map((k) => ({ key: k.key, channels: k.channels })),
-    });
-    inFlight.current = false;
-    setSaving(false);
+    let result: Awaited<ReturnType<typeof savePreferences>>;
+    try {
+      result = await savePreferences({
+        email_mode: value.email_mode,
+        kinds: value.kinds.map((k) => ({ key: k.key, channels: k.channels })),
+      });
+    } finally {
+      inFlight.current = false;
+      setSaving(false);
+    }
     if (result.ok) {
       setValue(result.data);
       toast.success(t(copy.saved));
