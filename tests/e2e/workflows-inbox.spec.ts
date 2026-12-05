@@ -12,7 +12,7 @@ const API = '/api/workflows';
 
 test.describe('Workflows: approvals inbox', () => {
   test('an admin approves a wait from the inbox and the run completes', async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     await login(page);
     const csrf = await moduleCsrfHeader(page, '/admin/workflows/');
 
@@ -21,9 +21,11 @@ test.describe('Workflows: approvals inbox', () => {
     const { run_id: runId } = (await started.json()) as { run_id: string };
 
     const runUrl = `${API}/runs/${encodeURIComponent(runId)}`;
+    // The in-process scheduler wakes the demo from its (zero-length) sleep; on a
+    // busy CI runner with SQLite (#545) that can take well over 30 s.
     await expect
       .poll(async () => (await (await page.request.get(runUrl)).json()).run.status, {
-        timeout: 30_000,
+        timeout: 60_000,
       })
       .toBe('waiting');
 
