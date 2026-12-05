@@ -25,7 +25,8 @@
   "step_status": {
     "completed": "Abgeschlossen",
     "failed": "Fehlgeschlagen",
-    "waiting": "Wartet"
+    "waiting": "Wartet",
+    "closed": "Geschlossen"
   },
   "kind": {
     "step": "Schritt",
@@ -88,7 +89,13 @@
     "replay_title": "Ab Schritt {seq} wiederholen?",
     "replay_description": "Schritt {seq} und alle folgenden werden gelöscht und erneut ausgeführt. Schritte mit Nebenwirkungen können diese wiederholen.",
     "replay_confirm": "Wiederholen",
+    "replayed_toast": "Wiederholung gestartet.",
     "dismiss": "Nicht ändern",
+    "cancel_title": "Diesen Lauf abbrechen?",
+    "cancel_description": "Der Lauf wird gestoppt und kann nicht fortgesetzt werden. Bereits ausgeführte Schritte bleiben wie aufgezeichnet.",
+    "cancel_confirm": "Lauf abbrechen",
+    "cancelled_toast": "Lauf abgebrochen.",
+    "retried_toast": "Wiederholung gestartet.",
     "conflict": "Der Lauf ist nicht mehr in einem Zustand, für den diese Aktion gilt. Die Seite wurde aktualisiert.",
     "not_found": "Dieser Lauf oder Wartepunkt existiert nicht mehr.",
     "wait_closed": "Dieser Wartepunkt ist nicht mehr offen: Er wurde beantwortet, ist abgelaufen oder der Lauf ist beendet.",
@@ -118,7 +125,10 @@
     "consumed": "Beantwortet {at}",
     "expired": "Abgelaufen",
     "open": "Offen",
+    "closed": "Geschlossen",
     "note": "Notiz (optional)",
+    "note_count": "{count} / {max}",
+    "note_too_long": "Die Notiz ist zu lang (höchstens {max} Zeichen).",
     "approve": "Genehmigen",
     "reject": "Ablehnen",
     "delivered": "Ihre Antwort wurde übermittelt.",

@@ -47,13 +47,16 @@ export function translate(key: string, params?: TranslateParams): string {
   return frameworkT(key, { defaultValue: english[key] ?? key, ...params });
 }
 
-export function useT(): { t: Translate } {
-  const { t } = useFrameworkT();
+export function useT(): { t: Translate; locale: string | undefined } {
+  const { t, i18n } = useFrameworkT();
+  // The console's language, for `Intl` date formatting (the browser's own is not it).
+  const locale = i18n?.language || undefined;
   return useMemo(
     () => ({
       t: (key: string, params?: TranslateParams) =>
         t(key, { defaultValue: english[key] ?? key, ...params }),
+      locale,
     }),
-    [t],
+    [t, locale],
   );
 }

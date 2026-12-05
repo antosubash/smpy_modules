@@ -1,14 +1,12 @@
 import { Button } from '@simple-module-py/ui/components/ui/button';
-import { Label } from '@simple-module-py/ui/components/ui/label';
-import { Textarea } from '@simple-module-py/ui/components/ui/textarea';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 
 import type { Notice, RunAction } from '../hooks/useRunAction';
 import { type ResumeOutcome, resumeWait } from '../utils/api';
 import { keys, translate, useT } from '../utils/i18n';
+import { NoteField } from './NoteField';
 
-/** The server caps a resume note at this many characters. */
-export const MAX_NOTE_LENGTH = 2000;
+export { MAX_NOTE_LENGTH } from './NoteField';
 
 const copy = keys.workflows.waits;
 
@@ -31,7 +29,6 @@ interface ApproveFormProps {
 /** Approve or reject one human wait, with an optional note. */
 export function ApproveForm({ runId, wait, action }: ApproveFormProps) {
   const { t } = useT();
-  const id = useId();
   const [note, setNote] = useState('');
 
   const answer = (approved: boolean) =>
@@ -39,14 +36,7 @@ export function ApproveForm({ runId, wait, action }: ApproveFormProps) {
 
   return (
     <div className="mt-3 space-y-2">
-      <Label htmlFor={id}>{t(copy.note)}</Label>
-      <Textarea
-        id={id}
-        value={note}
-        maxLength={MAX_NOTE_LENGTH}
-        onChange={(e) => setNote(e.target.value)}
-        rows={2}
-      />
+      <NoteField value={note} onChange={setNote} />
       <div className="flex gap-2">
         <Button type="button" disabled={action.busy} onClick={() => answer(true)}>
           {t(copy.approve)}

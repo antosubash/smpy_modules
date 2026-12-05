@@ -32,6 +32,7 @@ function valid(overrides: Partial<Extract<ApproveProps, { ready: true }>> = {}):
       version: 1,
       created_at: '2026-12-04T10:00:00+00:00',
       initiator_user_id: 'u-1',
+      initiator_name: null,
       input: { order: 17 },
     },
     can: { view: true },

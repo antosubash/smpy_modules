@@ -3,10 +3,10 @@ import { Button } from '@simple-module-py/ui/components/ui/button';
 import { TableCell, TableRow } from '@simple-module-py/ui/components/ui/table';
 import { Textarea } from '@simple-module-py/ui/components/ui/textarea';
 import { useState } from 'react';
-
+import { useFormatTime } from '../hooks/useFormatTime';
 import { runUrl } from '../utils/api';
 import { keys, useT } from '../utils/i18n';
-import { assignedLabel, formatTime } from '../utils/labels';
+import { assignedLabel } from '../utils/labels';
 import type { InboxItem } from '../utils/types';
 import { MAX_NOTE_LENGTH } from './ApproveForm';
 
@@ -21,6 +21,7 @@ interface InboxRowProps {
 /** One open wait: its details, a compact note box and Approve / Reject. */
 export function InboxRow({ item, canView, busy, onAnswer }: InboxRowProps) {
   const { t } = useT();
+  const formatTime = useFormatTime();
   const waits = keys.workflows.waits;
   const [note, setNote] = useState('');
   return (

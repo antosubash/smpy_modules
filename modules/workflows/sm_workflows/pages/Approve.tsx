@@ -15,16 +15,18 @@ import { useId, useRef, useState } from 'react';
 import { MAX_NOTE_LENGTH, outcomeNotice } from '../ui/components/ApproveForm';
 import { JsonBlock } from '../ui/components/JsonBlock';
 import { NoticeBanner } from '../ui/components/NoticeBanner';
+import { useFormatTime } from '../ui/hooks/useFormatTime';
 import type { Notice } from '../ui/hooks/useRunAction';
 import { approve, INBOX_URL, runUrl } from '../ui/utils/api';
 import { keys, useT } from '../ui/utils/i18n';
-import { assignedLabel, formatTime } from '../ui/utils/labels';
+import { assignedLabel } from '../ui/utils/labels';
 import type { ApproveProps } from '../ui/utils/types';
 
 type Valid = Extract<ApproveProps, { ready: true }>;
 
 function Details({ wait, run, answered }: Pick<Valid, 'wait' | 'run'> & { answered: boolean }) {
   const { t } = useT();
+  const formatTime = useFormatTime();
   const copy = keys.workflows.approve;
   const waits = keys.workflows.waits;
   const rows: [string, string][] = [

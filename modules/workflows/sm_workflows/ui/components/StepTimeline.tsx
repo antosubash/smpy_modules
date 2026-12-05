@@ -15,19 +15,21 @@ import { useState } from 'react';
 import type { RunAction } from '../hooks/useRunAction';
 import { replayRun } from '../utils/api';
 import { keys, useT } from '../utils/i18n';
-import { KIND_LABEL, STEP_STATUS_LABEL } from '../utils/labels';
+import { KIND_LABEL, STEP_CLOSED_LABEL, STEP_STATUS_LABEL } from '../utils/labels';
 import type { StepRow } from '../utils/types';
 import { jsonPreview } from './JsonBlock';
 
 interface StepTimelineProps {
   runId: string;
   steps: StepRow[];
+  /** False once the run ended: a `waiting` step then shows as closed. */
+  runActive: boolean;
   /** Replay is offered only to managers, and never while a worker holds the run. */
   canReplay: boolean;
   action: RunAction;
 }
 
-export function StepTimeline({ runId, steps, canReplay, action }: StepTimelineProps) {
+export function StepTimeline({ runId, steps, runActive, canReplay, action }: StepTimelineProps) {
   const { t } = useT();
   const copy = keys.workflows.steps;
   const actions = keys.workflows.actions;
@@ -68,7 +70,11 @@ export function StepTimeline({ runId, steps, canReplay, action }: StepTimelinePr
                   <TableCell>{t(KIND_LABEL[step.kind])}</TableCell>
                   <TableCell>
                     <Badge variant={step.status === 'failed' ? 'destructive' : 'outline'}>
-                      {t(STEP_STATUS_LABEL[step.status])}
+                      {t(
+                        step.status === 'waiting' && !runActive
+                          ? STEP_CLOSED_LABEL
+                          : STEP_STATUS_LABEL[step.status],
+                      )}
                     </Badge>
                   </TableCell>
                   <TableCell className="tabular-nums">{step.attempts}</TableCell>
@@ -76,15 +82,16 @@ export function StepTimeline({ runId, steps, canReplay, action }: StepTimelinePr
                     {step.duration_ms === null ? '' : t(copy.duration_ms, { ms: step.duration_ms })}
                   </TableCell>
                   <TableCell className="max-w-xs">
-                    {step.error ? (
-                      <span className="text-sm text-destructive [overflow-wrap:anywhere]">
-                        {step.error}
-                      </span>
-                    ) : (
-                      <code className="text-xs [overflow-wrap:anywhere]">
-                        {jsonPreview(step.output)}
-                      </code>
-                    )}
+                    <div
+                      className="max-w-xs truncate"
+                      title={step.error ?? jsonPreview(step.output)}
+                    >
+                      {step.error ? (
+                        <span className="text-sm text-destructive">{step.error}</span>
+                      ) : (
+                        <code className="text-xs">{jsonPreview(step.output)}</code>
+                      )}
+                    </div>
                   </TableCell>
                   {canReplay && (
                     <TableCell>
@@ -117,7 +124,8 @@ export function StepTimeline({ runId, steps, canReplay, action }: StepTimelinePr
         cancelLabel={t(actions.dismiss)}
         onConfirm={() => {
           const seq = replaySeq;
-          if (seq !== null) void action.perform(() => replayRun(runId, seq));
+          if (seq !== null)
+            void action.perform(() => replayRun(runId, seq), undefined, actions.replayed_toast);
         }}
       />
     </section>

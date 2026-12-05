@@ -21,6 +21,7 @@ const RUN = {
   attempts: 1,
   start_key: null,
   initiator_user_id: 'u-42',
+  initiator_name: null,
   created_at: '2026-12-04T10:00:00+00:00',
   updated_at: '2026-12-04T10:05:00+00:00',
   finished_at: null,

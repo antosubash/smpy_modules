@@ -1,8 +1,7 @@
 import { Badge } from '@simple-module-py/ui/components/ui/badge';
-
+import { useFormatTime } from '../hooks/useFormatTime';
 import type { RunAction } from '../hooks/useRunAction';
 import { keys, useT } from '../utils/i18n';
-import { formatTime } from '../utils/labels';
 import type { WaitRow } from '../utils/types';
 import { ApproveForm } from './ApproveForm';
 
@@ -12,11 +11,14 @@ interface WaitsPanelProps {
   /** Per wait name: may this viewer answer it (permission, binding, still open). */
   resume: Record<string, boolean>;
   action: RunAction;
+  /** False once the run ended: an unanswered wait is then closed, not open. */
+  runActive: boolean;
 }
 
 /** Token metadata only: the raw token and its hash never reach the page. */
-export function WaitsPanel({ runId, waits, resume, action }: WaitsPanelProps) {
+export function WaitsPanel({ runId, waits, resume, action, runActive }: WaitsPanelProps) {
   const { t } = useT();
+  const formatTime = useFormatTime();
   const copy = keys.workflows.waits;
   return (
     <section className="space-y-2" data-testid="waits-panel">
@@ -27,7 +29,7 @@ export function WaitsPanel({ runId, waits, resume, action }: WaitsPanelProps) {
         <ul className="space-y-3">
           {waits.map((wait) => {
             const bound = wait.user_id
-              ? t(copy.bound_user, { user: wait.user_id })
+              ? t(copy.bound_user, { user: wait.user_name ?? wait.user_id })
               : wait.role
                 ? t(copy.bound_role, { role: wait.role })
                 : t(copy.bound_anyone);
@@ -35,7 +37,7 @@ export function WaitsPanel({ runId, waits, resume, action }: WaitsPanelProps) {
               ? t(copy.consumed, { at: formatTime(wait.consumed_at) })
               : wait.expired
                 ? t(copy.expired)
-                : t(copy.open);
+                : t(runActive ? copy.open : copy.closed);
             return (
               <li key={wait.name} className="rounded-lg border p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">

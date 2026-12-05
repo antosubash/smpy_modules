@@ -16,6 +16,8 @@ const { default: Inbox } = await import('../pages/Inbox');
 
 const ITEM: InboxItem = {
   run_id: 'r1',
+  initiator_user_id: null,
+  initiator_name: null,
   workflow: 'demo.approval',
   version: 1,
   wait: 'approval',

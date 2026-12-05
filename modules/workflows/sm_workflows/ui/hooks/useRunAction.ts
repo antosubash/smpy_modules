@@ -3,9 +3,10 @@
 import { router } from '@inertiajs/react';
 import type { ApiResult } from '@simple-module-py/ui/lib/api';
 import { useCallback, useRef, useState } from 'react';
+import { toast } from 'sonner';
 
 import { useT } from '../utils/i18n';
-import { actionErrorKey } from '../utils/labels';
+import { actionErrorKey, MAX_NOTE_LENGTH } from '../utils/labels';
 
 export interface Notice {
   tone: 'error' | 'info';
@@ -19,10 +20,14 @@ export interface RunAction {
   perform: <T>(
     call: () => Promise<ApiResult<T>>,
     onSuccess?: (data: T) => Notice | null,
+    /** Translation key of a success toast, shown when the call succeeds. */
+    successText?: string,
   ) => Promise<void>;
+  clearNotice: () => void;
 }
 
-export function useRunAction(): RunAction {
+/** `errorKey` words a refusal by its status (default: {@link actionErrorKey}). */
+export function useRunAction(errorKey: (status: number) => string = actionErrorKey): RunAction {
   const { t } = useT();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -31,7 +36,11 @@ export function useRunAction(): RunAction {
   const inFlight = useRef(false);
 
   const perform = useCallback(
-    async <T>(call: () => Promise<ApiResult<T>>, onSuccess?: (data: T) => Notice | null) => {
+    async <T>(
+      call: () => Promise<ApiResult<T>>,
+      onSuccess?: (data: T) => Notice | null,
+      successText?: string,
+    ) => {
       if (inFlight.current) return;
       inFlight.current = true;
       setBusy(true);
@@ -41,15 +50,18 @@ export function useRunAction(): RunAction {
       setBusy(false);
       if (result.ok) {
         setNotice(onSuccess ? onSuccess(result.data) : null);
+        if (successText) toast.success(t(successText));
         router.reload();
         return;
       }
-      setNotice({ tone: 'error', text: t(actionErrorKey(result.status)) });
+      setNotice({ tone: 'error', text: t(errorKey(result.status), { max: MAX_NOTE_LENGTH }) });
       // A 409 means the run moved on under the viewer: show where it is now.
       if (result.status === 409) router.reload();
     },
-    [t],
+    [t, errorKey],
   );
 
-  return { busy, notice, perform };
+  const clearNotice = useCallback(() => setNotice(null), []);
+
+  return { busy, notice, perform, clearNotice };
 }
