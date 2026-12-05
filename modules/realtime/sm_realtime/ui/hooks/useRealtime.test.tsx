@@ -61,7 +61,7 @@ it('headers_include_stream_id_after_hello', () => {
   act(() => source.emit('hello', { stream: 'stream-id' }));
   expect(report).toHaveBeenLastCalledWith('open');
   expect(realtimeHeaders()).toEqual({ 'X-SM-Realtime-Stream': 'stream-id' });
-  expect(on).toHaveBeenCalledTimes(1);
+  expect(on.mock.calls.map(([name]) => name)).toEqual(['before', 'finish']);
   const visit = { headers: { Existing: 'value' } };
   on.mock.calls[0]?.[1]({ detail: { visit } });
   expect(visit.headers).toEqual({ Existing: 'value', 'X-SM-Realtime-Stream': 'stream-id' });
@@ -74,7 +74,11 @@ it('headers_include_stream_id_after_hello', () => {
     }),
   );
   expect(reload).toHaveBeenCalledWith(
-    expect.objectContaining({ only: ['type'], onFinish: expect.any(Function) }),
+    expect.objectContaining({
+      only: ['type'],
+      onFinish: expect.any(Function),
+      preserveErrors: true,
+    }),
   );
   usePage.mockReturnValue({ props: {} });
   act(() => root.render(<Harness report={report} />));
@@ -93,7 +97,7 @@ it('allows a later invalidation to reload after a visit is vetoed', async () => 
   // visit; a started visit hands out its cancel token synchronously.
   reload.mockImplementation(({ onCancelToken, onFinish }) => {
     if (veto) return;
-    onCancelToken();
+    onCancelToken({ cancel: vi.fn() });
     onFinish();
   });
 

@@ -21,7 +21,10 @@ export type RealtimeHeaders = { 'X-SM-Realtime-Stream'?: string };
 
 const DEFAULT_THROTTLE_MS = 1000;
 // Inertia v3 reload already preserves scroll and state.
-const serialReload = createSerialReload((only, handlers) => router.reload({ only, ...handlers }));
+const serialReload = createSerialReload(
+  (only, handlers) => router.reload({ only, preserveErrors: true, ...handlers }),
+  () => window.location.pathname,
+);
 let singleton: { url: string; throttleMs: number; manager: RealtimeManager } | undefined;
 let listening = false;
 
@@ -43,7 +46,7 @@ function getRealtimeManager(url: string, throttleMs: number): RealtimeManager {
       manager: new RealtimeManager({
         url,
         throttleMs,
-        reload: serialReload,
+        reload: serialReload.reload,
       }),
     };
   }
@@ -51,7 +54,11 @@ function getRealtimeManager(url: string, throttleMs: number): RealtimeManager {
     router.on('before', (event) => {
       const { visit } = event.detail;
       visit.headers = { ...visit.headers, ...realtimeHeaders() };
+      // A filter or page change on the same component would otherwise race
+      // a slower realtime reload, which Inertia would apply last.
+      serialReload.visitStarting(visit);
     });
+    router.on('finish', () => serialReload.visitFinished());
     listening = true;
   }
   return singleton.manager;
