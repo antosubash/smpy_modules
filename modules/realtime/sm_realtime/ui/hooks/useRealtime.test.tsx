@@ -2,7 +2,6 @@ import { Window } from 'happy-dom';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { realtimeHeaders, useRealtime } from '../../index';
 import { EventSourceImpl, FakeEventSource } from '../realtime/eventSource-test-support';
 
 const { on, reload, usePage } = vi.hoisted(() => ({
@@ -13,8 +12,14 @@ const { on, reload, usePage } = vi.hoisted(() => ({
 vi.mock('@inertiajs/react', () => ({ router: { on, reload }, usePage }));
 
 let root: Root;
+let realtimeHeaders: typeof import('../../index').realtimeHeaders;
+let useRealtime: typeof import('../../index').useRealtime;
 
-beforeEach(() => {
+beforeEach(async () => {
+  vi.resetModules();
+  on.mockClear();
+  reload.mockReset();
+  ({ realtimeHeaders, useRealtime } = await import('../../index'));
   vi.useFakeTimers();
   const window = new Window();
   vi.stubGlobal('window', window);
@@ -68,12 +73,46 @@ it('headers_include_stream_id_after_hello', () => {
       only: ['type'],
     }),
   );
-  expect(reload).toHaveBeenCalledWith({ only: ['type'], onFinish: expect.any(Function) });
+  expect(reload).toHaveBeenCalledWith(
+    expect.objectContaining({ only: ['type'], onFinish: expect.any(Function) }),
+  );
   usePage.mockReturnValue({ props: {} });
   act(() => root.render(<Harness report={report} />));
   expect(report).toHaveBeenLastCalledWith('idle');
   expect(source.readyState).toBe(FakeEventSource.CLOSED);
   expect(realtimeHeaders()).toEqual({});
+});
+
+it('allows a later invalidation to reload after a visit is vetoed', async () => {
+  usePage.mockReturnValue({
+    props: { realtime: { enabled: true, url: '/realtime/stream', throttleMs: 100 } },
+  });
+  let veto = true;
+  reload.mockClear();
+  // Inertia returns without any callback when a before listener vetoes the
+  // visit; a started visit hands out its cancel token synchronously.
+  reload.mockImplementation(({ onCancelToken, onFinish }) => {
+    if (veto) return;
+    onCancelToken();
+    onFinish();
+  });
+
+  try {
+    act(() => root.render(<Harness report={vi.fn()} />));
+    act(() => vi.advanceTimersByTime(250));
+    const source = FakeEventSource.latest();
+    const event = { channel: 'records.type', key: null, event: 'updated', only: ['type'] };
+    act(() => source.emit('hello', { stream: 'stream-id' }));
+    act(() => source.emit('invalidate', event));
+    expect(reload).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(100);
+
+    veto = false;
+    act(() => source.emit('invalidate', event));
+    expect(reload).toHaveBeenCalledTimes(2);
+  } finally {
+    reload.mockReset();
+  }
 });
 
 it('replaces the stream when the tenant URL changes with the same topic', () => {

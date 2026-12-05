@@ -161,7 +161,10 @@ async def test_subscription_acknowledgements_do_not_reset_backoff(monkeypatch):
         redis_transport,
         "asyncio",
         SimpleNamespace(
-            create_task=asyncio.create_task, sleep=delays.put, CancelledError=asyncio.CancelledError
+            create_task=asyncio.create_task,
+            sleep=delays.put,
+            timeout=asyncio.timeout,
+            CancelledError=asyncio.CancelledError,
         ),
     )
     await transport.start()
