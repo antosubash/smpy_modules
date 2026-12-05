@@ -211,3 +211,50 @@ it('does not carry pending props to an unrelated later subscription', () => {
   advance(5000);
   expect(reload.mock.calls).toEqual([[['b']]]);
 });
+
+it('carries an invalidation that arrives while the page remounts', () => {
+  const unsubscribe = manager.subscribe({ channel: 'diag', only: ['pings'] });
+  const source = advance(250);
+  source.emit('hello', { stream: 'first' });
+  unsubscribe();
+  source.emit('invalidate', { channel: 'diag', key: null, event: 'ping', only: [] });
+  manager.subscribe({ channel: 'diag', only: ['pings'] });
+  advance(1000);
+  expect(reload.mock.calls).toEqual([[['pings']]]);
+});
+
+it('carries pending props only to a remount with the same props', () => {
+  const unsubscribe = manager.subscribe({ channel: 'diag', only: ['old'] });
+  const source = advance(250);
+  source.emit('hello', { stream: 'first' });
+  source.emit('invalidate', { channel: 'diag', key: null, event: 'ping', only: [] });
+  source.emit('invalidate', { channel: 'diag', key: null, event: 'ping', only: [] });
+  unsubscribe();
+  manager.subscribe({ channel: 'diag', only: ['new'] });
+  advance(1000);
+  expect(reload.mock.calls).toEqual([[['old']]]);
+});
+
+it('merges pending props of identical subscriptions that remount together', () => {
+  const first = manager.subscribe({ channel: 'diag', only: ['pings'] });
+  const second = manager.subscribe({ channel: 'diag', only: ['pings'] });
+  const source = advance(250);
+  source.emit('hello', { stream: 'first' });
+  source.emit('invalidate', { channel: 'diag', key: null, event: 'a', only: [] });
+  source.emit('invalidate', { channel: 'diag', key: null, event: 'b', only: ['stats'] });
+  first();
+  source.emit('invalidate', { channel: 'diag', key: null, event: 'c', only: ['extra'] });
+  second();
+  manager.subscribe({ channel: 'diag', only: ['pings'] });
+  advance(1000);
+  expect(reload.mock.calls[1]?.[0]).toEqual(expect.arrayContaining(['stats', 'extra']));
+});
+
+it('does not reconnect a retry after the last subscription ends', () => {
+  const unsubscribe = manager.subscribe({ channel: 'a', only: ['a'] });
+  advance(250).emit('bye', { reason: 'expired' });
+  unsubscribe();
+  advance(30_000);
+  expect(FakeEventSource.instances).toHaveLength(1);
+  expect(manager.status).toBe('closed');
+});
