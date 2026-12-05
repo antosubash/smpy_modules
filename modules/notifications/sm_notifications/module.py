@@ -1,0 +1,77 @@
+"""Notifications module: an inbox and email delivery with per-user preferences."""
+
+from __future__ import annotations
+
+import importlib.metadata
+import importlib.resources
+from pathlib import Path
+
+from fastapi import FastAPI
+from simple_module_core.access.permissions import PermissionRegistry
+from simple_module_core.modules.module import ModuleBase, ModuleMeta
+from simple_module_core.web.menu import MenuItem, MenuRegistry, MenuSection
+
+from sm_notifications.core import constants
+
+_VERSION = importlib.metadata.version(constants.DISTRIBUTION)
+
+
+class NotificationsModule(ModuleBase):
+    meta = ModuleMeta(
+        name=constants.MODULE_NAME,
+        route_prefix=constants.ROUTE_PREFIX_API,
+        view_prefix=constants.VIEW_PREFIX,
+        depends_on=list(constants.DEPENDS_ON),
+        version=_VERSION,
+        requires_framework=">=1.0,<2.0",
+    )
+
+    def register_settings(self, app: FastAPI) -> None:
+        from simple_module_core.settings.module_settings import register_module_settings
+
+        from sm_notifications.core.settings import (
+            NotificationsServices,
+            NotificationsSettings,
+            install,
+        )
+
+        register_module_settings(
+            app,
+            constants.PACKAGE,
+            NotificationsSettings,
+            lambda s: install(NotificationsServices(settings=s)),
+        )
+
+    def register_permissions(self, registry: PermissionRegistry) -> None:
+        registry.add_group(
+            constants.PERM_GROUP,
+            list(constants.PERMISSIONS),
+            label_key=constants.PERM_GROUP_KEY,
+        )
+        for role in constants.DEFAULT_ADMIN_ROLES:
+            registry.map_role(role, list(constants.PERMISSIONS))
+
+    def register_menu_items(self, registry: MenuRegistry) -> None:
+        # For any signed-in user: no permission, no role.
+        registry.add(
+            MenuItem(
+                label=constants.MENU_LABEL,
+                label_key=constants.MENU_LABEL_KEY,
+                url=constants.VIEW_URL,
+                icon=constants.MENU_ICON,
+                order=constants.MENU_ORDER,
+                section=MenuSection.SIDEBAR,
+                requires_auth=True,
+            )
+        )
+
+    def locale_dirs(self) -> dict[str, Path]:
+        base = Path(str(importlib.resources.files(__package__) / "locales"))
+        return {constants.LOCALE_NAMESPACE: base}
+
+    async def on_startup(self, app: FastAPI) -> None:
+        from sm_notifications.core import tenancy
+        from sm_notifications.core.settings import get_app_services
+
+        get_app_services(app)
+        tenancy.configure(app)

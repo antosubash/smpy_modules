@@ -32,6 +32,7 @@ dependencies = [
     "simple_module_events",
     "simple_module_search",
     "simple_module_workflows",
+    "simple_module_notifications",
 ]
 
 # Host is an application, not a distributable package.
@@ -88,4 +89,7 @@ workspace = true
 workspace = true
 
 [tool.uv.sources.simple_module_workflows]
+workspace = true
+
+[tool.uv.sources.simple_module_notifications]
 workspace = true
