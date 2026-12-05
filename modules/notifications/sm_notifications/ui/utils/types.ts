@@ -5,7 +5,7 @@ export interface NotificationItem {
   kind: string;
   title: string;
   body: string;
-  /** Validated server-side to an in-app path or an http(s) URL. */
+  /** Validated server-side: a relative path or an absolute URL on the site's own origin. */
   link: string | null;
   created_at: string;
   read_at: string | null;

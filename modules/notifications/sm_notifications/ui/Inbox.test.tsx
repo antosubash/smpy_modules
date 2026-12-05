@@ -73,6 +73,30 @@ describe('Inbox', () => {
     view.unmount();
   });
 
+  it('visits a same-origin absolute link by its path', async () => {
+    stubFetch({ 'POST /api/notifications/a/read': [204, null] });
+    const link = `${window.location.origin}/orders/2?x=1#top`;
+    const first = { items: [note('a', { link })], next_cursor: null };
+    const view = await mount(<Inbox {...props({ notifications: first })} />);
+    await click(view.host.querySelector('[data-item="a"]'));
+    await flush();
+    expect(router.visit).toHaveBeenCalledWith('/orders/2?x=1#top');
+    view.unmount();
+  });
+
+  it('navigates away for a link on another origin', async () => {
+    stubFetch({ 'POST /api/notifications/a/read': [204, null] });
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    const first = { items: [note('a', { link: 'https://other.example/x' })], next_cursor: null };
+    const view = await mount(<Inbox {...props({ notifications: first })} />);
+    await click(view.host.querySelector('[data-item="a"]'));
+    await flush();
+    expect(assign).toHaveBeenCalledWith('https://other.example/x');
+    expect(router.visit).not.toHaveBeenCalled();
+    assign.mockRestore();
+    view.unmount();
+  });
+
   it('does not visit anything for an item without a link', async () => {
     stubFetch({ 'POST /api/notifications/b/read': [204, null] });
     const view = await mount(<Inbox {...props()} />);
