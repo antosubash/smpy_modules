@@ -29,6 +29,9 @@ name the module they affect.
   providers** (#537, #538). Registers editorial and aggregate-only read tools,
   HITL draft-creation actions where applicable, and active-screen
   `context_resolver`s with zero user/subscriber/attendee PII.
+- **chat: configurable `ChatDrawerHost` trigger placement** (#1371). New
+  `hideOn(page)` and `triggerClassName` props, plus a `chatTrigger: false` page
+  prop, let apps move or hide the floating trigger per page. Defaults unchanged.
 
 ### Removed
 
