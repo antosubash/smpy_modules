@@ -16,6 +16,13 @@ export interface ControlResponse {
   status: string | null;
 }
 
+export interface StartedDemo {
+  run_id: string;
+  created: boolean;
+  /** The approval page for the run's wait (``contracts.approval_path``). */
+  approval_path: string;
+}
+
 export type ResumeOutcome = 'delivered' | 'pending' | 'not_found';
 
 const runPath = (id: string) => `${API_BASE}/runs/${encodeURIComponent(id)}`;
@@ -44,8 +51,20 @@ export function resumeWait(
   );
 }
 
-export function startDemo(): Promise<ApiResult<{ run_id: string; created: boolean }>> {
-  return apiFetch<{ run_id: string; created: boolean }>(`${API_BASE}/demo/start`, {
+/** Answer a wait through its emailed token (the approval page); the token goes in the body. */
+export function approve(
+  token: string,
+  approved: boolean,
+  note: string,
+): Promise<ApiResult<{ result: ResumeOutcome }>> {
+  return apiFetch<{ result: ResumeOutcome }>(`${API_BASE}/approve`, {
+    method: 'POST',
+    json: note ? { token, approved, note } : { token, approved },
+  });
+}
+
+export function startDemo(): Promise<ApiResult<StartedDemo>> {
+  return apiFetch<StartedDemo>(`${API_BASE}/demo/start`, {
     method: 'POST',
   });
 }

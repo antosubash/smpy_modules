@@ -7,7 +7,8 @@
   "page": {
     "runs_title": "Workflow runs",
     "runs_subtitle": "Durable workflow runs in this workspace: their state, steps and waits.",
-    "run_title": "Workflow run"
+    "run_title": "Workflow run",
+    "approve_title": "Approval request"
   },
   "status": {
     "pending": "Pending",
@@ -118,5 +119,18 @@
     "reject": "Reject",
     "delivered": "Your answer was delivered.",
     "pending": "Your answer was recorded; the run picks it up shortly."
+  },
+  "approve": {
+    "workflow": "Workflow",
+    "wait": "Waiting for",
+    "started": "Started",
+    "initiator": "Started by",
+    "expires": "Expires",
+    "assigned": "Assigned to",
+    "view_run": "View run",
+    "invalid_title": "This link is no longer valid",
+    "invalid_body": "The request was already answered, has expired, or is not meant for your account.",
+    "home": "Back to the console",
+    "assigned_you": "You"
   }
 }

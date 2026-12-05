@@ -5,7 +5,7 @@
 ```python
 from datetime import timedelta
 from pydantic import BaseModel
-from sm_workflows.contracts import Run, WaitTimeout, workflow
+from sm_workflows.contracts import Run, WaitTimeout, approval_path, workflow
 
 
 class Input(BaseModel):
@@ -20,7 +20,7 @@ class Decision(BaseModel):
 async def approval(run: Run, data: Input) -> dict:
     report = await run.step("load", lambda: load_report(data.user_id))
     token = await run.token("manager", ttl=timedelta(days=3), role="manager")
-    await run.step("notify", lambda: send_mail(report, link=f"/approve?t={token}"))
+    await run.step("notify", lambda: send_mail(report, link=approval_path(token)))
     try:
         decision = await run.wait_for("manager", model=Decision, timeout=timedelta(days=3))
     except WaitTimeout:
@@ -37,6 +37,11 @@ async def approval(run: Run, data: Input) -> dict:
   `data` as JSON.
 - Whatever the function returns is stored as the run's `output`, and must be
   JSON-able.
+- `approval_path(token)` is the console path of the approval page for a
+  `token()`'s raw string (`/admin/workflows/approve?t=...`). Prefix the host's
+  public origin to email it. The approver must be signed in, and the page shows
+  the request only when the token's `user_id`/`role` binding allows them; see
+  [operations](operations.md#approval-page).
 
 ### Entry-point group
 

@@ -16,7 +16,13 @@ from simple_module_db.engine.deps import get_db
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_workflows import api
-from sm_workflows.contracts import Delivered, Pending, ResumeResult, get_definition
+from sm_workflows.contracts import (
+    Delivered,
+    Pending,
+    ResumeResult,
+    approval_path,
+    get_definition,
+)
 from sm_workflows.core import constants
 from sm_workflows.web import queries
 from sm_workflows.web.endpoints.deps import (
@@ -122,6 +128,17 @@ async def start_demo(
 ) -> dict[str, Any]:
     if get_definition(constants.DEMO_WORKFLOW) is None:
         raise HTTPException(status_code=404, detail=constants.NOT_FOUND_DETAIL)
-    started = await api.start_workflow(db, constants.DEMO_WORKFLOW, {}, initiator_user_id=actor.id)
+    # The early claim takes the ``admin`` binding when the run's ``token`` step runs.
+    started = await api.start_workflow(
+        db,
+        constants.DEMO_WORKFLOW,
+        {},
+        claims=[constants.DEMO_APPROVAL_WAIT],
+        initiator_user_id=actor.id,
+    )
     await db.commit()
-    return {"run_id": started.run_id, "created": started.created}
+    return {
+        "run_id": started.run_id,
+        "created": started.created,
+        "approval_path": approval_path(started.tokens[constants.DEMO_APPROVAL_WAIT]),
+    }

@@ -69,6 +69,8 @@ STUCK_FILTER: Final = "stuck"
 MAX_NOTE_LEN: Final = 2000
 # The host's demo definition; the admin offers "Start demo run" only when it is registered.
 DEMO_WORKFLOW: Final = "demo.approval"
+# Its human wait: started with a claim of this name so the start can hand out the approval link.
+DEMO_APPROVAL_WAIT: Final = "approval"
 
 # HKDF info label for the resume-token MAC key (spec: Security).
 TOKEN_KEY_INFO: Final = b"simple-module/v1/workflows/resume-token"

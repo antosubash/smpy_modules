@@ -1,4 +1,4 @@
-/** Props the `Workflows/Runs` and `Workflows/Run` pages receive (`web/queries.py`). */
+/** Props the `Workflows/Runs`, `Workflows/Run` and `Workflows/Approve` pages receive (`web/`). */
 
 export const RUN_STATUSES = [
   'pending',
@@ -102,3 +102,26 @@ export const ACTIVE_STATUSES: ReadonlySet<RunStatus> = new Set([
   'sleeping',
   'waiting',
 ]);
+
+/** `Workflows/Approve` (`web/approve.py`): every unusable link is the same `{ valid: false }`. */
+export type ApproveProps =
+  | { valid: false }
+  | {
+      valid: true;
+      token: string;
+      wait: {
+        name: string;
+        /** ``null``: no deadline. */
+        expires_at: string | null;
+        binding: { user: boolean; role: string | null };
+      };
+      run: {
+        id: string;
+        name: string;
+        version: number;
+        created_at: string;
+        initiator_user_id: string | null;
+        input: unknown;
+      };
+      can: { view: boolean };
+    };
