@@ -8,12 +8,15 @@ export type ReloadHandlers = {
 // interceptor, for one), so no reload may hold the queue longer than this.
 export const RELOAD_LIFETIME_MS = 30_000;
 
+/** The fields of an Inertia visit the serializer reads. */
+export type VisitInfo = { id?: string; prefetch?: boolean };
+
 export type SerialReload = {
   reload: (only: string[]) => void;
   /** Another Inertia visit is starting (the global `before` event). */
-  visitStarting: (visit: { prefetch?: boolean }) => void;
+  visitStarting: (visit: VisitInfo) => void;
   /** An Inertia visit finished (the global `finish` event). */
-  visitFinished: () => void;
+  visitFinished: (visit: VisitInfo) => void;
 };
 
 /**
@@ -36,6 +39,9 @@ export function createSerialReload(
   let deferred: Set<string> | undefined;
   let deferredTimer: ReturnType<typeof setTimeout> | undefined;
   let deferredPath: string | undefined;
+  // IDs of the visits the deferred props wait for. An interrupted visit
+  // finishes after its replacement starts, so wait for every one of them.
+  const blocking = new Set<string | undefined>();
   let active: { only: string[]; cancel: () => void } | undefined;
 
   const add = (target: Set<string> | undefined, props: Iterable<string>) => {
@@ -50,6 +56,7 @@ export function createSerialReload(
     const path = deferredPath;
     deferred = undefined;
     deferredPath = undefined;
+    blocking.clear();
     // After a move to another page its own subscriptions take over.
     if (props?.size && path === currentPath()) run([...props]);
   };
@@ -66,6 +73,7 @@ export function createSerialReload(
     inFlight = true;
     let started = false;
     let cancelled = false;
+    let timedOut = false;
     let finished = false;
     let cancelVisit: (() => void) | undefined;
     let deadline: ReturnType<typeof setTimeout> | undefined;
@@ -90,7 +98,8 @@ export function createSerialReload(
           cancelVisit = token.cancel;
         },
         onCancel: () => {
-          cancelled = true;
+          // The deadline's own cancel keeps the queue: it belongs to this page.
+          if (!timedOut) cancelled = true;
         },
         onFinish: finish,
       });
@@ -113,10 +122,16 @@ export function createSerialReload(
       },
     };
     deadline = setTimeout(() => {
-      cancelVisit?.();
-      // Cancelling a stalled visit may not reach onFinish either; the queued
-      // props still belong to the current page, so replay them.
-      cancelled = false;
+      // Inertia runs onCancel and onFinish synchronously inside cancel; a
+      // stalled visit may not reach them at all. Either way the queued props
+      // still belong to the current page, so replay them.
+      timedOut = true;
+      ownEvent = true;
+      try {
+        cancelVisit?.();
+      } finally {
+        ownEvent = false;
+      }
       finish();
     }, RELOAD_LIFETIME_MS);
   };
@@ -124,7 +139,9 @@ export function createSerialReload(
   return {
     reload: run,
     visitStarting: (visit) => {
-      if (ownEvent || visit.prefetch || (!active && !queued)) return;
+      if (ownEvent || visit.prefetch) return;
+      if (!deferred && !active && !queued) return;
+      blocking.add(visit.id);
       deferredPath ??= currentPath();
       deferred = add(add(deferred, active?.only ?? []), queued ?? []);
       queued = undefined;
@@ -138,8 +155,9 @@ export function createSerialReload(
       clearTimeout(deferredTimer);
       deferredTimer = setTimeout(flushDeferred, RELOAD_LIFETIME_MS);
     },
-    visitFinished: () => {
-      if (!ownEvent && deferred) flushDeferred();
+    visitFinished: (visit) => {
+      if (ownEvent || !deferred || !blocking.delete(visit.id)) return;
+      if (blocking.size === 0) flushDeferred();
     },
   };
 }
