@@ -88,7 +88,17 @@ function Request({ token, wait, run, can }: Valid) {
     setDone(true);
   }
 
-  if (notReady) return <NotReady />;
+  if (notReady) {
+    // Request stays mounted across the reload, so clear the flag or fresh props would never show.
+    return (
+      <NotReady
+        onReload={() => {
+          setNotReady(false);
+          router.reload();
+        }}
+      />
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -124,12 +134,12 @@ function Request({ token, wait, run, can }: Valid) {
   );
 }
 
-function NotReady() {
+function NotReady({ onReload = () => router.reload() }: { onReload?: () => void }) {
   const { t } = useT();
   const copy = keys.workflows.approve;
   return (
     <PageShell title={t(copy.not_ready_title)} description={t(copy.not_ready_body)}>
-      <Button type="button" variant="outline" onClick={() => router.reload()}>
+      <Button type="button" variant="outline" onClick={onReload}>
         {t(copy.reload)}
       </Button>
     </PageShell>

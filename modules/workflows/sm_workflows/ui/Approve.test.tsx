@@ -139,7 +139,9 @@ describe('Approve', () => {
     await click(button('Approve', view.host));
     await flush();
     expect(view.host.textContent).toContain("This request isn't ready yet");
-    expect(button('Reload', view.host)).not.toBeNull();
+    await click(button('Reload', view.host));
+    expect(router.reload).toHaveBeenCalled();
+    expect(button('Approve', view.host)).not.toBeNull();
     view.unmount();
   });
 
