@@ -12,39 +12,31 @@ from typing import Any
 
 from simple_module_core.access.resources import ResourcePrincipal
 from simple_module_core.runtime.datetimes import utcnow
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlmodel import col
 
 from sm_workflows.api.resume import actor_allowed
 from sm_workflows.core import constants
 from sm_workflows.core.status import ACTIVE
 from sm_workflows.engine import tokens
-from sm_workflows.models import WorkflowRun
 from sm_workflows.web import serializers
-from sm_workflows.web.queries import Actor
+from sm_workflows.web.queries import Actor, load_run
 
 __all__ = ["approve_props"]
-
-INVALID: dict[str, Any] = {"valid": False}
 
 
 async def approve_props(
     db: AsyncSession, tenant: str, raw: str | None, principal: ResourcePrincipal
 ) -> dict[str, Any]:
     if not raw or len(raw) > constants.MAX_TOKEN_LEN:
-        return dict(INVALID)
+        return {"valid": False}
     row = await tokens.get_token_by_hash(db, tokens.hash_token(raw), tenant)
     if row is None or row.consumed_at is not None or row.expires_at <= utcnow():
-        return dict(INVALID)
+        return {"valid": False}
     if not actor_allowed(row.user_id, row.role, Actor.of(principal)):
-        return dict(INVALID)
-    stmt = select(WorkflowRun).where(
-        col(WorkflowRun.tenant_id) == tenant, col(WorkflowRun.id) == row.run_id
-    )
-    run = (await db.execute(stmt)).scalar_one_or_none()
+        return {"valid": False}
+    run = await load_run(db, tenant, row.run_id)
     if run is None or run.status not in ACTIVE:
-        return dict(INVALID)
+        return {"valid": False}
     return {
         "valid": True,
         "token": raw,
