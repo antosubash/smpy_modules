@@ -9,8 +9,8 @@ vi.mock('@inertiajs/react', () => ({
   usePage: () => ({ props: { csrfToken: 'test-csrf-token' } }),
 }));
 
-vi.mock('@simple-module-py/ui/layouts/AuthenticatedLayout', () => ({
-  AuthenticatedLayout: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+vi.mock('@simple-module-py/ui/layouts/AdminLayout', () => ({
+  AdminLayout: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
 import AdminIndex from '../pages/AdminIndex';
