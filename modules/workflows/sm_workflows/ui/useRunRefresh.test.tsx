@@ -29,6 +29,10 @@ describe('isMoving', () => {
     );
   });
 
+  it('gives up on a stuck run', () => {
+    expect(isMoving({ status: 'running', stuck: true } as RunDetail, [], [])).toBe(false);
+  });
+
   it('leaves settled and parked runs alone', () => {
     for (const status of ['sleeping', 'completed', 'failed', 'cancelled'] as const) {
       expect(isMoving(run(status), [], [wait('approval', true)])).toBe(false);
@@ -44,16 +48,34 @@ function Probe({ status }: { status: RunDetail['status'] }) {
 describe('useRunRefresh', () => {
   afterEach(() => {
     vi.useRealTimers();
-    router.reload.mockClear();
+    router.reload.mockReset();
     document.body.innerHTML = '';
   });
 
-  it('reloads the run props on an interval while the run moves', async () => {
+  it('reloads the run props, one reload at a time, while the run moves', async () => {
     vi.useFakeTimers();
+    let finish = () => {};
+    router.reload.mockImplementation((options: { onFinish: () => void }) => {
+      finish = options.onFinish;
+    });
     await mount(<Probe status="running" />);
-    vi.advanceTimersByTime(REFRESH_MS * 2);
+    vi.advanceTimersByTime(REFRESH_MS * 3);
+    expect(router.reload).toHaveBeenCalledTimes(1); // the first has not finished yet
+    expect(router.reload).toHaveBeenCalledWith(
+      expect.objectContaining({ only: ['run', 'steps', 'waits', 'can'] }),
+    );
+    finish();
+    vi.advanceTimersByTime(REFRESH_MS);
     expect(router.reload).toHaveBeenCalledTimes(2);
-    expect(router.reload).toHaveBeenCalledWith({ only: ['run', 'steps', 'waits', 'can'] });
+  });
+
+  it('skips a hidden tab', async () => {
+    vi.useFakeTimers();
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    await mount(<Probe status="running" />);
+    vi.advanceTimersByTime(REFRESH_MS * 3);
+    expect(router.reload).not.toHaveBeenCalled();
+    hidden.mockRestore();
   });
 
   it('does not reload a settled run', async () => {
