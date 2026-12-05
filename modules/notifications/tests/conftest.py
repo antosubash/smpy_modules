@@ -40,6 +40,17 @@ def _default_tenant(request):
 
 
 @pytest.fixture(autouse=True)
+def _no_task_runs(captured_tasks):
+    """``notify()`` kicks ``notifications.deliver`` on commit; record it, never run it.
+
+    Eager Celery would otherwise run the task on a thread against the worker's own
+    database and build a headless app. Tests that want the kick ask for
+    ``captured_tasks`` (this same instance) and assert on it.
+    """
+    yield captured_tasks
+
+
+@pytest.fixture(autouse=True)
 def _arm_database_reset():
     """Every test starts from an empty database (a no-op on SQLite)."""
     arm_reset()

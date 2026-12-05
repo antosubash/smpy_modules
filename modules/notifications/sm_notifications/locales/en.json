@@ -2,5 +2,13 @@
   "menu": {
     "notifications": "Notifications"
   },
-  "permission_group": "Notifications"
+  "permission_group": "Notifications",
+  "email": {
+    "open": "Open",
+    "footer": "You get this email because of your notification settings.",
+    "manage": "Change your notification settings",
+    "digest_subject": "Your notifications: {count} new",
+    "digest_intro": "Here is what happened since your last summary.",
+    "digest_more": "And {count} more in your inbox."
+  }
 }

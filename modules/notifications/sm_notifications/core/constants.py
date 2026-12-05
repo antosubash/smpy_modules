@@ -15,7 +15,10 @@ MODULE_NAME: Final = "Notifications"
 BASE_NAME: Final = "notifications"
 LOCALE_NAMESPACE: Final = "notifications"
 
-DEPENDS_ON: Final[tuple[str, ...]] = ()
+# Matched against ModuleMeta.name: settings are DB-backed, delivery runs on Celery.
+_MODULE_SETTINGS: Final = "Settings"
+_MODULE_BACKGROUND_TASKS: Final = "BackgroundTasks"
+DEPENDS_ON: Final[tuple[str, ...]] = (_MODULE_SETTINGS, _MODULE_BACKGROUND_TASKS)
 
 ROUTE_PREFIX_API: Final = "/api/notifications"
 VIEW_PREFIX: Final = "/notifications"
@@ -39,6 +42,17 @@ QUEUE: Final = "notifications"
 TASK_DELIVER: Final = "notifications.deliver"
 TASK_DIGEST: Final = "notifications.digest"
 TASK_PRUNE: Final = "notifications.prune"
+
+# Beat: deliver every minute, digest hourly, prune daily at 03:00 UTC.
+BEAT_DELIVER: Final = "notifications-deliver"
+BEAT_DIGEST: Final = "notifications-digest"
+BEAT_PRUNE: Final = "notifications-prune"
+DELIVER_INTERVAL_SECONDS: Final = 60.0
+DELIVER_EXPIRES_SECONDS: Final = 55
+DIGEST_INTERVAL_SECONDS: Final = 3600.0
+DIGEST_EXPIRES_SECONDS: Final = 3500
+PRUNE_HOUR_UTC: Final = 3
+PRUNE_EXPIRES_SECONDS: Final = 3600
 
 # The realtime channel the inbox listens on.
 CHANNEL_NAME: Final = "notifications"
@@ -104,3 +118,27 @@ LINK_SCHEMES: Final = ("http", "https")
 # Preferences API.
 CHANNELS: Final = (CHANNEL_IN_APP, CHANNEL_EMAIL)
 KIND_MODULE_SEP: Final = "."
+
+# Email delivery.
+DELIVERY_BATCH: Final = 200
+MAX_ATTEMPTS: Final = 5
+BACKOFF_MINUTES: Final = (1, 5, 15, 60)
+"""The wait after failed attempt 1, 2, 3 and 4; the fifth failure is final."""
+CLAIM_LEASE_MINUTES: Final = 10
+"""How long a claimed row is left alone: a worker killed mid-send is retried after it."""
+SEND_TIMEOUT_SECONDS: Final = 30.0
+RATE_WINDOW_MINUTES: Final = 60
+WORKER_APP_TTL_SECONDS: Final = 600.0
+PREFERENCES_URL: Final = f"{VIEW_PREFIX}/preferences"
+
+# Delivery error codes (``notifications_delivery.error_code``).
+ERR_NO_USER: Final = "no_user"
+ERR_INACTIVE: Final = "inactive"
+ERR_UNVERIFIED: Final = "unverified"
+ERR_NO_EMAIL: Final = "no_email"
+ERR_NOT_MEMBER: Final = "not_member"
+ERR_NO_TRANSPORT: Final = "no_transport"
+ERR_SEND_FAILED: Final = "send_failed"
+ERR_SEND_TIMEOUT: Final = "send_timeout"
+ERR_RENDER_FAILED: Final = "render_failed"
+ERR_LEASE_EXPIRED: Final = "lease_expired"

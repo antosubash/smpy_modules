@@ -2,5 +2,13 @@
   "menu": {
     "notifications": "Benachrichtigungen"
   },
-  "permission_group": "Benachrichtigungen"
+  "permission_group": "Benachrichtigungen",
+  "email": {
+    "open": "Öffnen",
+    "footer": "Sie erhalten diese E-Mail aufgrund Ihrer Benachrichtigungseinstellungen.",
+    "manage": "Benachrichtigungseinstellungen ändern",
+    "digest_subject": "Ihre Benachrichtigungen: {count} neu",
+    "digest_intro": "Das ist seit Ihrer letzten Zusammenfassung passiert.",
+    "digest_more": "Und {count} weitere in Ihrem Posteingang."
+  }
 }

@@ -7,7 +7,8 @@ the fix is usually to change the lagging copy instead.
 
 The tenancy families (the ``core/tenancy/`` copies: mode detection, binding
 and the fail-closed guard) live in ``parity_tenancy.py``, the stored-secret
-crypto families in ``parity_crypto.py``; both are appended below.
+crypto families in ``parity_crypto.py`` and the Celery worker families in
+``parity_worker.py``; all are appended below.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from parity_public import PUBLIC_FAMILIES
 from parity_ssrf import SSRF_FAMILIES
 from parity_support import Copy, Family
 from parity_tenancy import TENANCY_FAMILIES
+from parity_worker import WORKER_FAMILIES
 
 PB = "modules/pagebuilder/pagebuilder"
 NEWS = "modules/news/news"
@@ -218,32 +220,6 @@ FAMILIES: tuple[Family, ...] = (
         shared=("RequestContextMiddleware", "current_request"),
     ),
     Family(
-        "worker runtime",
-        (
-            Copy(
-                "modules/events/sm_events/core/worker.py",
-                {"sm_events": "MODULE"},
-                messages=(
-                    "events task bodies start their own event loop and cannot run on a running "
-                    "one; from async code await the coroutine (e.g. publish_due_async) directly",
-                ),
-            ),
-            Copy(
-                "modules/newsletter/sm_newsletter/core/worker.py",
-                {"sm_newsletter": "MODULE"},
-                messages=(
-                    "newsletter task bodies start their own event loop and cannot run on a "
-                    "running one; from async code await the coroutine (e.g. reconcile_async) "
-                    "directly",
-                ),
-            ),
-        ),
-        differ={
-            "worker_session_factory": "events binds live account principals for imports and "
-            "reminders (#430); newsletter workers do not resolve account access",
-        },
-    ),
-    Family(
         "share picker email masking",
         (
             Copy("modules/events/sm_events/web/services/masking.py"),
@@ -283,4 +259,5 @@ FAMILIES: tuple[Family, ...] = (
     *CRYPTO_FAMILIES,
     *PUBLIC_FAMILIES,
     *TENANCY_FAMILIES,
+    *WORKER_FAMILIES,
 )

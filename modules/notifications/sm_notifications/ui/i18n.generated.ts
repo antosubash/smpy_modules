@@ -5,6 +5,14 @@ import '@simple-module-py/i18n';
 
 export const keys = {
   notifications: {
+    email: {
+      digest_intro: 'notifications.email.digest_intro',
+      digest_more: 'notifications.email.digest_more',
+      digest_subject: 'notifications.email.digest_subject',
+      footer: 'notifications.email.footer',
+      manage: 'notifications.email.manage',
+      open: 'notifications.email.open',
+    },
     menu: {
       notifications: 'notifications.menu.notifications',
     },
@@ -13,6 +21,12 @@ export const keys = {
 } as const;
 
 type ModuleTranslationResources = {
+  readonly 'notifications.email.digest_intro': '';
+  readonly 'notifications.email.digest_more': '';
+  readonly 'notifications.email.digest_subject': '';
+  readonly 'notifications.email.footer': '';
+  readonly 'notifications.email.manage': '';
+  readonly 'notifications.email.open': '';
   readonly 'notifications.menu.notifications': '';
   readonly 'notifications.permission_group': '';
 };
