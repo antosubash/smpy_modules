@@ -4,6 +4,7 @@ from datetime import timedelta
 
 import pytest
 from simple_module_core.runtime.datetimes import utcnow
+from sm_notifications.core.constants import DELIVERY_BATCH
 from sm_notifications.delivery.claim import claim_batch
 from sm_notifications.models import Delivery
 from sqlalchemy import select
@@ -23,6 +24,14 @@ async def test_claims_due_pending_and_bumps(db):
     assert [d.id for d in got] == [due.id]
     assert got[0].attempts == 1
     assert got[0].next_attempt_at > now
+
+
+async def test_a_batch_is_at_most_the_default_limit(db):
+    now = utcnow()
+    for i in range(DELIVERY_BATCH + 1):
+        await add_pending(db, f"u{i}", at=now - timedelta(seconds=1))
+    await db.commit()
+    assert len(await claim_batch(db, now)) == DELIVERY_BATCH
 
 
 async def test_limit(db):

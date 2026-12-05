@@ -82,12 +82,13 @@ async def list_page(
     }
 
 
-async def unread(db: Any, user_id: str) -> int:
-    """The user's unread count, tenant-scoped and capped."""
+async def unread(db: Any, user_id: str, cap: int = constants.UNREAD_CAP) -> int:
+    """The user's unread count in the bound tenant, counted up to ``cap``
+    (``contracts.unread_count`` is this function)."""
     sub = (
         select(col(Notification.id))
         .where(*owned(user_id), col(Notification.read_at).is_(None))
-        .limit(constants.UNREAD_CAP)
+        .limit(cap)
         .subquery()
     )
     return int((await db.execute(select(func.count()).select_from(sub))).scalar_one())

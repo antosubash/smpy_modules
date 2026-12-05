@@ -5,6 +5,7 @@ from datetime import timedelta
 import pytest
 from simple_module_core.runtime.datetimes import utcnow
 from simple_module_db import all_tenants
+from sm_notifications.core import constants
 from sm_notifications.core.tenancy import all_tenants as tagged
 from sm_notifications.core.tenancy import tenant_scope
 from sm_notifications.delivery.tick import deliver_due
@@ -98,7 +99,7 @@ async def test_a_later_tenant_never_sends_past_its_own_lease(sf, monkeypatch):
     leases: dict[str, object] = {}
     real_claim = claim_mod.claim_batch
 
-    async def recording_claim(db, at, limit=200):
+    async def recording_claim(db, at, limit=constants.DELIVERY_BATCH):
         rows = await real_claim(db, at, limit=limit)
         leases.update({r.user_id: r.next_attempt_at for r in rows})
         return rows
@@ -122,3 +123,27 @@ async def test_a_later_tenant_never_sends_past_its_own_lease(sf, monkeypatch):
     assert all(leases[u] == now + timedelta(seconds=300 + 600) for u in ("b1", "b2", "b3"))
     for user, at in sent.items():
         assert at <= leases[user], user
+
+
+@pytest.mark.unbound_tenant
+async def test_a_lookup_failure_refunds_the_claimed_attempts(sf, captured_mail, caplog):
+    now = utcnow()
+    await _seed(sf, "t1", "a", now)
+    runtime = FakeRuntime({"a": "a@example.com"})
+
+    async def broken_lookup(db, *, tenant_id, user_ids):
+        raise RuntimeError("directory down for a@example.com")
+
+    runtime.lookup = broken_lookup
+
+    async def runtime_for(db):
+        return runtime
+
+    stats = await deliver_due(sf, runtime_for=runtime_for, now=now)
+    assert stats.sent == 0 and stats.released == 1
+    assert await _statuses(sf) == {("t1", "a"): ("pending", 0)}
+    with all_tenants():
+        async with sf() as db:
+            row = (await db.execute(tagged(select(Delivery)))).scalars().one()
+    assert row.next_attempt_at <= utcnow()  # due again, not leased
+    assert "RuntimeError" in caplog.text and "a@example.com" not in caplog.text

@@ -22,7 +22,7 @@ from sm_notifications.core.sweep import tenants_where
 from sm_notifications.delivery import send
 from sm_notifications.delivery.claim import claim_batch, due
 from sm_notifications.delivery.runtime import RuntimeFor
-from sm_notifications.delivery.send import DeliveryStats, deliver_batch
+from sm_notifications.delivery.send import DeliveryStats, deliver_batch, release_claimed
 from sm_notifications.models import Delivery
 
 __all__ = ["deliver_due"]
@@ -59,15 +59,21 @@ async def deliver_due(
                     rows = await claim_batch(db, claimed_at, limit=budget)
                     await db.commit()
                     budget -= len(rows)
+                    claimed = [(r.id, r.attempts, r.next_attempt_at) for r in rows]
                     try:
                         total += await deliver_batch(
                             runtime, db, rows, now=claimed_at, started=started
                         )
-                    except Exception as exc:  # the claim stands: the lease retries the rest
+                    except Exception as exc:
                         # The class only: a message or traceback can quote an address.
                         logger.warning(
                             "notifications: delivery failed for tenant %r (%s)",
                             tenant,
                             type(exc).__name__,
                         )
+                        # Not a send's failure: the rows the pass never reached go back
+                        # unsent, their attempts refunded, rather than aging into failed.
+                        stats = DeliveryStats()
+                        await release_claimed(db, claimed, stats)
+                        total += stats
     return total

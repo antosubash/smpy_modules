@@ -49,7 +49,7 @@ from sm_notifications.delivery.runtime import DeliveryRuntime
 from sm_notifications.models import Delivery, Notification
 from sm_notifications.preferences.resolve import email_refused
 
-__all__ = ["DeliveryStats", "deliver_batch"]
+__all__ = ["DeliveryStats", "deliver_batch", "release_claimed"]
 
 logger = logging.getLogger(__name__)
 
@@ -193,6 +193,31 @@ async def _release(db: Any, claims: Sequence[_Claim], stats: DeliveryStats) -> N
     for claim in claims:
         if await _write(db, claim, attempts=claim.attempts - 1, next_attempt_at=at):
             stats.released += 1
+    await db.commit()
+
+
+async def release_claimed(
+    db: Any, claimed: Sequence[tuple[Any, int, datetime]], stats: DeliveryStats
+) -> None:
+    """After a failure that is no send's (a directory or database error): hand the rows
+    back unsent, due now, the attempt refunded. ``claimed`` is ``(id, attempts, lease)``
+    as the claim made them; the fence also needs the row's ``next_attempt_at`` to be that
+    lease, so a row this pass already retried or finished is left as it is."""
+    await db.rollback()
+    at = _wall()
+    for row_id, attempts, lease in claimed:
+        result = await db.execute(
+            update(Delivery)
+            .where(
+                col(Delivery.id) == row_id,
+                col(Delivery.attempts) == attempts,
+                col(Delivery.status) == constants.STATUS_PENDING,
+                col(Delivery.next_attempt_at) == lease,
+            )
+            .values(attempts=attempts - 1, next_attempt_at=at)
+            .execution_options(synchronize_session=False)
+        )
+        stats.released += int(result.rowcount == 1)  # type: ignore[attr-defined]
     await db.commit()
 
 

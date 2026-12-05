@@ -9,7 +9,7 @@ from sm_notifications.delivery import digest
 from sm_notifications.delivery.claim import claim_batch
 from sm_notifications.delivery.digest import digest_due, run_digest
 from sm_notifications.delivery.send import deliver_batch
-from sm_notifications.models import Delivery, Notification, UserSettings
+from sm_notifications.models import Delivery, Notification, Preference, UserSettings
 from sqlalchemy import select
 
 from tests.delivery.support import Boom, FakeRuntime, add_pending
@@ -142,6 +142,32 @@ async def test_a_user_who_switched_off_gets_the_rows_skipped(db, captured_mail):
     assert await run_digest(RUNTIME, db, OFF_HOUR) == 0
     assert captured_mail.messages == []
     assert await _statuses(db, "u") == [("skipped", "email_off", False)] * 2
+
+
+async def test_a_kind_turned_off_since_is_skipped_not_mailed(db, captured_mail):
+    await _settings(db, "u")
+    await _digest_rows(db, "u", 2, kind="demo.muted")
+    await _digest_rows(db, "u", 1, kind="demo.k")
+    db.add(Preference(user_id="u", kind="demo.muted", channel="email", enabled=False))
+    await db.commit()
+    assert await run_digest(RUNTIME, db, AT_HOUR) == 1
+    (message,) = captured_mail.messages
+    assert "Item 0" in message.text and message.text.count("Item") == 1
+    assert await _statuses(db, "u") == [
+        ("sent", None, True),
+        ("skipped", "email_off", False),
+        ("skipped", "email_off", False),
+    ]
+
+
+async def test_only_muted_kinds_send_nothing_and_reopen_the_window(db, captured_mail):
+    await _settings(db, "u")
+    await _digest_rows(db, "u", 2, kind="demo.muted")
+    db.add(Preference(user_id="u", kind="demo.muted", channel="in_app", enabled=False))
+    await db.commit()
+    assert await run_digest(RUNTIME, db, AT_HOUR) == 0
+    assert captured_mail.messages == []
+    assert await _last(db, "u") is None
 
 
 async def test_off_the_hour_fresh_rows_wait(db, captured_mail):

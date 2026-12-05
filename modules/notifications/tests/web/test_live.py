@@ -3,17 +3,9 @@ from __future__ import annotations
 import asyncio
 from types import SimpleNamespace
 
-import pytest
-from sm_notifications.contracts import kinds, notify
-from sm_notifications.contracts.kinds import NotificationKind, register_kind
+from sm_notifications.contracts import notify
 from sm_notifications.core import constants, live
 from sm_realtime.contracts.testing import capture_broadcasts
-
-
-@pytest.fixture(autouse=True)
-def _live_kinds(monkeypatch):
-    monkeypatch.setattr(kinds, "_REGISTRY", {})
-    register_kind(NotificationKind("demo.alpha", "demo.alpha.label"))
 
 
 async def test_authorize_allows_only_the_own_key():

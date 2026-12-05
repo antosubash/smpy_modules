@@ -54,6 +54,7 @@ async def test_limits(db):
     [
         {"dedupe_key": "k" * 129},
         {"recipients": ["u" * 256]},
+        {"body": "b" * 2001},
         {"title": "a\0b"},
         {"body": "a\0b"},
     ],
@@ -63,6 +64,12 @@ async def test_more_limits(db, kwargs):
     with pytest.raises(ValueError):
         await notify(db, **call)
     assert await notify(db, recipients=["u" * 255], kind=KIND, title="t", dedupe_key="k" * 128)
+
+
+async def test_limits_hold_at_the_limit(db):
+    assert await notify(db, recipients=["u1"], kind=KIND, title="x" * 200, body="b" * 2000)
+    ids = await notify(db, recipients=[f"r{i}" for i in range(500)], kind=KIND, title="t")
+    assert len(ids) == 500
 
 
 async def test_a_concurrent_dedupe_insert_is_a_no_op(db, monkeypatch):
@@ -175,3 +182,27 @@ async def test_absolute_link_needs_the_installed_origin(db):
             await notify(db, recipients=["u1"], kind=KIND, title="t", link="https://evil.example/x")
     finally:
         st.reset()
+
+
+async def test_uuid_shaped_recipients_are_stored_canonical_and_dedupe(db):
+    import uuid
+
+    uid = uuid.uuid4()
+    canonical = str(uid)
+    for form in (uid.hex, canonical.upper()):
+        ids = await notify(db, recipients=[form], kind=KIND, title="Hi", dedupe_key="k1")
+        assert len(ids) == (1 if form == uid.hex else 0)
+    await db.commit()
+    rows = (await db.execute(select(Notification))).scalars().all()
+    assert [r.user_id for r in rows] == [canonical]
+    again = await notify(
+        db, recipients=[canonical, uid.hex], kind=KIND, title="Hi", dedupe_key="k1"
+    )
+    assert again == []
+
+
+async def test_non_uuid_recipients_are_unchanged(db):
+    await notify(db, recipients=["User-ABC"], kind=KIND, title="Hi")
+    await db.commit()
+    rows = (await db.execute(select(Notification))).scalars().all()
+    assert [r.user_id for r in rows] == ["User-ABC"]

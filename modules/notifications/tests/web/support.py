@@ -11,14 +11,17 @@ dependencies and the test database. Auth is stubbed:
 
 from __future__ import annotations
 
+import uuid
 from types import SimpleNamespace
 from typing import Any
 
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import JSONResponse
+from simple_module_core.runtime.datetimes import utcnow
 from simple_module_hosting.auth.csrf import get_csrf_token
 from simple_module_hosting.frontend.inertia_deps import get_inertia
 from sm_notifications.core.tenancy import configure
+from sm_notifications.models import Notification
 from sm_notifications.module import NotificationsModule
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.sessions import SessionMiddleware
@@ -32,6 +35,21 @@ def as_user(user_id: str, *, token: bool = False) -> dict[str, str]:
     if token:
         headers[TOKEN_HEADER] = "1"
     return headers
+
+
+async def seed(sf: Any, user: str, count: int = 1, *, read: int = 0) -> list[uuid.UUID]:
+    """``count`` notifications for ``user`` (the first ``read`` of them read), committed."""
+    ids: list[uuid.UUID] = []
+    async with sf() as db:
+        for i in range(count):
+            note = Notification(user_id=user, kind="demo.alpha", title=f"{user} #{i}")
+            db.add(note)
+            ids.append(note.id)
+        await db.flush()
+        for note_id in ids[:read]:
+            (await db.get(Notification, note_id)).read_at = utcnow()  # type: ignore[union-attr]
+        await db.commit()
+    return ids
 
 
 class _Auth(BaseHTTPMiddleware):

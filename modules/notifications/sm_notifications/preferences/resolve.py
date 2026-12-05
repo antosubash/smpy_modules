@@ -29,7 +29,7 @@ async def channels_for(
         )
     )
     for user_id, channel, enabled in rows.all():
-        if channel not in (constants.CHANNEL_IN_APP, constants.CHANNEL_EMAIL):
+        if channel not in constants.CHANNELS:
             continue
         (result[user_id].add if enabled else result[user_id].discard)(cast("Channel", channel))
     return result
@@ -63,7 +63,7 @@ async def email_refused(db: Any, pairs: Collection[tuple[str, str]]) -> set[tupl
         select(col(Preference.user_id), col(Preference.kind)).where(
             col(Preference.user_id).in_(sorted(users)),
             col(Preference.kind).in_(sorted({kind for _, kind in pairs})),
-            col(Preference.channel).in_((constants.CHANNEL_IN_APP, constants.CHANNEL_EMAIL)),
+            col(Preference.channel).in_(constants.CHANNELS),
             col(Preference.enabled).is_(False),
         )
     )

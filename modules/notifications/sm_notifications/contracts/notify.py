@@ -6,7 +6,7 @@ import uuid
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col
 
@@ -21,7 +21,15 @@ from sm_notifications.delivery.kick import kick_after_commit
 from sm_notifications.models import Delivery, Notification
 from sm_notifications.preferences.resolve import channels_for, email_modes
 
-__all__ = ["notify", "unread_count"]
+__all__ = ["notify"]
+
+
+def _canonical(user: str) -> str:
+    """A UUID-shaped id in the canonical form the inbox matches; any other id as given."""
+    try:
+        return str(uuid.UUID(user))
+    except ValueError:
+        return user
 
 
 def _validate(
@@ -73,6 +81,7 @@ async def notify(
     """
     tenant = bound_tenant()
     spec = get_kind(kind)
+    recipients = [_canonical(r) for r in recipients]
     _validate(recipients, title, body, link, dedupe_key)
     users = list(dict.fromkeys(recipients))
     content = {"kind": kind, "title": title, "body": body, "link": link, "dedupe_key": dedupe_key}
@@ -137,14 +146,3 @@ async def _insert(
         db.add_all(deliveries)
         await db.flush()
     return notified, created, bool(deliveries)
-
-
-async def unread_count(db: Any, user_id: str, cap: int = constants.UNREAD_CAP) -> int:
-    """The user's unread notifications, counted up to ``cap``."""
-    sub = (
-        select(col(Notification.id))
-        .where(col(Notification.user_id) == user_id, col(Notification.read_at).is_(None))
-        .limit(cap)
-        .subquery()
-    )
-    return int((await db.execute(select(func.count()).select_from(sub))).scalar_one())

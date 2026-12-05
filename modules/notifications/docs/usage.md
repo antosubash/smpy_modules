@@ -58,6 +58,9 @@ with `ValueError`, as is a query string or a fragment (`#token=...`) that
 carries one of the keys `token`, `t`, `code`, `otp`, `key`, `sig` or
 `signature`: the link ends up in an email.
 
+A Celery worker process or a workflow step runs without a live app, so no public
+origin is installed there and an absolute link is refused: pass a relative path.
+
 ## Testing
 
 The `captured_notifications` pytest fixture (a `pytest11` plugin of this

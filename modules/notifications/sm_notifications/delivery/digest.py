@@ -7,7 +7,8 @@ them there. Each run:
 0. with ``email_enabled`` off (the admin kill switch) marks every waiting row **skipped**
    (``email_disabled``) and sends nothing, as the deliver pass does: re-enabling email
    never releases a backlog;
-1. marks the rows of a user whose mode is now ``off`` **skipped** (``email_off``);
+1. marks the rows of a user whose mode is now ``off`` **skipped** (``email_off``), and at
+   send time those of a kind whose email or in-app channel the user has since turned off;
 2. picks the users who are *due*. The day is cut into windows starting at
    ``digest_hour_utc:00``; a user is due when their last digest is before the current
    window's start and either the hour is ``digest_hour_utc`` or a row has waited
@@ -49,6 +50,7 @@ from sm_notifications.delivery import send
 from sm_notifications.delivery.message import render_digest
 from sm_notifications.delivery.runtime import DeliveryRuntime, RuntimeFor
 from sm_notifications.models import Delivery, Notification, UserSettings
+from sm_notifications.preferences.resolve import email_refused
 
 __all__ = ["digest_due", "run_digest"]
 
@@ -155,7 +157,21 @@ async def _send_digest(
         .order_by(col(Notification.created_at).desc(), col(Notification.id))
     )
     found = rows.tuples().all()
+    # A kind whose email (or in-app) the user has turned off since the row was queued
+    # never goes out, as in the immediate path.
+    refused = await email_refused(db, {(user, note.kind) for _, note in found})
+    if refused:
+        dropped = [i for i, note in found if (user, note.kind) in refused]
+        await db.execute(
+            update(Delivery)
+            .where(*_waiting(), col(Delivery.id).in_(dropped))
+            .values(status=constants.STATUS_SKIPPED, error_code=constants.ERR_EMAIL_OFF)
+            .execution_options(synchronize_session=False)
+        )
+        found = [(i, note) for i, note in found if (user, note.kind) not in refused]
     if not found:
+        await _unclaim(db, user, last)
+        await db.commit()
         return False
     shown = [note for _, note in found[: constants.DIGEST_MAX_ITEMS]]
     more = len(found) - len(shown)

@@ -39,7 +39,7 @@ def test_sidebar_entry_is_for_any_signed_in_user():
     assert not items[0].roles
 
 
-def test_constants_match_the_plan():
+def test_wire_names_are_stable():
     assert c.PACKAGE == "sm_notifications"
     assert c.LOCALE_NAMESPACE == "notifications"
     assert c.ROUTE_PREFIX_API == "/api/notifications"

@@ -13,7 +13,8 @@ for an admin to approve or reject it on the run's page:
    initiator notifies nobody);
 5. wait ``approval`` for a :class:`DemoDecision`, up to 3 days;
 
-and returns the decision. A host defines its own workflows the same way and
+and returns the decision. This is version 2 (the ``notify`` step is new); version 1 is kept
+for runs already waiting. A host defines its own workflows the same way and
 imports them at startup; a distributable module lists them under the
 ``simple_module_workflows.definitions`` entry-point group instead. This host is
 not a package (``package = false``), so it has no entry points: ``main.py`` and
@@ -98,7 +99,18 @@ async def _notify_initiator(run: Run) -> dict[str, bool]:
     return {"notified": bool(created)}
 
 
-@workflow(DEMO_WORKFLOW, version=1)
+async def _demo_approval_v1(run: Run, data: DemoInput) -> dict[str, Any]:
+    """Version 1, without the ``notify`` step: finishes runs already waiting on it
+    (a changed call sequence is a ``replay_mismatch`` for those)."""
+    del data
+    await run.step("prepare", _prepare)
+    await run.sleep("pause", timedelta(seconds=sleep_seconds()))
+    await run.token(APPROVAL, ttl=APPROVAL_TTL, role=APPROVER_ROLE)
+    decision = await run.wait_for(APPROVAL, model=DemoDecision, timeout=APPROVAL_TTL)
+    return {"approved": decision.approved, "note": decision.note}
+
+
+@workflow(DEMO_WORKFLOW, version=2, previous_versions={1: _demo_approval_v1})
 async def demo_approval(run: Run, data: DemoInput) -> dict[str, Any]:
     del data
     await run.step("prepare", _prepare)
