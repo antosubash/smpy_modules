@@ -3,7 +3,7 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { PageShell } from '@simple-module-py/ui/components/PageShell';
 import { Button } from '@simple-module-py/ui/components/ui/button';
-import { AuthenticatedLayout } from '@simple-module-py/ui/layouts/AuthenticatedLayout';
+import { AdminLayout } from '@simple-module-py/ui/layouts/AdminLayout';
 import { useRef, useState } from 'react';
 
 import { RunsFilterBar } from '../ui/components/RunsFilterBar';
@@ -100,5 +100,5 @@ function Runs({ runs, counts, filters, definitions, page, pages, total, can }: R
   );
 }
 
-Runs.layout = [AuthenticatedLayout];
+Runs.layout = [AdminLayout];
 export default Runs;

@@ -5,8 +5,8 @@ import de from '../locales/de.json';
 import type { DefinitionRow, DefinitionsProps } from './utils/types';
 
 vi.mock('@inertiajs/react', async () => (await import('./page-test-support')).inertiaMock());
-vi.mock('@simple-module-py/ui/layouts/AuthenticatedLayout', () => ({
-  AuthenticatedLayout: ({ children }: { children: unknown }) => children,
+vi.mock('@simple-module-py/ui/layouts/AdminLayout', () => ({
+  AdminLayout: ({ children }: { children: unknown }) => children,
 }));
 
 const { flat, mount } = await import('./page-test-support');

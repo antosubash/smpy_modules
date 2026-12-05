@@ -39,14 +39,15 @@ MAX_TOKEN_LEN: Final = 256
 
 MENU_LABEL: Final = "Workflows"
 MENU_LABEL_KEY: Final = "workflows.menu.workflows"
-MENU_GROUP: Final = "System"
-MENU_GROUP_KEY: Final = "workflows.menu.group_system"
+MENU_GROUP: Final = "system"
+MENU_KEY: Final = "workflows.workflows"
 MENU_ICON: Final = "activity"
-MENU_ORDER: Final = 60
+MENU_ORDER: Final = 500
 # "My approvals": no permission, so approvers without ``workflows.view`` still see it.
 MENU_INBOX_LABEL: Final = "My approvals"
 MENU_INBOX_LABEL_KEY: Final = "workflows.menu.inbox"
-MENU_INBOX_ORDER: Final = MENU_ORDER + 1
+MENU_INBOX_KEY: Final = "workflows.inbox"
+MENU_INBOX_ORDER: Final = 20
 
 PERM_GROUP: Final = "Workflows"
 PERM_GROUP_KEY: Final = "workflows.permission_group"

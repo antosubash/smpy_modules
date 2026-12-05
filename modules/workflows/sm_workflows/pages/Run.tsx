@@ -2,7 +2,7 @@
 
 import { Head, Link } from '@inertiajs/react';
 import { PageShell } from '@simple-module-py/ui/components/PageShell';
-import { AuthenticatedLayout } from '@simple-module-py/ui/layouts/AuthenticatedLayout';
+import { AdminLayout } from '@simple-module-py/ui/layouts/AdminLayout';
 
 import { JsonBlock } from '../ui/components/JsonBlock';
 import { NoticeBanner } from '../ui/components/NoticeBanner';
@@ -100,5 +100,5 @@ function Run({ run, steps, waits, can }: RunProps) {
   );
 }
 
-Run.layout = [AuthenticatedLayout];
+Run.layout = [AdminLayout];
 export default Run;
