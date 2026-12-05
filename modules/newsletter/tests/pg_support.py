@@ -48,8 +48,10 @@ def _extra_metadata() -> list[Any]:
     """Table sets that are not ``sm_newsletter``'s but that the harness needs.
 
     Records always (subscribers are its tables); news, events (cards read
-    their rows through their contracts) and ``permissions`` only when they
-    are installed.
+    their rows through their contracts), ``permissions`` and ``audit_log``
+    only when they are installed. ``audit_log`` because since framework 0.0.52
+    a worker engine's policy carries the installed audit sink
+    (``sync_db.engine_tenancy``), so a task body's writes insert audit rows.
     """
     from sm_records.models import Base as RecordsBase
 
@@ -69,8 +71,16 @@ def _extra_metadata() -> list[Any]:
     try:
         from permissions.models import Base as PermissionsBase
     except ImportError:  # pragma: no cover - exercised only without `permissions`
-        return out
-    return [*out, PermissionsBase.metadata]
+        pass
+    else:
+        out.append(PermissionsBase.metadata)
+    try:
+        from audit_log.models import Base as AuditLogBase
+    except ImportError:  # pragma: no cover - exercised only without `audit_log`
+        pass
+    else:
+        out.append(AuditLogBase.metadata)
+    return out
 
 
 async def make_db_state(*, file: Path | None = None) -> Any:

@@ -66,7 +66,8 @@ export async function moduleCsrfHeader(
     | '/admin/billing/usage'
     | '/admin/newsletter/'
     | '/admin/events/calendars'
-    | '/admin/events/list' = '/admin/news/',
+    | '/admin/events/list'
+    | '/admin/workflows/' = '/admin/news/',
 ): Promise<Record<string, string>> {
   const html = await (await page.request.get(view)).text();
   const json = html.match(/<script data-page="app" type="application\/json">([^<]*)<\/script>/);

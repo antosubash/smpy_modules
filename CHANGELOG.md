@@ -10,6 +10,14 @@ name the module they affect.
 - **realtime: new `simple_module_realtime` module** (#514). Tenant-scoped
   SSE invalidations with a `useRealtime` hook for Inertia partial reloads.
 
+- **workflows: approval page** for emailed approval links. `GET
+  /admin/workflows/approve?t=<token>` shows the request to any signed-in user
+  the token's binding allows, with Approve/Reject and a note; every unusable
+  link reads "no longer valid". `sm_workflows.contracts.approval_path(token)`
+  builds the link, `POST /api/workflows/approve` answers it, and the demo
+  start returns `approval_path`. The page answers only a wait the run is
+  parked on (earlier it shows "not ready" and the POST answers `not_ready`
+  without consuming the token) and sends `Referrer-Policy: same-origin`.
 - **search: new `simple_module_search` module** (#399). Unified full-text
   search index (`TSVector` + GIN on Postgres, escaped `ILIKE` fallback on
   SQLite) with optional `sm_ai` hybrid semantic RRF ranking, durable
@@ -32,6 +40,28 @@ name the module they affect.
   providers** (#537, #538). Registers editorial and aggregate-only read tools,
   HITL draft-creation actions where applicable, and active-screen
   `context_resolver`s with zero user/subscriber/attendee PII.
+- **workflows: new `simple_module_workflows` module** (#515). Durable,
+  replayable async workflows on the database and Celery, with no new
+  infrastructure: `@workflow` definitions, persisted `run.step`, `run.sleep`
+  and `run.wait_for`, single-use HMAC-derived resume tokens (hashed at rest,
+  bound to run, wait, tenant and optionally actor), idempotent starts,
+  versioning with `previous_versions`, a `workflows` Celery queue with a 30 s
+  sweep watchdog (also a `workflows.sweep` `ScheduledJob`), an admin console
+  (`/admin/workflows`: cancel, retry, replay from a step, resume a wait),
+  and `WorkflowTestRunner` / `fake_workflows` test helpers. See
+  `modules/workflows/docs/`. `make worker` now serves the `workflows` queue.
+  The run page reloads itself while a run moves.
+- **chat: configurable `ChatDrawerHost` trigger placement** (#1371). New
+  `hideOn(page)` and `triggerClassName` props, plus a `chatTrigger: false` page
+  prop, let apps move or hide the floating trigger per page. Defaults unchanged.
+
+### Changed
+
+- **host: Python framework pins bumped to 0.0.52** (the npm packages stay at
+  0.0.51 until simple_module_python#1381 is fixed), which first ships
+  `runtime.context` (`sm_context`) and `runtime.schedule` (`ScheduledJob`);
+  `simple_module_workflows` floors `simple_module_core` and
+  `simple_module_background_tasks` at `>=0.0.52`.
 
 ### Removed
 

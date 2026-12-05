@@ -85,3 +85,12 @@ description: Per-module invariants for records, events, newsletter, billing, ima
   without a `session_factory` while billing is installed, `SM_DATABASE_URL`, as
   `BootstrapSettings` locates `.env`, never cwd-relative (#124;
   [settings](../../modules/ai/docs/operations.md#settings)).
+- **workflows** (the engine; [authoring](../../modules/workflows/docs/authoring.md),
+  [operations](../../modules/workflows/docs/operations.md)): `sm_workflows.api`
+  functions (`start_workflow`, `resume`, `cancel`, `retry`, `replay_from`) never
+  commit; the caller does. Every engine write is fenced on `run.fence` and on
+  status `running`, so a stale advance or a cancel stops it at its next write.
+  Step state is JSON through `TypeAdapter` only: no pickle, `eval` or `exec`.
+  Tokens are HMAC-derived, stored only as `sha256`, single-use and never shown
+  (the admin gets metadata, never hash or nonce); every resume failure is
+  `NotFound`. Every advance, sweep and step runs under the run's own tenant.

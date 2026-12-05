@@ -7,9 +7,10 @@ introduction. Where a rule has more detail, the link says where.
 
 A monorepo of **distributable** SimpleModule add-ons plus a demo host. Each
 `modules/<name>/` is published to PyPI as `simple_module_<name>`; `host/` is a
-development app that mounts them and is never published. The nine modules,
-each with docs in `modules/<name>/docs/`: **ai**, **analytics**, **billing**,
-**events**, **images**, **news**, **newsletter**, **pagebuilder**, **records**.
+development app that mounts them and is never published. The twelve modules
+(docs in `modules/<name>/docs/` where a module has them, else its README): **ai**,
+**analytics**, **billing**, **chat**, **events**, **images**, **news**,
+**newsletter**, **pagebuilder**, **records**, **search**, **workflows**.
 
 New code must run on **Python 3.12** (the `requires-python` floor) and **3.14**
 (the Docker runtime); CI tests 3.14. Run Python entry points (`scripts/*.py`,
@@ -65,7 +66,7 @@ file stays under Antigravity CLI's 24 KB rule limit (`CLAUDE.md` imports
 | File | Scope |
 |---|---|
 | `.agents/rules/cross-module-rules.md` | Cross-module dependencies, tenancy, storage, auth, transactions, layout, E2E |
-| `.agents/rules/per-module-invariants.md` | Per-module invariants (`records`, `events`, `newsletter`, `billing`, `images`, `ai`) |
+| `.agents/rules/per-module-invariants.md` | Per-module invariants (`records`, `events`, `newsletter`, `billing`, `images`, `ai`, `workflows`) |
 
 ## Local setup
 
