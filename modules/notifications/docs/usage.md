@@ -37,7 +37,8 @@ await notify(
 - **`notify()` never commits.** It writes the inbox and delivery rows in the
   caller's transaction. The email and the live update go out after the caller's
   commit; on a rollback nothing is sent.
-- **Recipients are user ids** (1-255 characters), at most 500 per call. A
+- **Recipients are user ids** (1-255 characters), at most 500 per call. A UUID-shaped
+  id is stored in its canonical form (lowercase, hyphenated), the one the inbox matches. A
   recipient with the `in_app` channel off for the kind gets nothing, email
   included: the preferences page greys out a kind's email box while its in-app
   box is off, and the API stores `email=false` for it.

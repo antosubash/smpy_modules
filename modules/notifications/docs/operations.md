@@ -45,7 +45,9 @@ on again. The inbox keeps working.
 Mail goes through the framework mail module's transport, so configure that
 (SMTP) for the host. A user's address is resolved at send time. A delivery row is
 claimed with a 10 minute lease; a batch stops before the lease runs out, and a
-lost lease is retried by the next sweep. Only non-digestible kinds bypass the
+lost lease is retried by the next sweep. A database or directory error that is no
+send's failure hands the batch's unsent rows back due now with their attempt
+refunded, so they do not age into `failed`. Only non-digestible kinds bypass the
 hourly cap. The recipient's preferences are read again at send time: a row whose
 recipient has since set email to "off", or turned the kind's email or in-app
 channel off, is skipped with `email_off`, so a queued or retrying row stops.
