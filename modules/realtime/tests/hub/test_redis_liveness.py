@@ -1,7 +1,7 @@
 import asyncio
 
 import pytest
-from sm_realtime.hub import RealtimeHub
+from sm_realtime.hub import RealtimeHub, redis_transport
 from sm_realtime.hub.redis_transport import RedisTransport
 from tests.support.fake_redis import FakeBroker
 
@@ -44,5 +44,21 @@ async def test_stalled_subscription_reconnects():
         fresh = await broker.subscribed()
         assert fresh is not stalled
         assert stalled.pings == 1
+    finally:
+        await redis.stop()
+
+
+async def test_stalled_ping_write_reconnects(monkeypatch):
+    async def stalled_ping():
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(redis_transport, "_TIMEOUT", LIVENESS)
+    broker = FakeBroker()
+    redis = transport(broker)
+    await redis.start()
+    try:
+        stalled = await broker.subscribed()
+        monkeypatch.setattr(stalled, "ping", stalled_ping)
+        assert await broker.subscribed() is not stalled
     finally:
         await redis.stop()
