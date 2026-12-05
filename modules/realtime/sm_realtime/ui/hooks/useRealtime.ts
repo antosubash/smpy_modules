@@ -21,7 +21,7 @@ export type RealtimeHeaders = { 'X-SM-Realtime-Stream'?: string };
 
 const DEFAULT_THROTTLE_MS = 1000;
 // Inertia v3 reload already preserves scroll and state.
-const serialReload = createSerialReload((only, onFinish) => router.reload({ only, onFinish }));
+const serialReload = createSerialReload((only, handlers) => router.reload({ only, ...handlers }));
 let singleton: { url: string; throttleMs: number; manager: RealtimeManager } | undefined;
 let listening = false;
 

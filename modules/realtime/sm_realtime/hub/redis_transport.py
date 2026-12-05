@@ -94,17 +94,20 @@ class RedisTransport:
             subscribed_at: float | None = None
             try:
                 async with client.pubsub() as subscription:
-                    await subscription.subscribe(self._channel)
+                    async with asyncio.timeout(_TIMEOUT):
+                        await subscription.subscribe(self._channel)
                     subscribed_at = monotonic()
                     pinged = False
                     while True:
-                        # A bounded read: an unbounded one never notices a silently
-                        # stalled connection, and cross-replica delivery would stop.
-                        frame = await subscription.get_message(timeout=self._liveness)
+                        # Redis's read timeout excludes internal reconnects and
+                        # health-check writes, so bound the full poll as well.
+                        async with asyncio.timeout(self._liveness + _TIMEOUT):
+                            frame = await subscription.get_message(timeout=self._liveness)
                         if frame is None:
                             if pinged:
                                 raise TimeoutError("Redis subscription stopped responding")
-                            await subscription.ping()
+                            async with asyncio.timeout(_TIMEOUT):
+                                await subscription.ping()
                             pinged = True
                             continue
                         pinged = False
