@@ -18,6 +18,17 @@ name the module they affect.
   start returns `approval_path`. The page answers only a wait the run is
   parked on (earlier it shows "not ready" and the POST answers `not_ready`
   without consuming the token) and sends `Referrer-Policy: same-origin`.
+- **workflows: "My approvals" inbox.** `GET /admin/workflows/inbox` lists the
+  open waits the signed-in user may answer (bound to them or their role;
+  unbound ones only with `workflows.resume`), newest first, with a note box and
+  Approve/Reject per row. `POST /api/workflows/inbox/{run_id}/{name}/resume`
+  answers one, and the menu item needs no permission. The approval page's
+  "no longer valid" state links to the inbox.
+- **workflows: definitions page.** `GET /admin/workflows/definitions` lists
+  each registered workflow (version, earlier versions, input model) with the
+  workspace's run counts per status, stuck runs and the last failure, links to
+  the runs filtered by name, and shows names that have runs but no registered
+  definition under "Not registered".
 - **search: new `simple_module_search` module** (#399). Unified full-text
   search index (`TSVector` + GIN on Postgres, escaped `ILIKE` fallback on
   SQLite) with optional `sm_ai` hybrid semantic RRF ranking, durable

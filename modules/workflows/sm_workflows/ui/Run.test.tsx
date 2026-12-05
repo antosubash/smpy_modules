@@ -103,6 +103,13 @@ describe('Run', () => {
     view.unmount();
   });
 
+  it('links the workflow to the definitions page', async () => {
+    const view = await mount(<Run {...props()} />);
+    const link = view.host.querySelector('a[href="/admin/workflows/definitions"]');
+    expect(link?.textContent).toContain('demo.approval');
+    view.unmount();
+  });
+
   it('says "No deadline" for a wait whose token never expires', async () => {
     const base = props();
     const waits = base.waits.map((wait) => ({ ...wait, expires_at: null }));
