@@ -127,12 +127,15 @@ BACKOFF_MINUTES: Final = (1, 5, 15, 60)
 CLAIM_LEASE_MINUTES: Final = 10
 """How long a claimed row is left alone: a worker killed mid-send is retried after it."""
 SEND_TIMEOUT_SECONDS: Final = 30.0
+BATCH_SECONDS: Final = CLAIM_LEASE_MINUTES * 60 - SEND_TIMEOUT_SECONDS - 60
+"""No send starts later than this into a batch, so the last one ends inside the lease."""
 RATE_WINDOW_MINUTES: Final = 60
 WORKER_APP_TTL_SECONDS: Final = 600.0
 PREFERENCES_URL: Final = f"{VIEW_PREFIX}/preferences"
 
 # Delivery error codes (``notifications_delivery.error_code``).
 ERR_NO_USER: Final = "no_user"
+ERR_NO_NOTIFICATION: Final = "no_notification"
 ERR_INACTIVE: Final = "inactive"
 ERR_UNVERIFIED: Final = "unverified"
 ERR_NO_EMAIL: Final = "no_email"

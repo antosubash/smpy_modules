@@ -115,15 +115,23 @@ def headless(monkeypatch):
     settings.reset()
 
 
-async def test_worker_runtime_built_once_and_installs_services(headless):
-    from sm_notifications.core.settings import NotificationsServices, current_origin
+async def test_worker_runtime_built_once_and_never_installed(headless):
+    from sm_notifications.core import settings
+    from sm_notifications.core.settings import (
+        NotificationsServices,
+        NotificationsSettings,
+        install,
+    )
 
+    web = install(NotificationsServices(settings=NotificationsSettings(immediate_per_hour=3)))
     first = await worker_app.worker_runtime(None)
     second = await worker_app.worker_runtime(None)
     assert first is not None and second is not None and len(headless.built) == 1
     assert isinstance(headless.app.state.sm_notifications, NotificationsServices)
-    assert current_origin() == "https://w.example.org"
+    assert headless.app.state.sm_notifications is not web
+    assert settings._current is web  # the process-wide instance is the web app's
     assert first.public_base_url == "https://w.example.org"
+    assert first.settings is headless.app.state.sm_notifications.settings
     got = await first.lookup(None, tenant_id="default", user_ids=["ok"])
     assert got.emails == {"ok": "ok@example.com"}
 
@@ -154,3 +162,18 @@ async def test_no_secret_key_builds_nothing(headless, monkeypatch):
     monkeypatch.setattr(worker_app, "_settings", refuse)
     assert await worker_app.worker_runtime(None) is None
     assert headless.built == []
+
+
+async def test_a_live_app_is_used_instead_of_a_headless_one(headless):
+    from sm_notifications.core.settings import register_live_app
+
+    live = _app(base="https://live.example.org")
+    register_live_app(live)
+    runtime = await worker_app.delivery_runtime(None)
+    assert runtime is not None and runtime.public_base_url == "https://live.example.org"
+    assert headless.built == []
+
+
+async def test_without_a_live_app_the_headless_one_is_built(headless):
+    runtime = await worker_app.delivery_runtime(None)
+    assert runtime is not None and len(headless.built) == 1

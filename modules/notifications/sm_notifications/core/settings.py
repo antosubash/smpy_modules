@@ -47,6 +47,7 @@ class NotificationsServices:
 
 
 _current: NotificationsServices | None = None
+_live_app: Any = None
 
 
 def install(services: NotificationsServices) -> NotificationsServices:
@@ -57,19 +58,42 @@ def install(services: NotificationsServices) -> NotificationsServices:
 
 
 def reset() -> None:
-    """Drop the installed instance (tests only)."""
-    global _current
+    """Drop the installed instance and the live app (tests only)."""
+    global _current, _live_app
     _current = None
+    _live_app = None
 
 
-def get_app_services(app: Any) -> NotificationsServices:
-    """Return ``app.state.sm_notifications``, creating a default container if absent."""
+def register_live_app(app: Any) -> None:
+    """Record the app this process serves (``on_startup``): an eager task run in this
+    process then uses it instead of building a headless one."""
+    global _live_app
+    _live_app = app
+
+
+def live_app() -> Any:
+    """The app this process started, or ``None`` (a Celery worker never starts one)."""
+    return _live_app
+
+
+def attach_services(app: Any) -> NotificationsServices:
+    """``app.state.sm_notifications``, created with defaults if absent; never installed
+    process-wide (a headless worker app must not replace the web app's instance)."""
     existing = getattr(app.state, constants.PACKAGE, None)
     if isinstance(existing, NotificationsServices):
         return existing
     created = NotificationsServices(settings=current_settings(), public_origin=origin_of(app))
     setattr(app.state, constants.PACKAGE, created)
-    return install(created)
+    return created
+
+
+def get_app_services(app: Any) -> NotificationsServices:
+    """Return ``app.state.sm_notifications``, creating and installing a default container
+    if absent."""
+    existing = getattr(app.state, constants.PACKAGE, None)
+    if isinstance(existing, NotificationsServices):
+        return existing
+    return install(attach_services(app))
 
 
 def origin_of(app: Any) -> str:

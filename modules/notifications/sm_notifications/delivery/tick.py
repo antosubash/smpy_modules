@@ -75,6 +75,11 @@ async def deliver_due(
                     budget -= len(rows)
                     try:
                         total += await deliver_batch(runtime, db, rows, now=now)
-                    except Exception:  # the claim stands: the lease retries the rest
-                        logger.exception("notifications: delivery failed for tenant %r", tenant)
+                    except Exception as exc:  # the claim stands: the lease retries the rest
+                        # The class only: a message or traceback can quote an address.
+                        logger.warning(
+                            "notifications: delivery failed for tenant %r (%s)",
+                            tenant,
+                            type(exc).__name__,
+                        )
     return total

@@ -84,9 +84,10 @@ class NotificationsModule(ModuleBase):
 
     async def on_startup(self, app: FastAPI) -> None:
         from sm_notifications.core import tenancy
-        from sm_notifications.core.settings import get_app_services
+        from sm_notifications.core.settings import get_app_services, register_live_app
 
         get_app_services(app)
+        register_live_app(app)
         tenancy.configure(app)
         db = getattr(getattr(app.state, "sm", None), "db", None)
         if (session_class := getattr(db, "sync_session_class", None)) is not None:

@@ -6,6 +6,7 @@ from collections.abc import Collection
 from datetime import datetime
 from typing import Any
 
+from sm_notifications.core.settings import NotificationsSettings
 from sm_notifications.delivery.runtime import Lookup
 from sm_notifications.models import Delivery, Notification
 
@@ -22,6 +23,7 @@ class FakeRuntime:
         self.skipped = skipped or {}
         self.public_base_url = BASE
         self.locale = locale
+        self.settings = NotificationsSettings()
         self.asked: list[tuple[str, set[str]]] = []
 
     async def lookup(self, db: Any, *, tenant_id: str, user_ids: Collection[str]) -> Lookup:

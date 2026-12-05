@@ -43,10 +43,10 @@ def deliver_task() -> dict[str, int] | None:
 
     from sm_notifications.core.worker import run_platform
     from sm_notifications.delivery import tick
-    from sm_notifications.delivery.worker_app import worker_runtime
+    from sm_notifications.delivery.worker_app import delivery_runtime
 
     async def body(factory: Any) -> dict[str, int]:
-        return asdict(await tick.deliver_due(factory, runtime_for=worker_runtime))
+        return asdict(await tick.deliver_due(factory, runtime_for=delivery_runtime))
 
     return run_platform(body)
 

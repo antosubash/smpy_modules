@@ -60,11 +60,52 @@ def test_deliver_task_runs_on_the_worker_session_factory(monkeypatch):
 
     monkeypatch.setattr(worker, "worker_session_factory", lambda: factory)
     monkeypatch.setattr("sm_notifications.delivery.tick.deliver_due", fake_deliver_due)
-    from sm_notifications.delivery.worker_app import worker_runtime
+    from sm_notifications.delivery.worker_app import delivery_runtime
 
     result = tasks.deliver_task.run()
     assert result is not None and result["sent"] == 2
-    assert seen == [(factory, worker_runtime)]
+    assert seen == [(factory, delivery_runtime)]
+
+
+async def test_an_eager_kick_leaves_the_installed_services_alone(monkeypatch):
+    """Eager mode: the task runs on a thread of the web process, on the live app."""
+    from types import SimpleNamespace
+
+    from sm_notifications.core import settings
+    from sm_notifications.core.settings import (
+        NotificationsServices,
+        NotificationsSettings,
+        install,
+        register_live_app,
+    )
+    from sm_notifications.delivery import worker_app
+
+    web = install(NotificationsServices(settings=NotificationsSettings()))
+    live = SimpleNamespace(
+        state=SimpleNamespace(
+            sm_notifications=web,
+            sm=SimpleNamespace(settings=SimpleNamespace(public_base_url="https://live.example")),
+        )
+    )
+    register_live_app(live)
+    built: list[Any] = []
+    monkeypatch.setattr(worker_app, "_create_app", lambda s: built.append(s))
+    seen: list[Any] = []
+
+    async def fake_deliver_due(session_factory: Any, **kw: Any) -> DeliveryStats:
+        seen.append(await kw["runtime_for"](None))
+        return DeliveryStats()
+
+    monkeypatch.setattr(worker, "worker_session_factory", lambda: object())
+    monkeypatch.setattr("sm_notifications.delivery.tick.deliver_due", fake_deliver_due)
+    try:
+        assert tasks.deliver_task.run() is None  # a running loop: on a thread
+        worker.join_eager_tasks(5)
+        (runtime,) = seen
+        assert runtime.public_base_url == "https://live.example"
+        assert built == [] and settings._current is web
+    finally:
+        settings.reset()
 
 
 def test_digest_and_prune_are_registered_no_ops_for_now():

@@ -27,6 +27,7 @@ __all__ = [
     "RETRY_SECONDS",
     "TTL_SECONDS",
     "NoSecretKey",
+    "delivery_runtime",
     "reset_worker_app",
     "worker_runtime",
     "worker_runtime_supported",
@@ -127,18 +128,17 @@ async def _hydrate_default(app: Any, db: Any) -> None:
             await db.rollback()
 
 
-async def _hydrate_and_install(app: Any, db: Any) -> None:
-    """Hydrate into notifications' own container too, then install it for this process:
-    ``current_settings()`` and the public origin are what a delivery pass reads."""
-    from sm_notifications.core.settings import get_app_services, install, origin_of
+async def _hydrate_services(app: Any, db: Any) -> None:
+    """Hydrate into notifications' own container too: the runtime reads its settings and
+    public origin from the app. Never installed process-wide - in eager mode this runs in
+    the web process, whose installed instance must stay the web app's."""
+    from sm_notifications.core.settings import attach_services
 
-    services = get_app_services(app)  # the container the stored settings hydrate into
+    attach_services(app)  # the container the stored settings hydrate into
     await _hydrate_default(app, db)
-    services.public_origin = origin_of(app)
-    install(services)
 
 
-_hydrate: Any = _hydrate_and_install
+_hydrate: Any = _hydrate_services
 """Replaced in a test of an app with no settings registry."""
 
 
@@ -191,3 +191,12 @@ async def worker_runtime(db: Any) -> DeliveryRuntime | None:
         _fail(exc)
         return None
     return web_runtime(built.app)
+
+
+async def delivery_runtime(db: Any) -> DeliveryRuntime | None:
+    """The runtime a deliver pass uses: the app this process serves when there is one (an
+    eager task in the web process), else the headless worker app."""
+    from sm_notifications.core.settings import live_app
+
+    app = live_app()
+    return web_runtime(app) if app is not None else await worker_runtime(db)

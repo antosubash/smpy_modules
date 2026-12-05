@@ -18,7 +18,7 @@ from simple_module_core.access.tenancy import tenant_member_ids
 from simple_module_core.access.user_directory import DirectoryUser, get_user_directory
 
 from sm_notifications.core import constants
-from sm_notifications.core.settings import origin_of
+from sm_notifications.core.settings import NotificationsSettings, current_settings, origin_of
 from sm_notifications.core.tenancy import DEFAULT_TENANT, TenancyMode, mode_of
 
 __all__ = ["DeliveryRuntime", "Lookup", "web_runtime"]
@@ -39,6 +39,11 @@ class DeliveryRuntime(Protocol):
     @property
     def locale(self) -> str:
         """The host's default locale: users have no stored one."""
+        ...
+
+    @property
+    def settings(self) -> NotificationsSettings:
+        """The module settings of the app the runtime answers from."""
         ...
 
     async def lookup(self, db: Any, *, tenant_id: str, user_ids: Collection[str]) -> Lookup: ...
@@ -68,6 +73,10 @@ class _AppRuntime:
     def locale(self) -> str:
         settings = getattr(getattr(self.app.state, "sm", None), "settings", None)
         return str(getattr(settings, "i18n_default_locale", None) or "en")
+
+    @property
+    def settings(self) -> NotificationsSettings:
+        return current_settings(self.app)
 
     async def _members(self, db: Any, tenant_id: str, ids: list[str]) -> set[str]:
         """Everyone on a single-tenant host's one tenant; else the membership store's answer,

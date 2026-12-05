@@ -43,9 +43,12 @@ def _default_tenant(request):
 def _no_task_runs(captured_tasks):
     """``notify()`` kicks ``notifications.deliver`` on commit; record it, never run it.
 
-    Eager Celery would otherwise run the task on a thread against the worker's own
-    database and build a headless app. Tests that want the kick ask for
-    ``captured_tasks`` (this same instance) and assert on it.
+    Eager Celery would otherwise run the task on a thread for real: against the
+    worker's own database (``background_tasks.sync_db``, which these tests never
+    migrate) and, with no started app in this process, through a headless app it
+    would build. That is not about the installed services (the worker path no
+    longer touches them); it keeps unit tests off a database they do not own.
+    Tests that want the kick ask for ``captured_tasks`` (this same instance).
     """
     yield captured_tasks
 

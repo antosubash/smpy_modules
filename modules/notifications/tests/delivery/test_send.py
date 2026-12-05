@@ -6,10 +6,13 @@ import pytest
 from simple_module_core.mailer.mail import install_mail_sender
 from simple_module_core.runtime.datetimes import utcnow
 from simple_module_test.fakes.mail import CapturedMail
+from sm_notifications.contracts import kinds
+from sm_notifications.contracts.kinds import NotificationKind, register_kind
+from sm_notifications.delivery import send
 from sm_notifications.delivery.claim import claim_batch
 from sm_notifications.delivery.send import deliver_batch
-from sm_notifications.models import Delivery
-from sqlalchemy import select
+from sm_notifications.models import Delivery, Notification
+from sqlalchemy import select, update
 
 from tests.delivery.support import BASE, FakeRuntime, add_pending
 
@@ -98,9 +101,10 @@ async def test_console_sender_skips_everything(db, sender):
     assert (row.status, row.error_code) == ("skipped", "no_transport")
 
 
-async def test_failure_backs_off_then_fails(db, sender, caplog):
+async def test_failure_backs_off_then_fails(db, sender, caplog, monkeypatch):
     boom = sender(Boom())
     now = utcnow()
+    monkeypatch.setattr(send, "_wall", lambda: now)  # each send is stamped "now"
     await add_pending(db, "u1", at=now)
     await db.commit()
     runtime = FakeRuntime({"u1": "u1@example.com"})
@@ -150,3 +154,86 @@ async def test_the_cap_counts_inside_one_batch(db, captured_mail):
 async def test_empty_batch(db, captured_mail):
     stats = await deliver_batch(FakeRuntime({}), db, [])
     assert stats.sent == stats.skipped == 0
+
+
+async def test_the_deadline_hands_the_rest_back_unsent(db, captured_mail, monkeypatch):
+    now = utcnow()
+    for user in ("a", "b", "c"):
+        await add_pending(db, user, at=now)
+    await db.commit()
+    ticks = iter([0.0, 0.0, send.constants.BATCH_SECONDS + 1, 10_000.0, 10_000.0])
+    monkeypatch.setattr(send, "_clock", lambda: next(ticks))
+    stats = await _run(db, FakeRuntime({u: f"{u}@example.com" for u in "abc"}), now)
+    assert (stats.sent, stats.released) == (1, 2)
+    assert len(captured_mail.messages) == 1
+    rows = await _rows(db)
+    released = [r for r in rows.values() if r.status == "pending"]
+    assert len(released) == 2
+    assert all(r.attempts == 0 and r.next_attempt_at <= utcnow() for r in released)
+
+
+async def test_a_row_claimed_again_meanwhile_is_not_overwritten(db_state, captured_mail):
+    now = utcnow()
+    async with db_state.session_factory() as db:
+        row = await add_pending(db, "u1", at=now)
+        await db.commit()
+        claimed = await claim_batch(db, now)
+        await db.commit()
+        async with db_state.session_factory() as other:  # another worker, past the lease
+            await other.execute(update(Delivery).where(Delivery.id == row.id).values(attempts=2))
+            await other.commit()
+        stats = await deliver_batch(FakeRuntime({"u1": "u1@example.com"}), db, claimed, now=now)
+        assert stats.sent == 0
+        got = (await _rows(db))["u1"]
+        assert (got.status, got.attempts, got.sent_at) == ("pending", 2, None)
+
+
+@pytest.fixture
+def urgent(monkeypatch):
+    monkeypatch.setattr(kinds, "_REGISTRY", {})
+    register_kind(NotificationKind("demo.k", "demo.k"))
+    register_kind(NotificationKind("demo.urgent", "demo.urgent", digestible=False))
+
+
+async def _over_cap(db, kind, now):
+    for i in range(20):
+        await add_pending(db, "u1", status="sent", sent_at=now - timedelta(minutes=i + 1))
+    row = await add_pending(db, "u1", at=now)
+    await db.execute(
+        update(Notification).where(Notification.id == row.notification_id).values(kind=kind)
+    )
+    await db.commit()
+    return row
+
+
+@pytest.mark.usefixtures("urgent")
+async def test_a_non_digestible_kind_bypasses_the_cap(db, captured_mail):
+    now = utcnow()
+    await _over_cap(db, "demo.urgent", now)
+    stats = await _run(db, FakeRuntime({"u1": "a@example.com"}), now)
+    assert (stats.sent, stats.demoted) == (1, 0)
+
+
+@pytest.mark.usefixtures("urgent")
+async def test_an_unknown_kind_counts_as_digestible(db, captured_mail):
+    now = utcnow()
+    await _over_cap(db, "gone.kind", now)
+    stats = await _run(db, FakeRuntime({"u1": "a@example.com"}), now)
+    assert (stats.sent, stats.demoted) == (0, 1)
+
+
+async def test_a_vanished_notification_is_no_notification(db, captured_mail, monkeypatch):
+    """The FK cascade normally removes the row with its notification; a read racing that
+    delete can still miss the notification."""
+    now = utcnow()
+    await add_pending(db, "u1", at=now)
+    await db.commit()
+
+    async def none_found(db, claims):
+        return {}
+
+    monkeypatch.setattr(send, "_notes", none_found)
+    stats = await _run(db, FakeRuntime({"u1": "u1@example.com"}), now)
+    assert stats.skipped == 1 and captured_mail.messages == []
+    row = (await _rows(db))["u1"]
+    assert (row.status, row.error_code) == ("skipped", "no_notification")

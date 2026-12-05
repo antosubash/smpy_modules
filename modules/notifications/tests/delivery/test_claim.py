@@ -74,3 +74,25 @@ async def test_exhausted_lease_becomes_failed(db):
     got = (await db.execute(select(Delivery).where(Delivery.id == row.id))).scalar_one()
     await db.refresh(got)
     assert (got.status, got.error_code) == ("failed", "lease_expired")
+
+
+@pytest.mark.unbound_tenant
+async def test_the_lease_expiry_update_stays_in_its_tenant(db_state):
+    from sm_notifications.core.tenancy import all_tenants, tenant_scope
+
+    now = utcnow()
+    for tenant in ("t1", "t2"):
+        with tenant_scope(tenant):
+            async with db_state.session_factory() as db:
+                await add_pending(db, "u", at=now - timedelta(seconds=1), attempts=5)
+                await db.commit()
+    with tenant_scope("t1"):
+        async with db_state.session_factory() as db:
+            await claim_batch(db, now)
+            await db.commit()
+    from simple_module_db import all_tenants as unscoped
+
+    with unscoped():
+        async with db_state.session_factory() as db:
+            rows = (await db.execute(all_tenants(select(Delivery)))).scalars().all()
+            assert {r.tenant_id: r.status for r in rows} == {"t1": "failed", "t2": "pending"}

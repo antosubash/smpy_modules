@@ -60,15 +60,18 @@ WORKER_FAMILIES: tuple[Family, ...] = (
                     "notifications: the delivery worker runtime is unavailable (%s)",
                 ),
                 own={
-                    "_hydrate_and_install": "notifications reads its settings and public origin "
-                    "through an installed services container, which the headless app must "
-                    "hold and install before each tick",
+                    "_hydrate_services": "notifications reads its settings and public origin "
+                    "from its own services container, which the headless app must hold "
+                    "(never installed process-wide) before each tick",
+                    "delivery_runtime": "an eager task in the web process uses the live "
+                    "app; only a worker builds the headless one",
                 },
             ),
         ),
         differ={
             "TTL_SECONDS": "each module keeps the TTL with its own constants",
-            "_hydrate": "notifications hydrates through `_hydrate_and_install`",
+            "_hydrate": "notifications hydrates through `_hydrate_services`",
+            "__all__": "notifications also exports `delivery_runtime`",
         },
     ),
 )
