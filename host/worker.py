@@ -9,6 +9,9 @@ configuration (Redis URL, database, tenancy mode).
 
 from pathlib import Path
 
+# Registers the host's ``demo.approval`` workflow, which a worker advances: the
+# workers never import ``main``, and the host has no entry point to list it under.
+import demo_workflows  # noqa: F401
 from background_tasks.worker.runner import build_runner_celery
 
 celery = build_runner_celery(Path(__file__).resolve().parent.parent / ".env")

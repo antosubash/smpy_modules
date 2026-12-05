@@ -72,7 +72,11 @@ class _FakeInertia:
     def share(self, **props: Any) -> None:
         self.shared.update(props)
 
-    async def render(self, component: str, props: dict | None = None) -> JSONResponse:
+    async def render(
+        self, component: str, props: dict | None = None, **_options: Any
+    ) -> JSONResponse:
+        # ``_options``: render flags the framework's dependency forwards (e.g.
+        # ``encrypt_history`` since 0.0.52); the fake has no history to encrypt.
         return JSONResponse({"component": component, "props": {**self.shared, **(props or {})}})
 
 

@@ -1,0 +1,122 @@
+{
+  "menu": {
+    "workflows": "Workflows",
+    "group_system": "System"
+  },
+  "permission_group": "Workflows",
+  "page": {
+    "runs_title": "Workflow-Läufe",
+    "runs_subtitle": "Dauerhafte Workflow-Läufe in diesem Arbeitsbereich: Zustand, Schritte und Wartepunkte.",
+    "run_title": "Workflow-Lauf"
+  },
+  "status": {
+    "pending": "Ausstehend",
+    "running": "Läuft",
+    "sleeping": "Pausiert",
+    "waiting": "Wartet",
+    "completed": "Abgeschlossen",
+    "failed": "Fehlgeschlagen",
+    "cancelled": "Abgebrochen",
+    "stuck": "Hängt"
+  },
+  "step_status": {
+    "completed": "Abgeschlossen",
+    "failed": "Fehlgeschlagen",
+    "waiting": "Wartet"
+  },
+  "kind": {
+    "step": "Schritt",
+    "sleep": "Pause",
+    "wait": "Warten",
+    "token": "Token"
+  },
+  "error_code": {
+    "step_failed": "Ein Schritt ist fehlgeschlagen",
+    "replay_mismatch": "Die Wiederholung passt nicht zu den gespeicherten Schritten",
+    "version_mismatch": "Die Version der Workflow-Definition hat sich geändert",
+    "stuck": "Der Lauf kommt nicht mehr voran",
+    "definition_missing": "Die Workflow-Definition ist nicht registriert",
+    "cancelled": "Der Lauf wurde abgebrochen",
+    "unknown": "Fehler: {code}"
+  },
+  "runs": {
+    "filter_status": "Status",
+    "filter_name": "Workflow",
+    "all_statuses": "Alle Status",
+    "all_definitions": "Alle Workflows",
+    "col_name": "Workflow",
+    "col_status": "Status",
+    "col_started": "Gestartet",
+    "col_updated": "Aktualisiert",
+    "col_initiator": "Gestartet von",
+    "empty": "Keine Läufe passen zu diesen Filtern.",
+    "system": "System",
+    "start_demo": "Demo-Lauf starten",
+    "start_demo_failed": "Der Demo-Lauf konnte nicht gestartet werden.",
+    "prev_page": "Zurück",
+    "next_page": "Weiter",
+    "page_indicator": "Seite {page} von {pages} ({total} Läufe)",
+    "counts_label": "Läufe nach Status"
+  },
+  "run": {
+    "back": "Alle Läufe",
+    "version": "Version {version}",
+    "attempts": "Wiederherstellungsversuche",
+    "started": "Gestartet",
+    "updated": "Aktualisiert",
+    "finished": "Beendet",
+    "wakes": "Weckt",
+    "correlation": "Korrelations-ID",
+    "initiator": "Gestartet von",
+    "unregistered": "Die Definition dieses Workflows ist in dieser Installation nicht registriert; der Lauf kann nicht fortgesetzt werden.",
+    "input": "Eingabe",
+    "output": "Ausgabe",
+    "error": "Fehler",
+    "none": "Keine",
+    "id": "ID",
+    "version_short": "v{version}"
+  },
+  "actions": {
+    "cancel": "Lauf abbrechen",
+    "retry": "Lauf wiederholen",
+    "replay": "Ab hier wiederholen",
+    "replay_title": "Ab Schritt {seq} wiederholen?",
+    "replay_description": "Schritt {seq} und alle folgenden werden gelöscht und erneut ausgeführt. Schritte mit Nebenwirkungen können diese wiederholen.",
+    "replay_confirm": "Wiederholen",
+    "dismiss": "Nicht ändern",
+    "conflict": "Der Lauf ist nicht mehr in einem Zustand, für den diese Aktion gilt. Die Seite wurde aktualisiert.",
+    "not_found": "Dieser Lauf oder Wartepunkt existiert nicht mehr.",
+    "wait_closed": "Dieser Wartepunkt ist nicht mehr offen: Er wurde beantwortet, ist abgelaufen oder der Lauf ist beendet.",
+    "failed": "Die Aktion ist fehlgeschlagen. Bitte erneut versuchen."
+  },
+  "steps": {
+    "title": "Schritte",
+    "empty": "Noch keine Schritte aufgezeichnet.",
+    "col_seq": "#",
+    "col_name": "Name",
+    "col_kind": "Art",
+    "col_status": "Status",
+    "col_attempts": "Versuche",
+    "col_duration": "Dauer",
+    "col_output": "Ausgabe",
+    "col_actions": "Aktionen",
+    "duration_ms": "{ms} ms"
+  },
+  "waits": {
+    "title": "Wartepunkte",
+    "empty": "Dieser Lauf hat keine Wartepunkte.",
+    "bound_user": "Benutzer {user}",
+    "bound_role": "Rolle {role}",
+    "bound_anyone": "Alle mit Fortsetzungsrecht",
+    "expires": "Läuft ab {at}",
+    "no_deadline": "Ohne Frist",
+    "consumed": "Beantwortet {at}",
+    "expired": "Abgelaufen",
+    "open": "Offen",
+    "note": "Notiz (optional)",
+    "approve": "Genehmigen",
+    "reject": "Ablehnen",
+    "delivered": "Ihre Antwort wurde übermittelt.",
+    "pending": "Ihre Antwort wurde gespeichert; der Lauf übernimmt sie in Kürze."
+  }
+}
