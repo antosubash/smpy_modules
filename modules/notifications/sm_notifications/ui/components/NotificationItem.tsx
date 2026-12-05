@@ -1,5 +1,7 @@
 /** One inbox row: title, body, relative time, an unread dot. Text only, never HTML. */
 
+import { activeLocale } from '@simple-module-py/i18n';
+
 import { keys, useT } from '../utils/i18n';
 import type { NotificationItem as Item } from '../utils/types';
 
@@ -11,7 +13,7 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 
 function relativeTime(iso: string, now = Date.now()): string {
   const seconds = Math.round((Date.parse(iso) - now) / 1000);
-  const formatter = new Intl.RelativeTimeFormat(document.documentElement.lang || undefined, {
+  const formatter = new Intl.RelativeTimeFormat(activeLocale(), {
     numeric: 'auto',
   });
   for (const [unit, size] of UNITS) {

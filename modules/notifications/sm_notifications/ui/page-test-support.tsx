@@ -9,7 +9,11 @@ import { vi } from 'vitest';
 (globalThis as unknown as { React: unknown }).React = React;
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-export const router = { get: vi.fn(), reload: vi.fn(), visit: vi.fn() };
+export const router = {
+  get: vi.fn(),
+  reload: vi.fn((options?: { onFinish?: () => void }) => options?.onFinish?.()),
+  visit: vi.fn(),
+};
 export const page = { props: {} as Record<string, unknown> };
 
 function Head() {

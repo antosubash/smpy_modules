@@ -33,6 +33,8 @@ function Inbox({ notifications, unread, user_id: userId }: InboxProps) {
       >
         <NotificationList
           list={list}
+          unread={unread}
+          markingAll={marks.markingAll}
           onOpen={(item) => void marks.open(item)}
           onMarkAll={() => void marks.all()}
         />

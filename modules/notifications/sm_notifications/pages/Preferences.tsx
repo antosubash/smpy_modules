@@ -4,7 +4,7 @@ import { Head, Link } from '@inertiajs/react';
 import { PageShell } from '@simple-module-py/ui/components/PageShell';
 import { Button } from '@simple-module-py/ui/components/ui/button';
 import { AuthenticatedLayout } from '@simple-module-py/ui/layouts/AuthenticatedLayout';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { PreferencesGrid } from '../ui/components/PreferencesGrid';
@@ -18,6 +18,7 @@ function Preferences() {
   const [value, setValue] = useState<Prefs | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const inFlight = useRef(false);
 
   useEffect(() => {
     let live = true;
@@ -48,13 +49,15 @@ function Preferences() {
   }
 
   async function save() {
-    if (!value || saving) return;
+    if (!value || inFlight.current) return;
+    inFlight.current = true;
     setSaving(true);
     setError(null);
     const result = await savePreferences({
       email_mode: value.email_mode,
       kinds: value.kinds.map((k) => ({ key: k.key, channels: k.channels })),
     });
+    inFlight.current = false;
     setSaving(false);
     if (result.ok) {
       setValue(result.data);
@@ -89,7 +92,12 @@ function Preferences() {
                 onMode={(mode: EmailMode) => setValue({ ...value, email_mode: mode })}
                 onToggle={toggle}
               />
-              <Button type="button" onClick={() => void save()} disabled={saving}>
+              <Button
+                type="button"
+                onClick={() => void save()}
+                disabled={saving}
+                aria-busy={saving}
+              >
                 {t(copy.save)}
               </Button>
             </>

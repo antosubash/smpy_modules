@@ -11,9 +11,11 @@ interface Props {
   list: InboxList;
   onOpen: (item: Item) => void;
   onMarkAll: () => void;
+  unread: number;
+  markingAll: boolean;
 }
 
-export function NotificationList({ list, onOpen, onMarkAll }: Props) {
+export function NotificationList({ list, onOpen, onMarkAll, unread, markingAll }: Props) {
   const { t } = useT();
   const copy = keys.notifications.inbox;
   const tabs = [
@@ -38,7 +40,14 @@ export function NotificationList({ list, onOpen, onMarkAll }: Props) {
             </Button>
           ))}
         </div>
-        <Button type="button" variant="outline" size="sm" onClick={onMarkAll}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={markingAll || unread === 0}
+          aria-busy={markingAll}
+          onClick={onMarkAll}
+        >
           {t(copy.mark_all_read)}
         </Button>
       </div>

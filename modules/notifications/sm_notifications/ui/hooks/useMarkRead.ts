@@ -1,11 +1,19 @@
 /** Mark one or all notifications read, then refresh the unread count the page shows. */
 
 import { router } from '@inertiajs/react';
+import { useRef, useState } from 'react';
 
 import { markAllRead, markRead } from '../utils/api';
 import type { NotificationItem } from '../utils/types';
 
 const COUNT_PROP = ['unread'];
+/** The props that make up the page's cached copy in browser history. */
+const PAGE_PROPS = ['unread', 'notifications'];
+
+/** Refresh the page props and wait, so the history entry holds them before we navigate away. */
+function refresh(only: string[]): Promise<void> {
+  return new Promise((resolve) => router.reload({ only, onFinish: () => resolve() }));
+}
 
 /** Same origin: an in-app visit with the path; otherwise a full navigation (Inertia would error). */
 function go(link: string): void {
@@ -15,6 +23,8 @@ function go(link: string): void {
 }
 
 export function useMarkRead(patch: (change: (item: NotificationItem) => NotificationItem) => void) {
+  const busy = useRef(false);
+  const [markingAll, setMarkingAll] = useState(false);
   const stamp = () => new Date().toISOString();
 
   async function open(item: NotificationItem): Promise<void> {
@@ -22,18 +32,25 @@ export function useMarkRead(patch: (change: (item: NotificationItem) => Notifica
       const result = await markRead(item.id);
       if (result.ok) {
         patch((row) => (row.id === item.id ? { ...row, read_at: stamp() } : row));
-        router.reload({ only: COUNT_PROP });
+        // Back restores this page's cached props, so refresh them (read state included) first.
+        if (item.link) await refresh(PAGE_PROPS);
+        else router.reload({ only: COUNT_PROP });
       }
     }
     if (item.link) go(item.link);
   }
 
   async function all(): Promise<void> {
+    if (busy.current) return;
+    busy.current = true;
+    setMarkingAll(true);
     const result = await markAllRead();
+    busy.current = false;
+    setMarkingAll(false);
     if (!result.ok) return;
     patch((row) => (row.read_at === null ? { ...row, read_at: stamp() } : row));
     router.reload({ only: COUNT_PROP });
   }
 
-  return { open, all };
+  return { open, all, markingAll };
 }

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { updateI18n } from '@simple-module-py/i18n';
+import { act, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import de from '../locales/de.json';
 import type { InboxProps, NotificationItem } from './utils/types';
@@ -43,6 +44,14 @@ function flat(node: Record<string, unknown>, prefix: string, out: Record<string,
   return out;
 }
 
+const harness = { push: (_next: InboxProps) => {} };
+
+function Harness() {
+  const [current, setCurrent] = useState(props());
+  harness.push = setCurrent;
+  return <Inbox {...current} />;
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
@@ -78,7 +87,13 @@ describe('Inbox', () => {
     await flush();
     expect(calls).toEqual([{ url: '/api/notifications/a/read', method: 'POST', body: null }]);
     expect(router.visit).toHaveBeenCalledWith('/orders/1');
-    expect(router.reload).toHaveBeenCalledWith({ only: ['unread'] });
+    // Back restores cached props, so the page props are refreshed before navigating.
+    expect(router.reload).toHaveBeenCalledWith(
+      expect.objectContaining({ only: ['unread', 'notifications'] }),
+    );
+    expect(router.reload.mock.invocationCallOrder[0]).toBeLessThan(
+      router.visit.mock.invocationCallOrder[0] ?? 0,
+    );
     expect(view.host.querySelector('[data-item="a"]')?.getAttribute('data-unread')).toBe('false');
     view.unmount();
   });
@@ -200,5 +215,63 @@ describe('Inbox', () => {
     expect(view.host.textContent).toContain('Benachrichtigungen (2 ungelesen)');
     expect(button('Alle als gelesen markieren', view.host)).not.toBeNull();
     view.unmount();
+  });
+
+  it('refreshes the Unread tab when a live reload brings a new first page', async () => {
+    let unreadItems = [note('c')];
+    const calls = stubFetch({});
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = new URL((input as Request).url);
+      calls.push({ url: url.pathname + url.search, method: 'GET', body: null });
+      return Response.json({ items: unreadItems, next_cursor: null });
+    });
+    const view = await mount(<Harness />);
+    await click(button('Unread', view.host));
+    await flush();
+    expect(view.host.textContent).toContain('Title c');
+    unreadItems = [note('n'), note('c')];
+    await act(async () => harness.push(props({ unread: 3 })));
+    await flush();
+    expect(calls.at(-1)?.url).toBe('/api/notifications?unread=true');
+    expect(view.host.textContent).toContain('Title n');
+    view.unmount();
+  });
+
+  it('shows relative times in the active language', async () => {
+    updateI18n({ locale: 'de', messages: flat(de, 'notifications') });
+    const created = new Date(Date.now() - 5 * 60_000).toISOString();
+    const first = { items: [note('a', { created_at: created })], next_cursor: null };
+    const view = await mount(<Inbox {...props({ notifications: first })} />);
+    expect(view.host.querySelector('time')?.textContent).toMatch(/vor 5 Minuten/);
+    view.unmount();
+  });
+
+  it('disables Mark all read while the request is pending and when nothing is unread', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const calls = stubFetch({});
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      calls.push({ url: new URL((input as Request).url).pathname, method: 'POST', body: null });
+      await gate;
+      return Response.json({ updated: 2 });
+    });
+    const view = await mount(<Inbox {...props()} />);
+    const mark = () => button('Mark all read', view.host);
+    await click(mark());
+    await click(mark());
+    await click(mark());
+    expect(mark()?.disabled).toBe(true);
+    expect(mark()?.getAttribute('aria-busy')).toBe('true');
+    release();
+    await flush();
+    expect(calls).toHaveLength(1);
+    view.unmount();
+    const empty = await mount(
+      <Inbox {...props({ notifications: { items: [], next_cursor: null }, unread: 0 })} />,
+    );
+    expect(button('Mark all read', empty.host)?.disabled).toBe(true);
+    empty.unmount();
   });
 });

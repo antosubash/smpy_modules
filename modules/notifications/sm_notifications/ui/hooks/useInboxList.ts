@@ -27,12 +27,6 @@ export function useInboxList(initial: NotificationsPage): InboxList {
   const onUnread = useRef(false);
   onUnread.current = unreadOnly;
 
-  // A live reload hands over a fresh first page; it replaces what the "All" tab holds.
-  // `initial` goes stale once an item is patched, so switching tabs refetches instead.
-  useEffect(() => {
-    if (!onUnread.current) setPage(initial);
-  }, [initial]);
-
   const fetchPage = useCallback(async (only: boolean, cursor: string | null) => {
     const ticket = ++latest.current;
     setLoading(true);
@@ -46,6 +40,19 @@ export function useInboxList(initial: NotificationsPage): InboxList {
     }
     return result.data;
   }, []);
+
+  // A live reload hands over a fresh first page. It replaces what the "All" tab holds; the
+  // "Unread" tab refetches its own first page (`initial` is the All list). `initial` goes
+  // stale once an item is patched, so switching tabs refetches instead.
+  useEffect(() => {
+    if (!onUnread.current) {
+      setPage(initial);
+      return;
+    }
+    void fetchPage(true, null).then((data) => {
+      if (data) setPage(data);
+    });
+  }, [initial, fetchPage]);
 
   const choose = useCallback(
     async (only: boolean) => {

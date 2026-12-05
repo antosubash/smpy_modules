@@ -121,4 +121,31 @@ describe('Preferences', () => {
     });
     view.unmount();
   });
+
+  it('disables Save and sends one request while saving', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const calls = stubFetch({ 'GET /api/notifications/preferences': [200, data()] });
+    const fallback = vi.mocked(fetch).getMockImplementation();
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      if ((input as Request).method !== 'PUT') return fallback?.(input) as Promise<Response>;
+      calls.push({ url: 'PUT', method: 'PUT', body: null });
+      await gate;
+      return Response.json(data());
+    });
+    const view = await mount(<Preferences />);
+    await flush();
+    await click(button('Save', view.host));
+    await click(button('Save', view.host));
+    await click(button('Save', view.host));
+    expect(button('Save', view.host)?.disabled).toBe(true);
+    expect(button('Save', view.host)?.getAttribute('aria-busy')).toBe('true');
+    release();
+    await flush();
+    expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1);
+    expect(toast.success).toHaveBeenCalledTimes(1);
+    view.unmount();
+  });
 });
