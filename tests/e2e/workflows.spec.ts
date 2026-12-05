@@ -14,6 +14,7 @@ const TIMELINE = ['prepare', 'pause', 'token:approval', 'approval'];
 
 test.describe('Workflows: demo approval', () => {
   test('an admin starts the demo run, approves it and sees it completed', async ({ page }) => {
+    test.setTimeout(120_000);
     await login(page);
     await page.goto('/admin/workflows/');
     await expect(page.getByRole('heading', { name: 'Workflow runs' })).toBeVisible();
@@ -32,10 +33,13 @@ test.describe('Workflows: demo approval', () => {
     await waits.getByLabel('Note (optional)').fill('Looks good');
     await waits.getByRole('button', { name: 'Approve' }).click();
 
-    await expect(page.getByText('Your answer was delivered.')).toBeVisible();
+    // On SQLite the framework's eager TaskExecution handlers write on the
+    // request's loop and can each wait out a 5 s lock while another request
+    // writes (simple_module_python#1378), so the answer may take over 10 s.
+    await expect(page.getByText('Your answer was delivered.')).toBeVisible({ timeout: 30_000 });
     // The form goes once the wait is answered; the reload shows the finished run.
     await expect(waits.getByRole('button', { name: 'Approve' })).toHaveCount(0);
-    await expect(waits.getByText(/^Answered /)).toBeVisible();
+    await expect(waits.getByText(/^Answered /)).toBeVisible({ timeout: 30_000 });
 
     await expect(rows).toHaveCount(TIMELINE.length);
     for (const [index, name] of TIMELINE.entries()) {
