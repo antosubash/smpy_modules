@@ -71,3 +71,54 @@ async def test_budget_is_install_wide(sf, captured_mail):
 
     stats = await deliver_due(sf, runtime_for=runtime_for, now=now, budget=2)
     assert stats.sent == 2
+
+
+@pytest.mark.unbound_tenant
+async def test_a_later_tenant_never_sends_past_its_own_lease(sf, monkeypatch):
+    """Each send takes 300 s. t2 is claimed 300 s into the tick: its lease runs from
+    then, its sends stop by its own deadline, and none ends after its own lease."""
+    from simple_module_core.mailer.mail import install_mail_sender
+    from sm_notifications.delivery import claim as claim_mod
+    from sm_notifications.delivery import send, tick
+
+    now = utcnow()
+    await _seed(sf, "t1", "a", now)
+    for user in ("b1", "b2", "b3"):
+        await _seed(sf, "t2", user, now)
+    clock = {"s": 0.0}
+    monkeypatch.setattr(send, "_clock", lambda: clock["s"])
+    monkeypatch.setattr(send, "_wall", lambda: now + timedelta(seconds=clock["s"]))
+
+    class Slow:
+        delivers_email = True
+
+        async def send(self, message):
+            clock["s"] += 300
+
+    leases: dict[str, object] = {}
+    real_claim = claim_mod.claim_batch
+
+    async def recording_claim(db, at, limit=200):
+        rows = await real_claim(db, at, limit=limit)
+        leases.update({r.user_id: r.next_attempt_at for r in rows})
+        return rows
+
+    monkeypatch.setattr(tick, "claim_batch", recording_claim)
+    install_mail_sender(Slow())
+    try:
+        runtime = FakeRuntime({u: f"{u}@example.com" for u in ("a", "b1", "b2", "b3")})
+
+        async def runtime_for(db):
+            return runtime
+
+        stats = await deliver_due(sf, runtime_for=runtime_for, now=now)
+    finally:
+        install_mail_sender(None)
+    with all_tenants():
+        async with sf() as db:
+            rows = (await db.execute(tagged(select(Delivery)))).scalars().all()
+    sent = {r.user_id: r.sent_at for r in rows if r.status == "sent"}
+    assert "a" in sent and len(sent) == 3 and stats.released == 1  # t2: two sent, one back
+    assert all(leases[u] == now + timedelta(seconds=300 + 600) for u in ("b1", "b2", "b3"))
+    for user, at in sent.items():
+        assert at <= leases[user], user

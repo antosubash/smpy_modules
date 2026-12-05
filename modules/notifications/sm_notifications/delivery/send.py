@@ -229,13 +229,16 @@ async def deliver_batch(
     deliveries: Sequence[Delivery],
     *,
     now: datetime | None = None,
+    started: float | None = None,
 ) -> DeliveryStats:
     """Send ``deliveries`` (claimed by :func:`~.claim.claim_batch` and committed); ``now`` is
-    the claim's time (the hourly window), each send is stamped with its own."""
+    the claim's time (the hourly window), each send is stamped with its own. ``started``
+    is the ``_clock()`` reading taken just before the claim, so ``BATCH_SECONDS`` counts
+    from the start of the lease (default: now)."""
     stats = DeliveryStats()
     if not deliveries:
         return stats
-    started = _clock()
+    started = _clock() if started is None else started
     now = now or _wall()
     claims = [_Claim(r.id, r.attempts, r.user_id, r.notification_id) for r in deliveries]
     sender = await resolve_mail_sender(db)
