@@ -53,9 +53,11 @@ export function nextDelay(run: RunDetail, now = Date.now()): number {
 /** One reload at a time: the next is scheduled when the last finishes; a hidden tab skips. */
 export function useRunRefresh(run: RunDetail, steps: StepRow[], waits: WaitRow[]): void {
   const moving = isMoving(run, steps, waits);
+  const { status, wake_at: wakeAt } = run;
   // The effect outlives renders while the run keeps moving; read the newest props.
   const latest = useRef(run);
   latest.current = run;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a changed status or wake_at must re-time the pending timer (a sleep's long delay would outlast a replay that makes the run pending)
   useEffect(() => {
     if (!moving) return;
     let stopped = false;
@@ -72,5 +74,5 @@ export function useRunRefresh(run: RunDetail, steps: StepRow[], waits: WaitRow[]
       stopped = true;
       window.clearTimeout(timer);
     };
-  }, [moving]);
+  }, [moving, status, wakeAt]);
 }

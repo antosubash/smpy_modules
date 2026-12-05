@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import * as React from 'react';
+import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RunDetail, StepRow, WaitRow } from './utils/types';
 
@@ -73,6 +75,19 @@ function Probe({ status, wakeAt = null }: { status: RunDetail['status']; wakeAt?
   return null;
 }
 
+const flip = { turn: () => {} };
+
+/** A sleeping run with a long sleep left that turns pending, as after a replay. */
+function Flip() {
+  const [pending, setPending] = React.useState(false);
+  flip.turn = () => setPending(true);
+  return pending ? (
+    <Probe status="pending" />
+  ) : (
+    <Probe status="sleeping" wakeAt="2026-12-05T12:08:00+00:00" />
+  );
+}
+
 describe('useRunRefresh', () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -117,6 +132,15 @@ describe('useRunRefresh', () => {
     expect(router.reload).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(SLEEP_REFRESH_MS);
     expect(router.reload).toHaveBeenCalledTimes(2);
+  });
+
+  it('re-times a pending long sleep when the run turns pending (replay)', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse('2026-12-05T12:00:00Z'));
+    await mount(<Flip />);
+    await act(async () => flip.turn());
+    vi.advanceTimersByTime(REFRESH_MS);
+    expect(router.reload).toHaveBeenCalledTimes(1);
   });
 
   it('leaves a long sleep and an unreadable wake_at alone', async () => {
