@@ -46,8 +46,9 @@ it('debounced_reconnect_on_topic_change', () => {
   expect(first.readyState).toBe(FakeEventSource.CLOSED);
   unsubscribe();
   second();
-  expect(manager.status).toBe('closed');
+  expect(manager.status).toBe('connecting'); // kept briefly for a remount
   expect(advance(1000).readyState).toBe(FakeEventSource.CLOSED);
+  expect(manager.status).toBe('closed');
   expect(FakeEventSource.instances).toHaveLength(2);
 });
 
@@ -178,4 +179,35 @@ it('resets backoff when a topic change replaces a stable stream', () => {
   replacement.onerror?.();
   expect(advance(999)).toBe(replacement);
   expect(advance(1)).not.toBe(replacement);
+});
+
+it('keeps the stream and pending reloads across a same-page remount', () => {
+  const unsubscribe = manager.subscribe({ channel: 'diag', only: ['pings'] });
+  const source = advance(250);
+  source.emit('hello', { stream: 'first' });
+  source.emit('invalidate', { channel: 'diag', key: null, event: 'ping', only: [] });
+  source.emit('invalidate', { channel: 'diag', key: null, event: 'ping', only: [] });
+  expect(reload.mock.calls).toEqual([[['pings']]]);
+  // The page remounts: the old subscription ends, a new one starts.
+  unsubscribe();
+  manager.subscribe({ channel: 'diag', only: ['pings'] });
+  source.emit('invalidate', { channel: 'diag', key: null, event: 'ping', only: [] });
+  advance(1000);
+  expect(FakeEventSource.instances).toHaveLength(1);
+  expect(source.readyState).not.toBe(FakeEventSource.CLOSED);
+  expect(reload.mock.calls).toEqual([[['pings']], [['pings']]]);
+});
+
+it('does not carry pending props to an unrelated later subscription', () => {
+  const unsubscribe = manager.subscribe({ channel: 'a', only: ['old'] });
+  manager.subscribe({ channel: 'b', only: ['b'] });
+  const source = advance(250);
+  source.emit('hello', { stream: 'first' });
+  source.emit('invalidate', { channel: 'b', key: null, event: 'x', only: [] });
+  source.emit('invalidate', { channel: 'a', key: null, event: 'x', only: [] });
+  unsubscribe();
+  advance(5000);
+  manager.subscribe({ channel: 'a', only: ['new'] });
+  advance(5000);
+  expect(reload.mock.calls).toEqual([[['b']]]);
 });
