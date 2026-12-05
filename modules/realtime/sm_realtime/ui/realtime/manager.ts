@@ -14,6 +14,12 @@ const REMOUNT_GRACE_MS = 1000;
 
 const topicOf = ({ channel, key }: RealtimeSubscription) =>
   key === undefined ? channel : `${channel}:${key}`;
+// A remount brings back the same topic with the same props.
+const remountKey = (sub: RealtimeSubscription) => `${topicOf(sub)} ${[...sub.only].sort()}`;
+const matches = ({ channel, key }: RealtimeSubscription, event: InvalidateEvent) =>
+  channel === event.channel && (key === undefined || key === event.key);
+
+type Orphan = { sub: RealtimeSubscription; props: Set<string>; at: number };
 
 export type RealtimeStatus = 'idle' | 'connecting' | 'open' | 'closed';
 
@@ -36,7 +42,8 @@ export class RealtimeManager {
   private readonly subscribers = new Map<symbol, RealtimeSubscription>();
   private readonly pendingProps = new Map<symbol, Set<string>>();
   private readonly listeners = new Set<(status: RealtimeStatus) => void>();
-  private readonly orphaned = new Map<string, { props: Set<string>; at: number }>();
+  // Recently ended subscriptions, by remountKey, with the props they still owe.
+  private readonly orphaned = new Map<string, Orphan>();
   private idle?: ReturnType<typeof setTimeout>;
   private source?: EventSource;
   private connectedUrl?: string;
@@ -81,17 +88,19 @@ export class RealtimeManager {
       },
       () => globalThis.document?.hidden ?? false,
     );
-    const topic = topicOf(subscription);
-    const carried = this.orphaned.get(topic);
-    this.orphaned.delete(topic);
-    if (carried && performance.now() - carried.at <= REMOUNT_GRACE_MS) {
-      this.reloadSubscriptions([[id, subscription]], [...carried.props]);
-    }
+    const key = remountKey(subscription);
+    this.pruneOrphans();
+    const carried = this.orphaned.get(key);
+    this.orphaned.delete(key);
+    if (carried?.props.size) this.reloadSubscriptions([[id, subscription]], [...carried.props]);
     this.updateTopics();
     return () => {
       if (!this.subscribers.delete(id)) return;
-      const pending = this.pendingProps.get(id);
-      if (pending?.size) this.orphaned.set(topic, { props: pending, at: performance.now() });
+      this.pruneOrphans();
+      const orphan = this.orphaned.get(key) ?? { sub: subscription, props: new Set<string>(), at: 0 };
+      for (const prop of this.pendingProps.get(id) ?? []) orphan.props.add(prop);
+      orphan.at = performance.now();
+      this.orphaned.set(key, orphan);
       this.pendingProps.delete(id);
       this.throttle?.discard(id);
       this.updateTopics();
@@ -101,6 +110,13 @@ export class RealtimeManager {
   onStatus(callback: (status: RealtimeStatus) => void): () => void {
     this.listeners.add(callback);
     return () => this.listeners.delete(callback);
+  }
+
+  private pruneOrphans() {
+    const now = performance.now();
+    for (const [key, { at }] of this.orphaned) {
+      if (now - at > REMOUNT_GRACE_MS) this.orphaned.delete(key);
+    }
   }
 
   dispose(): void {
@@ -201,11 +217,13 @@ export class RealtimeManager {
   }
 
   private invalidate(event: InvalidateEvent) {
-    const matching = [...this.subscribers].filter(
-      ([, { channel, key }]) =>
-        channel === event.channel && (key === undefined || key === event.key),
-    );
+    const matching = [...this.subscribers].filter(([, sub]) => matches(sub, event));
     this.reloadSubscriptions(matching, event.only);
+    // A page mid-remount still owes this reload to its next subscription.
+    this.pruneOrphans();
+    for (const { sub, props } of this.orphaned.values()) {
+      if (matches(sub, event)) for (const prop of event.only.length ? event.only : sub.only) props.add(prop);
+    }
     for (const [id, sub] of matching) {
       if (this.subscribers.has(id)) sub.onEvent?.(event);
     }
@@ -242,7 +260,7 @@ export class RealtimeManager {
     const delay = base * (0.5 + (this.options.random ?? Math.random)());
     this.retry = setTimeout(() => {
       this.retry = undefined;
-      this.connect();
+      if (this.hasSubscribers) this.connect();
     }, delay);
     this.setStatus('closed');
   }
