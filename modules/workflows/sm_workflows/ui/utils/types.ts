@@ -125,3 +125,24 @@ export type ApproveProps =
       };
       can: { view: boolean };
     };
+
+/** One open wait in the inbox (`web/inbox.py`). */
+export interface InboxItem {
+  run_id: string;
+  workflow: string;
+  version: number;
+  wait: string;
+  created_at: string | null;
+  /** ``null``: no deadline. */
+  expires_at: string | null;
+  binding: { user: boolean; role: string | null };
+}
+
+/** `Workflows/Inbox` (`web/inbox.py`). */
+export interface InboxProps {
+  items: InboxItem[];
+  page: number;
+  pages: number;
+  total: number;
+  can: { view: boolean };
+}

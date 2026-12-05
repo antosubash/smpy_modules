@@ -9,6 +9,8 @@ export const ADMIN_BASE = '/admin/workflows';
 /** The list route is mounted at the prefix's root, so it carries the slash. */
 export const RUNS_URL = `${ADMIN_BASE}/`;
 
+export const INBOX_URL = `${ADMIN_BASE}/inbox`;
+
 export const runUrl = (id: string): string => `${ADMIN_BASE}/${encodeURIComponent(id)}`;
 
 export interface ControlResponse {
@@ -61,6 +63,19 @@ export function approve(
     method: 'POST',
     json: note ? { token, approved, note } : { token, approved },
   });
+}
+
+/** Answer a wait from the inbox; the server decides by the wait's actor binding. */
+export function inboxResume(
+  runId: string,
+  wait: string,
+  approved: boolean,
+  note: string,
+): Promise<ApiResult<{ result: ResumeOutcome }>> {
+  return apiFetch<{ result: ResumeOutcome }>(
+    `${API_BASE}/inbox/${encodeURIComponent(runId)}/${encodeURIComponent(wait)}/resume`,
+    { method: 'POST', json: note ? { approved, note } : { approved } },
+  );
 }
 
 export function startDemo(): Promise<ApiResult<StartedDemo>> {

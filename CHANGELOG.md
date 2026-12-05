@@ -13,6 +13,11 @@ name the module they affect.
   link reads "no longer valid". `sm_workflows.contracts.approval_path(token)`
   builds the link, `POST /api/workflows/approve` answers it, and the demo
   start returns `approval_path`.
+- **workflows: "My approvals" inbox.** `GET /admin/workflows/inbox` lists the
+  open waits the signed-in user may answer (bound to them or their role;
+  unbound ones only with `workflows.resume`), newest first, with a note box and
+  Approve/Reject per row. `POST /api/workflows/inbox/{run_id}/{name}/resume`
+  answers one, and the menu item needs no permission.
 - **search: new `simple_module_search` module** (#399). Unified full-text
   search index (`TSVector` + GIN on Postgres, escaped `ILIKE` fallback on
   SQLite) with optional `sm_ai` hybrid semantic RRF ranking, durable

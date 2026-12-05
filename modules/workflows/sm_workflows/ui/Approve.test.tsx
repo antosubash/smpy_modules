@@ -78,6 +78,7 @@ describe('Approve', () => {
     expect(view.host.textContent).toContain('This link is no longer valid');
     expect(button('Approve', view.host)).toBeNull();
     expect(view.host.querySelector('textarea')).toBeNull();
+    expect(view.host.querySelector('a[href="/admin/workflows/inbox"]')).not.toBeNull();
     view.unmount();
   });
 

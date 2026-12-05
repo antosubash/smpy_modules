@@ -15,7 +15,7 @@ import { useId, useRef, useState } from 'react';
 
 import { MAX_NOTE_LENGTH } from '../ui/components/ApproveForm';
 import { JsonBlock } from '../ui/components/JsonBlock';
-import { approve, runUrl } from '../ui/utils/api';
+import { approve, INBOX_URL, runUrl } from '../ui/utils/api';
 import { keys, useT } from '../ui/utils/i18n';
 import { formatTime } from '../ui/utils/labels';
 import type { ApproveProps } from '../ui/utils/types';
@@ -147,8 +147,8 @@ function Approve(props: ApproveProps) {
         </PageShell>
       ) : (
         <PageShell title={t(copy.invalid_title)} description={t(copy.invalid_body)}>
-          <Link href="/" className="text-sm underline">
-            {t(copy.home)}
+          <Link href={INBOX_URL} className="text-sm underline">
+            {t(copy.inbox_link)}
           </Link>
         </PageShell>
       )}

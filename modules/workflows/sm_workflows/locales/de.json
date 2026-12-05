@@ -9,7 +9,8 @@
     "runs_title": "Workflow-Läufe",
     "runs_subtitle": "Dauerhafte Workflow-Läufe in diesem Arbeitsbereich: Zustand, Schritte und Wartepunkte.",
     "run_title": "Workflow-Lauf",
-    "approve_title": "Genehmigungsanfrage"
+    "approve_title": "Genehmigungsanfrage",
+    "inbox_title": "Meine Freigaben"
   },
   "status": {
     "pending": "Ausstehend",
@@ -131,7 +132,19 @@
     "view_run": "Lauf ansehen",
     "invalid_title": "Dieser Link ist nicht mehr gültig",
     "invalid_body": "Die Anfrage wurde bereits beantwortet, ist abgelaufen oder nicht für Ihr Konto bestimmt.",
-    "home": "Zurück zur Konsole",
-    "assigned_you": "Sie"
+    "assigned_you": "Sie",
+    "inbox_link": "Zu Meine Freigaben"
+  },
+  "inbox": {
+    "title": "Meine Freigaben",
+    "subtitle": "Offene Wartepunkte, die Sie beantworten können.",
+    "empty": "Für Sie wartet nichts.",
+    "col_workflow": "Workflow",
+    "col_wait": "Wartet auf",
+    "col_started": "Gestartet",
+    "col_expires": "Läuft ab",
+    "col_assigned": "Zugewiesen an",
+    "col_answer": "Antwort",
+    "page_indicator": "Seite {page} von {pages} ({total} wartend)"
   }
 }

@@ -9,7 +9,8 @@
     "runs_title": "Workflow runs",
     "runs_subtitle": "Durable workflow runs in this workspace: their state, steps and waits.",
     "run_title": "Workflow run",
-    "approve_title": "Approval request"
+    "approve_title": "Approval request",
+    "inbox_title": "My approvals"
   },
   "status": {
     "pending": "Pending",
@@ -131,7 +132,19 @@
     "view_run": "View run",
     "invalid_title": "This link is no longer valid",
     "invalid_body": "The request was already answered, has expired, or is not meant for your account.",
-    "home": "Back to the console",
-    "assigned_you": "You"
+    "assigned_you": "You",
+    "inbox_link": "Go to My approvals"
+  },
+  "inbox": {
+    "title": "My approvals",
+    "subtitle": "Waits that are open for you to answer.",
+    "empty": "Nothing is waiting for you.",
+    "col_workflow": "Workflow",
+    "col_wait": "Waiting for",
+    "col_started": "Started",
+    "col_expires": "Expires",
+    "col_assigned": "Assigned to",
+    "col_answer": "Answer",
+    "page_indicator": "Page {page} of {pages} ({total} waiting)"
   }
 }
