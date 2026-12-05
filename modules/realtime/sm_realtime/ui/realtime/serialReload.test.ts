@@ -7,11 +7,13 @@ function setup(start = true) {
   const calls: Call[] = [];
   const cancels: string[][] = [];
   const page = { path: '/records' };
+  let own = 0;
   const serial = createSerialReload(
     (only, handlers) => {
       calls.push({ only, handlers });
+      const visit = { id: `own-${++own}` };
       // Inertia fires its global `before` event for our own reload too.
-      serial.visitStarting({});
+      serial.visitStarting(visit);
       if (start) {
         handlers.onCancelToken({
           cancel: () => {
@@ -19,7 +21,7 @@ function setup(start = true) {
             // Cancelling fires onCancel, onFinish and the global finish event.
             handlers.onCancel();
             handlers.onFinish();
-            serial.visitFinished();
+            serial.visitFinished(visit);
           },
         });
       }
@@ -62,20 +64,22 @@ describe('createSerialReload', () => {
     const { calls, cancels, reload, visitStarting, visitFinished } = setup();
     reload(['a']);
     reload(['b']);
-    visitStarting({}); // a filter change on the same page
+    visitStarting({ id: 'filter' }); // a filter change on the same page
     expect(cancels).toEqual([['a']]);
     reload(['c']); // arrives while the filter visit is in flight
     expect(onlys(calls)).toEqual([['a']]);
-    visitFinished();
+    visitFinished({ id: 'unrelated' });
+    expect(onlys(calls)).toEqual([['a']]);
+    visitFinished({ id: 'filter' });
     expect(onlys(calls)).toEqual([['a'], ['a', 'b', 'c']]);
   });
 
   it('drops set-aside props when the visit leaves the page', () => {
     const { calls, page, reload, visitStarting, visitFinished } = setup();
     reload(['a']);
-    visitStarting({});
+    visitStarting({ id: 'nav' });
     page.path = '/elsewhere';
-    visitFinished();
+    visitFinished({ id: 'nav' });
     expect(onlys(calls)).toEqual([['a']]);
     reload(['d']);
     expect(onlys(calls)).toEqual([['a'], ['d']]);
@@ -83,9 +87,9 @@ describe('createSerialReload', () => {
 
   it('ignores prefetches and visits while nothing is pending', () => {
     const { cancels, reload, visitStarting } = setup();
-    visitStarting({});
+    visitStarting({ id: 'idle' });
     reload(['a']);
-    visitStarting({ prefetch: true });
+    visitStarting({ id: 'pre', prefetch: true });
     expect(cancels).toEqual([]);
   });
 
@@ -114,8 +118,31 @@ describe('createSerialReload', () => {
     vi.useFakeTimers();
     const { calls, reload, visitStarting } = setup();
     reload(['a']);
-    visitStarting({}); // vetoed by another listener: no finish event
+    visitStarting({ id: 'vetoed' }); // vetoed by another listener: no finish event
     vi.advanceTimersByTime(RELOAD_LIFETIME_MS);
     expect(onlys(calls)).toEqual([['a'], ['a']]);
+  });
+
+  it('waits for a replacement visit when the first one is interrupted', () => {
+    const { calls, reload, visitStarting, visitFinished } = setup();
+    reload(['a']);
+    visitStarting({ id: 'filter-1' });
+    // Inertia fires `before` for the second filter visit, then the
+    // interrupted first visit's `finish`.
+    visitStarting({ id: 'filter-2' });
+    visitFinished({ id: 'filter-1' });
+    expect(onlys(calls)).toEqual([['a']]);
+    visitFinished({ id: 'filter-2' });
+    expect(onlys(calls)).toEqual([['a'], ['a']]);
+  });
+
+  it('keeps queued props when the deadline cancels the visit synchronously', () => {
+    vi.useFakeTimers();
+    const { calls, cancels, reload } = setup();
+    reload(['a']);
+    reload(['b']);
+    vi.advanceTimersByTime(RELOAD_LIFETIME_MS);
+    expect(cancels).toEqual([['a']]);
+    expect(onlys(calls)).toEqual([['a'], ['b']]);
   });
 });
