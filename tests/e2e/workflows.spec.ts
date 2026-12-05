@@ -14,6 +14,7 @@ const TIMELINE = ['prepare', 'pause', 'token:approval', 'approval'];
 
 test.describe('Workflows: demo approval', () => {
   test('an admin starts the demo run, approves it and sees it completed', async ({ page }) => {
+    // The slow SQLite writes below (simple_module_python#1378) can eat the default 60 s.
     test.setTimeout(120_000);
     await login(page);
     await page.goto('/admin/workflows/');
