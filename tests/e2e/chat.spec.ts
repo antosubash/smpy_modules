@@ -8,7 +8,7 @@ test.describe('Workspace Assistant (Chat)', () => {
   });
 
   test('loads /chat/ via sidebar link and returns 200 from /api/chat/context', async ({ page }) => {
-    await page.goto('/ai/');
+    await page.goto('/admin/ai/');
     const navLink = page.getByRole('link', { name: 'Assistant' });
     await expect(navLink).toBeVisible();
     await navLink.click();
@@ -29,7 +29,7 @@ test.describe('Workspace Assistant (Chat)', () => {
   });
 
   test('shows floating drawer on other admin pages and hides it on /chat/', async ({ page }) => {
-    await page.goto('/ai/');
+    await page.goto('/admin/ai/');
 
     const trigger = page.getByTestId('chat-drawer-trigger');
     await expect(trigger).toBeVisible();
