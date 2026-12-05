@@ -3,10 +3,12 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from simple_module_core.runtime.datetimes import utcnow
 from sm_notifications.contracts import kinds, notify
 from sm_notifications.contracts.kinds import NotificationKind, register_kind
 from sm_notifications.core.tenancy import tenant_scope
 from sm_notifications.models import Notification
+from sm_realtime.contracts.testing import capture_broadcasts
 
 from tests.web.support import as_user
 
@@ -21,7 +23,7 @@ def _inbox_kinds(monkeypatch):
     register_kind(NotificationKind("demo.alpha", "demo.alpha.label"))
 
 
-async def _seed(sf, user: str, count: int = 1, *, read: int = 0, tenant: str | None = None):
+async def _seed(sf, user: str, count: int = 1, *, read: int = 0):
     ids: list[uuid.UUID] = []
     async with sf() as db:
         for i in range(count):
@@ -30,15 +32,9 @@ async def _seed(sf, user: str, count: int = 1, *, read: int = 0, tenant: str | N
             ids.append(note.id)
         await db.flush()
         for note_id in ids[:read]:
-            (await db.get(Notification, note_id)).read_at = _now()  # type: ignore[union-attr]
+            (await db.get(Notification, note_id)).read_at = utcnow()  # type: ignore[union-attr]
         await db.commit()
     return ids
-
-
-def _now():
-    from simple_module_core.runtime.datetimes import utcnow
-
-    return utcnow()
 
 
 async def test_list_shape_and_unread_filter(client, sf):
@@ -134,3 +130,24 @@ async def test_notify_then_list(client, sf):
     (item,) = (await client.get(URL, headers=A)).json()["items"]
     assert item["title"] == "Hello"
     assert item["link"] == "/x"
+
+
+async def test_mark_read_broadcasts_once_and_only_on_change(client, sf):
+    (note_id,) = await _seed(sf, "user-a", 1)
+    with capture_broadcasts() as captured:
+        assert (await client.post(f"{URL}/{note_id}/read", headers=A)).status_code == 204
+        assert [m.key for m in captured.messages] == ["user-a"]
+        captured.clear()
+        assert (await client.post(f"{URL}/{note_id}/read", headers=A)).status_code == 204
+        assert (await client.post(f"{URL}/{uuid.uuid4()}/read", headers=A)).status_code == 404
+        assert captured.messages == []
+
+
+async def test_read_all_broadcasts_only_when_something_changed(client, sf):
+    await _seed(sf, "user-a", 2)
+    with capture_broadcasts() as captured:
+        assert (await client.post(f"{URL}/read-all", headers=A)).json() == {"updated": 2}
+        assert [m.key for m in captured.messages] == ["user-a"]
+        captured.clear()
+        assert (await client.post(f"{URL}/read-all", headers=A)).json() == {"updated": 0}
+        assert captured.messages == []

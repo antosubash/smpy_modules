@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from simple_module_db.engine.deps import get_db
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from sm_notifications import live
 from sm_notifications.core import constants
 from sm_notifications.inbox import actions, queries
 from sm_notifications.web.endpoints.deps import Tenant, UserId
@@ -46,7 +47,10 @@ async def unread_count(
 async def read_all(
     tenant: Tenant, user_id: UserId, db: AsyncSession = Depends(get_db)
 ) -> dict[str, int]:
-    return {"updated": await actions.mark_all_read(db, user_id)}
+    updated = await actions.mark_all_read(db, user_id)
+    if updated:
+        live.after_commit(db, [user_id])
+    return {"updated": updated}
 
 
 @write_router.post("/{note_id}/read", status_code=204)
@@ -57,6 +61,9 @@ async def read_one(
         parsed = uuid.UUID(note_id)
     except ValueError:
         raise HTTPException(status_code=404, detail=constants.NOT_FOUND_DETAIL) from None
-    if not await actions.mark_read(db, user_id, parsed):
+    changed = await actions.mark_read(db, user_id, parsed)
+    if changed is None:
         raise HTTPException(status_code=404, detail=constants.NOT_FOUND_DETAIL)
+    if changed:
+        live.after_commit(db, [user_id])
     return Response(status_code=204)
