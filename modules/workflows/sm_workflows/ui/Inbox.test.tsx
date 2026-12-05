@@ -9,7 +9,7 @@ vi.mock('@simple-module-py/ui/layouts/AuthenticatedLayout', () => ({
   AuthenticatedLayout: ({ children }: { children: unknown }) => children,
 }));
 
-const { button, click, flush, mount, router, setValue, stubFetch } = await import(
+const { button, click, flush, flat, mount, router, setValue, stubFetch } = await import(
   './page-test-support'
 );
 const { default: Inbox } = await import('../pages/Inbox');
@@ -27,14 +27,6 @@ const URL_ = '/api/workflows/inbox/r1/approval/resume';
 
 function props(overrides: Partial<InboxProps> = {}): InboxProps {
   return { items: [ITEM], page: 1, pages: 1, total: 1, can: { view: true }, ...overrides };
-}
-
-function flat(node: Record<string, unknown>, prefix: string, out: Record<string, string> = {}) {
-  for (const [name, value] of Object.entries(node)) {
-    if (typeof value === 'string') out[`${prefix}.${name}`] = value;
-    else flat(value as Record<string, unknown>, `${prefix}.${name}`, out);
-  }
-  return out;
 }
 
 afterEach(() => {

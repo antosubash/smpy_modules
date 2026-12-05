@@ -32,6 +32,7 @@ ADMIN_VIEW_URL: Final = ADMIN_VIEW_PREFIX
 # The approval page a workflow's email links to (``contracts.approval_path``).
 APPROVE_VIEW_PATH: Final = ADMIN_VIEW_PREFIX + "/approve"
 INBOX_VIEW_PATH: Final = ADMIN_VIEW_PREFIX + "/inbox"
+DEFINITIONS_VIEW_PATH: Final = ADMIN_VIEW_PREFIX + "/definitions"
 TOKEN_QUERY: Final = "t"  # noqa: S105 - a query parameter name, not a secret
 # A raw resume token is 43 characters; this leaves room and caps what a link can send.
 MAX_TOKEN_LEN: Final = 256
@@ -63,6 +64,7 @@ PAGE_RUNS: Final = "Workflows/Runs"
 PAGE_RUN: Final = "Workflows/Run"
 PAGE_APPROVE: Final = "Workflows/Approve"
 PAGE_INBOX: Final = "Workflows/Inbox"
+PAGE_DEFINITIONS: Final = "Workflows/Definitions"
 
 NOT_FOUND_DETAIL: Final = "Not found"
 NOT_APPLICABLE_DETAIL: Final = "The run is not in a state this action applies to"

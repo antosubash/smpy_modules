@@ -90,6 +90,14 @@ first, 25 per page, each with a note box and Approve/Reject. The answer goes to
   tenant's) answers `not_found`; a malformed body (non-boolean `approved`, a
   note over 2000 characters) is a 422.
 
+## Definitions
+
+`/admin/workflows/definitions` (needs `workflows.view`) lists each registered
+definition with its version, earlier versions, input model, the tenant's run
+counts per status, stuck runs and the last failure, with "View runs" linking to
+the runs list filtered by name. Names that have runs but no registered
+definition appear under "Not registered".
+
 ## Admin console
 
 `/admin/workflows` lists runs (filter by status, name, or `stuck`, 25 per

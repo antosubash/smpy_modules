@@ -10,6 +10,11 @@ export const ADMIN_BASE = '/admin/workflows';
 export const RUNS_URL = `${ADMIN_BASE}/`;
 
 export const INBOX_URL = `${ADMIN_BASE}/inbox`;
+export const DEFINITIONS_URL = `${ADMIN_BASE}/definitions`;
+
+/** The runs list filtered to one workflow name. */
+export const runsByNameUrl = (name: string): string =>
+  `${RUNS_URL}?name=${encodeURIComponent(name)}`;
 
 export const runUrl = (id: string): string => `${ADMIN_BASE}/${encodeURIComponent(id)}`;
 

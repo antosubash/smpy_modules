@@ -102,3 +102,16 @@ export async function setValue(
     element.dispatchEvent(new Event(type, { bubbles: true }));
   });
 }
+
+/** Flatten a locale catalogue to `prefix.key` messages for `updateI18n`. */
+export function flat(
+  node: Record<string, unknown>,
+  prefix: string,
+  out: Record<string, string> = {},
+): Record<string, string> {
+  for (const [name, value] of Object.entries(node)) {
+    if (typeof value === 'string') out[`${prefix}.${name}`] = value;
+    else flat(value as Record<string, unknown>, `${prefix}.${name}`, out);
+  }
+  return out;
+}

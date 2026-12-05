@@ -151,3 +151,28 @@ export interface InboxProps {
   total: number;
   can: { view: boolean };
 }
+
+/** One registered definition on the definitions page (`web/definitions.py`). */
+export interface DefinitionRow {
+  name: string;
+  version: number;
+  previous_versions: number[];
+  input_model: string;
+  /** Only statuses that have runs. */
+  counts: Partial<Record<RunStatus, number>>;
+  stuck: number;
+  last_failure: { run_id: string; at: string | null; message: string } | null;
+}
+
+/** A name with runs but no registered definition. */
+export interface OrphanRow {
+  name: string;
+  counts: Partial<Record<RunStatus, number>>;
+  stuck: number;
+}
+
+/** `Workflows/Definitions` (`web/definitions.py`). */
+export interface DefinitionsProps {
+  definitions: DefinitionRow[];
+  orphans: OrphanRow[];
+}

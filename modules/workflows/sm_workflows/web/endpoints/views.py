@@ -1,4 +1,4 @@
-"""The admin console's Inertia pages: runs, one run, the approval page and the inbox."""
+"""The admin console's Inertia pages: runs, run, definitions, approval page and inbox."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sm_workflows.core import constants
 from sm_workflows.web import queries
 from sm_workflows.web.approve import approve_props
+from sm_workflows.web.definitions import definitions_props
 from sm_workflows.web.endpoints.deps import (
     Principal,
     RunId,
@@ -68,6 +69,13 @@ async def runs_page(
 ) -> InertiaResponse:
     props = await queries.runs_props(db, tenant, principal, status=status, name=name, page=page)
     return await inertia.render(constants.PAGE_RUNS, props)
+
+
+@router.get("/definitions", response_model=None)
+async def definitions_page(
+    inertia: InertiaDep, tenant: Tenant, db: AsyncSession = Depends(get_db)
+) -> InertiaResponse:
+    return await inertia.render(constants.PAGE_DEFINITIONS, await definitions_props(db, tenant))
 
 
 @router.get("/{run_id}", response_model=None)
