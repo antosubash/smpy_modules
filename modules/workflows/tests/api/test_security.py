@@ -6,7 +6,7 @@ from datetime import timedelta
 
 from simple_module_db import tenant_context
 from sm_workflows import api
-from sm_workflows.contracts import NotFound, Run
+from sm_workflows.contracts import Delivered, NotFound, Run
 from sm_workflows.core.status import ErrorCode, RunStatus
 from sm_workflows.engine import AdvanceOutcome, advance_run, tokens
 from sm_workflows.models import WorkflowToken
@@ -105,6 +105,26 @@ async def test_resume_by_name_requires_a_principal(sf, clock, dispatched):
     assert await resume_by_name(sf, run_id, "ok", {"approved": True}, principal=None) == (
         NotFound()
     )
+
+
+async def test_resume_by_name_can_refuse_an_unbound_wait(sf, clock, dispatched):
+    clock.freeze()
+
+    async def flow(run: Run, data: Empty) -> None:
+        await run.wait_for("ok", model=Decision)
+
+    define("t.unbound", flow)
+    run_id = (await start(sf, "t.unbound")).run_id
+    await advance_run(sf, run_id)
+    refused = await resume_by_name(
+        sf, run_id, "ok", {"approved": True}, principal=ADMIN_PRINCIPAL, allow_unbound=False
+    )
+    assert refused == NotFound()
+    async with sf() as db:
+        row = await tokens.get_token(db, run_id, "ok")
+    assert row is not None and row.consumed_at is None
+    allowed = await resume_by_name(sf, run_id, "ok", {"approved": True}, principal=ADMIN_PRINCIPAL)
+    assert allowed == Delivered(run_id=run_id)
 
 
 async def test_consume_refuses_a_claim_bound_after_the_actor_check(sf, clock, dispatched):

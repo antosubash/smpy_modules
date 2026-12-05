@@ -31,9 +31,13 @@ async def resume(sf, raw: str, payload: Any, *, principal: Any = None):
         return result
 
 
-async def resume_by_name(sf, run_id: str, name: str, payload: Any, *, principal: Any):
+async def resume_by_name(
+    sf, run_id: str, name: str, payload: Any, *, principal: Any, allow_unbound: bool = True
+):
     async with sf() as db:
-        result = await api.resume_by_name(db, run_id, name, payload, principal=principal)
+        result = await api.resume_by_name(
+            db, run_id, name, payload, principal=principal, allow_unbound=allow_unbound
+        )
         await db.commit()
         return result
 

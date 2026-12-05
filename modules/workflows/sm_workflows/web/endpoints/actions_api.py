@@ -28,12 +28,14 @@ from sm_workflows.web import queries
 from sm_workflows.web.approve import is_not_ready
 from sm_workflows.web.endpoints.deps import (
     CurrentActor,
+    Principal,
     RunId,
     Tenant,
     require_manage,
     require_resume,
     require_signed_in,
 )
+from sm_workflows.web.inbox import is_answerable
 
 router = APIRouter()
 
@@ -123,6 +125,34 @@ async def approve(
         return {"result": "not_ready"}
     payload = {"approved": body.approved, "note": body.note}
     result = await api.resume(db, body.token, payload, principal=actor)
+    await db.commit()
+    return {"result": _result(result)}
+
+
+@router.post("/inbox/{run_id}/{name}/resume", dependencies=[require_signed_in])
+async def inbox_resume(
+    body: ResumeBody,
+    tenant: Tenant,
+    actor: CurrentActor,
+    principal: Principal,
+    run_id: str = RunId,
+    name: str = WaitName,
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, str]:
+    """Answer a wait from the inbox: the actor binding decides, and a wait bound to
+    nobody also needs ``workflows.resume`` (``resume_by_name`` alone would open it to anyone)."""
+    if not await is_answerable(db, tenant, run_id, name):
+        # A claim the run has not reached (or no open wait at all): spend nothing.
+        return {"result": "not_found"}
+    payload = {"approved": body.approved, "note": body.note}
+    result = await api.resume_by_name(
+        db,
+        run_id,
+        name,
+        payload,
+        principal=actor,
+        allow_unbound=principal.has(constants.PERM_RESUME),
+    )
     await db.commit()
     return {"result": _result(result)}
 
