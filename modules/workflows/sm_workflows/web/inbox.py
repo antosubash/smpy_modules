@@ -4,6 +4,10 @@ SQL narrows to the tokens whose binding matches (the same rule as
 ``actor_allowed``, plus the ``workflows.resume`` gate on unbound waits);
 ``actor_allowed`` then gives the final answer on each row, so the rule lives in
 one place.
+
+An unbound token the run has not reached yet (a start-time claim before its
+``run.token`` or wait) is left out and refused: answering it would spend it
+before the run binds it, and the run would then fail.
 """
 
 from __future__ import annotations
@@ -13,18 +17,19 @@ from typing import Any
 
 from simple_module_core.access.resources import ResourcePrincipal
 from simple_module_core.runtime.datetimes import utcnow
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, exists, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from sm_workflows.api.resume import actor_allowed
 from sm_workflows.core import constants
-from sm_workflows.core.status import RunStatus
-from sm_workflows.models import WorkflowRun, WorkflowToken
+from sm_workflows.core.status import RunStatus, StepKind, StepStatus
+from sm_workflows.engine.waits import TOKEN_STEP_PREFIX
+from sm_workflows.models import WorkflowRun, WorkflowStep, WorkflowToken
 from sm_workflows.web import serializers
 from sm_workflows.web.queries import Actor
 
-__all__ = ["inbox_props"]
+__all__ = ["inbox_props", "is_answerable"]
 
 
 def _addressed_to(actor: Actor, may_resume: bool) -> Any:
@@ -38,26 +43,61 @@ def _addressed_to(actor: Actor, may_resume: bool) -> Any:
     return and_(mine, or_(user.is_not(None), role.is_not(None), may_resume))
 
 
-async def inbox_props(
-    db: AsyncSession, tenant: str, principal: ResourcePrincipal, page: int
-) -> dict[str, Any]:
-    actor = Actor.of(principal)
-    where = (
+def _reached() -> Any:
+    """The token is bound, or its run has reached it (``run.token`` ran, or it is parked on it)."""
+    step = col(WorkflowStep.run_id) == col(WorkflowToken.run_id)
+    token_ran = exists().where(
+        step,
+        col(WorkflowStep.name) == literal(TOKEN_STEP_PREFIX).concat(col(WorkflowToken.name)),
+        col(WorkflowStep.kind) == StepKind.TOKEN.value,
+        col(WorkflowStep.status) == StepStatus.COMPLETED.value,
+    )
+    parked = exists().where(
+        step,
+        col(WorkflowStep.name) == col(WorkflowToken.name),
+        col(WorkflowStep.kind) == StepKind.WAIT.value,
+        col(WorkflowStep.status) == StepStatus.WAITING.value,
+    )
+    bound = or_(col(WorkflowToken.user_id).is_not(None), col(WorkflowToken.role).is_not(None))
+    return or_(bound, token_ran, parked)
+
+
+_JOINED = col(WorkflowRun.id) == col(WorkflowToken.run_id)
+
+
+def _open(tenant: str) -> tuple[Any, ...]:
+    return (
         col(WorkflowToken.tenant_id) == tenant,
         col(WorkflowRun.tenant_id) == tenant,
         col(WorkflowToken.consumed_at).is_(None),
         col(WorkflowToken.expires_at) > utcnow(),
         col(WorkflowRun.status) == RunStatus.WAITING.value,
-        _addressed_to(actor, principal.has(constants.PERM_RESUME)),
+        _reached(),
     )
-    joined = col(WorkflowRun.id) == col(WorkflowToken.run_id)
-    count = select(func.count()).select_from(WorkflowToken).join(WorkflowRun, joined).where(*where)
+
+
+async def is_answerable(db: AsyncSession, tenant: str, run_id: str, name: str) -> bool:
+    """Would the inbox list run ``run_id``'s wait ``name`` (binding aside)?"""
+    stmt = (
+        select(col(WorkflowToken.id))
+        .join(WorkflowRun, _JOINED)
+        .where(*_open(tenant), col(WorkflowToken.run_id) == run_id, col(WorkflowToken.name) == name)
+    )
+    return (await db.execute(stmt.limit(1))).first() is not None
+
+
+async def inbox_props(
+    db: AsyncSession, tenant: str, principal: ResourcePrincipal, page: int
+) -> dict[str, Any]:
+    actor = Actor.of(principal)
+    where = (*_open(tenant), _addressed_to(actor, principal.has(constants.PERM_RESUME)))
+    count = select(func.count()).select_from(WorkflowToken).join(WorkflowRun, _JOINED).where(*where)
     total = int((await db.execute(count)).scalar_one())
     pages = max(1, math.ceil(total / constants.PAGE_SIZE))
     page = min(max(page, 1), pages)
     stmt = (
         select(WorkflowToken, WorkflowRun)
-        .join(WorkflowRun, joined)
+        .join(WorkflowRun, _JOINED)
         .where(*where)
         .order_by(col(WorkflowToken.created_at).desc(), col(WorkflowToken.id).desc())
         .offset((page - 1) * constants.PAGE_SIZE)

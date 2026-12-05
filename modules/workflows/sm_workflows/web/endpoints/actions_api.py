@@ -35,6 +35,7 @@ from sm_workflows.web.endpoints.deps import (
     require_resume,
     require_signed_in,
 )
+from sm_workflows.web.inbox import is_answerable
 
 router = APIRouter()
 
@@ -140,6 +141,9 @@ async def inbox_resume(
 ) -> dict[str, str]:
     """Answer a wait from the inbox: the actor binding decides, and a wait bound to
     nobody also needs ``workflows.resume`` (``resume_by_name`` alone would open it to anyone)."""
+    if not await is_answerable(db, tenant, run_id, name):
+        # A claim the run has not reached (or no open wait at all): spend nothing.
+        return {"result": "not_found"}
     payload = {"approved": body.approved, "note": body.note}
     result = await api.resume_by_name(
         db,
