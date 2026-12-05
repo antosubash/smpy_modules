@@ -8,6 +8,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, FastAPI
 from simple_module_core.access.permissions import PermissionRegistry
+from simple_module_core.eventing.events import EventBus
 from simple_module_core.modules.module import ModuleBase, ModuleMeta
 from simple_module_core.web.menu import MenuItem, MenuRegistry, MenuSection
 
@@ -86,6 +87,15 @@ class NotificationsModule(ModuleBase):
         api_router.include_router(inbox)
         api_router.include_router(inbox_writes, dependencies=[Depends(RequiresCsrf())])
         view_router.include_router(views)
+
+    def register_event_handlers(self, bus: EventBus, app: FastAPI | None = None) -> None:
+        """A deleted user's or tenant's rows go with them (web process only: the handlers
+        open sessions from the app's database)."""
+        if app is None:
+            return
+        from sm_notifications.core import teardown
+
+        teardown.subscribe(bus, app)
 
     def locale_dirs(self) -> dict[str, Path]:
         base = Path(str(importlib.resources.files(__package__) / "locales"))

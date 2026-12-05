@@ -108,6 +108,22 @@ async def test_an_eager_kick_leaves_the_installed_services_alone(monkeypatch):
         settings.reset()
 
 
-def test_digest_and_prune_are_registered_no_ops_for_now():
-    assert tasks.digest_task.run() == {}
-    assert tasks.prune_task.run() == {}
+def test_digest_and_prune_tasks_run_on_the_worker_session_factory(monkeypatch):
+    from sm_notifications.delivery.worker_app import delivery_runtime
+
+    factory = object()
+    seen: list[Any] = []
+
+    def fake(result: int):
+        async def run(session_factory: Any, **kw: Any) -> int:
+            seen.append((session_factory, kw["runtime_for"]))
+            return result
+
+        return run
+
+    monkeypatch.setattr(worker, "worker_session_factory", lambda: factory)
+    monkeypatch.setattr("sm_notifications.delivery.digest.digest_due", fake(3))
+    monkeypatch.setattr("sm_notifications.core.retention.prune_due", fake(7))
+    assert tasks.digest_task.run() == {"sent": 3}
+    assert tasks.prune_task.run() == {"deleted": 7}
+    assert seen == [(factory, delivery_runtime)] * 2

@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime
 
 from simple_module_db.models.mixins import MultiTenantMixin
-from sqlalchemy import Column, ForeignKey, Index, Uuid
+from sqlalchemy import Column, ForeignKey, Index, Uuid, false
 from sqlmodel import Field
 
 from sm_notifications.core import constants
@@ -39,3 +39,7 @@ class Delivery(Base, MultiTenantMixin, table=True):  # type: ignore[call-arg]
     next_attempt_at: datetime = dt_col(nullable=False)
     sent_at: datetime | None = dt_col()
     error_code: str | None = Field(default=None, max_length=constants.ERROR_CODE_LEN)
+    via_digest: bool = Field(
+        default=False, sa_column_kwargs={"nullable": False, "server_default": false()}
+    )
+    """Sent inside a digest email: the immediate hourly cap counts only the others."""

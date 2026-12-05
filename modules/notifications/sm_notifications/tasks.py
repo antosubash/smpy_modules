@@ -53,14 +53,28 @@ def deliver_task() -> dict[str, int] | None:
 
 @shared_task(name=TASK_DIGEST)
 def digest_task() -> dict[str, int] | None:
-    """The daily digest emails (filled in by the digest work, #401 task 7)."""
-    return {}
+    """The daily digest emails of every tenant (each user at ``digest_hour_utc``)."""
+    from sm_notifications.core.worker import run_platform
+    from sm_notifications.delivery import digest
+    from sm_notifications.delivery.worker_app import delivery_runtime
+
+    async def body(factory: Any) -> dict[str, int]:
+        return {"sent": await digest.digest_due(factory, runtime_for=delivery_runtime)}
+
+    return run_platform(body)
 
 
 @shared_task(name=TASK_PRUNE)
 def prune_task() -> dict[str, int] | None:
-    """Delete notifications past ``retention_days`` (filled in by #401 task 7)."""
-    return {}
+    """Delete every tenant's notifications past ``retention_days``."""
+    from sm_notifications.core import retention
+    from sm_notifications.core.worker import run_platform
+    from sm_notifications.delivery.worker_app import delivery_runtime
+
+    async def body(factory: Any) -> dict[str, int]:
+        return {"deleted": await retention.prune_due(factory, runtime_for=delivery_runtime)}
+
+    return run_platform(body)
 
 
 @worker_process_init.connect(weak=False, dispatch_uid="sm_notifications.forget_parent_runtime")
