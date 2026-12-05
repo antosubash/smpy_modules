@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import uuid
 
 import pytest
@@ -49,6 +50,13 @@ async def test_the_page_size_is_the_edge(client, sf, count, has_more):
 
 async def test_bad_cursor_is_422(client):
     assert (await client.get(URL, params={"cursor": "zzz"}, headers=A)).status_code == 422
+
+
+@pytest.mark.parametrize("stamp", ["0001-01-01T00:00:00+05:00", "9999-12-31T23:59:59-05:00"])
+async def test_forged_offset_cursor_at_the_range_ends_is_422(client, stamp):
+    raw = f"{stamp}|{uuid.uuid4()}".encode()
+    cursor = base64.urlsafe_b64encode(raw).decode()
+    assert (await client.get(URL, params={"cursor": cursor}, headers=A)).status_code == 422
 
 
 async def test_users_never_see_each_other(client, sf):

@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 import binascii
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import and_, func, or_, select
@@ -29,8 +29,11 @@ def decode_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
     try:
         raw = base64.urlsafe_b64decode(cursor.encode()).decode()
         stamp, _, ident = raw.partition(constants.CURSOR_SEP)
-        return datetime.fromisoformat(stamp), uuid.UUID(ident)
-    except (ValueError, binascii.Error, UnicodeError) as exc:
+        at = datetime.fromisoformat(stamp)
+        if at.utcoffset() is not None:  # a forged offset at the ends of the range overflows
+            at = at.astimezone(UTC)  # only when bound: convert here, where it is a 422
+        return at, uuid.UUID(ident)
+    except (ValueError, OverflowError, binascii.Error, UnicodeError) as exc:
         raise InvalidCursorError(cursor) from exc
 
 

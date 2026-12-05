@@ -129,6 +129,27 @@ describe('Inbox', () => {
     view.unmount();
   });
 
+  it('keeps an item read after switching to Unread and back to All', async () => {
+    const calls = stubFetch({
+      'POST /api/notifications/b/read': [204, null],
+      'GET /api/notifications?unread=true': [200, { items: [note('a')], next_cursor: null }],
+      'GET /api/notifications': [
+        200,
+        { items: [note('a'), note('b', { read_at: new Date().toISOString() })], next_cursor: null },
+      ],
+    });
+    const view = await mount(<Inbox {...props()} />);
+    await click(view.host.querySelector('[data-item="b"]'));
+    await flush();
+    await click(button('Unread', view.host));
+    await flush();
+    await click(button('All', view.host));
+    await flush();
+    expect(calls.at(-1)?.url).toBe('/api/notifications');
+    expect(view.host.querySelector('[data-item="b"]')?.getAttribute('data-unread')).toBe('false');
+    view.unmount();
+  });
+
   it('loads the next page with the cursor', async () => {
     const calls = stubFetch({
       'GET /api/notifications?cursor=abc%3D': [200, { items: [note('d')], next_cursor: null }],

@@ -231,7 +231,17 @@ async def run_digest(runtime: DeliveryRuntime, db: Any, now: datetime) -> int:
             await db.rollback()
             continue
         await db.commit()
-        sent += int(await _send_digest(db, sender, runtime, user, address, due[user]))
+        try:
+            sent += int(await _send_digest(db, sender, runtime, user, address, due[user]))
+        except Exception as exc:  # the class only: a message can quote an address
+            await db.rollback()
+            await _unclaim(db, user, due[user])
+            await db.commit()
+            logger.warning(
+                "notifications: digest failed tenant=%s (%s)",
+                tenancy.bound_tenant(),
+                type(exc).__name__,
+            )
     return sent
 
 

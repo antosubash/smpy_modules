@@ -24,10 +24,14 @@ export function useInboxList(initial: NotificationsPage): InboxList {
   // The latest request wins: a slow answer for a tab the user has left is dropped.
   const latest = useRef(0);
 
+  const onUnread = useRef(false);
+  onUnread.current = unreadOnly;
+
   // A live reload hands over a fresh first page; it replaces what the "All" tab holds.
+  // `initial` goes stale once an item is patched, so switching tabs refetches instead.
   useEffect(() => {
-    if (!unreadOnly) setPage(initial);
-  }, [initial, unreadOnly]);
+    if (!onUnread.current) setPage(initial);
+  }, [initial]);
 
   const fetchPage = useCallback(async (only: boolean, cursor: string | null) => {
     const ticket = ++latest.current;
@@ -46,15 +50,10 @@ export function useInboxList(initial: NotificationsPage): InboxList {
   const choose = useCallback(
     async (only: boolean) => {
       setUnreadOnly(only);
-      if (!only) {
-        latest.current++; // drop an unread-tab request still in flight
-        setLoading(false);
-        return setPage(initial);
-      }
-      const data = await fetchPage(true, null);
+      const data = await fetchPage(only, null);
       if (data) setPage(data);
     },
-    [fetchPage, initial],
+    [fetchPage],
   );
 
   const more = useCallback(async () => {
