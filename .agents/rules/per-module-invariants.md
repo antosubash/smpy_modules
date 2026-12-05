@@ -85,3 +85,23 @@ description: Per-module invariants for records, events, newsletter, billing, ima
   without a `session_factory` while billing is installed, `SM_DATABASE_URL`, as
   `BootstrapSettings` locates `.env`, never cwd-relative (#124;
   [settings](../../modules/ai/docs/operations.md#settings)).
+- **workflows** (the engine; [authoring](../../modules/workflows/docs/authoring.md),
+  [operations](../../modules/workflows/docs/operations.md)): `sm_workflows.api`
+  functions (`start_workflow`, `resume`, `cancel`, `retry`, `replay_from`) never
+  commit; the caller does. Every engine write is fenced on `run.fence` and on
+  status `running`, so a stale advance or a cancel stops it at its next write.
+  Step state is JSON through `TypeAdapter` only: no pickle, `eval` or `exec`.
+  Tokens are HMAC-derived, stored only as `sha256`, single-use and never shown
+  (the admin gets metadata, never hash or nonce); every resume failure is
+  `NotFound`. Every advance, sweep and step runs under the run's own tenant.
+- **notifications** ([usage](../../modules/notifications/docs/usage.md),
+  [operations](../../modules/notifications/docs/operations.md)):
+  `notify()` never commits; the email and the live update go out after the
+  caller's commit, and the `notifications_delivery` row is the outbox. Recipients
+  are user ids. A link is a relative path or an absolute same-origin URL and
+  never carries `token`, `t`, `code`, `otp`, `key`, `sig` or `signature`. Kinds
+  register at import time, never in `on_startup` (a worker only knows import-time
+  kinds; an unknown kind is digestible). `email_enabled=false` skips queued rows
+  as `email_disabled`, it does not defer them. The prune's beat entry is in
+  `tasks.BEAT_SCHEDULE`, so a beat whose queue subset excludes `notifications`
+  loses it. Suites calling `notify()` with eager Celery capture the tasks.

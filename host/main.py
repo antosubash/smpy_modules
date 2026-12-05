@@ -8,7 +8,10 @@ via entry_points; add them to this host's pyproject.toml to install them.
 # ``create_app``: it declares this host's record collections, whose tables
 # have to be on ``Base.metadata`` before anything reads the metadata or builds
 # the app. See the module. ``demo_meters`` is used after ``create_app``.
+# ``demo_workflows`` registers the ``demo.approval`` workflow on import (this
+# host is not a package, so it has no entry point to list it under).
 import demo_meters
+import demo_workflows  # noqa: F401
 import favicon
 import records_collections  # noqa: F401
 from simple_module_hosting import create_app, merge_host_settings

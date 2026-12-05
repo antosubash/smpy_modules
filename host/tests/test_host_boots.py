@@ -136,6 +136,14 @@ def test_search_routes_mounted(app):
     assert "/admin/search/" in _route_paths(app)
 
 
+def test_workflows_registered(app):
+    assert "Workflows" in _module_names(app)
+
+
+def test_notifications_registered(app):
+    assert "Notifications" in _module_names(app)
+
+
 def _repo_module_names() -> set[str]:
     """Every repo module's ``ModuleMeta.name``, discovered from ``modules/*/pyproject.toml``."""
     names: set[str] = set()

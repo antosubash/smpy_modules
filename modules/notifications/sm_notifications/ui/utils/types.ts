@@ -1,0 +1,46 @@
+/** Shapes of the notifications API and the Inertia pages (see `inbox/queries.py`). */
+
+export interface NotificationItem {
+  id: string;
+  kind: string;
+  title: string;
+  /** Plain text; `null` when the notification has none. */
+  body: string | null;
+  /** Validated server-side: a relative path or an absolute URL on the site's own origin. */
+  link: string | null;
+  created_at: string;
+  read_at: string | null;
+}
+
+export interface NotificationsPage {
+  items: NotificationItem[];
+  next_cursor: string | null;
+}
+
+export interface InboxProps {
+  notifications: NotificationsPage;
+  unread: number;
+  user_id: string;
+}
+
+export type EmailMode = 'immediate' | 'daily' | 'off';
+export type Channel = 'in_app' | 'email';
+
+export interface KindPreference {
+  key: string;
+  label_key: string;
+  module: string;
+  channels: Record<Channel, boolean>;
+}
+
+export interface Preferences {
+  email_mode: EmailMode;
+  email_available: boolean;
+  kinds: KindPreference[];
+}
+
+/** What a PUT sends: the read-only fields of a GET are left out. */
+export interface PreferencesBody {
+  email_mode: EmailMode;
+  kinds: { key: string; channels: Record<Channel, boolean> }[];
+}

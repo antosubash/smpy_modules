@@ -1,0 +1,61 @@
+"""The module's registrations: discovery, permissions, menu entry and settings."""
+
+from __future__ import annotations
+
+from importlib.metadata import entry_points
+
+from simple_module_core.access.permissions import PermissionRegistry, grants
+from simple_module_core.web.menu import MenuRegistry
+from sm_notifications.core import constants as c
+from sm_notifications.core.settings import NotificationsSettings
+from sm_notifications.module import NotificationsModule
+
+
+def test_module_is_discovered_by_entry_point():
+    found = {ep.name: ep for ep in entry_points(group="simple_module")}
+    assert found["notifications"].value == "sm_notifications.module:NotificationsModule"
+    assert found["notifications"].load() is NotificationsModule
+    assert NotificationsModule.meta.name == "Notifications"
+
+
+def test_permission_group_maps_manage_to_admin():
+    registry = PermissionRegistry()
+    NotificationsModule().register_permissions(registry)
+    assert c.PERM_MANAGE == "notifications.manage"
+    assert c.PERM_MANAGE in registry.all_permissions
+    admin = set(registry.get_permissions_for_roles([c.ROLE_ADMIN], registry.role_map))
+    assert grants(admin, c.PERM_MANAGE)
+    editor = set(registry.get_permissions_for_roles(["editor"], registry.role_map))
+    assert not grants(editor, c.PERM_MANAGE)
+
+
+def test_sidebar_entry_is_for_any_signed_in_user():
+    menu = MenuRegistry()
+    NotificationsModule().register_menu_items(menu)
+    items = [i for i in menu.all_items if i.url == "/notifications"]
+    assert len(items) == 1
+    assert items[0].requires_auth is True
+    assert not items[0].permissions
+    assert not items[0].roles
+
+
+def test_wire_names_are_stable():
+    assert c.PACKAGE == "sm_notifications"
+    assert c.LOCALE_NAMESPACE == "notifications"
+    assert c.ROUTE_PREFIX_API == "/api/notifications"
+    assert c.VIEW_PREFIX == "/notifications"
+    assert (c.QUEUE, c.TASK_DELIVER) == ("notifications", "notifications.deliver")
+    assert (c.TASK_DIGEST, c.TASK_PRUNE) == ("notifications.digest", "notifications.prune")
+    assert c.CHANNEL_NAME == "notifications"
+    assert c.PAGE_INBOX == "Notifications/Inbox"
+    assert c.PAGE_PREFERENCES == "Notifications/Preferences"
+
+
+def test_settings_defaults():
+    s = NotificationsSettings()
+    assert (s.retention_days, s.immediate_per_hour, s.digest_hour_utc, s.email_enabled) == (
+        90,
+        20,
+        7,
+        True,
+    )
