@@ -1,4 +1,5 @@
 import { type InvalidateEvent, readData, readInvalidation } from './events';
+import { matches, REMOUNT_GRACE_MS, RemountCarry, topicOf } from './remount';
 import { createThrottle } from './throttle';
 
 export type { InvalidateEvent } from './events';
@@ -8,18 +9,6 @@ const MAX_RETRY_MS = 30_000;
 const MAX_TOPICS = 32;
 const CHANNEL = /^[a-z][a-z0-9_.-]{0,63}$/;
 const KEY = /^[A-Za-z0-9_.:-]{1,128}$/;
-// A same-page Inertia visit remounts the page: its subscriptions end and
-// start again. Keep the stream and their pending reloads across that gap.
-const REMOUNT_GRACE_MS = 1000;
-
-const topicOf = ({ channel, key }: RealtimeSubscription) =>
-  key === undefined ? channel : `${channel}:${key}`;
-// A remount brings back the same topic with the same props.
-const remountKey = (sub: RealtimeSubscription) => `${topicOf(sub)} ${[...sub.only].sort()}`;
-const matches = ({ channel, key }: RealtimeSubscription, event: InvalidateEvent) =>
-  channel === event.channel && (key === undefined || key === event.key);
-
-type Orphan = { sub: RealtimeSubscription; props: Set<string>; at: number };
 
 export type RealtimeStatus = 'idle' | 'connecting' | 'open' | 'closed';
 
@@ -42,8 +31,7 @@ export class RealtimeManager {
   private readonly subscribers = new Map<symbol, RealtimeSubscription>();
   private readonly pendingProps = new Map<symbol, Set<string>>();
   private readonly listeners = new Set<(status: RealtimeStatus) => void>();
-  // Recently ended subscriptions, by remountKey, with the props they still owe.
-  private readonly orphaned = new Map<string, Orphan>();
+  private readonly carry = new RemountCarry();
   private idle?: ReturnType<typeof setTimeout>;
   private source?: EventSource;
   private connectedUrl?: string;
@@ -88,19 +76,12 @@ export class RealtimeManager {
       },
       () => globalThis.document?.hidden ?? false,
     );
-    const key = remountKey(subscription);
-    this.pruneOrphans();
-    const carried = this.orphaned.get(key);
-    this.orphaned.delete(key);
-    if (carried?.props.size) this.reloadSubscriptions([[id, subscription]], [...carried.props]);
+    const carried = this.carry.take(subscription);
+    if (carried.length) this.reloadSubscriptions([[id, subscription]], carried);
     this.updateTopics();
     return () => {
       if (!this.subscribers.delete(id)) return;
-      this.pruneOrphans();
-      const orphan = this.orphaned.get(key) ?? { sub: subscription, props: new Set<string>(), at: 0 };
-      for (const prop of this.pendingProps.get(id) ?? []) orphan.props.add(prop);
-      orphan.at = performance.now();
-      this.orphaned.set(key, orphan);
+      this.carry.end(subscription, this.pendingProps.get(id) ?? []);
       this.pendingProps.delete(id);
       this.throttle?.discard(id);
       this.updateTopics();
@@ -110,13 +91,6 @@ export class RealtimeManager {
   onStatus(callback: (status: RealtimeStatus) => void): () => void {
     this.listeners.add(callback);
     return () => this.listeners.delete(callback);
-  }
-
-  private pruneOrphans() {
-    const now = performance.now();
-    for (const [key, { at }] of this.orphaned) {
-      if (now - at > REMOUNT_GRACE_MS) this.orphaned.delete(key);
-    }
   }
 
   dispose(): void {
@@ -220,10 +194,7 @@ export class RealtimeManager {
     const matching = [...this.subscribers].filter(([, sub]) => matches(sub, event));
     this.reloadSubscriptions(matching, event.only);
     // A page mid-remount still owes this reload to its next subscription.
-    this.pruneOrphans();
-    for (const { sub, props } of this.orphaned.values()) {
-      if (matches(sub, event)) for (const prop of event.only.length ? event.only : sub.only) props.add(prop);
-    }
+    this.carry.owe(event);
     for (const [id, sub] of matching) {
       if (this.subscribers.has(id)) sub.onEvent?.(event);
     }
@@ -277,7 +248,7 @@ export class RealtimeManager {
   private stop() {
     clearTimeout(this.idle);
     this.idle = undefined;
-    this.orphaned.clear();
+    this.carry.clear();
     this.cancelDebounce();
     clearTimeout(this.retry);
     this.retry = undefined;
