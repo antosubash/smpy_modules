@@ -12,11 +12,16 @@ from typing import Any
 from sm_workflows.core.constants import NO_DEADLINE
 from sm_workflows.models import WorkflowRun, WorkflowStep, WorkflowToken
 
-__all__ = ["iso", "run_detail", "run_row", "step_row", "wait_row"]
+__all__ = ["deadline", "iso", "run_detail", "run_row", "step_row", "wait_row"]
 
 
 def iso(value: datetime | None) -> str | None:
     return value.isoformat() if value is not None else None
+
+
+def deadline(value: datetime) -> str | None:
+    """A wait with no timeout never expires; say so (``None``) instead of "9999-01-01"."""
+    return None if value >= NO_DEADLINE else value.isoformat()
 
 
 def run_row(run: WorkflowRun, *, stuck: bool) -> dict[str, Any]:
@@ -73,8 +78,7 @@ def wait_row(token: WorkflowToken, *, now: datetime) -> dict[str, Any]:
         "name": token.name,
         "user_id": token.user_id,
         "role": token.role,
-        # A wait with no timeout never expires; say so instead of "9999-01-01".
-        "expires_at": None if token.expires_at >= NO_DEADLINE else iso(token.expires_at),
+        "expires_at": deadline(token.expires_at),
         "consumed_at": iso(token.consumed_at),
         "created_at": iso(token.created_at),
         "expired": token.consumed_at is None and token.expires_at <= now,

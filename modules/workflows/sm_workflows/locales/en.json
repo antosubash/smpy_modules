@@ -135,6 +135,10 @@
     "view_run": "View run",
     "invalid_title": "This link is no longer valid",
     "invalid_body": "The request was already answered, has expired, or is not meant for your account.",
+    "not_ready_title": "This request isn't ready yet",
+    "not_ready_body": "Try again in a moment.",
+    "reload": "Reload",
+    "answered": "Answered",
     "assigned_you": "You",
     "inbox_link": "Go to My approvals"
   },

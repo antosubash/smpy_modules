@@ -5,32 +5,25 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
-from simple_module_core.access.resources import ResourcePrincipal
 from simple_module_core.runtime.datetimes import utcnow
 from sm_workflows.core import constants as c
-from sm_workflows.core.status import RunStatus
+from sm_workflows.core.status import RunStatus, StepKind
 from sm_workflows.core.tenancy import tenant_scope
 from sm_workflows.engine import AdvanceOutcome, advance_run, tokens
-from sm_workflows.models import WorkflowRun, WorkflowToken
+from sm_workflows.engine.waits import token_step_name
+from sm_workflows.models import WorkflowRun, WorkflowStep, WorkflowToken
 from sm_workflows.web.inbox import inbox_props
 from sqlalchemy import update
 from sqlmodel import col
 
 from tests.engine.support import insert_run, load
 from tests.web.support import INERTIA, as_user
+from tests.web.support import principal as make_principal
 
 
-def _principal(
-    user_id: str = "someone", *perms: str, roles: tuple[str, ...] = ()
-) -> ResourcePrincipal:
-    return ResourcePrincipal(
-        user_id=user_id, permissions=frozenset(perms), roles=frozenset(roles), tenant_id="default"
-    )
-
-
-async def _props(sf, principal, page: int = 1, tenant: str = "default") -> dict:
+async def _props(sf, who, page: int = 1, tenant: str = "default") -> dict:
     async with sf() as db:
-        return await inbox_props(db, tenant, principal, page)
+        return await inbox_props(db, tenant, who, page)
 
 
 async def _add(sf, run_id: str, name: str, **fields) -> str:
@@ -42,13 +35,28 @@ async def _add(sf, run_id: str, name: str, **fields) -> str:
     return raw
 
 
+async def _reach(sf, run_id: str, name: str) -> None:
+    """Record that the run's ``run.token(name)`` ran (an unbound claim it has reached)."""
+    async with sf() as db:
+        db.add(
+            WorkflowStep(
+                run_id=run_id,
+                seq=900,
+                name=token_step_name(name),
+                kind=StepKind.TOKEN.value,
+                started_at=utcnow(),
+            )
+        )
+        await db.commit()
+
+
 def _names(props: dict) -> list[str]:
     return [i["wait"] for i in props["items"]]
 
 
 async def test_role_user_and_unbound_bindings(sf, waiting_run):
     await _add(sf, waiting_run, "open")
-    admin = await _props(sf, _principal("a", roles=("admin",)))
+    admin = await _props(sf, make_principal("a", roles=("admin",)))
     assert _names(admin) == ["approve"]
     assert admin["total"] == 1
     item = admin["items"][0]
@@ -58,25 +66,28 @@ async def test_role_user_and_unbound_bindings(sf, waiting_run):
     assert item["expires_at"] is not None
     assert admin["can"] == {"view": False}
 
-    mine = await _props(sf, _principal("u-1", c.PERM_VIEW))
+    mine = await _props(sf, make_principal("u-1", c.PERM_VIEW))
     assert _names(mine) == ["mine"]
     assert mine["items"][0]["binding"] == {"user": True, "role": None}
     assert mine["can"] == {"view": True}
 
-    assert (await _props(sf, _principal("nobody")))["items"] == []
-    resumer = await _props(sf, _principal("r", c.PERM_RESUME))
-    assert _names(resumer) == ["open"]
+    assert (await _props(sf, make_principal("nobody")))["items"] == []
+    resumer = make_principal("r", c.PERM_RESUME)
+    # An unbound claim the run has not reached yet is not answerable.
+    assert (await _props(sf, resumer))["items"] == []
+    await _reach(sf, waiting_run, "open")
+    assert _names(await _props(sf, resumer)) == ["open"]
 
 
 async def test_user_and_role_binding_needs_both(sf, waiting_run):
     await _add(sf, waiting_run, "both", user_id="u-9", role="admin")
-    assert "both" not in _names(await _props(sf, _principal("u-9", roles=("editor",))))
-    assert "both" not in _names(await _props(sf, _principal("x", roles=("admin",))))
-    assert "both" in _names(await _props(sf, _principal("u-9", roles=("admin",))))
+    assert "both" not in _names(await _props(sf, make_principal("u-9", roles=("editor",))))
+    assert "both" not in _names(await _props(sf, make_principal("x", roles=("admin",))))
+    assert "both" in _names(await _props(sf, make_principal("u-9", roles=("admin",))))
 
 
 async def test_expired_consumed_and_cancelled_are_excluded(sf, waiting_run):
-    principal = _principal("u-1", roles=("admin",))
+    principal = make_principal("u-1", roles=("admin",))
     assert sorted(_names(await _props(sf, principal))) == ["approve", "mine"]
     async with sf() as db:
         await db.execute(
@@ -107,7 +118,7 @@ async def test_expired_consumed_and_cancelled_are_excluded(sf, waiting_run):
 
 @pytest.mark.unbound_tenant
 async def test_other_tenants_are_excluded(sf):
-    principal = _principal("a", roles=("admin",))
+    principal = make_principal("a", roles=("admin",))
     with tenant_scope("other"):
         run_id = await insert_run(sf, "t.other", status=RunStatus.WAITING)
         await _add(sf, run_id, "approve", role="admin")
@@ -117,7 +128,7 @@ async def test_other_tenants_are_excluded(sf):
 
 
 async def test_pagination_at_25_and_26(sf):
-    principal = _principal("a", roles=("admin",))
+    principal = make_principal("a", roles=("admin",))
     for n in range(26):
         run_id = await insert_run(sf, "t.many", status=RunStatus.WAITING)
         await _add(sf, run_id, f"w{n}", role="admin")
@@ -175,6 +186,9 @@ async def test_unbound_wait_needs_resume(client, waiting_run, sf):
     denied = await client.post(_url(waiting_run, "open"), headers=no_resume, json=answer)
     assert denied.json() == {"result": "not_found"}
     resumer = as_user("u-3", c.PERM_RESUME)
+    early = await client.post(_url(waiting_run, "open"), headers=resumer, json=answer)
+    assert early.json() == {"result": "not_found"}  # not reached yet: nothing spent
+    await _reach(sf, waiting_run, "open")
     page = await client.get(INBOX, headers=resumer | INERTIA)
     assert [i["wait"] for i in page.json()["props"]["items"]] == ["open"]
     allowed = await client.post(_url(waiting_run, "open"), headers=resumer, json=answer)

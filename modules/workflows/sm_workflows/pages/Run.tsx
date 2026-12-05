@@ -3,9 +3,9 @@
 import { Head, Link } from '@inertiajs/react';
 import { PageShell } from '@simple-module-py/ui/components/PageShell';
 import { AuthenticatedLayout } from '@simple-module-py/ui/layouts/AuthenticatedLayout';
-import { cn } from '@simple-module-py/ui/lib/utils';
 
 import { JsonBlock } from '../ui/components/JsonBlock';
+import { NoticeBanner } from '../ui/components/NoticeBanner';
 import { RunActions } from '../ui/components/RunActions';
 import { RunStatusBadge } from '../ui/components/RunStatusBadge';
 import { StepTimeline } from '../ui/components/StepTimeline';
@@ -61,19 +61,7 @@ function Run({ run, steps, waits, can }: RunProps) {
         actions={<RunActions run={run} canManage={can.manage} action={action} />}
       >
         <div className="space-y-6">
-          {action.notice && (
-            <p
-              role={action.notice.tone === 'error' ? 'alert' : 'status'}
-              className={cn(
-                'rounded-md border p-3 text-sm',
-                action.notice.tone === 'error'
-                  ? 'border-destructive/40 bg-destructive/10 text-destructive'
-                  : 'border-primary/30 bg-primary/5',
-              )}
-            >
-              {action.notice.text}
-            </p>
-          )}
+          {action.notice && <NoticeBanner notice={action.notice} />}
           {!run.definition_registered && (
             <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
               {t(copy.unregistered)}

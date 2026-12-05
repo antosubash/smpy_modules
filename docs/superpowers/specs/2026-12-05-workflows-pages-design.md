@@ -66,12 +66,13 @@ Rejected alternatives:
 - **Write.** `POST /api/workflows/approve` with
   `{token, approved: StrictBool, note ≤ 2000}`. It calls
   `api.resume(db, token, payload, principal=actor)` and answers
-  `{result: delivered | pending | not_found}`, the same messages as the admin
-  form.
+  `{result: delivered | pending | not_found | not_ready}`, the same messages as
+  the admin form. `not_ready` (the run is not yet waiting on this token's wait)
+  consumes nothing; the page then shows "not ready" with a Reload button.
   - The token travels in the POST body, never in a query string to the API.
 - **Hardening.**
-  - The page response sets `Referrer-Policy: no-referrer`, so the token
-    doesn't leak through links on the page.
+  - The page response sets `Referrer-Policy: same-origin`, so the token
+    never leaves the origin (and the language switch can redirect back).
   - The page is `Cache-Control: no-store`.
 - **Helper.** `sm_workflows.contracts.approval_path(token) -> str` returns
   `/admin/workflows/approve?t=<urlencoded token>`. Workflows build their email

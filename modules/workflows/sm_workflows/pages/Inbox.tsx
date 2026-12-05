@@ -15,15 +15,15 @@ import {
   TableRow,
 } from '@simple-module-py/ui/components/ui/table';
 import { AuthenticatedLayout } from '@simple-module-py/ui/layouts/AuthenticatedLayout';
-import { cn } from '@simple-module-py/ui/lib/utils';
 import { useRef, useState } from 'react';
 
+import { outcomeNotice } from '../ui/components/ApproveForm';
 import { InboxRow } from '../ui/components/InboxRow';
+import { NoticeBanner } from '../ui/components/NoticeBanner';
+import type { Notice } from '../ui/hooks/useRunAction';
 import { INBOX_URL, inboxResume } from '../ui/utils/api';
 import { keys, useT } from '../ui/utils/i18n';
 import type { InboxItem, InboxProps } from '../ui/utils/types';
-
-type Notice = { tone: 'info' | 'error'; text: string };
 
 /** What a reload refreshes: the list, not the layout or the page chrome. */
 const LIST_PROPS = ['items', 'page', 'pages', 'total'];
@@ -35,7 +35,6 @@ function visit(page: number): void {
 function Inbox({ items, page, pages, total, can }: InboxProps) {
   const { t } = useT();
   const copy = keys.workflows.inbox;
-  const waits = keys.workflows.waits;
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const inFlight = useRef(false); // a second click before the re-render disables the buttons
@@ -52,14 +51,7 @@ function Inbox({ items, page, pages, total, can }: InboxProps) {
       setNotice({ tone: 'error', text: t(keys.workflows.actions.failed) });
       return;
     }
-    if (result.data.result === 'not_found') {
-      setNotice({ tone: 'error', text: t(keys.workflows.actions.wait_closed) });
-    } else {
-      setNotice({
-        tone: 'info',
-        text: t(result.data.result === 'delivered' ? waits.delivered : waits.pending),
-      });
-    }
+    setNotice(outcomeNotice({ result: result.data.result }));
     // The answered row leaves the list (a closed wait too): refresh it either way.
     router.reload({ only: LIST_PROPS });
   }
@@ -69,19 +61,7 @@ function Inbox({ items, page, pages, total, can }: InboxProps) {
       <Head title={t(keys.workflows.page.inbox_title)} />
       <PageShell title={t(copy.title)} description={t(copy.subtitle)}>
         <div className="space-y-5">
-          {notice && (
-            <p
-              role={notice.tone === 'error' ? 'alert' : 'status'}
-              className={cn(
-                'rounded-md border p-3 text-sm',
-                notice.tone === 'error'
-                  ? 'border-destructive/40 bg-destructive/10 text-destructive'
-                  : 'border-primary/30 bg-primary/5',
-              )}
-            >
-              {notice.text}
-            </p>
-          )}
+          {notice && <NoticeBanner notice={notice} />}
           <div className="max-w-full overflow-x-auto rounded-lg border">
             <Table aria-label={t(copy.title)}>
               <TableHeader>
