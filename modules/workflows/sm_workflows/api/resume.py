@@ -44,9 +44,20 @@ async def _run_status(db: AsyncSession, run_id: str, *, lock: bool = False) -> s
 
 
 async def _deliver(
-    db: AsyncSession, row: tokens.TokenRow | None, payload: Any, principal: Any, tenant: str
+    db: AsyncSession,
+    row: tokens.TokenRow | None,
+    payload: Any,
+    principal: Any,
+    tenant: str,
+    *,
+    allow_unbound: bool = True,
 ) -> ResumeResult:
-    if row is None or not actor_allowed(row.user_id, row.role, principal):
+    if row is None:
+        return NotFound()
+    # Checked on the very row consumed below, so no other read can disagree with it.
+    if row.user_id is None and row.role is None and not allow_unbound:
+        return NotFound()
+    if not actor_allowed(row.user_id, row.role, principal):
         return NotFound()
     document = dump_json(payload)
     # Lock order: the run, then the token - the engine's own order. On SQLite
@@ -75,16 +86,23 @@ async def resume(
 
 
 async def resume_by_name(
-    db: AsyncSession, run_id: str, name: str, payload: Any, *, principal: Any
+    db: AsyncSession,
+    run_id: str,
+    name: str,
+    payload: Any,
+    *,
+    principal: Any,
+    allow_unbound: bool = True,
 ) -> ResumeResult:
     """Deliver ``payload`` to the wait ``name`` of ``run_id`` (the admin form).
 
     Always needs a ``principal``: this path has no raw token, so an unbound
     wait would otherwise be open to any caller. The route on top also checks
-    ``workflows.resume``.
+    ``workflows.resume``. ``allow_unbound=False`` refuses a wait bound to nobody
+    (``NotFound``, token untouched) for callers without that permission.
     """
     if principal is None:
         return NotFound()
     tenant = bound_tenant()
     row = await tokens.get_token(db, run_id, name, tenant_id=tenant)
-    return await _deliver(db, row, payload, principal, tenant)
+    return await _deliver(db, row, payload, principal, tenant, allow_unbound=allow_unbound)

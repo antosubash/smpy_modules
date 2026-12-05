@@ -1,6 +1,6 @@
 /** Translation keys for the closed sets the pages render (status, kind, error code). */
 
-import { keys } from './i18n';
+import { keys, type Translate } from './i18n';
 import type { RunStatus, StatusFilter, StepKind, StepStatus } from './types';
 
 const copy = keys.workflows;
@@ -74,4 +74,13 @@ export function formatTime(value: string | null | undefined): string {
   if (!value) return '';
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+}
+
+/** Who a wait is assigned to, from the viewer's side: their role, them, or anyone allowed. */
+export function assignedLabel(
+  t: Translate,
+  binding: { user: boolean; role: string | null },
+): string {
+  if (binding.role) return t(copy.waits.bound_role, { role: binding.role });
+  return binding.user ? t(copy.approve.assigned_you) : t(copy.waits.bound_anyone);
 }

@@ -1,4 +1,4 @@
-"""The admin console's Inertia pages: the runs list, one run and the approval page."""
+"""The admin console's Inertia pages: runs, run, definitions, approval page and inbox."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sm_workflows.core import constants
 from sm_workflows.web import queries
 from sm_workflows.web.approve import approve_props
+from sm_workflows.web.definitions import definitions_props
 from sm_workflows.web.endpoints.deps import (
     Principal,
     RunId,
@@ -18,6 +19,7 @@ from sm_workflows.web.endpoints.deps import (
     require_signed_in,
     require_view,
 )
+from sm_workflows.web.inbox import inbox_props
 
 # Pages for any signed-in user; included before ``router`` so its ``/{run_id}``
 # catch-all never shadows them.
@@ -43,6 +45,18 @@ async def approve_page(
     return response
 
 
+@approver_router.get("/inbox", response_model=None)
+async def inbox_page(
+    inertia: InertiaDep,
+    tenant: Tenant,
+    principal: Principal,
+    page: int = Query(default=1, ge=1),
+    db: AsyncSession = Depends(get_db),
+) -> InertiaResponse:
+    props = await inbox_props(db, tenant, principal, page)
+    return await inertia.render(constants.PAGE_INBOX, props)
+
+
 @router.get("/", response_model=None)
 async def runs_page(
     inertia: InertiaDep,
@@ -55,6 +69,13 @@ async def runs_page(
 ) -> InertiaResponse:
     props = await queries.runs_props(db, tenant, principal, status=status, name=name, page=page)
     return await inertia.render(constants.PAGE_RUNS, props)
+
+
+@router.get("/definitions", response_model=None)
+async def definitions_page(
+    inertia: InertiaDep, tenant: Tenant, db: AsyncSession = Depends(get_db)
+) -> InertiaResponse:
+    return await inertia.render(constants.PAGE_DEFINITIONS, await definitions_props(db, tenant))
 
 
 @router.get("/{run_id}", response_model=None)

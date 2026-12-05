@@ -24,7 +24,15 @@ from sm_workflows.core.status import ACTIVE, RunStatus
 from sm_workflows.models import WorkflowRun, WorkflowStep, WorkflowToken
 from sm_workflows.web import serializers
 
-__all__ = ["Actor", "clean_status", "load_run", "run_props", "runs_props"]
+__all__ = [
+    "Actor",
+    "clean_status",
+    "load_run",
+    "run_props",
+    "runs_props",
+    "stuck_clause",
+    "stuck_cutoff",
+]
 
 _STATUSES = frozenset(s.value for s in RunStatus)
 
@@ -43,11 +51,11 @@ class Actor:
         return cls(id=principal.user_id, roles=frozenset(principal.roles))
 
 
-def _stuck_cutoff() -> datetime:
+def stuck_cutoff() -> datetime:
     return utcnow() - timedelta(minutes=constants.STUCK_AFTER_MINUTES)
 
 
-def _stuck(cutoff: datetime) -> Any:
+def stuck_clause(cutoff: datetime) -> Any:
     last_beat = func.coalesce(col(WorkflowRun.heartbeat_at), col(WorkflowRun.updated_at))
     return and_(col(WorkflowRun.status) == RunStatus.RUNNING.value, last_beat < cutoff)
 
@@ -67,7 +75,7 @@ async def _counts(db: AsyncSession, tenant: str, cutoff: datetime) -> dict[str, 
         select(
             col(WorkflowRun.status),
             func.count(),
-            func.coalesce(func.sum(case((_stuck(cutoff), 1), else_=0)), 0),
+            func.coalesce(func.sum(case((stuck_clause(cutoff), 1), else_=0)), 0),
         )
         .where(col(WorkflowRun.tenant_id) == tenant)
         .group_by(col(WorkflowRun.status))
@@ -91,11 +99,11 @@ async def runs_props(
     page: int,
 ) -> dict[str, Any]:
     """The ``Workflows/Runs`` props: one page of runs, newest first."""
-    cutoff = _stuck_cutoff()
+    cutoff = stuck_cutoff()
     status = clean_status(status)
     where: list[Any] = [col(WorkflowRun.tenant_id) == tenant]
     if status == constants.STUCK_FILTER:
-        where.append(_stuck(cutoff))
+        where.append(stuck_clause(cutoff))
     elif status is not None:
         where.append(col(WorkflowRun.status) == status)
     if name:
@@ -170,7 +178,7 @@ async def run_props(
     return {
         "run": serializers.run_detail(
             run,
-            stuck=_is_stuck(run, _stuck_cutoff()),
+            stuck=_is_stuck(run, stuck_cutoff()),
             registered=get_definition(run.name) is not None,
         ),
         "steps": [serializers.step_row(s) for s in steps],

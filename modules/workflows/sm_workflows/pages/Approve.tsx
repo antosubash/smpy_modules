@@ -16,9 +16,9 @@ import { MAX_NOTE_LENGTH, outcomeNotice } from '../ui/components/ApproveForm';
 import { JsonBlock } from '../ui/components/JsonBlock';
 import { NoticeBanner } from '../ui/components/NoticeBanner';
 import type { Notice } from '../ui/hooks/useRunAction';
-import { approve, runUrl } from '../ui/utils/api';
+import { approve, INBOX_URL, runUrl } from '../ui/utils/api';
 import { keys, useT } from '../ui/utils/i18n';
-import { formatTime } from '../ui/utils/labels';
+import { assignedLabel, formatTime } from '../ui/utils/labels';
 import type { ApproveProps } from '../ui/utils/types';
 
 type Valid = Extract<ApproveProps, { ready: true }>;
@@ -27,11 +27,6 @@ function Details({ wait, run, answered }: Pick<Valid, 'wait' | 'run'> & { answer
   const { t } = useT();
   const copy = keys.workflows.approve;
   const waits = keys.workflows.waits;
-  const assigned = wait.binding.role
-    ? t(waits.bound_role, { role: wait.binding.role })
-    : wait.binding.user
-      ? t(copy.assigned_you)
-      : t(waits.bound_anyone);
   const rows: [string, string][] = [
     [
       t(copy.workflow),
@@ -41,7 +36,7 @@ function Details({ wait, run, answered }: Pick<Valid, 'wait' | 'run'> & { answer
     [t(copy.started), formatTime(run.created_at)],
     [t(copy.initiator), run.initiator_user_id ?? t(keys.workflows.runs.system)],
     [t(copy.expires), wait.expires_at ? formatTime(wait.expires_at) : t(waits.no_deadline)],
-    [t(copy.assigned), assigned],
+    [t(copy.assigned), assignedLabel(t, wait.binding)],
   ];
   return (
     <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
@@ -154,8 +149,8 @@ function Approve(props: ApproveProps) {
       <Head title={t(keys.workflows.page.approve_title)} />
       {!props.valid ? (
         <PageShell title={t(copy.invalid_title)} description={t(copy.invalid_body)}>
-          <Link href="/" className="text-sm underline">
-            {t(copy.home)}
+          <Link href={INBOX_URL} className="text-sm underline">
+            {t(copy.inbox_link)}
           </Link>
         </PageShell>
       ) : !props.ready ? (

@@ -72,6 +72,32 @@ redirect back to the page) and `Cache-Control: no-store`.
 - The demo's "Start demo run" (`POST /api/workflows/demo/start`) returns
   `approval_path` for its `approval` wait, so the page can be tried without mail.
 
+## My approvals (inbox)
+
+`/admin/workflows/inbox` ("My approvals" in the menu, shown to every signed-in
+user) lists the open waits of `waiting` runs that the viewer may answer, newest
+first, 25 per page, each with a note box and Approve/Reject. The answer goes to
+`POST /api/workflows/inbox/{run_id}/{name}/resume`.
+
+- A wait bound to a user or role is listed for, and answerable by, that user
+  or a holder of that role; one bound to both needs both.
+- A wait bound to nobody is listed and answerable only with `workflows.resume`.
+- A start-time claim the run has not reached yet (still unbound, before its
+  `run.token` or wait) is left out and answered `not_found`, so it is not
+  spent before the run binds it. Bound tokens can be answered before the run
+  parks: the engine buffers the answer (`pending`).
+- Every refusal of an answer (wrong actor, closed or unknown wait, another
+  tenant's) answers `not_found`; a malformed body (non-boolean `approved`, a
+  note over 2000 characters) is a 422.
+
+## Definitions
+
+`/admin/workflows/definitions` (needs `workflows.view`) lists each registered
+definition with its version, earlier versions, input model, the tenant's run
+counts per status, stuck runs and the last failure, with "View runs" linking to
+the runs list filtered by name. Names that have runs but no registered
+definition appear under "Not registered".
+
 ## Admin console
 
 `/admin/workflows` lists runs (filter by status, name, or `stuck`, 25 per

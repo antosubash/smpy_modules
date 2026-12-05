@@ -1,6 +1,6 @@
 /** Admin list of workflow runs (`/admin/workflows/`, Inertia page `Workflows/Runs`). */
 
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { PageShell } from '@simple-module-py/ui/components/PageShell';
 import { Button } from '@simple-module-py/ui/components/ui/button';
 import { AuthenticatedLayout } from '@simple-module-py/ui/layouts/AuthenticatedLayout';
@@ -9,7 +9,7 @@ import { useRef, useState } from 'react';
 import { RunsFilterBar } from '../ui/components/RunsFilterBar';
 import { RunsTable } from '../ui/components/RunsTable';
 import { StatusCounts } from '../ui/components/StatusCounts';
-import { RUNS_URL, runsQuery, runUrl, startDemo } from '../ui/utils/api';
+import { DEFINITIONS_URL, RUNS_URL, runsQuery, runUrl, startDemo } from '../ui/utils/api';
 import { keys, useT } from '../ui/utils/i18n';
 import type { RunsFilters, RunsProps } from '../ui/utils/types';
 
@@ -43,11 +43,16 @@ function Runs({ runs, counts, filters, definitions, page, pages, total, can }: R
         title={t(keys.workflows.page.runs_title)}
         description={t(keys.workflows.page.runs_subtitle)}
         actions={
-          can.startDemo ? (
-            <Button type="button" onClick={onStartDemo} disabled={starting}>
-              {t(copy.start_demo)}
+          <div className="flex items-center gap-2">
+            <Button asChild variant="outline">
+              <Link href={DEFINITIONS_URL}>{t(copy.definitions_link)}</Link>
             </Button>
-          ) : undefined
+            {can.startDemo && (
+              <Button type="button" onClick={onStartDemo} disabled={starting}>
+                {t(copy.start_demo)}
+              </Button>
+            )}
+          </div>
         }
       >
         <div className="space-y-5">

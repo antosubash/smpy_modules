@@ -1,6 +1,6 @@
 /** Admin detail of one workflow run (`/admin/workflows/{id}`, Inertia page `Workflows/Run`). */
 
-import { Head } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { PageShell } from '@simple-module-py/ui/components/PageShell';
 import { AuthenticatedLayout } from '@simple-module-py/ui/layouts/AuthenticatedLayout';
 
@@ -12,7 +12,7 @@ import { StepTimeline } from '../ui/components/StepTimeline';
 import { WaitsPanel } from '../ui/components/WaitsPanel';
 import { useRunAction } from '../ui/hooks/useRunAction';
 import { useRunRefresh } from '../ui/hooks/useRunRefresh';
-import { RUNS_URL } from '../ui/utils/api';
+import { DEFINITIONS_URL, RUNS_URL } from '../ui/utils/api';
 import { keys, useT } from '../ui/utils/i18n';
 import { ERROR_CODE_LABEL, formatTime, isKnownErrorCode } from '../ui/utils/labels';
 import type { RunProps } from '../ui/utils/types';
@@ -48,7 +48,15 @@ function Run({ run, steps, waits, can }: RunProps) {
         mono
         back={RUNS_URL}
         section={RUNS_URL}
-        description={t(copy.version, { version: run.version })}
+        description={
+          <>
+            {t(copy.version, { version: run.version })}
+            {' · '}
+            <Link href={DEFINITIONS_URL} className="underline underline-offset-2">
+              {t(copy.definition_link, { name: run.name })}
+            </Link>
+          </>
+        }
         badge={<RunStatusBadge status={run.status} stuck={run.stuck} />}
         actions={<RunActions run={run} canManage={can.manage} action={action} />}
       >

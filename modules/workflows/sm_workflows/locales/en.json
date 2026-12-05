@@ -1,6 +1,7 @@
 {
   "menu": {
     "workflows": "Workflows",
+    "inbox": "My approvals",
     "group_system": "System"
   },
   "permission_group": "Workflows",
@@ -8,7 +9,9 @@
     "runs_title": "Workflow runs",
     "runs_subtitle": "Durable workflow runs in this workspace: their state, steps and waits.",
     "run_title": "Workflow run",
-    "approve_title": "Approval request"
+    "approve_title": "Approval request",
+    "inbox_title": "My approvals",
+    "definitions_title": "Workflow definitions"
   },
   "status": {
     "pending": "Pending",
@@ -57,7 +60,8 @@
     "prev_page": "Previous",
     "next_page": "Next",
     "page_indicator": "Page {page} of {pages} ({total} runs)",
-    "counts_label": "Runs by status"
+    "counts_label": "Runs by status",
+    "definitions_link": "Definitions"
   },
   "run": {
     "back": "All runs",
@@ -75,7 +79,8 @@
     "error": "Error",
     "none": "None",
     "id": "ID",
-    "version_short": "v{version}"
+    "version_short": "v{version}",
+    "definition_link": "Definition: {name}"
   },
   "actions": {
     "cancel": "Cancel run",
@@ -130,11 +135,40 @@
     "view_run": "View run",
     "invalid_title": "This link is no longer valid",
     "invalid_body": "The request was already answered, has expired, or is not meant for your account.",
-    "home": "Back to the console",
-    "assigned_you": "You",
     "not_ready_title": "This request isn't ready yet",
     "not_ready_body": "Try again in a moment.",
     "reload": "Reload",
-    "answered": "Answered"
+    "answered": "Answered",
+    "assigned_you": "You",
+    "inbox_link": "Go to My approvals"
+  },
+  "inbox": {
+    "title": "My approvals",
+    "subtitle": "Waits that are open for you to answer.",
+    "empty": "Nothing is waiting for you.",
+    "col_workflow": "Workflow",
+    "col_wait": "Waiting for",
+    "col_started": "Started",
+    "col_expires": "Expires",
+    "col_assigned": "Assigned to",
+    "col_answer": "Answer",
+    "page_indicator": "Page {page} of {pages} ({total} waiting)"
+  },
+  "definitions": {
+    "title": "Workflow definitions",
+    "subtitle": "Registered workflows with this workspace's run counts.",
+    "empty": "No workflow definitions are registered.",
+    "col_name": "Workflow",
+    "col_version": "Version",
+    "col_previous": "Earlier versions",
+    "col_input": "Input",
+    "col_runs": "Runs",
+    "col_last_failure": "Last failure",
+    "no_runs": "No runs",
+    "no_previous": "—",
+    "no_failure": "None",
+    "view_runs": "View runs",
+    "orphans_title": "Not registered",
+    "orphans_hint": "These names have runs but no registered definition in this deployment."
   }
 }
