@@ -75,3 +75,6 @@ class NotificationsModule(ModuleBase):
 
         get_app_services(app)
         tenancy.configure(app)
+        db = getattr(getattr(app.state, "sm", None), "db", None)
+        if (session_class := getattr(db, "sync_session_class", None)) is not None:
+            tenancy.install_guard(session_class)

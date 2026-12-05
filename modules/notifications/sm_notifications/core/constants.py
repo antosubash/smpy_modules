@@ -52,3 +52,42 @@ NOT_FOUND_DETAIL: Final = "Not found"
 DEFAULT_RETENTION_DAYS: Final = 90
 DEFAULT_IMMEDIATE_PER_HOUR: Final = 20
 DEFAULT_DIGEST_HOUR_UTC: Final = 7
+
+# Tables, indexes and unique keys.
+TABLE_NOTIFICATION: Final = "notifications_notification"
+TABLE_DELIVERY: Final = "notifications_delivery"
+TABLE_PREFERENCE: Final = "notifications_preference"
+TABLE_USER_SETTINGS: Final = "notifications_user_settings"
+IX_NOTIFICATION_INBOX: Final = "ix_notifications_notification_inbox"
+UQ_NOTIFICATION_DEDUPE: Final = "uq_notifications_notification_dedupe"
+UQ_DELIVERY_NOTIFICATION_CHANNEL: Final = "uq_notifications_delivery_notification_channel"
+IX_DELIVERY_STATUS_DUE: Final = "ix_notifications_delivery_status_due"
+UQ_PREFERENCE: Final = "uq_notifications_preference"
+UQ_USER_SETTINGS: Final = "uq_notifications_user_settings"
+
+# Column lengths.
+USER_ID_LEN: Final = 255
+KIND_LEN: Final = 64
+TITLE_LEN: Final = 200
+BODY_LEN: Final = 2000
+LINK_LEN: Final = 2000
+DEDUPE_KEY_LEN: Final = 128
+CHANNEL_LEN: Final = 16
+STATUS_LEN: Final = 16
+ERROR_CODE_LEN: Final = 64
+EMAIL_MODE_LEN: Final = 16
+
+# Delivery channels and statuses.
+CHANNEL_INBOX: Final = "inbox"
+CHANNEL_EMAIL: Final = "email"
+STATUS_PENDING: Final = "pending"
+STATUS_DIGEST: Final = "digest"
+STATUS_SENT: Final = "sent"
+STATUS_SKIPPED: Final = "skipped"
+STATUS_FAILED: Final = "failed"
+
+# Per-user email modes.
+EMAIL_MODE_IMMEDIATE: Final = "immediate"
+EMAIL_MODE_DAILY: Final = "daily"
+EMAIL_MODE_OFF: Final = "off"
+EMAIL_MODES: Final = (EMAIL_MODE_IMMEDIATE, EMAIL_MODE_DAILY, EMAIL_MODE_OFF)
