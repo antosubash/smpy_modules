@@ -47,11 +47,13 @@ MENU_LABEL: Final = "Billing"
 MENU_LABEL_KEY: Final = "billing.menu.billing"
 MENU_URL: Final = f"{VIEW_PREFIX}/"
 MENU_ICON: Final = "credit-card"
-MENU_ORDER: Final = 95  # just after Organisations (90)
+MENU_KEY: Final = "billing.billing"
+MENU_GROUP: Final = "organisation"
+MENU_ORDER: Final = 100
 ADMIN_MENU_LABEL: Final = "Billing"
 ADMIN_MENU_URL: Final = f"{ADMIN_VIEW_PREFIX}/subscriptions"
-ADMIN_MENU_GROUP: Final = "Access"
-ADMIN_MENU_GROUP_KEY: Final = "ui.nav_groups.access"
+ADMIN_MENU_KEY: Final = "billing.platform"
+ADMIN_MENU_GROUP: Final = "access"
 
 # ── Providers (stored values) ────────────────────────────────────────
 PROVIDER_MANUAL: Final = "manual"
