@@ -47,6 +47,7 @@ name the module they affect.
   (`/admin/workflows`: cancel, retry, replay from a step, resume a wait),
   and `WorkflowTestRunner` / `fake_workflows` test helpers. See
   `modules/workflows/docs/`. `make worker` now serves the `workflows` queue.
+  The run page reloads itself while a run moves.
 - **chat: configurable `ChatDrawerHost` trigger placement** (#1371). New
   `hideOn(page)` and `triggerClassName` props, plus a `chatTrigger: false` page
   prop, let apps move or hide the floating trigger per page. Defaults unchanged.
