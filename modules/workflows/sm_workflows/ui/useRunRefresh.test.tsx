@@ -68,8 +68,8 @@ describe('nextDelay', () => {
   });
 });
 
-function Probe({ status }: { status: RunDetail['status'] }) {
-  useRunRefresh(run(status), [], []);
+function Probe({ status, wakeAt = null }: { status: RunDetail['status']; wakeAt?: string | null }) {
+  useRunRefresh({ status, wake_at: wakeAt } as RunDetail, [], []);
   return null;
 }
 
@@ -104,6 +104,28 @@ describe('useRunRefresh', () => {
     vi.advanceTimersByTime(REFRESH_MS * 3);
     expect(router.reload).not.toHaveBeenCalled();
     hidden.mockRestore();
+  });
+
+  it('reloads a sleeping run once it is due, then every SLEEP_REFRESH_MS', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse('2026-12-05T12:00:00Z'));
+    router.reload.mockImplementation((options: { onFinish: () => void }) => options.onFinish());
+    await mount(<Probe status="sleeping" wakeAt="2026-12-05T12:00:20+00:00" />);
+    vi.advanceTimersByTime(19_000);
+    expect(router.reload).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1_000);
+    expect(router.reload).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(SLEEP_REFRESH_MS);
+    expect(router.reload).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves a long sleep and an unreadable wake_at alone', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse('2026-12-05T12:00:00Z'));
+    await mount(<Probe status="sleeping" wakeAt="2026-12-05T13:00:00+00:00" />);
+    await mount(<Probe status="sleeping" wakeAt="not a date" />);
+    vi.advanceTimersByTime(SLEEP_FOLLOW_MS * 2);
+    expect(router.reload).not.toHaveBeenCalled();
   });
 
   it('does not reload a settled run', async () => {

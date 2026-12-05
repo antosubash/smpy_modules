@@ -15,7 +15,8 @@ const PROPS = ['run', 'steps', 'waits', 'can'];
 /** Milliseconds until a sleeping run's `wake_at` (negative once due); null when not sleeping. */
 function untilWake(run: RunDetail, now: number): number | null {
   if (run.status !== 'sleeping' || !run.wake_at) return null;
-  return Date.parse(run.wake_at) - now;
+  const left = Date.parse(run.wake_at) - now;
+  return Number.isFinite(left) ? left : null;
 }
 
 /**
