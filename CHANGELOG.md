@@ -39,10 +39,14 @@ name the module they affect.
   (`/admin/workflows`: cancel, retry, replay from a step, resume a wait),
   and `WorkflowTestRunner` / `fake_workflows` test helpers. See
   `modules/workflows/docs/`. `make worker` now serves the `workflows` queue.
+- **chat: configurable `ChatDrawerHost` trigger placement** (#1371). New
+  `hideOn(page)` and `triggerClassName` props, plus a `chatTrigger: false` page
+  prop, let apps move or hide the floating trigger per page. Defaults unchanged.
 
 ### Changed
 
-- **host: framework pins bumped to 0.0.52**, which first ships
+- **host: Python framework pins bumped to 0.0.52** (the npm packages stay at
+  0.0.51 until simple_module_python#1381 is fixed), which first ships
   `runtime.context` (`sm_context`) and `runtime.schedule` (`ScheduledJob`);
   `simple_module_workflows` floors `simple_module_core` and
   `simple_module_background_tasks` at `>=0.0.52`.
