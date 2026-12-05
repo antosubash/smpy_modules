@@ -61,7 +61,14 @@
     "next_page": "Weiter",
     "page_indicator": "Seite {page} von {pages} ({total} Läufe)",
     "counts_label": "Läufe nach Status",
-    "definitions_link": "Definitionen"
+    "definitions_link": "Definitionen",
+    "demo_started_title": "Demo-Lauf gestartet",
+    "demo_started_body": "Dieser Link beantwortet den Freigabeschritt des Laufs. Öffnen Sie ihn, um zuzustimmen oder abzulehnen, oder geben Sie ihn an die zuständige Person weiter.",
+    "copy_link": "Link kopieren",
+    "copied": "Kopiert",
+    "open_approval": "Freigabeseite öffnen",
+    "view_run": "Lauf ansehen",
+    "close": "Schließen"
   },
   "run": {
     "back": "Alle Läufe",
@@ -161,7 +168,8 @@
     "col_expires": "Läuft ab",
     "col_assigned": "Zugewiesen an",
     "col_answer": "Antwort",
-    "page_indicator": "Seite {page} von {pages} ({total} wartend)"
+    "page_indicator": "Seite {page} von {pages} ({total} wartend)",
+    "started_by": "Gestartet von {name}"
   },
   "definitions": {
     "title": "Workflow-Definitionen",

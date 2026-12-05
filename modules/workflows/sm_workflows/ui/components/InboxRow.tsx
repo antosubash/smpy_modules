@@ -1,14 +1,13 @@
 import { Link } from '@inertiajs/react';
 import { Button } from '@simple-module-py/ui/components/ui/button';
 import { TableCell, TableRow } from '@simple-module-py/ui/components/ui/table';
-import { Textarea } from '@simple-module-py/ui/components/ui/textarea';
 import { useState } from 'react';
 import { useFormatTime } from '../hooks/useFormatTime';
 import { runUrl } from '../utils/api';
 import { keys, useT } from '../utils/i18n';
 import { assignedLabel } from '../utils/labels';
 import type { InboxItem } from '../utils/types';
-import { MAX_NOTE_LENGTH } from './ApproveForm';
+import { NoteField } from './NoteField';
 
 interface InboxRowProps {
   item: InboxItem;
@@ -31,6 +30,11 @@ export function InboxRow({ item, canView, busy, onAnswer }: InboxRowProps) {
         <span className="ml-1.5 text-xs text-muted-foreground">
           {t(keys.workflows.run.version_short, { version: item.version })}
         </span>
+        <div className="text-xs text-muted-foreground">
+          {t(keys.workflows.inbox.started_by, {
+            name: item.initiator_name ?? item.initiator_user_id ?? t(keys.workflows.runs.system),
+          })}
+        </div>
         {canView && (
           <div>
             <Link href={runUrl(item.run_id)} className="text-xs underline">
@@ -47,13 +51,7 @@ export function InboxRow({ item, canView, busy, onAnswer }: InboxRowProps) {
       <TableCell className="align-top text-sm">{assignedLabel(t, item.binding)}</TableCell>
       <TableCell className="align-top">
         <div className="space-y-2">
-          <Textarea
-            aria-label={t(waits.note)}
-            value={note}
-            maxLength={MAX_NOTE_LENGTH}
-            onChange={(e) => setNote(e.target.value)}
-            rows={2}
-          />
+          <NoteField value={note} onChange={setNote} showLabel={false} />
           <div className="flex gap-2">
             <Button
               type="button"

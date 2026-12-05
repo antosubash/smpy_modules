@@ -61,7 +61,14 @@
     "next_page": "Next",
     "page_indicator": "Page {page} of {pages} ({total} runs)",
     "counts_label": "Runs by status",
-    "definitions_link": "Definitions"
+    "definitions_link": "Definitions",
+    "demo_started_title": "Demo run started",
+    "demo_started_body": "This link answers the run's approval step. Open it to approve or reject, or share it with the person who should.",
+    "copy_link": "Copy link",
+    "copied": "Copied",
+    "open_approval": "Open approval page",
+    "view_run": "View run",
+    "close": "Close"
   },
   "run": {
     "back": "All runs",
@@ -161,7 +168,8 @@
     "col_expires": "Expires",
     "col_assigned": "Assigned to",
     "col_answer": "Answer",
-    "page_indicator": "Page {page} of {pages} ({total} waiting)"
+    "page_indicator": "Page {page} of {pages} ({total} waiting)",
+    "started_by": "Started by {name}"
   },
   "definitions": {
     "title": "Workflow definitions",

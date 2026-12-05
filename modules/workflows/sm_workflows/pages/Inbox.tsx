@@ -23,6 +23,7 @@ import { NoticeBanner } from '../ui/components/NoticeBanner';
 import type { Notice } from '../ui/hooks/useRunAction';
 import { INBOX_URL, inboxResume } from '../ui/utils/api';
 import { keys, useT } from '../ui/utils/i18n';
+import { answerErrorKey, MAX_NOTE_LENGTH } from '../ui/utils/labels';
 import type { InboxItem, InboxProps } from '../ui/utils/types';
 
 /** What a reload refreshes: the list, not the layout or the page chrome. */
@@ -48,7 +49,10 @@ function Inbox({ items, page, pages, total, can }: InboxProps) {
     inFlight.current = false;
     setBusy(false);
     if (!result.ok) {
-      setNotice({ tone: 'error', text: t(keys.workflows.actions.failed) });
+      setNotice({
+        tone: 'error',
+        text: t(answerErrorKey(result.status), { max: MAX_NOTE_LENGTH }),
+      });
       return;
     }
     setNotice(outcomeNotice({ result: result.data.result }));

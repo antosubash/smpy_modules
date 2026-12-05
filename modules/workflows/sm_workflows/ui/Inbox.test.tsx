@@ -107,6 +107,28 @@ describe('Inbox', () => {
     view.unmount();
   });
 
+  it('shows who started each run', async () => {
+    const named: InboxItem = { ...ITEM, initiator_name: 'Ada', initiator_user_id: 'u-1' };
+    const byId: InboxItem = { ...ITEM, run_id: 'r2', wait: 'b', initiator_user_id: 'u-2' };
+    const system: InboxItem = { ...ITEM, run_id: 'r3', wait: 'c' };
+    const view = await mount(<Inbox {...props({ items: [named, byId, system], total: 3 })} />);
+    const text = view.host.textContent ?? '';
+    expect(text).toContain('Started by Ada');
+    expect(text).toContain('Started by u-2');
+    expect(text).toContain('Started by System');
+    view.unmount();
+  });
+
+  it('says the note is too long on a 422', async () => {
+    stubFetch({ [`POST ${URL_}`]: [422, { detail: 'too long' }] });
+    const view = await mount(<Inbox {...props()} />);
+    expect(view.host.textContent).toContain('0 / 2000');
+    await click(button('Approve', view.host));
+    await flush();
+    expect(view.host.querySelector('[role="alert"]')?.textContent).toContain('2000 characters');
+    view.unmount();
+  });
+
   it('pages through the list', async () => {
     const view = await mount(<Inbox {...props({ page: 2, pages: 3, total: 60 })} />);
     expect(view.host.textContent).toContain('Page 2 of 3 (60 waiting)');

@@ -7,19 +7,18 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { PageShell } from '@simple-module-py/ui/components/PageShell';
 import { Button } from '@simple-module-py/ui/components/ui/button';
-import { Label } from '@simple-module-py/ui/components/ui/label';
-import { Textarea } from '@simple-module-py/ui/components/ui/textarea';
 import { AuthenticatedLayout } from '@simple-module-py/ui/layouts/AuthenticatedLayout';
-import { useId, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 
-import { MAX_NOTE_LENGTH, outcomeNotice } from '../ui/components/ApproveForm';
+import { outcomeNotice } from '../ui/components/ApproveForm';
 import { JsonBlock } from '../ui/components/JsonBlock';
+import { NoteField } from '../ui/components/NoteField';
 import { NoticeBanner } from '../ui/components/NoticeBanner';
 import { useFormatTime } from '../ui/hooks/useFormatTime';
 import type { Notice } from '../ui/hooks/useRunAction';
 import { approve, INBOX_URL, runUrl } from '../ui/utils/api';
 import { keys, useT } from '../ui/utils/i18n';
-import { assignedLabel } from '../ui/utils/labels';
+import { answerErrorKey, assignedLabel, MAX_NOTE_LENGTH } from '../ui/utils/labels';
 import type { ApproveProps } from '../ui/utils/types';
 
 type Valid = Extract<ApproveProps, { ready: true }>;
@@ -36,7 +35,10 @@ function Details({ wait, run, answered }: Pick<Valid, 'wait' | 'run'> & { answer
     ],
     [t(answered ? copy.answered : copy.wait), wait.name],
     [t(copy.started), formatTime(run.created_at)],
-    [t(copy.initiator), run.initiator_user_id ?? t(keys.workflows.runs.system)],
+    [
+      t(copy.initiator),
+      run.initiator_name ?? run.initiator_user_id ?? t(keys.workflows.runs.system),
+    ],
     [t(copy.expires), wait.expires_at ? formatTime(wait.expires_at) : t(waits.no_deadline)],
     [t(copy.assigned), assignedLabel(t, wait.binding)],
   ];
@@ -54,7 +56,6 @@ function Details({ wait, run, answered }: Pick<Valid, 'wait' | 'run'> & { answer
 
 function Request({ token, wait, run, can }: Valid) {
   const { t } = useT();
-  const id = useId();
   const waits = keys.workflows.waits;
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -72,7 +73,10 @@ function Request({ token, wait, run, can }: Valid) {
     inFlight.current = false;
     setBusy(false);
     if (!result.ok) {
-      setOutcome({ tone: 'error', text: t(keys.workflows.actions.failed) });
+      setOutcome({
+        tone: 'error',
+        text: t(answerErrorKey(result.status), { max: MAX_NOTE_LENGTH }),
+      });
       return;
     }
     // No reload: the token is spent, so the page would only say "no longer valid". A closed
@@ -86,15 +90,9 @@ function Request({ token, wait, run, can }: Valid) {
   }
 
   if (notReady) {
-    // Request stays mounted across the reload, so clear the flag or fresh props would never show.
-    return (
-      <NotReady
-        onReload={() => {
-          setNotReady(false);
-          router.reload();
-        }}
-      />
-    );
+    // Request stays mounted across the reload: the not-ready screen stays until fresh props
+    // arrive, then the flag clears so they show.
+    return <NotReady onReload={() => router.reload({ onSuccess: () => setNotReady(false) })} />;
   }
 
   return (
@@ -104,14 +102,7 @@ function Request({ token, wait, run, can }: Valid) {
       <JsonBlock label={t(keys.workflows.run.input)} value={run.input} />
       {!done && (
         <div className="space-y-2">
-          <Label htmlFor={id}>{t(waits.note)}</Label>
-          <Textarea
-            id={id}
-            value={note}
-            maxLength={MAX_NOTE_LENGTH}
-            onChange={(e) => setNote(e.target.value)}
-            rows={3}
-          />
+          <NoteField value={note} onChange={setNote} rows={3} />
           <div className="flex gap-2">
             <Button type="button" disabled={busy} onClick={() => answer(true)}>
               {t(waits.approve)}
