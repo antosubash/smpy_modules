@@ -109,26 +109,16 @@ class RecordsModule(SubmissionHooks, ModuleBase):
         intersection with no admin bypass, so listing roles here would hide
         the entry from an ``admin`` user. The views carry their own
         permission dependencies."""
-        # ``MenuItem`` has ``label_key`` since framework 0.0.35; the literal
-        # ``label`` stays as the fallback beside it.
-        # U17: this used to sit in the shared "Content" group, a header away
-        # from the per-type entries it is the hub for — the parent read as a
-        # peer of another module's screen rather than what it actually is.
-        # It now shares its children's own "Records" group, first by
-        # ``order`` (below ``MENU_ORDER_TYPE``, and the registry's sort is
-        # stable), and named for what that makes it: not a screen of its
-        # own so much as the way into every type that doesn't have its own
-        # entry.
         registry.add(
             MenuItem(
+                key=constants.MENU_KEY,
                 label=constants.MENU_LABEL,
                 label_key=constants.MENU_LABEL_KEY,
                 url=constants.MENU_URL,
                 icon=constants.MENU_ICON,
                 order=constants.MENU_ORDER,
                 section=MenuSection.ADMIN_SIDEBAR,
-                group=constants.MENU_GROUP_TYPES,
-                group_key=constants.MENU_GROUP_KEY_TYPES,
+                group=constants.MENU_GROUP,
             )
         )
         from sm_records.public_submissions.registration import seats
@@ -136,14 +126,13 @@ class RecordsModule(SubmissionHooks, ModuleBase):
         if seats.available():  # registrations exist only with the events module
             registry.add(
                 MenuItem(
+                    key=constants.MENU_MINE_KEY,
                     label=constants.MENU_MINE_LABEL,
                     label_key=constants.MENU_MINE_LABEL_KEY,
                     url=constants.MENU_MINE_URL,
                     icon="calendar",
-                    order=constants.MENU_ORDER_TYPE + 1,
-                    section=MenuSection.ADMIN_SIDEBAR,
-                    group=constants.MENU_GROUP_TYPES,
-                    group_key=constants.MENU_GROUP_KEY_TYPES,
+                    order=constants.MENU_MINE_ORDER,
+                    section=MenuSection.SIDEBAR,
                 )
             )
         # A type opting into its own entry (``show_in_menu``) is a runtime

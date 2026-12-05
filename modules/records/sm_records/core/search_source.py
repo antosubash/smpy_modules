@@ -45,7 +45,7 @@ __all__ = [
 ]
 
 SOURCE_LABEL = "Records"
-SOURCE_LABEL_KEY = constants.MENU_GROUP_KEY_TYPES
+SOURCE_LABEL_KEY = "records.search.source_label"
 _MAX_BODY_CHARS = 8_000
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"\s+")

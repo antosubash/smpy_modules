@@ -201,8 +201,11 @@ describe('RecordFormRender', () => {
   });
 
   it('speaks the page language rather than the visitor console language on public pages (#488)', async () => {
-    // Console is German, page is English -> English form strings.
+    // Console is German, page is English -> English form strings. Public pages
+    // mark the shell's own locale with data-shell-lang (pagebuilder html_lang.py),
+    // which keeps updateI18n from rewriting <html lang> (framework 0.0.53, #1381).
     document.documentElement.lang = 'en';
+    document.documentElement.dataset.shellLang = 'de';
     updateI18n({
       locale: 'de',
       messages: {
@@ -220,6 +223,7 @@ describe('RecordFormRender', () => {
 
     // Console is English, page is German -> German form strings.
     document.documentElement.lang = 'de';
+    document.documentElement.dataset.shellLang = 'en';
     updateI18n({ locale: 'en', messages: {} });
     const deCalls = server({ status: 200, body: definition() });
     const deView = await mount(block());
@@ -228,5 +232,6 @@ describe('RecordFormRender', () => {
     expect(deView.host.textContent).toContain('Dieses Feld leer lassen');
     expect(deView.find('button[type="submit"]')?.textContent).toBe('Senden');
     await deView.unmount();
+    delete document.documentElement.dataset.shellLang;
   });
 });

@@ -43,13 +43,26 @@ def test_item_carries_the_types_label_url_and_icon_and_no_roles():
     # registry's role filter, which cannot see a per-type grant.
     assert item.roles == []
     assert item.section is MenuSection.ADMIN_SIDEBAR
-    assert item.group == constants.MENU_GROUP_TYPES
-    assert item.order == constants.MENU_ORDER + 1
+    assert item.group == "data"
+    assert item.key == "records.type.company"
+    assert item.parent == "records.types"
+    assert item.order == constants.MENU_ORDER_TYPE
 
 
 def test_item_without_an_icon_falls_back_to_the_modules_own():
     [item] = menu.type_menu_items([_type("order", "Orders")])
     assert item.icon == constants.MENU_ICON
+
+
+def test_nested_types_keep_case_insensitive_alphabetical_order():
+    registry = MenuRegistry()
+    RecordsModule().register_menu_items(registry)
+    registry.add_many(
+        menu.type_menu_items([_type("z", "zebras"), _type("a", "apples"), _type("b", "Bananas")])
+    )
+    shown = registry.get_for_user(is_authenticated=True)
+    hub = next(item for item in shown["adminSidebar"] if item["key"] == "records.types")
+    assert [item["label"] for item in hub["children"]] == ["apples", "Bananas", "zebras"]
 
 
 def test_items_sort_by_plural_label_case_folded():

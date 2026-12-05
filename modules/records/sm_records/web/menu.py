@@ -1,7 +1,7 @@
 """Per-type entries in the admin sidebar — a ``MenuRegistry`` provider.
 
 A Record Type with ``show_in_menu`` set gets its own sidebar item, labelled
-with its plural and pointing at its record list, next to the module's static
+with its plural and pointing at its record list, under the module's static
 "All record types" hub entry. The hub is never touched: it is how every
 *other* type is reached, and a sidebar with an item per type would be
 unusable on an install with thirty of them.
@@ -88,8 +88,8 @@ class MenuType:
 def type_menu_items(types: Sequence[MenuType]) -> list[MenuItem]:
     """The sidebar items for ``types``, sorted by plural label, case-folded.
 
-    Every per-type item carries the same ``MENU_ORDER_TYPE`` and the
-    registry's sort is stable, so this order *is* the order they render in.
+    Give children distinct local orders to retain case-folded ordering;
+    the framework's label tiebreaker is case-sensitive.
     They carry no ``roles``: who sees one is :func:`visible_items`' decision,
     made per caller, because a menu role filter cannot express a per-type
     grant.
@@ -97,15 +97,16 @@ def type_menu_items(types: Sequence[MenuType]) -> list[MenuItem]:
     ordered = sorted(types, key=lambda rtype: (rtype.label_plural or rtype.key).casefold())
     return [
         MenuItem(
+            key=f"{constants.MENU_TYPE_KEY_PREFIX}{rtype.key}",
+            parent=constants.MENU_KEY,
             label=rtype.label_plural,
             url=f"{constants.VIEW_PREFIX}/{rtype.key}",
             icon=rtype.icon or constants.MENU_ICON,
-            order=constants.MENU_ORDER_TYPE,
+            order=constants.MENU_ORDER_TYPE + index,
             section=MenuSection.ADMIN_SIDEBAR,
-            group=constants.MENU_GROUP_TYPES,
-            group_key=constants.MENU_GROUP_KEY_TYPES,
+            group=constants.MENU_GROUP,
         )
-        for rtype in ordered
+        for index, rtype in enumerate(ordered)
     ]
 
 

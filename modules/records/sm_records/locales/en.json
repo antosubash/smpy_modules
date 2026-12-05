@@ -725,9 +725,11 @@
     "upload_progress_label": "Upload progress",
     "uploading": "Uploading {name}… {percent}"
   },
+  "search": {
+    "source_label": "Records"
+  },
   "menu": {
     "all_types": "All record types",
-    "group_records": "Records",
     "my_registrations": "My registrations"
   },
   "public_submissions": {
