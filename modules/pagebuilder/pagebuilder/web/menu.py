@@ -26,33 +26,36 @@ from starlette.requests import Request
 
 from pagebuilder.core.permissions import may_read, may_use_import_export
 
-# Grouped under "Site" so the rail reads News / Site, and a screen's section
-# is visible before you click it.
-_GROUP = "Site"
+_GROUP = "content"
+PAGES_KEY = "pagebuilder.pages"
+LAYOUT_KEY = "pagebuilder.layout"
+MEDIA_KEY = "pagebuilder.media"
+IMPORT_EXPORT_KEY = "pagebuilder.import_export"
 #: Catalogue keys under this module's namespace (`pagebuilder.web.menu.*`).
 _KEY = "pagebuilder.menu"
 URL_CONTENT = "/pagebuilder/content"
 
 
-def _item(label: str, key: str, url: str, icon: str, order: int) -> MenuItem:
+def _item(label: str, key: str, url: str, icon: str, order: int, parent: str = "") -> MenuItem:
     return MenuItem(
+        key=key,
+        parent=parent,
         label=label,
-        label_key=f"{_KEY}.{key}",
+        label_key=f"{_KEY}.{key.removeprefix('pagebuilder.')}",
         url=url,
         icon=icon,
         order=order,
         section=MenuSection.SIDEBAR,
         group=_GROUP,
-        group_key=f"{_KEY}.group_site",
     )
 
 
-PAGES = _item("Pages", "pages", "/pagebuilder/", "file-text", 200)
-LAYOUT = _item("Site layout", "layout", "/pagebuilder/layout", "layout", 210)
-MEDIA = _item("Media library", "media", "/pagebuilder/media", "image", 220)
+PAGES = _item("Pages", PAGES_KEY, "/pagebuilder/", "file-text", 20)
+LAYOUT = _item("Site layout", LAYOUT_KEY, "/pagebuilder/layout", "layout", 10, PAGES_KEY)
+MEDIA = _item("Media library", MEDIA_KEY, "/pagebuilder/media", "image", 20, PAGES_KEY)
 
-IMPORT_EXPORT = _item("Import / Export", "import_export", URL_CONTENT, "package", 230)
-"""After Media library (220), so the group reads in workflow order."""
+IMPORT_EXPORT = _item("Import / Export", IMPORT_EXPORT_KEY, URL_CONTENT, "package", 30, PAGES_KEY)
+"""After Media library, so the children read in workflow order."""
 
 
 async def sidebar_items(request: Request) -> Iterable[MenuItem]:

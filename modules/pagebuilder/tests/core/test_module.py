@@ -74,7 +74,11 @@ class TestMenu:
         items = await registry.get_for_request(
             _request(user=object(), held=held), is_authenticated=True, roles=roles
         )
-        return items[MenuSection.SIDEBAR.value]
+        return [
+            entry
+            for item in items[MenuSection.SIDEBAR.value]
+            for entry in [item, *item["children"]]
+        ]
 
     async def test_contributes_the_admin_surface(self):
         labels = [i["label"] for i in await self._sidebar(roles=["admin"])]
