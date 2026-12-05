@@ -73,6 +73,13 @@ describe('Runs', () => {
     view.unmount();
   });
 
+  it('links to the definitions page from the header', async () => {
+    const view = await mount(<Runs {...props()} />);
+    const link = view.host.querySelector('a[href="/admin/workflows/definitions"]');
+    expect(link?.textContent).toBe('Definitions');
+    view.unmount();
+  });
+
   it('shows the empty state without runs', async () => {
     const view = await mount(<Runs {...props({ runs: [], total: 0, pages: 1 })} />);
     expect(view.host.textContent).toContain('No runs match these filters.');

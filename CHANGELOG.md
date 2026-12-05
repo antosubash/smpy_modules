@@ -18,6 +18,11 @@ name the module they affect.
   unbound ones only with `workflows.resume`), newest first, with a note box and
   Approve/Reject per row. `POST /api/workflows/inbox/{run_id}/{name}/resume`
   answers one, and the menu item needs no permission.
+- **workflows: definitions page.** `GET /admin/workflows/definitions` lists
+  each registered workflow (version, earlier versions, input model) with the
+  workspace's run counts per status, stuck runs and the last failure, links to
+  the runs filtered by name, and shows names that have runs but no registered
+  definition under "Not registered".
 - **search: new `simple_module_search` module** (#399). Unified full-text
   search index (`TSVector` + GIN on Postgres, escaped `ILIKE` fallback on
   SQLite) with optional `sm_ai` hybrid semantic RRF ranking, durable

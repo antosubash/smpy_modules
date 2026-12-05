@@ -10,7 +10,8 @@
     "runs_subtitle": "Dauerhafte Workflow-Läufe in diesem Arbeitsbereich: Zustand, Schritte und Wartepunkte.",
     "run_title": "Workflow-Lauf",
     "approve_title": "Genehmigungsanfrage",
-    "inbox_title": "Meine Freigaben"
+    "inbox_title": "Meine Freigaben",
+    "definitions_title": "Workflow-Definitionen"
   },
   "status": {
     "pending": "Ausstehend",
@@ -59,7 +60,8 @@
     "prev_page": "Zurück",
     "next_page": "Weiter",
     "page_indicator": "Seite {page} von {pages} ({total} Läufe)",
-    "counts_label": "Läufe nach Status"
+    "counts_label": "Läufe nach Status",
+    "definitions_link": "Definitionen"
   },
   "run": {
     "back": "Alle Läufe",
@@ -77,7 +79,8 @@
     "error": "Fehler",
     "none": "Keine",
     "id": "ID",
-    "version_short": "v{version}"
+    "version_short": "v{version}",
+    "definition_link": "Definition: {name}"
   },
   "actions": {
     "cancel": "Lauf abbrechen",
@@ -146,5 +149,22 @@
     "col_assigned": "Zugewiesen an",
     "col_answer": "Antwort",
     "page_indicator": "Seite {page} von {pages} ({total} wartend)"
+  },
+  "definitions": {
+    "title": "Workflow-Definitionen",
+    "subtitle": "Registrierte Workflows mit den Lauf-Zahlen dieses Arbeitsbereichs.",
+    "empty": "Es sind keine Workflow-Definitionen registriert.",
+    "col_name": "Workflow",
+    "col_version": "Version",
+    "col_previous": "Frühere Versionen",
+    "col_input": "Eingabe",
+    "col_runs": "Läufe",
+    "col_last_failure": "Letzter Fehler",
+    "no_runs": "Keine Läufe",
+    "no_previous": "—",
+    "no_failure": "Keiner",
+    "view_runs": "Läufe ansehen",
+    "orphans_title": "Nicht registriert",
+    "orphans_hint": "Zu diesen Namen gibt es Läufe, aber in dieser Installation keine registrierte Definition."
   }
 }

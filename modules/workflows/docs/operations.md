@@ -67,6 +67,19 @@ and `Cache-Control: no-store`.
 - The demo's "Start demo run" (`POST /api/workflows/demo/start`) returns
   `approval_path` for its `approval` wait, so the page can be tried without mail.
 
+## Inbox and definitions
+
+`/admin/workflows/inbox` ("My approvals") lists the open waits the signed-in
+user may answer: bound to them or to one of their roles, and unbound waits only
+with `workflows.resume`. Any signed-in user may open it, and each row has a
+note box with Approve and Reject (`POST /api/workflows/inbox/{run_id}/{name}/resume`).
+
+`/admin/workflows/definitions` (needs `workflows.view`) lists each registered
+definition with its version, earlier versions, input model, the tenant's run
+counts per status, stuck runs and the last failure, with "View runs" linking to
+the runs list filtered by name. Names that have runs but no registered
+definition appear under "Not registered".
+
 ## Admin console
 
 `/admin/workflows` lists runs (filter by status, name, or `stuck`, 25 per

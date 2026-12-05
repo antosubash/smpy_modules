@@ -10,7 +10,8 @@
     "runs_subtitle": "Durable workflow runs in this workspace: their state, steps and waits.",
     "run_title": "Workflow run",
     "approve_title": "Approval request",
-    "inbox_title": "My approvals"
+    "inbox_title": "My approvals",
+    "definitions_title": "Workflow definitions"
   },
   "status": {
     "pending": "Pending",
@@ -59,7 +60,8 @@
     "prev_page": "Previous",
     "next_page": "Next",
     "page_indicator": "Page {page} of {pages} ({total} runs)",
-    "counts_label": "Runs by status"
+    "counts_label": "Runs by status",
+    "definitions_link": "Definitions"
   },
   "run": {
     "back": "All runs",
@@ -77,7 +79,8 @@
     "error": "Error",
     "none": "None",
     "id": "ID",
-    "version_short": "v{version}"
+    "version_short": "v{version}",
+    "definition_link": "Definition: {name}"
   },
   "actions": {
     "cancel": "Cancel run",
@@ -146,5 +149,22 @@
     "col_assigned": "Assigned to",
     "col_answer": "Answer",
     "page_indicator": "Page {page} of {pages} ({total} waiting)"
+  },
+  "definitions": {
+    "title": "Workflow definitions",
+    "subtitle": "Registered workflows with this workspace's run counts.",
+    "empty": "No workflow definitions are registered.",
+    "col_name": "Workflow",
+    "col_version": "Version",
+    "col_previous": "Earlier versions",
+    "col_input": "Input",
+    "col_runs": "Runs",
+    "col_last_failure": "Last failure",
+    "no_runs": "No runs",
+    "no_previous": "—",
+    "no_failure": "None",
+    "view_runs": "View runs",
+    "orphans_title": "Not registered",
+    "orphans_hint": "These names have runs but no registered definition in this deployment."
   }
 }
