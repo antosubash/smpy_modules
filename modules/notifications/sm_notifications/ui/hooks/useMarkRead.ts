@@ -17,8 +17,11 @@ function refresh(only: string[]): Promise<void> {
     router.reload({ only, onFinish: () => resolve() }),
   );
   // A hung reload must not hold the user on this page.
-  const timeout = new Promise<void>((resolve) => setTimeout(resolve, REFRESH_TIMEOUT_MS));
-  return Promise.race([reloaded, timeout]);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, REFRESH_TIMEOUT_MS);
+  });
+  return Promise.race([reloaded, timeout]).finally(() => clearTimeout(timer));
 }
 
 /** Same origin: an in-app visit with the path; otherwise a full navigation (Inertia would error). */
@@ -29,11 +32,10 @@ function go(link: string): void {
 }
 
 export function useMarkRead(patch: (change: (item: NotificationItem) => NotificationItem) => void) {
-  const busy = useRef(false);
+  const busy = useRef(false); // a second click in the same tick sees `markingAll` unchanged
+  const opening = useRef(false);
   const [markingAll, setMarkingAll] = useState(false);
   const stamp = () => new Date().toISOString();
-
-  const opening = useRef(false);
 
   async function open(item: NotificationItem): Promise<void> {
     if (opening.current) return;
