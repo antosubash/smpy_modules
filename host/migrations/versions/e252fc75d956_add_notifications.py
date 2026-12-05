@@ -125,6 +125,12 @@ def upgrade() -> None:
         unique=False,
     )
     op.create_index(
+        "ix_notifications_delivery_user_sent",
+        "notifications_delivery",
+        ["tenant_id", "user_id", "status", "sent_at"],
+        unique=False,
+    )
+    op.create_index(
         op.f("ix_notifications_delivery_tenant_id"),
         "notifications_delivery",
         ["tenant_id"],
@@ -145,6 +151,7 @@ def downgrade() -> None:
         "uq_notifications_delivery_notification_channel", table_name="notifications_delivery"
     )
     op.drop_index(op.f("ix_notifications_delivery_tenant_id"), table_name="notifications_delivery")
+    op.drop_index("ix_notifications_delivery_user_sent", table_name="notifications_delivery")
     op.drop_index("ix_notifications_delivery_status_due", table_name="notifications_delivery")
     op.drop_table("notifications_delivery")
     op.drop_index("uq_notifications_user_settings", table_name="notifications_user_settings")

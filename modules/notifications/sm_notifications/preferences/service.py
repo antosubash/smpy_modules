@@ -20,11 +20,17 @@ def _module_of(kind: NotificationKind) -> str:
 
 
 async def read(db: Any, user_id: str) -> dict[str, Any]:
-    """The user's email mode and, per registered kind, which channels are on."""
+    """The user's email mode and, per registered kind, which channels are on.
+
+    Email shows as off for a kind whose in-app channel is off: ``notify()`` writes
+    nothing for such a kind, so no email can go out for it either.
+    """
     modes = await email_modes(db, [user_id])
     kinds: list[dict[str, Any]] = []
     for kind in all_kinds():
         on = (await channels_for(db, [user_id], kind))[user_id]
+        if constants.CHANNEL_IN_APP not in on:
+            on.discard(constants.CHANNEL_EMAIL)
         kinds.append(
             {
                 "key": kind.key,
@@ -45,7 +51,8 @@ async def write(
 ) -> None:
     """Store ``email_mode`` and every (kind, channel) choice for ``user_id``.
 
-    ``choices`` has been checked against the registry by the caller.
+    ``choices`` has been checked against the registry by the caller. A kind with
+    ``in_app`` off is stored with ``email`` off too (see :func:`read`).
     """
     settings_row = (
         await db.execute(select(UserSettings).where(col(UserSettings.user_id) == user_id))
@@ -61,6 +68,8 @@ async def write(
         .all()
     }
     for kind, channels in choices.items():
+        if not channels.get(constants.CHANNEL_IN_APP, True):
+            channels = {**channels, constants.CHANNEL_EMAIL: False}
         for channel, enabled in channels.items():
             row = existing.get((kind, channel))
             if row is None:

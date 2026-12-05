@@ -36,9 +36,13 @@ function Preferences() {
       (prev) =>
         prev && {
           ...prev,
-          kinds: prev.kinds.map((k) =>
-            k.key === kind ? { ...k, channels: { ...k.channels, [channel]: on } } : k,
-          ),
+          kinds: prev.kinds.map((k) => {
+            if (k.key !== kind) return k;
+            const channels = { ...k.channels, [channel]: on };
+            // Off in the app means no email either (the server stores it so too).
+            if (!channels.in_app) channels.email = false;
+            return { ...k, channels };
+          }),
         },
     );
   }

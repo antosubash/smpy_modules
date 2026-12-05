@@ -43,6 +43,7 @@
     "kind": "Kind",
     "channel_in_app": "In the app",
     "channel_email": "Email",
+    "email_needs_in_app": "Email needs “In the app”: a kind that is off in the app sends no email either.",
     "save": "Save",
     "saved": "Settings saved.",
     "save_failed": "The settings could not be saved.",

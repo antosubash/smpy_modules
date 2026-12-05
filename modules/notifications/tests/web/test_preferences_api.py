@@ -40,9 +40,21 @@ async def test_put_persists_and_round_trips(client):
     assert res.json() == body
     assert (await client.get(URL, headers=A)).json() == body
     # a second PUT updates rows in place
-    _by_key(body)["demo.alpha"]["channels"]["in_app"] = False
+    _by_key(body)["demo.alpha"]["channels"]["email"] = True
     assert (await client.put(URL, json=body, headers=A)).json() == body
     assert (await client.get(URL, headers=A)).json() == body
+
+
+async def test_in_app_off_turns_email_off(client):
+    """notify() writes nothing for a kind whose in-app channel is off, so email
+    cannot stay on for it: the PUT stores ``email=false`` and says so."""
+    body = (await client.get(URL, headers=A)).json()
+    _by_key(body)["demo.alpha"]["channels"] = {"in_app": False, "email": True}
+    res = await client.put(URL, json=body, headers=A)
+    assert res.status_code == 200
+    assert _by_key(res.json())["demo.alpha"]["channels"] == {"in_app": False, "email": False}
+    got = (await client.get(URL, headers=A)).json()
+    assert _by_key(got)["demo.alpha"]["channels"] == {"in_app": False, "email": False}
 
 
 async def test_unknown_kind_channel_and_mode_are_422(client):

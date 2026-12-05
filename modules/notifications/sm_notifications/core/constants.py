@@ -88,6 +88,7 @@ IX_NOTIFICATION_INBOX: Final = "ix_notifications_notification_inbox"
 UQ_NOTIFICATION_DEDUPE: Final = "uq_notifications_notification_dedupe"
 UQ_DELIVERY_NOTIFICATION_CHANNEL: Final = "uq_notifications_delivery_notification_channel"
 IX_DELIVERY_STATUS_DUE: Final = "ix_notifications_delivery_status_due"
+IX_DELIVERY_USER_SENT: Final = "ix_notifications_delivery_user_sent"
 UQ_PREFERENCE: Final = "uq_notifications_preference"
 UQ_USER_SETTINGS: Final = "uq_notifications_user_settings"
 

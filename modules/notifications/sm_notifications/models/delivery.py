@@ -22,6 +22,8 @@ class Delivery(Base, MultiTenantMixin, table=True):  # type: ignore[call-arg]
             constants.UQ_DELIVERY_NOTIFICATION_CHANNEL, "notification_id", "channel", unique=True
         ),
         Index(constants.IX_DELIVERY_STATUS_DUE, "status", "next_attempt_at"),
+        # The hourly cap (a user's emails sent since) and deleting a user's rows.
+        Index(constants.IX_DELIVERY_USER_SENT, "tenant_id", "user_id", "status", "sent_at"),
     )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)

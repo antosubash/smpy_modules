@@ -77,7 +77,7 @@ async def test_delivery_other_channel_allowed(db):
     note = _note()
     db.add(note)
     await db.flush()
-    for channel in (c.CHANNEL_EMAIL, c.CHANNEL_INBOX):
+    for channel in (c.CHANNEL_EMAIL, "push"):
         db.add(Delivery(notification_id=note.id, user_id="u1", channel=channel))
     await db.flush()
 
@@ -105,3 +105,14 @@ async def test_preference_and_settings_unique(db):
     db.add(UserSettings(user_id="u1"))
     with pytest.raises(IntegrityError):
         await db.flush()
+
+
+def test_cap_query_index():
+    """The hourly cap and the delete-by-user filter on these columns, in this order."""
+    by_name = {ix.name: [col.name for col in ix.columns] for ix in Delivery.__table__.indexes}
+    assert by_name["ix_notifications_delivery_user_sent"] == [
+        "tenant_id",
+        "user_id",
+        "status",
+        "sent_at",
+    ]

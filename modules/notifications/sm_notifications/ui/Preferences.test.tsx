@@ -92,4 +92,33 @@ describe('Preferences', () => {
     expect(view.host.textContent).toContain('Email is not set up');
     view.unmount();
   });
+
+  it('disables email for a kind whose in-app channel is off, with a hint', async () => {
+    const calls = stubFetch({
+      'GET /api/notifications/preferences': [200, data()],
+      'PUT /api/notifications/preferences': [200, data()],
+    });
+    const view = await mount(<Preferences />);
+    await flush();
+    const email = () =>
+      view.host.querySelector<HTMLInputElement>(
+        'input[data-kind="other.kind"][data-channel="email"]',
+      );
+    expect(email()?.disabled).toBe(false);
+    expect(view.host.textContent).not.toContain('Email needs');
+    await click(view.host.querySelector('input[data-kind="other.kind"][data-channel="in_app"]'));
+    expect(email()?.disabled).toBe(true);
+    expect(email()?.checked).toBe(false);
+    expect(view.host.textContent).toContain('Email needs');
+    await click(button('Save', view.host));
+    await flush();
+    const put = calls.find((c) => c.method === 'PUT');
+    expect(put?.body).toMatchObject({
+      kinds: [
+        { key: 'demo.thing', channels: { in_app: true, email: false } },
+        { key: 'other.kind', channels: { in_app: false, email: false } },
+      ],
+    });
+    view.unmount();
+  });
 });

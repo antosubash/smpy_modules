@@ -5,6 +5,7 @@ import type { Channel, EmailMode, Preferences } from '../utils/types';
 
 export const CHANNELS: Channel[] = ['in_app', 'email'];
 const MODES: EmailMode[] = ['immediate', 'daily', 'off'];
+const HINT_ID = 'notifications-email-needs-in-app';
 
 interface Props {
   value: Preferences;
@@ -25,6 +26,8 @@ export function PreferencesGrid({ value, onMode, onToggle }: Props) {
     email: t(copy.channel_email),
   };
   const emailOff = !value.email_available;
+  // notify() writes nothing for a kind that is off in the app, so its email cannot be on.
+  const anyInAppOff = value.kinds.some((kind) => !kind.channels.in_app);
   return (
     <div className="space-y-6">
       <fieldset className="space-y-2" disabled={emailOff}>
@@ -60,22 +63,32 @@ export function PreferencesGrid({ value, onMode, onToggle }: Props) {
           {value.kinds.map((kind) => (
             <tr key={kind.key} className="border-b">
               <td className="py-2">{kind.label_key ? t(kind.label_key) : kind.key}</td>
-              {CHANNELS.map((channel) => (
-                <td key={channel} className="py-2">
-                  <input
-                    type="checkbox"
-                    data-kind={kind.key}
-                    data-channel={channel}
-                    aria-label={`${kind.label_key ? t(kind.label_key) : kind.key}: ${channelLabel[channel]}`}
-                    checked={kind.channels[channel]}
-                    onChange={(event) => onToggle(kind.key, channel, event.target.checked)}
-                  />
-                </td>
-              ))}
+              {CHANNELS.map((channel) => {
+                const needsInApp = channel === 'email' && !kind.channels.in_app;
+                return (
+                  <td key={channel} className="py-2">
+                    <input
+                      type="checkbox"
+                      data-kind={kind.key}
+                      data-channel={channel}
+                      aria-label={`${kind.label_key ? t(kind.label_key) : kind.key}: ${channelLabel[channel]}`}
+                      aria-describedby={needsInApp ? HINT_ID : undefined}
+                      checked={kind.channels[channel] && !needsInApp}
+                      disabled={needsInApp}
+                      onChange={(event) => onToggle(kind.key, channel, event.target.checked)}
+                    />
+                  </td>
+                );
+              })}
             </tr>
           ))}
         </tbody>
       </table>
+      {anyInAppOff && (
+        <p id={HINT_ID} className="text-sm text-muted-foreground">
+          {t(copy.email_needs_in_app)}
+        </p>
+      )}
     </div>
   );
 }

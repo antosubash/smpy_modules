@@ -43,6 +43,7 @@
     "kind": "Art",
     "channel_in_app": "In der App",
     "channel_email": "E-Mail",
+    "email_needs_in_app": "E-Mail setzt „In der App“ voraus: Eine Art, die in der App aus ist, sendet auch keine E-Mail.",
     "save": "Speichern",
     "saved": "Einstellungen gespeichert.",
     "save_failed": "Die Einstellungen konnten nicht gespeichert werden.",
