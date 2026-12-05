@@ -16,15 +16,23 @@ from simple_module_db.engine.deps import get_db
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_workflows import api
-from sm_workflows.contracts import Delivered, Pending, ResumeResult, get_definition
+from sm_workflows.contracts import (
+    Delivered,
+    Pending,
+    ResumeResult,
+    approval_path,
+    get_definition,
+)
 from sm_workflows.core import constants
 from sm_workflows.web import queries
+from sm_workflows.web.approve import is_not_ready
 from sm_workflows.web.endpoints.deps import (
     CurrentActor,
     RunId,
     Tenant,
     require_manage,
     require_resume,
+    require_signed_in,
 )
 
 router = APIRouter()
@@ -37,6 +45,12 @@ class ReplayBody(BaseModel):
 
 
 class ResumeBody(BaseModel):
+    approved: StrictBool
+    note: str = Field(default="", max_length=constants.MAX_NOTE_LEN)
+
+
+class ApproveBody(BaseModel):
+    token: str = Field(min_length=1, max_length=constants.MAX_TOKEN_LEN)
     approved: StrictBool
     note: str = Field(default="", max_length=constants.MAX_NOTE_LEN)
 
@@ -75,7 +89,7 @@ async def replay_run(
     return await _control(db, tenant, run_id, lambda: api.replay_from(db, run_id, body.seq))
 
 
-def _result(result: ResumeResult) -> Literal["delivered", "pending", "not_found"]:
+def _result(result: ResumeResult) -> Literal["delivered", "pending", "not_found", "not_ready"]:
     if isinstance(result, Delivered):
         return "delivered"
     if isinstance(result, Pending):
@@ -98,12 +112,38 @@ async def resume_wait(
     return {"result": _result(result)}
 
 
+@router.post("/approve", dependencies=[require_signed_in])
+async def approve(
+    body: ApproveBody, tenant: Tenant, actor: CurrentActor, db: AsyncSession = Depends(get_db)
+) -> dict[str, str]:
+    """Answer a wait through its emailed token; the actor binding decides, not a permission."""
+    # Answer only a wait the run is parked on: an early answer would consume the
+    # token before ``run.token`` binds it, and the run would then fail.
+    if await is_not_ready(db, tenant, body.token, actor):
+        return {"result": "not_ready"}
+    payload = {"approved": body.approved, "note": body.note}
+    result = await api.resume(db, body.token, payload, principal=actor)
+    await db.commit()
+    return {"result": _result(result)}
+
+
 @router.post("/demo/start", dependencies=[require_manage])
 async def start_demo(
     _tenant: Tenant, actor: CurrentActor, db: AsyncSession = Depends(get_db)
 ) -> dict[str, Any]:
     if get_definition(constants.DEMO_WORKFLOW) is None:
         raise HTTPException(status_code=404, detail=constants.NOT_FOUND_DETAIL)
-    started = await api.start_workflow(db, constants.DEMO_WORKFLOW, {}, initiator_user_id=actor.id)
+    # The early claim takes the ``admin`` binding when the run's ``token`` step runs.
+    started = await api.start_workflow(
+        db,
+        constants.DEMO_WORKFLOW,
+        {},
+        claims=[constants.DEMO_APPROVAL_WAIT],
+        initiator_user_id=actor.id,
+    )
     await db.commit()
-    return {"run_id": started.run_id, "created": started.created}
+    return {
+        "run_id": started.run_id,
+        "created": started.created,
+        "approval_path": approval_path(started.tokens[constants.DEMO_APPROVAL_WAIT]),
+    }

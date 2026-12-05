@@ -86,10 +86,24 @@ async def test_demo_run_from_start_to_approval(host, clock, workflow_runner):
             started = await http.post(f"{API}/demo/start", headers=csrf)
             assert started.status_code == 200, started.text
             run_id = started.json()["run_id"]
+            approval_path = started.json()["approval_path"]
+            assert approval_path.startswith(f"{constants.APPROVE_VIEW_PATH}?")
 
             assert await runner.run_until_idle(run_id) is RunStatus.SLEEPING
             assert await runner.advance(run_id, seconds=59) is RunStatus.SLEEPING
             assert await runner.advance(run_id, seconds=2) is RunStatus.WAITING
+
+            # The link the start returned opens the approval page for the admin
+            # (the early claim took the ``admin`` binding at the token step).
+            inertia = {
+                "X-Inertia": "true",
+                "X-Inertia-Version": str(host.state.sm.inertia_config.version),
+            }
+            page = await http.get(approval_path, headers=inertia)
+            assert page.status_code == 200, page.text[:300]
+            assert page.json()["component"] == constants.PAGE_APPROVE
+            assert page.json()["props"]["valid"] is True
+            assert page.json()["props"]["wait"]["binding"]["role"] == "admin"
 
             resumed = await http.post(
                 f"{API}/runs/{run_id}/waits/approval/resume",

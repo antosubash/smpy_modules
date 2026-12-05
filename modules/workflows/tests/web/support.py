@@ -22,6 +22,7 @@ from simple_module_hosting.auth.csrf import get_csrf_token
 from simple_module_inertia import InertiaConfig, inertia_dependency_factory
 from sm_workflows.core import constants as c
 from sm_workflows.core.tenancy import configure
+from sm_workflows.engine import tokens
 from sm_workflows.module import WorkflowsModule
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.sessions import SessionMiddleware
@@ -77,3 +78,11 @@ def build_app(db_state: Any, *, session: bool = False) -> FastAPI:
         app.add_middleware(SessionMiddleware, secret_key="s")
     configure(app)
     return app
+
+
+async def raw_token(sf: Any, run_id: str, name: str = "approve") -> str:
+    """The raw string of wait ``name``'s token (recomputed from its stored nonce)."""
+    async with sf() as db:
+        row = await tokens.get_token(db, run_id, name)
+    assert row is not None
+    return tokens.mint(run_id, name, row.nonce)

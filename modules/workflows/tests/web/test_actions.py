@@ -10,7 +10,7 @@ from sm_workflows.engine import AdvanceOutcome, advance_run
 
 from tests.api.support import Decision, start
 from tests.engine.support import Counter, Empty, define, insert_run, load, steps
-from tests.web.support import ADMIN, RESUMER, VIEWER, as_user
+from tests.web.support import ADMIN, INERTIA, RESUMER, VIEWER, as_user
 
 API = f"{c.ROUTE_PREFIX_API}/runs"
 
@@ -178,3 +178,28 @@ async def test_demo_start(client, sf, dispatched):
     run = await load(sf, run_id)
     assert (run.name, run.initiator_user_id) == (c.DEMO_WORKFLOW, "admin-1")
     dispatched.assert_enqueued(c.TASK_ADVANCE, args=[run_id])
+    assert response.json()["created"] is True
+    path = response.json()["approval_path"]
+    assert path.startswith(f"{c.APPROVE_VIEW_PATH}?{c.TOKEN_QUERY}=")
+
+
+async def test_demo_start_link_opens_a_valid_approval_page_for_an_admin(client, sf, dispatched):
+    async def demo(run, data: Empty) -> str:
+        await run.token(c.DEMO_APPROVAL_WAIT, role="admin")
+        await run.wait_for(c.DEMO_APPROVAL_WAIT, model=Decision)
+        return "done"
+
+    define(c.DEMO_WORKFLOW, demo)
+    started = await client.post(f"{c.ROUTE_PREFIX_API}/demo/start", headers=ADMIN)
+    path = started.json()["approval_path"]
+    run_id = started.json()["run_id"]
+    assert await advance_run(sf, run_id) is AdvanceOutcome.PROGRESSED
+    page = await client.get(path, headers=ADMIN | INERTIA)
+    assert page.status_code == 200, page.text
+    assert page.json()["component"] == c.PAGE_APPROVE
+    props = page.json()["props"]
+    assert props["valid"] is True
+    assert props["wait"]["binding"] == {"user": False, "role": "admin"}
+    # The claim took the binding: a user without the role sees "no longer valid".
+    other = await client.get(path, headers=as_user("e-1", roles=("editor",)) | INERTIA)
+    assert other.json()["props"]["valid"] is False

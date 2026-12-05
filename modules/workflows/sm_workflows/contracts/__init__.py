@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
 
 from pydantic import BaseModel
 
@@ -31,6 +32,7 @@ from sm_workflows.contracts.types import (
     WaitTimeout,
     WorkflowError,
 )
+from sm_workflows.core.constants import APPROVE_VIEW_PATH, TOKEN_QUERY
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -46,6 +48,7 @@ __all__ = [
     "WorkflowDef",
     "WorkflowError",
     "_reset_registry",
+    "approval_path",
     "cancel",
     "discover_definitions",
     "dump_json",
@@ -57,6 +60,16 @@ __all__ = [
     "start_workflow",
     "workflow",
 ]
+
+
+def approval_path(token: str) -> str:
+    """The console path of the approval page for a ``token()``'s raw string.
+
+    Workflows build the link they email from it and prefix the host's public
+    origin: ``f"{origin}{approval_path(token)}"``. The page needs a signed-in
+    user the token's binding allows.
+    """
+    return f"{APPROVE_VIEW_PATH}?{TOKEN_QUERY}={quote(token, safe='')}"
 
 
 async def start_workflow(

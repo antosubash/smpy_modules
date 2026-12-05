@@ -22,7 +22,7 @@ worker that serves the `workflows` queue.
 from datetime import timedelta
 
 from pydantic import BaseModel
-from sm_workflows.contracts import Run, WaitTimeout, workflow
+from sm_workflows.contracts import Run, WaitTimeout, approval_path, workflow
 
 
 class Input(BaseModel):
@@ -38,7 +38,7 @@ class Decision(BaseModel):
 async def approval(run: Run, data: Input) -> dict:
     report = await run.step("load", lambda: load_report(data.user_id))
     token = await run.token("manager", ttl=timedelta(days=3), role="manager")
-    await run.step("notify", lambda: send_mail(link=f"/approve?t={token}"))
+    await run.step("notify", lambda: send_mail(link=approval_path(token)))
     try:
         decision = await run.wait_for("manager", model=Decision, timeout=timedelta(days=3))
     except WaitTimeout:

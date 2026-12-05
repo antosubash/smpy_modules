@@ -1,0 +1,173 @@
+// @vitest-environment happy-dom
+import { updateI18n } from '@simple-module-py/i18n';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import de from '../locales/de.json';
+import type { ApproveProps } from './utils/types';
+
+vi.mock('@inertiajs/react', async () => (await import('./page-test-support')).inertiaMock());
+vi.mock('@simple-module-py/ui/layouts/AuthenticatedLayout', () => ({
+  AuthenticatedLayout: ({ children }: { children: unknown }) => children,
+}));
+
+const { button, click, flush, mount, router, setValue, stubFetch } = await import(
+  './page-test-support'
+);
+const { default: Approve } = await import('../pages/Approve');
+
+const URL_ = '/api/workflows/approve';
+
+function valid(overrides: Partial<Extract<ApproveProps, { ready: true }>> = {}): ApproveProps {
+  return {
+    valid: true,
+    ready: true,
+    token: 'tok+/=',
+    wait: {
+      name: 'approval',
+      expires_at: '2026-12-07T10:00:00+00:00',
+      binding: { user: false, role: 'admin' },
+    },
+    run: {
+      id: 'r1',
+      name: 'demo.approval',
+      version: 1,
+      created_at: '2026-12-04T10:00:00+00:00',
+      initiator_user_id: 'u-1',
+      input: { order: 17 },
+    },
+    can: { view: true },
+    ...overrides,
+  };
+}
+
+function flat(node: Record<string, unknown>, prefix: string, out: Record<string, string> = {}) {
+  for (const [name, value] of Object.entries(node)) {
+    if (typeof value === 'string') out[`${prefix}.${name}`] = value;
+    else flat(value as Record<string, unknown>, `${prefix}.${name}`, out);
+  }
+  return out;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+  updateI18n({ locale: 'en', messages: {} });
+  document.body.innerHTML = '';
+});
+
+describe('Approve', () => {
+  it('shows the request details, the input and both buttons', async () => {
+    const view = await mount(<Approve {...valid()} />);
+    const text = view.host.textContent ?? '';
+    expect(text).toContain('demo.approval');
+    expect(text).toContain('approval');
+    expect(text).toContain('Role admin');
+    expect(text).toContain('"order": 17');
+    expect(button('Approve', view.host)).not.toBeNull();
+    expect(button('Reject', view.host)).not.toBeNull();
+    expect(view.host.querySelector('a[href="/admin/workflows/r1"]')).not.toBeNull();
+    view.unmount();
+  });
+
+  it('has no "View run" link without workflows.view', async () => {
+    const view = await mount(<Approve {...valid({ can: { view: false } })} />);
+    expect(view.host.querySelector('a[href="/admin/workflows/r1"]')).toBeNull();
+    view.unmount();
+  });
+
+  it('renders one message for an invalid link', async () => {
+    const view = await mount(<Approve valid={false} />);
+    expect(view.host.textContent).toContain('This link is no longer valid');
+    expect(button('Approve', view.host)).toBeNull();
+    expect(view.host.querySelector('textarea')).toBeNull();
+    view.unmount();
+  });
+
+  it('posts the token and note, then says the answer was delivered', async () => {
+    const calls = stubFetch({ [`POST ${URL_}`]: [200, { result: 'delivered' }] });
+    const view = await mount(<Approve {...valid()} />);
+    const note = view.host.querySelector('textarea');
+    if (!note) throw new Error('no note field');
+    await setValue(note, '  looks good ');
+    await click(button('Approve', view.host));
+    await flush();
+    expect(calls).toEqual([
+      { url: URL_, method: 'POST', body: { token: 'tok+/=', approved: true, note: 'looks good' } },
+    ]);
+    expect(view.host.textContent).toContain('Your answer was delivered.');
+    expect(button('Approve', view.host)).toBeNull();
+    // The token is spent: reloading would only show "no longer valid".
+    expect(router.reload).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it('rejects with approved=false and reports a closed wait', async () => {
+    const calls = stubFetch({ [`POST ${URL_}`]: [200, { result: 'not_found' }] });
+    const view = await mount(<Approve {...valid()} />);
+    await click(button('Reject', view.host));
+    await flush();
+    expect(calls[0]?.body).toEqual({ token: 'tok+/=', approved: false });
+    expect(view.host.querySelector('[role="alert"]')?.textContent).toContain('no longer open');
+    // The token can never succeed again: no second try.
+    expect(button('Approve', view.host)).toBeNull();
+    expect(button('Reject', view.host)).toBeNull();
+    view.unmount();
+  });
+
+  it('shows a failure and keeps the form', async () => {
+    stubFetch({ [`POST ${URL_}`]: [500, { detail: 'boom' }] });
+    const view = await mount(<Approve {...valid()} />);
+    await click(button('Approve', view.host));
+    await flush();
+    expect(view.host.querySelector('[role="alert"]')).not.toBeNull();
+    expect(button('Approve', view.host)).not.toBeNull();
+    view.unmount();
+  });
+
+  it('shows the not-ready state with a Reload button, and no form', async () => {
+    const view = await mount(<Approve valid ready={false} />);
+    expect(view.host.textContent).toContain("This request isn't ready yet");
+    expect(button('Approve', view.host)).toBeNull();
+    expect(view.host.querySelector('textarea')).toBeNull();
+    await click(button('Reload', view.host));
+    expect(router.reload).toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it('turns into the not-ready state when the answer is not ready', async () => {
+    stubFetch({ [`POST ${URL_}`]: [200, { result: 'not_ready' }] });
+    const view = await mount(<Approve {...valid()} />);
+    await click(button('Approve', view.host));
+    await flush();
+    expect(view.host.textContent).toContain("This request isn't ready yet");
+    await click(button('Reload', view.host));
+    expect(router.reload).toHaveBeenCalled();
+    expect(button('Approve', view.host)).not.toBeNull();
+    view.unmount();
+  });
+
+  it('shows an answered state instead of "Waiting for" once answered', async () => {
+    stubFetch({ [`POST ${URL_}`]: [200, { result: 'delivered' }] });
+    const view = await mount(<Approve {...valid()} />);
+    expect(view.host.textContent).toContain('Waiting for');
+    await click(button('Approve', view.host));
+    await flush();
+    expect(view.host.textContent).not.toContain('Waiting for');
+    expect(view.host.textContent).toContain('Answered');
+    view.unmount();
+  });
+
+  it('speaks German', async () => {
+    updateI18n({ locale: 'de', messages: flat(de, 'workflows') });
+    const view = await mount(<Approve {...valid()} />);
+    expect(button('Genehmigen', view.host)).not.toBeNull();
+    expect(button('Ablehnen', view.host)).not.toBeNull();
+    view.unmount();
+    const invalid = await mount(<Approve valid={false} />);
+    expect(invalid.host.textContent).toContain('Dieser Link ist nicht mehr gültig');
+    invalid.unmount();
+    const early = await mount(<Approve valid ready={false} />);
+    expect(early.host.textContent).toContain('noch nicht bereit');
+    expect(button('Neu laden', early.host)).not.toBeNull();
+    early.unmount();
+  });
+});

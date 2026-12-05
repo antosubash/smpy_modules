@@ -7,7 +7,8 @@
   "page": {
     "runs_title": "Workflow-Läufe",
     "runs_subtitle": "Dauerhafte Workflow-Läufe in diesem Arbeitsbereich: Zustand, Schritte und Wartepunkte.",
-    "run_title": "Workflow-Lauf"
+    "run_title": "Workflow-Lauf",
+    "approve_title": "Genehmigungsanfrage"
   },
   "status": {
     "pending": "Ausstehend",
@@ -118,5 +119,22 @@
     "reject": "Ablehnen",
     "delivered": "Ihre Antwort wurde übermittelt.",
     "pending": "Ihre Antwort wurde gespeichert; der Lauf übernimmt sie in Kürze."
+  },
+  "approve": {
+    "workflow": "Workflow",
+    "wait": "Wartet auf",
+    "started": "Gestartet",
+    "initiator": "Gestartet von",
+    "expires": "Läuft ab",
+    "assigned": "Zugewiesen an",
+    "view_run": "Lauf ansehen",
+    "invalid_title": "Dieser Link ist nicht mehr gültig",
+    "invalid_body": "Die Anfrage wurde bereits beantwortet, ist abgelaufen oder nicht für Ihr Konto bestimmt.",
+    "home": "Zurück zur Konsole",
+    "assigned_you": "Sie",
+    "not_ready_title": "Diese Anfrage ist noch nicht bereit",
+    "not_ready_body": "Versuchen Sie es in einem Moment erneut.",
+    "reload": "Neu laden",
+    "answered": "Beantwortet"
   }
 }

@@ -7,6 +7,14 @@ name the module they affect.
 
 ### Added
 
+- **workflows: approval page** for emailed approval links. `GET
+  /admin/workflows/approve?t=<token>` shows the request to any signed-in user
+  the token's binding allows, with Approve/Reject and a note; every unusable
+  link reads "no longer valid". `sm_workflows.contracts.approval_path(token)`
+  builds the link, `POST /api/workflows/approve` answers it, and the demo
+  start returns `approval_path`. The page answers only a wait the run is
+  parked on (earlier it shows "not ready" and the POST answers `not_ready`
+  without consuming the token) and sends `Referrer-Policy: same-origin`.
 - **search: new `simple_module_search` module** (#399). Unified full-text
   search index (`TSVector` + GIN on Postgres, escaped `ILIKE` fallback on
   SQLite) with optional `sm_ai` hybrid semantic RRF ranking, durable
