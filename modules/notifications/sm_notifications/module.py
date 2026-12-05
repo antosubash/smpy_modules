@@ -6,7 +6,7 @@ import importlib.metadata
 import importlib.resources
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 from simple_module_core.access.permissions import PermissionRegistry
 from simple_module_core.modules.module import ModuleBase, ModuleMeta
 from simple_module_core.web.menu import MenuItem, MenuRegistry, MenuSection
@@ -68,6 +68,15 @@ class NotificationsModule(ModuleBase):
                 requires_auth=True,
             )
         )
+
+    def register_routes(self, api_router: APIRouter, view_router: APIRouter) -> None:
+        """The JSON API; every write needs the CSRF token."""
+        from fastapi import Depends
+        from simple_module_hosting.auth.csrf import RequiresCsrf
+
+        from sm_notifications.web.endpoints.preferences_api import router as preferences
+
+        api_router.include_router(preferences, dependencies=[Depends(RequiresCsrf())])
 
     def locale_dirs(self) -> dict[str, Path]:
         base = Path(str(importlib.resources.files(__package__) / "locales"))

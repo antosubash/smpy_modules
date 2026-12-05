@@ -100,3 +100,7 @@ MAX_RECIPIENTS: Final = 500
 UNREAD_CAP: Final = 99
 FORBIDDEN_LINK_KEYS: Final = frozenset({"token", "t", "code", "otp", "key", "sig", "signature"})
 LINK_SCHEMES: Final = ("http", "https")
+
+# Preferences API.
+CHANNELS: Final = (CHANNEL_IN_APP, CHANNEL_EMAIL)
+KIND_MODULE_SEP: Final = "."
