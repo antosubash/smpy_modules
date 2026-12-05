@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
 from sm_notifications.core import constants
+from sm_notifications.core.settings import current_origin
 
 
 def check_link(link: str, public_origin: str) -> str:
@@ -38,13 +38,6 @@ def check_link(link: str, public_origin: str) -> str:
     return link
 
 
-def origin_of(db: Any) -> str:
-    """The public origin, read through the app on ``db.info['app']`` when there is
-    one; ``""`` otherwise (paths only)."""
-    app = db.info.get("app") if hasattr(db, "info") else None
-    if app is None:
-        return ""
-    from simple_module_core.modules.app_state import get_host_services
-    from simple_module_hosting.pipeline.public_urls import public_origin
-
-    return public_origin(getattr(get_host_services(app), "settings", None))
+def origin_of() -> str:
+    """The installed host's public origin; ``""`` (paths only) when there is none."""
+    return current_origin()

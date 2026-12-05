@@ -23,11 +23,7 @@ from sm_notifications.preferences.resolve import channels_for, email_modes
 __all__ = ["notify", "unread_count"]
 
 
-def _app_settings(db: Any) -> Any:
-    return current_settings(db.info.get("app") if hasattr(db, "info") else None)
-
-
-def _validate(recipients: Sequence[str], title: str, body: str | None, link: str | None, db: Any):
+def _validate(recipients: Sequence[str], title: str, body: str | None, link: str | None):
     if len(recipients) > constants.MAX_RECIPIENTS:
         raise ValueError(f"at most {constants.MAX_RECIPIENTS} recipients per call")
     if not title or len(title) > constants.TITLE_LEN:
@@ -35,7 +31,7 @@ def _validate(recipients: Sequence[str], title: str, body: str | None, link: str
     if body is not None and len(body) > constants.BODY_LEN:
         raise ValueError(f"body must be at most {constants.BODY_LEN} characters")
     if link is not None:
-        check_link(link, origin_of(db))
+        check_link(link, origin_of())
 
 
 async def _already_notified(db: Any, tenant: str, users: list[str], key: str) -> set[str]:
@@ -67,7 +63,7 @@ async def notify(
     """
     tenant = bound_tenant()
     spec = get_kind(kind)
-    _validate(recipients, title, body, link, db)
+    _validate(recipients, title, body, link)
     users = list(dict.fromkeys(recipients))
     if dedupe_key is not None and users:
         users = [
@@ -75,7 +71,7 @@ async def notify(
         ]
     channels = await channels_for(db, users, spec)
     modes = await email_modes(db, users)
-    email_on = _app_settings(db).email_enabled
+    email_on = current_settings().email_enabled
     created: list[uuid.UUID] = []
     notified: list[str] = []
     deliveries: list[Delivery] = []

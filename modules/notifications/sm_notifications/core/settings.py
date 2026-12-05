@@ -43,6 +43,7 @@ class NotificationsServices:
     settings: NotificationsSettings
     tenancy: Any = None
     tenant_header: str | None = None
+    public_origin: str = ""
 
 
 _current: NotificationsServices | None = None
@@ -66,9 +67,21 @@ def get_app_services(app: Any) -> NotificationsServices:
     existing = getattr(app.state, constants.PACKAGE, None)
     if isinstance(existing, NotificationsServices):
         return existing
-    created = NotificationsServices(settings=current_settings())
+    created = NotificationsServices(settings=current_settings(), public_origin=origin_of(app))
     setattr(app.state, constants.PACKAGE, created)
-    return created
+    return install(created)
+
+
+def origin_of(app: Any) -> str:
+    """The host's public origin (``""`` when it has none: links are then paths only)."""
+    from simple_module_hosting.pipeline.public_urls import public_origin
+
+    return public_origin(getattr(getattr(app.state, "sm", None), "settings", None))
+
+
+def current_origin() -> str:
+    """The installed host's public origin, or ``""``."""
+    return _current.public_origin if _current is not None else ""
 
 
 def current_settings(app: Any | None = None) -> NotificationsSettings:

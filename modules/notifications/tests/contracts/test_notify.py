@@ -118,3 +118,20 @@ async def test_unread_count_caps(db):
     await db.commit()
     assert await unread_count(db, "u1") == 99
     assert await unread_count(db, "u1", cap=5) == 5
+
+
+async def test_absolute_link_needs_the_installed_origin(db):
+    st.install(
+        st.NotificationsServices(
+            settings=st.NotificationsSettings(), public_origin="https://app.example"
+        )
+    )
+    try:
+        ids = await notify(
+            db, recipients=["u1"], kind=KIND, title="t", link="https://app.example/x"
+        )
+        assert len(ids) == 1
+        with pytest.raises(ValueError):
+            await notify(db, recipients=["u1"], kind=KIND, title="t", link="https://evil.example/x")
+    finally:
+        st.reset()

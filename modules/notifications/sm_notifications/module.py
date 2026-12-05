@@ -32,14 +32,18 @@ class NotificationsModule(ModuleBase):
         from sm_notifications.core.settings import (
             NotificationsServices,
             NotificationsSettings,
+            current_origin,
             install,
+            origin_of,
         )
 
         register_module_settings(
             app,
             constants.PACKAGE,
             NotificationsSettings,
-            lambda s: install(NotificationsServices(settings=s)),
+            lambda s: install(
+                NotificationsServices(settings=s, public_origin=origin_of(app) or current_origin())
+            ),
         )
 
     def register_permissions(self, registry: PermissionRegistry) -> None:
