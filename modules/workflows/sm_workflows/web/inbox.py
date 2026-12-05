@@ -124,8 +124,6 @@ def _item(token: WorkflowToken, run: WorkflowRun) -> dict[str, Any]:
         "version": run.version,
         "wait": token.name,
         "created_at": serializers.iso(run.created_at),
-        "expires_at": None
-        if token.expires_at >= constants.NO_DEADLINE
-        else serializers.iso(token.expires_at),
+        "expires_at": serializers.deadline(token.expires_at),
         "binding": {"user": token.user_id is not None, "role": token.role},
     }
