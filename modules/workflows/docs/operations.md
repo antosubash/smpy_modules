@@ -101,7 +101,11 @@ definition appear under "Not registered".
 ## Admin console
 
 `/admin/workflows` lists runs (filter by status, name, or `stuck`, 25 per
-page) and shows one run with its steps, error and waits (token metadata only). The actions
+page) and shows one run with its steps, error and waits (token metadata only).
+The run page reloads itself every 2 s while the run is `pending` or `running`,
+or a delivered answer awaits its wait step. A `sleeping` run that wakes within
+10 minutes is checked at its `wake_at` and then every 5 s until the sweep wakes
+it; a longer sleep, a `stuck` run and a hidden tab are not polled. The actions
 (`/api/workflows`, all CSRF-checked and re-checking their permission):
 
 | Action | Permission | Effect |
