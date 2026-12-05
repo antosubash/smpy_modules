@@ -1,14 +1,14 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
     "python_full_version >= '3.14' and platform_machine == 'aarch64' and sys_platform == 'linux'",
-    "python_full_version >= '3.14' and ((platform_machine != 'aarch64' and sys_platform == 'linux') or (sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32'))",
+    "(python_full_version >= '3.14' and platform_machine != 'aarch64' and sys_platform == 'linux') or (python_full_version >= '3.14' and sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32')",
     "python_full_version >= '3.14' and sys_platform == 'darwin'",
     "python_full_version < '3.14' and sys_platform == 'win32'",
     "python_full_version < '3.14' and platform_machine == 'aarch64' and sys_platform == 'linux'",
-    "python_full_version < '3.14' and ((platform_machine != 'aarch64' and sys_platform == 'linux') or (sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32'))",
+    "(python_full_version < '3.14' and platform_machine != 'aarch64' and sys_platform == 'linux') or (python_full_version < '3.14' and sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32')",
     "python_full_version < '3.14' and sys_platform == 'darwin'",
 ]
 
@@ -3047,7 +3047,7 @@ provides-extras = ["geoip", "ai", "chat", "dev"]
 
 [[package]]
 name = "simple-module-api-tokens"
-version = "0.0.52"
+version = "0.0.53"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "fastapi-users-db-sqlalchemy" },
@@ -3058,28 +3058,28 @@ dependencies = [
     { name = "simple-module-inertia" },
     { name = "simple-module-settings" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/75/db/f42124d5c905a843a3f8a471479fd87d99e8062fc7cac648d9b46a4a44d8/simple_module_api_tokens-0.0.52.tar.gz", hash = "sha256:680270257dbf0b2deb4b36df015a59d55692da84160c78bbd00b7104479432f8", size = 65441, upload-time = "2026-12-02T21:49:05.691Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a0/8d/e988b59db01158af52cd9ccfa314c6b767b76ef4a0e4d7df893d254e47d5/simple_module_api_tokens-0.0.53.tar.gz", hash = "sha256:508e835ec0263b7e99bbc2ec4cd8f529347720212b0cef95747ee0552dcf682c", size = 65459, upload-time = "2026-12-05T22:23:12.832Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/01/74/e2121a67652e5d368297d6fa62fc25264d70dd445958ae8075e8ea8db618/simple_module_api_tokens-0.0.52-py3-none-any.whl", hash = "sha256:63e9d69d4ffb54f5d9e97bf60171920ce7eafd14821b641093ce436da43c7a84", size = 61398, upload-time = "2026-12-02T21:49:04.153Z" },
+    { url = "https://files.pythonhosted.org/packages/1a/15/a0368fcc60a158c9e7b6b54a0bb79d23832d2b7ad5b3e50122cdc65e57ef/simple_module_api_tokens-0.0.53-py3-none-any.whl", hash = "sha256:b4ba4b02b08f6fc072d2dbabbfd6b7dc938dd16b55c9390bb76e186968a5af07", size = 61411, upload-time = "2026-12-05T22:23:11.59Z" },
 ]
 
 [[package]]
 name = "simple-module-audit-log"
-version = "0.0.52"
+version = "0.0.53"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "simple-module-core" },
     { name = "simple-module-db" },
     { name = "simple-module-hosting" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7d/d6/7dc0876ffcb85ecc19e91475521e90abee2d2308917be52a0b5da49d1337/simple_module_audit_log-0.0.52.tar.gz", hash = "sha256:fce3ffc7e5e4b3668f0ffa4d2b4670cd07c4e0c8ac1e640c5bf704a81dc1bc33", size = 66002, upload-time = "2026-12-02T21:49:06.87Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1b/bb/1f14fccd3251f68df20a9506410274e97280ecbb58eb7d1db19ff2f127f0/simple_module_audit_log-0.0.53.tar.gz", hash = "sha256:d0e1d0c08794a46a837d8180741806197ccf5b334be48b1c55ebfbd66711db6f", size = 66002, upload-time = "2026-12-05T22:23:15.188Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e5/76/a51e8decfdd937993cfb6d9c716ba9ef7a812c0bec6dd5428f601fa648e2/simple_module_audit_log-0.0.52-py3-none-any.whl", hash = "sha256:e6e1b40f516430f0f47f42e642ef04c7851e4d3149f408f778aec8c4736e6ba8", size = 50517, upload-time = "2026-12-02T21:49:05.688Z" },
+    { url = "https://files.pythonhosted.org/packages/91/90/d52e0bbafc011e98e443c00ae82bf087bbb76f11fbc587f0cd4cdf35db0f/simple_module_audit_log-0.0.53-py3-none-any.whl", hash = "sha256:8455b96e903471e760778ab5a3999b1e7b443ff57eb785582824ad7bc2403508", size = 50521, upload-time = "2026-12-05T22:23:14.113Z" },
 ]
 
 [[package]]
 name = "simple-module-auth"
-version = "0.0.52"
+version = "0.0.53"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cryptography" },
@@ -3090,14 +3090,14 @@ dependencies = [
     { name = "simple-module-db" },
     { name = "simple-module-hosting" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/71/c8/db055d1f940a0ef149fe1e003fa6fd96f796daaf7f7e96f810bcf3fad02b/simple_module_auth-0.0.52.tar.gz", hash = "sha256:4b8ff4178bf6925b0bd14d51dc7ff9b9875ad0b9d86f69d08d5628af0bb33541", size = 45124, upload-time = "2026-12-02T21:49:18.682Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/37/ef/6a89b8d09f4fc70e1f467fc7bb82c642ae2c0a479bce045cf4de778639b5/simple_module_auth-0.0.53.tar.gz", hash = "sha256:e020f8bc1d48f17ebad36394b5cf734aaf15add7455cefd3aa56e192a6e96956", size = 45125, upload-time = "2026-12-05T22:23:15.565Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b3/9f/fceb1f64109afbe3ae83f985cff5be7b63c6f6cff288991850760b30519b/simple_module_auth-0.0.52-py3-none-any.whl", hash = "sha256:9f8217978d08f5f7e36f96e6a321720900e8f7dffe24c7931ca1ad5f905dff9d", size = 36396, upload-time = "2026-12-02T21:49:17.592Z" },
+    { url = "https://files.pythonhosted.org/packages/c9/98/86387471c9faa0d6fab7728f819fecfad5a69875773e0a2c2408c576b7e5/simple_module_auth-0.0.53-py3-none-any.whl", hash = "sha256:cbe55aa74e1cd08f86560c579ce99747b614cb65a08e0ca462821031778ab258", size = 36399, upload-time = "2026-12-05T22:23:14.537Z" },
 ]
 
 [[package]]
 name = "simple-module-background-tasks"
-version = "0.0.52"
+version = "0.0.53"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "celery", extra = ["redis"] },
@@ -3107,9 +3107,9 @@ dependencies = [
     { name = "simple-module-hosting" },
     { name = "simple-module-settings" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/cf/5f/4043bafaa1f0efb86cabc31a03cd69f7e680fba0e0efdd3bc7028d579db8/simple_module_background_tasks-0.0.52.tar.gz", hash = "sha256:367e00e060a98b172058ac8ff8d5c6ac7dfdc8004097840a89802c054041875f", size = 260680, upload-time = "2026-12-02T21:48:58.287Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9c/fa/fb7bac32c3c1f22ae926a7bac1fbc2862556b25b1fc60ad7b018c437f601/simple_module_background_tasks-0.0.53.tar.gz", hash = "sha256:102604f7488d74b90266ef546dd0c325bf312a0ceb052311048f6f187d93d1e9", size = 264102, upload-time = "2026-12-05T22:23:36.418Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/fe/d2/5793b20d1df1fcc2d7aca136c799bb3affe99fe9f9a09cc902b81a063945/simple_module_background_tasks-0.0.52-py3-none-any.whl", hash = "sha256:fc199c2f85bffed4b5379f01392861c58a52bd4e6a56e3a0c2dfa7a27dcf4712", size = 203876, upload-time = "2026-12-02T21:48:56.65Z" },
+    { url = "https://files.pythonhosted.org/packages/a3/d0/8394816983754d715f25e0df72c637f8801c72a107e991d08d1042139be2/simple_module_background_tasks-0.0.53-py3-none-any.whl", hash = "sha256:1dbb1720e0a297dd92426e11301c7f77d4d33cbdf6457ccfd0f283fdf30c0268", size = 204961, upload-time = "2026-12-05T22:23:34.758Z" },
 ]
 
 [[package]]
@@ -3162,7 +3162,7 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "simple-module-branding"
-version = "0.0.52"
+version = "0.0.53"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "simple-module-core" },
@@ -3171,9 +3171,9 @@ dependencies = [
     { name = "simple-module-hosting" },
     { name = "simple-module-settings" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/73/b3/7f50c6106165be7a7b3cc3f9041429aae2031934849d07d634cf8aa2e77f/simple_module_branding-0.0.52.tar.gz", hash = "sha256:b6747738c8b7ed5becb0af99dac2e15950042e02fbeb8d2fd6696040c0c7d08b", size = 76333, upload-time = "2026-12-02T21:49:02.042Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/dd/13/18ae7c7ca1c566ee5807b6a99635f32a3376063bbdfa35bd46882dd539c4/simple_module_branding-0.0.53.tar.gz", hash = "sha256:6950650ec77dcbe9d963f29652dbd2643922df77f90ec20cbad49afa8ee77315", size = 76275, upload-time = "2026-12-05T22:23:18.161Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8c/8d/2eb1026cb60e7af419a36c6f26ed3f903d5957a1443c064978dd2c3fe31d/simple_module_branding-0.0.52-py3-none-any.whl", hash = "sha256:af6fd1bc86a3390536a87c384056f08a2bd7d4a513b73de7687301786705ea61", size = 67336, upload-time = "2026-12-02T21:49:00.841Z" },
+    { url = "https://files.pythonhosted.org/packages/71/85/a5497f665a1c066459de8b641c391b235dd9313a0c86bc24182aafe87317/simple_module_branding-0.0.53-py3-none-any.whl", hash = "sha256:76a9dcdf21f0f96d54b59ccfb40cd6fd199739b3168e6da8a5471010aee35303", size = 67281, upload-time = "2026-12-05T22:23:16.95Z" },
 ]
 
 [[package]]
@@ -3214,7 +3214,7 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "simple-module-cli"
-version = "0.0.52"
+version = "0.0.53"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "packaging" },
@@ -3222,14 +3222,14 @@ dependencies = [
     { name = "tomlkit" },
     { name = "typer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/39/df/969fcbcb6535f5c10d13c2345d7fbf1827ccd042fb43fa170943f226e04a/simple_module_cli-0.0.52.tar.gz", hash = "sha256:252e1d9f1d20007ed1bb756ce1c0e163d19eb9a9f9543361b53ce05ab98b8ab9", size = 302018, upload-time = "2026-12-02T21:49:19.785Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/83/d4/d53959cdfb8c848372cab17c969a98e7cd3f386985fafd7693a2193fdd89/simple_module_cli-0.0.53.tar.gz", hash = "sha256:29233083ebd4022b24588cccf51b6678b082b10e60efff4e5bab4ef539d6a1cb", size = 302974, upload-time = "2026-12-05T22:23:14.019Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9c/2d/717689039b767be7ab037294374ee130ef595e759e0b80025c785855160f/simple_module_cli-0.0.52-py3-none-any.whl", hash = "sha256:425e06273f9578b59858d6d71813d12a6eebe7495b1d67bc435d38d4aaeef59e", size = 338572, upload-time = "2026-12-02T21:49:18.405Z" },
+    { url = "https://files.pythonhosted.org/packages/20/98/78252ebea3c171af50461b3b9fb19216cfba734467d32d14e4ec5948e562/simple_module_cli-0.0.53-py3-none-any.whl", hash = "sha256:f107b37b1af283614a8fad7cecb21fe3ae480f02ab124c2d5ddb6fb3a586b347", size = 339600, upload-time = "2026-12-05T22:23:12.672Z" },
 ]
 
 [[package]]
 name = "simple-module-core"
-version = "0.0.52"
+version = "0.0.53"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "babel" },
@@ -3241,28 +3241,28 @@ dependencies = [
     { name = "pyee" },
     { name = "sqlmodel" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ca/a4/b026e4d096e0bb76a427d370c67db94436dfe8aba533cb475d69551adb83/simple_module_core-0.0.52.tar.gz", hash = "sha256:9c760eb479d97f4a45ffd15babf13efd381dc4b63ef215819e3a6070d977a7e4", size = 236156, upload-time = "2026-12-02T21:49:05.599Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a7/6f/3e8be8ad6d1e2eadeb01519e6497207745879fea0acad0598ca1fc92e3eb/simple_module_core-0.0.53.tar.gz", hash = "sha256:0f98599f85c746f36355eacb18762dd31307c53581a164b1ea91e4863de3112d", size = 242038, upload-time = "2026-12-05T22:23:17.251Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/47/28/d12e66f57f455eee60bfdf3f4b980537f9d9d147f93448b9e6c4b3a0f47d/simple_module_core-0.0.52-py3-none-any.whl", hash = "sha256:b7716cff9573cf45acfdb1a3600cad83dafba730c69f8ca75d9315a3d3e7100a", size = 215741, upload-time = "2026-12-02T21:49:04.228Z" },
+    { url = "https://files.pythonhosted.org/packages/bf/1d/dcfc9e716383d4b089207f885dbb1677311c8f1cd47ba0dedf04da1f29dd/simple_module_core-0.0.53-py3-none-any.whl", hash = "sha256:fb25656361bbc16f98611f9d7b7eb88925bb45d21767a28cb79396a717672cc2", size = 218807, upload-time = "2026-12-05T22:23:15.759Z" },
 ]
 
 [[package]]
 name = "simple-module-dashboard"
-version = "0.0.52"
+version = "0.0.53"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "simple-module-core" },
     { name = "simple-module-db" },
     { name = "simple-module-hosting" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/4a/76/96c31750d2847e92ff47d82955be31a4fd2cdb6616e48f188b526d927ce7/simple_module_dashboard-0.0.52.tar.gz", hash = "sha256:b5c6fb494a5dfeea41acbd313c990dfcc129f429bf43803248ac17a35dd6aa5e", size = 38786, upload-time = "2026-12-02T21:49:00.613Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ce/e1/4a0cd4bd863037097089852bc6b5b31fa293949bee8d01392038efec1333/simple_module_dashboard-0.0.53.tar.gz", hash = "sha256:494d0cba3b359ec1cfbfb2dc3c69ffc7c33aee2df9abb22ed0638e3841cb48b2", size = 38793, upload-time = "2026-12-05T22:23:16.557Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d8/7c/409014fc9fb51427d726a9194476365f942f2433aa36e627b8b9b661c1cc/simple_module_dashboard-0.0.52-py3-none-any.whl", hash = "sha256:2b6a8efff8a6bbe94f052dce7c7b15b4647e8860e39323605b84f834994b268f", size = 39786, upload-time = "2026-12-02T21:48:59.245Z" },
+    { url = "https://files.pythonhosted.org/packages/5c/c7/89b266149a2c87fd3d863ce8101509ee535e9cf74692b42b28c2a8f8a501/simple_module_dashboard-0.0.53-py3-none-any.whl", hash = "sha256:a8a8972222523855261e8da71d7263e004eeac65b1c206cf56ebcadabd3c4308", size = 39797, upload-time = "2026-12-05T22:23:15.433Z" },
 ]
 
 [[package]]
 name = "simple-module-db"
-version = "0.0.52"
+version = "0.0.53"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiosqlite" },
@@ -3273,9 +3273,9 @@ dependencies = [
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "sqlmodel" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/55/5d/09068479795d4d30edaaf5e47202ae7b4c5d3ce5fc9f1d9b8a6ba7282c37/simple_module_db-0.0.52.tar.gz", hash = "sha256:79845919c488a6a80161baee8b10824d728eb1a484b991186630651828e233bd", size = 189634, upload-time = "2026-12-02T21:49:10.133Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/96/c5/dcf55a219b4c731d5041fc42dc473e5d8e3e8ee6971d221bf55ec0bcc252/simple_module_db-0.0.53.tar.gz", hash = "sha256:d269821dc777d4af208c3d13a3cdb2a3ae12fcdd51dcf6c4f6e436bac871ddfa", size = 189636, upload-time = "2026-12-05T22:23:15.375Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/01/ff/37f950f4aab442d8cc44e4a952a27acae8c21bc7d8b585ba9d6d0dacea47/simple_module_db-0.0.52-py3-none-any.whl", hash = "sha256:48254ba1232932cdde2d7b32244d3443b29343dbd1faa7fef8a5bfe0d6d987db", size = 138269, upload-time = "2026-12-02T21:49:08.861Z" },
+    { url = "https://files.pythonhosted.org/packages/20/9d/e4e2ce45c1cd198d69e1666c713e8d378c53e20f19ee30eacbadb38240d8/simple_module_db-0.0.53-py3-none-any.whl", hash = "sha256:8b40d6b9b558a63b7f880833bb89ab04b53286ae00b2ea01b26717a8980feafc", size = 138273, upload-time = "2026-12-05T22:23:14.15Z" },
 ]
 
 [[package]]
@@ -3348,21 +3348,21 @@ provides-extras = ["pagebuilder", "chat", "search", "dev"]
 
 [[package]]
 name = "simple-module-feature-flags"
-version = "0.0.52"
+version = "0.0.53"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "simple-module-core" },
     { name = "simple-module-db" },
     { name = "simple-module-hosting" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c1/38/8cae77224b38f27bf8e6b134a6e16517d3d670c46214977844707f65f129/simple_module_feature_flags-0.0.52.tar.gz", hash = "sha256:3ddf873627f3dda50a91d58c347883743a230640b06d5f8cc04134bdb7b48a13", size = 30644, upload-time = "2026-12-02T21:49:17.34Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8b/4c/8b4631394ff6ded9cce73fa58673e0631fe74406a0e663fb873a272c3ad8/simple_module_feature_flags-0.0.53.tar.gz", hash = "sha256:e97c835c8208b75bc485ea9277db74736b28ad55489099907727944e1081c4a2", size = 30640, upload-time = "2026-12-05T22:23:12.298Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/69/3d/c53ac2f6ff47bf2ba44d1f1c5d9a38a6cf2239672d3f04ee8641cd98c977/simple_module_feature_flags-0.0.52-py3-none-any.whl", hash = "sha256:ae1c21d846fe2cdda658f665a3119fbde735d0841db44f3181d36980257fb958", size = 29010, upload-time = "2026-12-02T21:49:16.386Z" },
+    { url = "https://files.pythonhosted.org/packages/c8/dc/33e81c9a24ddca83274c05cf9bd27a60b34188e943056e37b2459c1299b1/simple_module_feature_flags-0.0.53-py3-none-any.whl", hash = "sha256:c76ec15350459a6ce0fa7a63b31afe63bb315da26c12b5dea8a56a50abf0525f", size = 29012, upload-time = "2026-12-05T22:23:11.115Z" },
 ]
 
 [[package]]
 name = "simple-module-file-storage"
-version = "0.0.52"
+version = "0.0.53"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pillow" },
@@ -3371,14 +3371,14 @@ dependencies = [
     { name = "simple-module-hosting" },
     { name = "simple-module-settings" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/50/56/f87e2d9882bd2c2fa1494afd2d341a45dfee753985847fbdb8a69894309d/simple_module_file_storage-0.0.52.tar.gz", hash = "sha256:179b7f6d83251f653a7bfaeabed8d1444fc937423e4d935c234ccee6521810e7", size = 219177, upload-time = "2026-12-02T21:49:24.096Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6a/2e/297de35991f1e441a99bffbc8409fc2001a9e0e91504113c28ae57aa8576/simple_module_file_storage-0.0.53.tar.gz", hash = "sha256:1bb32b5284c031489228bdfb25f6d48f9bd47e6257f70ebab5cc449664926ee8", size = 222603, upload-time = "2026-12-05T22:23:14.35Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6b/a8/6d90d7da2d757e6e234970001583a5bb862981b536edb478c1cc055df105/simple_module_file_storage-0.0.52-py3-none-any.whl", hash = "sha256:0a2ba5f7c84e6a81178b03bf6add4f382dce7efafc678c67290af4f6a66f5e88", size = 160789, upload-time = "2026-12-02T21:49:22.857Z" },
+    { url = "https://files.pythonhosted.org/packages/08/7c/407fa5f23a46d2ae88d225aa28006707cf74f6b18c2e26e8c4cdd73f9d33/simple_module_file_storage-0.0.53-py3-none-any.whl", hash = "sha256:848841fd17e3b7623c13e7ad3887b43cd7d22d48401be5db876364167a8543c5", size = 162131, upload-time = "2026-12-05T22:23:12.89Z" },
 ]
 
 [[package]]
 name = "simple-module-hosting"
-version = "0.0.52"
+version = "0.0.53"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
@@ -3394,9 +3394,9 @@ dependencies = [
     { name = "tomlkit" },
     { name = "uvicorn", extra = ["standard"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/60/b5/a9ee4e8df8bb9f991c02dd0cd2517e8ebc31fa472421b07a5559bc5cd0a4/simple_module_hosting-0.0.52.tar.gz", hash = "sha256:e8049aeb504dcdd549a3efbdf51a00c24c785825f6232093b6c6d4a1df9f8d8b", size = 450780, upload-time = "2026-12-02T21:48:59.649Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/05/52/f077c3bae336beec119fe47eb9a3bea5b0d8566ba58be234104ae83549d2/simple_module_hosting-0.0.53.tar.gz", hash = "sha256:da8403b5fa23e383f355fe36aef4bfa5d3f596e043d8cb18ca3e89d59cdfc9a7", size = 455772, upload-time = "2026-12-05T22:23:31.862Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b0/7c/75dead50f354ef6295f49292ee4033b63caa086822d08debe816bf9fe3f6/simple_module_hosting-0.0.52-py3-none-any.whl", hash = "sha256:2b1b5bf0a02b3112df49758fbb1e96f9e986ebfa56a30a007f5897a450c95163", size = 308539, upload-time = "2026-12-02T21:48:58.38Z" },
+    { url = "https://files.pythonhosted.org/packages/0b/7b/471ec4db9ddf33cd435304656dce17d9653781a73ba9523d255300ad3ba8/simple_module_hosting-0.0.53-py3-none-any.whl", hash = "sha256:b2b5913cdf867930d4d218d152aefd692939a665b78e6782b7078641831ae0f7", size = 310630, upload-time = "2026-12-05T22:23:30.094Z" },
 ]
 
 [[package]]
@@ -3483,30 +3483,30 @@ provides-extras = ["dev", "quality", "anonymize", "ai", "billing", "pagebuilder"
 
 [[package]]
 name = "simple-module-inertia"
-version = "0.0.52"
+version = "0.0.53"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "fastapi" },
     { name = "jinja2" },
     { name = "starlette" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/04/b1/50c672588e1d07e7b1148f13c69a536e0423a502269a10892070f923b144/simple_module_inertia-0.0.52.tar.gz", hash = "sha256:22e62309aaadb9cb04260e9a690bd8559316ef87ea8108d88c1570e4b24997aa", size = 44513, upload-time = "2026-12-02T21:49:21.875Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d5/1b/53b4f68cf44909f424c7e69e483438bb0f5e30ce9547ec0d8ed991eda0b3/simple_module_inertia-0.0.53.tar.gz", hash = "sha256:fed90b3d23b200e1fc1b9cef58cdb4f45c8c2724710e2b3642c480524e52944e", size = 45021, upload-time = "2026-12-05T22:23:38.758Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e4/32/1df05e9635be55587ad5de98d42816db0fe413c51025e138e126575d235b/simple_module_inertia-0.0.52-py3-none-any.whl", hash = "sha256:11cc94151e9ca2446c351b6b992cde875ead53af59c4fa963d2b2525ce1a8e7b", size = 32054, upload-time = "2026-12-02T21:49:20.857Z" },
+    { url = "https://files.pythonhosted.org/packages/c6/5b/d7a6c3af6c4c597d0b54a07f4801f4c5295f83f1592f5db10bc7f34abe19/simple_module_inertia-0.0.53-py3-none-any.whl", hash = "sha256:c2248b82198ba5f85de5ede674f5a9b0cfbf41054925292586b0e0d1c6806df7", size = 32192, upload-time = "2026-12-05T22:23:37.572Z" },
 ]
 
 [[package]]
 name = "simple-module-mail"
-version = "0.0.52"
+version = "0.0.53"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiosmtplib" },
     { name = "simple-module-core" },
     { name = "simple-module-settings" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b8/0e/52a696ef420f3fa1d405c6495f20dabc45b8431564c64c27affba059a98f/simple_module_mail-0.0.52.tar.gz", hash = "sha256:71ffd753dfa1068df156fb3b95fb582eb67f05280dd082108444ca31d3876b83", size = 28485, upload-time = "2026-12-02T21:49:10.803Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/42/b1/16a52d6b923c9be76d49888a8e6c540acf51c60279cd5f03fe0d76f911cd/simple_module_mail-0.0.53.tar.gz", hash = "sha256:a6872957b8d7fadc1dca89139d734ff4fcd1a060abb4c7e1885667a277e1b3a3", size = 28484, upload-time = "2026-12-05T22:23:12.992Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6e/79/02d6a246f4d2aba8353b797e0eb336522bc50ad6c99b61f63fb878b29fed/simple_module_mail-0.0.52-py3-none-any.whl", hash = "sha256:00301242457b0a54f579c3496a6b04c8140396a2f9fc56a6ea5ee37b62bd4632", size = 17741, upload-time = "2026-12-02T21:49:09.797Z" },
+    { url = "https://files.pythonhosted.org/packages/7b/3d/f380be60d6855fd2fb416c8158f7361664919f7f263103c9cce5d4255e11/simple_module_mail-0.0.53-py3-none-any.whl", hash = "sha256:d025a23551eee553b98ecc2e59c72e270c3dcaefcaa85c278e21cb4b19cdd289", size = 17740, upload-time = "2026-12-05T22:23:12.029Z" },
 ]
 
 [[package]]
@@ -3683,7 +3683,7 @@ provides-extras = ["dev", "ai", "chat", "search"]
 
 [[package]]
 name = "simple-module-permissions"
-version = "0.0.52"
+version = "0.0.53"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cachetools" },
@@ -3693,9 +3693,9 @@ dependencies = [
     { name = "simple-module-db" },
     { name = "simple-module-hosting" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a3/70/b4209762cf7946ee28701cb578038f9d3985cb7eb88072cd3076cb50c33d/simple_module_permissions-0.0.52.tar.gz", hash = "sha256:6bad7cd899f89172243864e9028cbb510db9b9ef6c3dc78deeb04cdea7246878", size = 50249, upload-time = "2026-12-02T21:49:16.99Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/49/f4/c2170f1be2aeb6c3672fb8b08983ea1383522f8bcb4d37b6cc81ced38af6/simple_module_permissions-0.0.53.tar.gz", hash = "sha256:74a05203871c1b2a6b085cf3d9645c43122586be18a3e473cbc277d52b1fe6c3", size = 50749, upload-time = "2026-12-05T22:23:12.503Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/af/9e/0ce55812b1b83c1efa5b45affb943c2b1282da73555fc408867a123fca07/simple_module_permissions-0.0.52-py3-none-any.whl", hash = "sha256:01dcc2af1681c93d7c7c116d75cef2f5705343755b21f1592674404f5787d49b", size = 42744, upload-time = "2026-12-02T21:49:15.889Z" },
+    { url = "https://files.pythonhosted.org/packages/a1/c2/def4ada358deacce8a7270cc7585827e8e10a88f7cc03aa09309912efe66/simple_module_permissions-0.0.53-py3-none-any.whl", hash = "sha256:63e0b0a78843a297f90807c053a440e21a2a925fcacf1793413ce079e38c389c", size = 43351, upload-time = "2026-12-05T22:23:11.144Z" },
 ]
 
 [[package]]
@@ -3829,7 +3829,7 @@ provides-extras = ["dev", "ai", "chat"]
 
 [[package]]
 name = "simple-module-settings"
-version = "0.0.52"
+version = "0.0.53"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "simple-module-core" },
@@ -3837,14 +3837,14 @@ dependencies = [
     { name = "simple-module-hosting" },
     { name = "typer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e3/e0/0299073efd6433949d5b365b0ff4c8064564755f3be40ee3231bae552e5f/simple_module_settings-0.0.52.tar.gz", hash = "sha256:4a0c560a25f37ee60f5585d617447929fb594f8db83693a2402ef8c960976670", size = 161115, upload-time = "2026-12-02T21:49:04.804Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/81/21/681890b0c0dcb5a072b21610f223b96c2ef70194c87133a09b655aa98912/simple_module_settings-0.0.53.tar.gz", hash = "sha256:21b1584ce139081245c10533e5ead7695d4d3d2f03703527022bdc6b6ea47c71", size = 161111, upload-time = "2026-12-05T22:23:14.644Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d0/ed/82cee4b01c22b146c207b72733cfb959ec0c6b0cb019f6101703d488a983/simple_module_settings-0.0.52-py3-none-any.whl", hash = "sha256:3c4ddca27b1e8abdc614105afe47d4da74946c542bdedc854cf9c035eb9a49f4", size = 121227, upload-time = "2026-12-02T21:49:03.269Z" },
+    { url = "https://files.pythonhosted.org/packages/34/2c/4b3b6a8988f843aa89c4d778a8dfe3316fa64a979435594db34741dae54d/simple_module_settings-0.0.53-py3-none-any.whl", hash = "sha256:620508e1a5b77019c07fab3cb904e7b0d5020e965cdf370ac6a7a6790a5ba871", size = 121230, upload-time = "2026-12-05T22:23:13.32Z" },
 ]
 
 [[package]]
 name = "simple-module-sharing"
-version = "0.0.52"
+version = "0.0.53"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "simple-module-core" },
@@ -3852,14 +3852,14 @@ dependencies = [
     { name = "simple-module-hosting" },
     { name = "simple-module-inertia" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/59/46/016cdcdb191b7e14abda70bb138bfb57082c36874bab203cd378fd502b1d/simple_module_sharing-0.0.52.tar.gz", hash = "sha256:65cc99e2053c5dbe2c9498afc6f895546a2c6c205a4e439a827dbd2c50bb6de4", size = 49206, upload-time = "2026-12-02T21:49:02.397Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9f/82/0fceeb48d7fe562aab073834c28350e3391634c0921b0b08878c14d35995/simple_module_sharing-0.0.53.tar.gz", hash = "sha256:640f648d286233851b00e07b4a7f5508acbda60048f8cffbf64bf77fb3dd58ae", size = 49219, upload-time = "2026-12-05T22:23:14.59Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/12/07/1214d6db68027851768d13a31153c1cf2af0cbf171d3e0033f53acee023b/simple_module_sharing-0.0.52-py3-none-any.whl", hash = "sha256:4223108324ceff2de7ddaa681a3f5ce9a41e6089375a3b7be4c89a3ec790ea35", size = 38004, upload-time = "2026-12-02T21:49:01.428Z" },
+    { url = "https://files.pythonhosted.org/packages/27/91/5579b5e941befcf4db25d253dbdf4669a8b64ebb1f23f40c14a3a370d792/simple_module_sharing-0.0.53-py3-none-any.whl", hash = "sha256:d015461f22f9eed935133403b8c26df13c51d1827ef882b471a75d4422a64bc2", size = 38012, upload-time = "2026-12-05T22:23:13.683Z" },
 ]
 
 [[package]]
 name = "simple-module-site-lock"
-version = "0.0.52"
+version = "0.0.53"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "simple-module-auth" },
@@ -3867,14 +3867,14 @@ dependencies = [
     { name = "simple-module-hosting" },
     { name = "simple-module-settings" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/94/21/5e33e96ea9961a0f8563fc806521bf5992d32d52dd462c2fda3f6599f241/simple_module_site_lock-0.0.52.tar.gz", hash = "sha256:ba1223adfb9ca03297b8faf9e3c17f72f6f4e3f0034e6c28fc8a551b17f2dab5", size = 15624, upload-time = "2026-12-02T21:48:57.689Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a7/6e/5fe394200e2769d1b07bf8b26caafb9db8045c97f5740138e3777f7e29fe/simple_module_site_lock-0.0.53.tar.gz", hash = "sha256:d071acb6e2caca96f6f3e135ae94447a77bb8b7f68aeddc9c62d47f9c56ea9e4", size = 15625, upload-time = "2026-12-05T22:23:30.928Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e5/47/71c5446378a942c6f02c5d9c3c53c8e6fdecda13b1dc5e3c32ad25be16a6/simple_module_site_lock-0.0.52-py3-none-any.whl", hash = "sha256:a3c386efbbfba6b06edfe87988f92f94bbfd65a698318a2bee86d543721d436c", size = 14957, upload-time = "2026-12-02T21:48:56.595Z" },
+    { url = "https://files.pythonhosted.org/packages/de/7e/16917802332db659dbccf82c6eebb83400d2a31b3597d7babadc0e0a7fdd/simple_module_site_lock-0.0.53-py3-none-any.whl", hash = "sha256:4b05acc05ba4ce5eba56e6de3ff8eafbdc31c45ab83c640b35ecb88c05e340a0", size = 14958, upload-time = "2026-12-05T22:23:29.777Z" },
 ]
 
 [[package]]
 name = "simple-module-tenants"
-version = "0.0.52"
+version = "0.0.53"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cachetools" },
@@ -3886,14 +3886,14 @@ dependencies = [
     { name = "simple-module-inertia" },
     { name = "simple-module-settings" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/94/4b/4d6b1341635bf91b7ffb9b365520958b9fe0b7984dcdd9cf4b5d60ad1b30/simple_module_tenants-0.0.52.tar.gz", hash = "sha256:d4641607368bbdf5c69c49ff6893ca35b026c56cf9aa01034576fc8ec00cfb74", size = 85610, upload-time = "2026-12-02T21:49:04.567Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b8/3f/b3796239ce5652a3fc97883aaf9605dc763c5d0f5490bc12e1558887125a/simple_module_tenants-0.0.53.tar.gz", hash = "sha256:b7e3d8732fdf52c9dff02a2d51e1ce0370330e22ccba8868ef0576912e1d2c9d", size = 86020, upload-time = "2026-12-05T22:23:32.778Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d3/90/dd9d0f7950500b10724053288df46252042c37eb4858e02505a95f6b81a0/simple_module_tenants-0.0.52-py3-none-any.whl", hash = "sha256:72318ee3b2eabc0de7f8884e019bb96f512e21ab8b9fc5f8c1058cfc7835df92", size = 79305, upload-time = "2026-12-02T21:49:02.885Z" },
+    { url = "https://files.pythonhosted.org/packages/f4/02/acf69ef7f4465910caff28431dd0247fc58bbdafb4f58eeb3af877b7446e/simple_module_tenants-0.0.53-py3-none-any.whl", hash = "sha256:8502d7f6cb19622891fce07906d17ad2232c3314a11f3c0acfbe4a80ec67a004", size = 79804, upload-time = "2026-12-05T22:23:31.33Z" },
 ]
 
 [[package]]
 name = "simple-module-test"
-version = "0.0.52"
+version = "0.0.53"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cryptography" },
@@ -3909,14 +3909,14 @@ dependencies = [
     { name = "simple-module-inertia" },
     { name = "sqlalchemy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/0c/2f/6b9b298ea3593749fc9dd957b4f8ad51c62f8a4fe2f7acd2effdb6468455/simple_module_test-0.0.52.tar.gz", hash = "sha256:6da1b734069390fb93c2badcbaa1ebd9b01ad9b4e48df547735630dff125ba65", size = 54267, upload-time = "2026-12-02T21:49:04.12Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6a/d4/b0ccfc05cb93cc2e7b4d0749442ba96b2758092f20a0bb5b5156709746dc/simple_module_test-0.0.53.tar.gz", hash = "sha256:0ca2f1edb6bdf2f28c137862df3bb1ab617779d54cabc5236b653fc0775e9828", size = 54270, upload-time = "2026-12-05T22:23:17.025Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f1/00/a56adf0149ace030031a900cacc66d76b67b3af7747263b6c5500c3f6fad/simple_module_test-0.0.52-py3-none-any.whl", hash = "sha256:69bb9d6b0143036c13442e6a971055819fb000fc2f9d7636c5e2caef64803ef5", size = 50828, upload-time = "2026-12-02T21:49:02.257Z" },
+    { url = "https://files.pythonhosted.org/packages/3b/91/d96e71239b8b1c6c3712e0a344377dcbe95fa10f02fab81539f551e8df56/simple_module_test-0.0.53-py3-none-any.whl", hash = "sha256:0819e61323597f746269e6887e4e2e456bfedb0e5ca77d952406bbdc170cdf8b", size = 50828, upload-time = "2026-12-05T22:23:15.592Z" },
 ]
 
 [[package]]
 name = "simple-module-users"
-version = "0.0.52"
+version = "0.0.53"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cachetools" },
@@ -3929,9 +3929,9 @@ dependencies = [
     { name = "simple-module-settings" },
     { name = "typer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d7/9d/794bb7a18426d8e926ec78d670948da9fe3a51b6a5c260ece5cf6ffb4678/simple_module_users-0.0.52.tar.gz", hash = "sha256:4b4b70f482b0658a5306e1c118c61f072d9f36017a2cbc3b09471bee6e19da4d", size = 442325, upload-time = "2026-12-02T21:49:03.468Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/cd/c7/b3560940ddfc44532f74ba137d84c4fa2ad30f5a298ff4e85361b99c0134/simple_module_users-0.0.53.tar.gz", hash = "sha256:3cd4a7cc9b004e531af6cfae550ff24f98675f77d73d0e860c426f47b693b3a1", size = 450802, upload-time = "2026-12-05T22:23:12.691Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b6/c7/45e0afbd675e4f5f6e4b7acc773fe2aeedcfb444f0e596ce2e9010daaa82/simple_module_users-0.0.52-py3-none-any.whl", hash = "sha256:11eacad26abb7681d13d8794e4b13920d7a4ae34ea7e41a2ed17326da43b8081", size = 321249, upload-time = "2026-12-02T21:49:02.011Z" },
+    { url = "https://files.pythonhosted.org/packages/69/41/c2f82d1f8123faded92635debaef68daf0b4f7c5121523b2b728a83b8505/simple_module_users-0.0.53-py3-none-any.whl", hash = "sha256:0c4d82c8a7093720735876d10adc7abb2f3b7c62eed7d9cc69be90ea331f6514", size = 325108, upload-time = "2026-12-05T22:23:11.228Z" },
 ]
 
 [[package]]
@@ -4020,30 +4020,30 @@ dev = [
 requires-dist = [
     { name = "simple-module-ai", editable = "modules/ai" },
     { name = "simple-module-analytics", extras = ["geoip"], editable = "modules/analytics" },
-    { name = "simple-module-api-tokens", specifier = "==0.0.52" },
-    { name = "simple-module-audit-log", specifier = "==0.0.52" },
-    { name = "simple-module-auth", specifier = "==0.0.52" },
-    { name = "simple-module-background-tasks", specifier = "==0.0.52" },
+    { name = "simple-module-api-tokens", specifier = "==0.0.53" },
+    { name = "simple-module-audit-log", specifier = "==0.0.53" },
+    { name = "simple-module-auth", specifier = "==0.0.53" },
+    { name = "simple-module-background-tasks", specifier = "==0.0.53" },
     { name = "simple-module-billing", editable = "modules/billing" },
-    { name = "simple-module-branding", specifier = "==0.0.52" },
+    { name = "simple-module-branding", specifier = "==0.0.53" },
     { name = "simple-module-chat", editable = "modules/chat" },
-    { name = "simple-module-dashboard", specifier = "==0.0.52" },
+    { name = "simple-module-dashboard", specifier = "==0.0.53" },
     { name = "simple-module-events", editable = "modules/events" },
-    { name = "simple-module-feature-flags", specifier = "==0.0.52" },
-    { name = "simple-module-file-storage", specifier = "==0.0.52" },
-    { name = "simple-module-hosting", specifier = "==0.0.52" },
+    { name = "simple-module-feature-flags", specifier = "==0.0.53" },
+    { name = "simple-module-file-storage", specifier = "==0.0.53" },
+    { name = "simple-module-hosting", specifier = "==0.0.53" },
     { name = "simple-module-images", editable = "modules/images" },
-    { name = "simple-module-mail", specifier = "==0.0.52" },
+    { name = "simple-module-mail", specifier = "==0.0.53" },
     { name = "simple-module-news", editable = "modules/news" },
     { name = "simple-module-newsletter", editable = "modules/newsletter" },
     { name = "simple-module-pagebuilder", editable = "modules/pagebuilder" },
-    { name = "simple-module-permissions", specifier = "==0.0.52" },
+    { name = "simple-module-permissions", specifier = "==0.0.53" },
     { name = "simple-module-records", editable = "modules/records" },
     { name = "simple-module-search", editable = "modules/search" },
-    { name = "simple-module-sharing", specifier = "==0.0.52" },
-    { name = "simple-module-site-lock", specifier = "==0.0.52" },
-    { name = "simple-module-tenants", specifier = "==0.0.52" },
-    { name = "simple-module-users", specifier = "==0.0.52" },
+    { name = "simple-module-sharing", specifier = "==0.0.53" },
+    { name = "simple-module-site-lock", specifier = "==0.0.53" },
+    { name = "simple-module-tenants", specifier = "==0.0.53" },
+    { name = "simple-module-users", specifier = "==0.0.53" },
     { name = "simple-module-workflows", editable = "modules/workflows" },
 ]
 
@@ -4055,8 +4055,8 @@ dev = [
     { name = "psycopg2-binary", specifier = ">=2.9" },
     { name = "pytest", specifier = ">=8.0" },
     { name = "pytest-asyncio", specifier = ">=0.24" },
-    { name = "simple-module-cli", specifier = "==0.0.52" },
-    { name = "simple-module-test", specifier = "==0.0.52" },
+    { name = "simple-module-cli", specifier = "==0.0.53" },
+    { name = "simple-module-test", specifier = "==0.0.53" },
 ]
 
 [[package]]
