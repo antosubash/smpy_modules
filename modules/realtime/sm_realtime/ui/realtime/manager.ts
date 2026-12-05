@@ -1,17 +1,19 @@
+import { type InvalidateEvent, readData, readInvalidation } from './events';
 import { createThrottle } from './throttle';
+
+export type { InvalidateEvent } from './events';
 
 const MAX_RETRY_MS = 30_000;
 // Match the server's query parser so unusable topics cannot fill the URL.
 const MAX_TOPICS = 32;
 const CHANNEL = /^[a-z][a-z0-9_.-]{0,63}$/;
 const KEY = /^[A-Za-z0-9_.:-]{1,128}$/;
+// A same-page Inertia visit remounts the page: its subscriptions end and
+// start again. Keep the stream and their pending reloads across that gap.
+const REMOUNT_GRACE_MS = 1000;
 
-export type InvalidateEvent = {
-  channel: string;
-  key: string | null;
-  event: string;
-  only: string[];
-};
+const topicOf = ({ channel, key }: RealtimeSubscription) =>
+  key === undefined ? channel : `${channel}:${key}`;
 
 export type RealtimeStatus = 'idle' | 'connecting' | 'open' | 'closed';
 
@@ -30,34 +32,12 @@ export type RealtimeManagerOptions = {
   random?: () => number;
 };
 
-function readData(event: MessageEvent<string>): Record<string, unknown> | null {
-  try {
-    const data: unknown = JSON.parse(event.data);
-    return data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
-}
-
-function readInvalidation(event: MessageEvent<string>): InvalidateEvent | null {
-  const data = readData(event);
-  if (
-    !data ||
-    typeof data.channel !== 'string' ||
-    (data.key !== null && typeof data.key !== 'string') ||
-    typeof data.event !== 'string' ||
-    !Array.isArray(data.only) ||
-    !data.only.every((value) => typeof value === 'string')
-  ) {
-    return null;
-  }
-  return { channel: data.channel, key: data.key, event: data.event, only: data.only };
-}
-
 export class RealtimeManager {
   private readonly subscribers = new Map<symbol, RealtimeSubscription>();
   private readonly pendingProps = new Map<symbol, Set<string>>();
   private readonly listeners = new Set<(status: RealtimeStatus) => void>();
+  private readonly orphaned = new Map<string, { props: Set<string>; at: number }>();
+  private idle?: ReturnType<typeof setTimeout>;
   private source?: EventSource;
   private connectedUrl?: string;
   private pendingUrl?: string;
@@ -85,6 +65,8 @@ export class RealtimeManager {
   }
 
   subscribe(subscription: RealtimeSubscription): () => void {
+    clearTimeout(this.idle);
+    this.idle = undefined;
     const id = Symbol();
     this.subscribers.set(id, subscription);
     this.throttle ??= createThrottle<symbol>(
@@ -99,9 +81,17 @@ export class RealtimeManager {
       },
       () => globalThis.document?.hidden ?? false,
     );
+    const topic = topicOf(subscription);
+    const carried = this.orphaned.get(topic);
+    this.orphaned.delete(topic);
+    if (carried && performance.now() - carried.at <= REMOUNT_GRACE_MS) {
+      this.reloadSubscriptions([[id, subscription]], [...carried.props]);
+    }
     this.updateTopics();
     return () => {
       if (!this.subscribers.delete(id)) return;
+      const pending = this.pendingProps.get(id);
+      if (pending?.size) this.orphaned.set(topic, { props: pending, at: performance.now() });
       this.pendingProps.delete(id);
       this.throttle?.discard(id);
       this.updateTopics();
@@ -127,9 +117,9 @@ export class RealtimeManager {
 
   private streamUrl() {
     const topics = new Set<string>();
-    for (const { channel, key } of this.subscribers.values()) {
-      if (!CHANNEL.test(channel) || (key !== undefined && !KEY.test(key))) continue;
-      topics.add(key === undefined ? channel : `${channel}:${key}`);
+    for (const sub of this.subscribers.values()) {
+      if (!CHANNEL.test(sub.channel) || (sub.key !== undefined && !KEY.test(sub.key))) continue;
+      topics.add(topicOf(sub));
     }
     const query = [...topics]
       .sort()
@@ -142,7 +132,11 @@ export class RealtimeManager {
 
   private updateTopics() {
     if (!this.hasSubscribers) {
-      this.stop();
+      this.cancelDebounce();
+      this.idle ??= setTimeout(() => {
+        this.idle = undefined;
+        if (!this.hasSubscribers) this.stop();
+      }, REMOUNT_GRACE_MS);
       return;
     }
     if (this.retry !== undefined) return;
@@ -263,6 +257,9 @@ export class RealtimeManager {
   }
 
   private stop() {
+    clearTimeout(this.idle);
+    this.idle = undefined;
+    this.orphaned.clear();
     this.cancelDebounce();
     clearTimeout(this.retry);
     this.retry = undefined;

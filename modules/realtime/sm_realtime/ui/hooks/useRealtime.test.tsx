@@ -83,6 +83,7 @@ it('headers_include_stream_id_after_hello', () => {
   usePage.mockReturnValue({ props: {} });
   act(() => root.render(<Harness report={report} />));
   expect(report).toHaveBeenLastCalledWith('idle');
+  act(() => vi.advanceTimersByTime(1000)); // the remount grace period
   expect(source.readyState).toBe(FakeEventSource.CLOSED);
   expect(realtimeHeaders()).toEqual({});
 });
