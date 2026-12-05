@@ -86,7 +86,9 @@ first, 25 per page, each with a note box and Approve/Reject. The answer goes to
   `run.token` or wait) is left out and answered `not_found`, so it is not
   spent before the run binds it. Bound tokens can be answered before the run
   parks: the engine buffers the answer (`pending`).
-- Every refusal answers `not_found`.
+- Every refusal of an answer (wrong actor, closed or unknown wait, another
+  tenant's) answers `not_found`; a malformed body (non-boolean `approved`, a
+  note over 2000 characters) is a 422.
 
 ## Admin console
 

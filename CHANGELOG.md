@@ -19,7 +19,8 @@ name the module they affect.
   open waits the signed-in user may answer (bound to them or their role;
   unbound ones only with `workflows.resume`), newest first, with a note box and
   Approve/Reject per row. `POST /api/workflows/inbox/{run_id}/{name}/resume`
-  answers one, and the menu item needs no permission.
+  answers one, and the menu item needs no permission. The approval page's
+  "no longer valid" state links to the inbox.
 - **search: new `simple_module_search` module** (#399). Unified full-text
   search index (`TSVector` + GIN on Postgres, escaped `ILIKE` fallback on
   SQLite) with optional `sm_ai` hybrid semantic RRF ranking, durable

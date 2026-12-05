@@ -6,7 +6,6 @@ from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from simple_module_core.access.resources import ResourcePrincipal
 from simple_module_core.runtime.datetimes import utcnow
 from sm_workflows.contracts import Run, approval_path
 from sm_workflows.core import constants as c
@@ -21,19 +20,14 @@ from sqlmodel import col
 from tests.api.support import Decision, start
 from tests.engine.support import Empty, define, insert_run, load
 from tests.web.support import ADMIN, INERTIA, VIEWER, as_user, raw_token
+from tests.web.support import principal as support_principal
 
-
-def _principal(
-    user_id: str = "admin-1", *perms: str, roles: tuple[str, ...] = ("admin",)
-) -> ResourcePrincipal:
-    return ResourcePrincipal(
-        user_id=user_id, permissions=frozenset(perms), roles=frozenset(roles), tenant_id="default"
-    )
+admin_principal = support_principal("admin-1", roles=("admin",))
 
 
 async def _props(sf, raw: str | None, principal=None, tenant: str = "default") -> dict:
     async with sf() as db:
-        return await approve_props(db, tenant, raw, principal or _principal())
+        return await approve_props(db, tenant, raw, principal or admin_principal)
 
 
 def test_approval_path_round_trips_a_token():
@@ -46,7 +40,7 @@ def test_approval_path_round_trips_a_token():
 
 async def test_props_are_valid_for_a_fresh_token(sf, waiting_run):
     raw = await raw_token(sf, waiting_run)
-    props = await _props(sf, raw, _principal("admin-1", c.PERM_VIEW))
+    props = await _props(sf, raw, support_principal("admin-1", c.PERM_VIEW, roles=("admin",)))
     assert props["valid"] is True
     assert props["ready"] is True
     assert props["token"] == raw
@@ -67,10 +61,12 @@ async def test_unknown_and_empty_tokens_are_invalid(sf, waiting_run):
 
 async def test_wrong_role_and_wrong_user_are_invalid(sf, waiting_run):
     raw = await raw_token(sf, waiting_run)
-    assert await _props(sf, raw, _principal("u", roles=("editor",))) == {"valid": False}
+    assert await _props(sf, raw, support_principal("u", roles=("editor",))) == {"valid": False}
     mine = await raw_token(sf, waiting_run, "mine")
-    assert await _props(sf, mine, _principal("someone")) == {"valid": False}
-    assert (await _props(sf, mine, _principal("u-1", roles=())))["valid"] is True
+    assert await _props(sf, mine, support_principal("someone", roles=("admin",))) == {
+        "valid": False
+    }
+    assert (await _props(sf, mine, support_principal("u-1", roles=())))["valid"] is True
 
 
 async def test_expired_and_consumed_tokens_are_invalid(sf, waiting_run):
@@ -92,7 +88,9 @@ async def test_expired_and_consumed_tokens_are_invalid(sf, waiting_run):
             .values(consumed_at=utcnow())
         )
         await db.commit()
-    assert await _props(sf, consumed, _principal("u-1")) == {"valid": False}
+    assert await _props(sf, consumed, support_principal("u-1", roles=("admin",))) == {
+        "valid": False
+    }
 
 
 async def test_cancelled_run_is_invalid(sf, waiting_run):

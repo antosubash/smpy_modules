@@ -2,11 +2,11 @@ import { Link } from '@inertiajs/react';
 import { Button } from '@simple-module-py/ui/components/ui/button';
 import { TableCell, TableRow } from '@simple-module-py/ui/components/ui/table';
 import { Textarea } from '@simple-module-py/ui/components/ui/textarea';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 
 import { runUrl } from '../utils/api';
 import { keys, useT } from '../utils/i18n';
-import { formatTime } from '../utils/labels';
+import { assignedLabel, formatTime } from '../utils/labels';
 import type { InboxItem } from '../utils/types';
 import { MAX_NOTE_LENGTH } from './ApproveForm';
 
@@ -21,14 +21,8 @@ interface InboxRowProps {
 /** One open wait: its details, a compact note box and Approve / Reject. */
 export function InboxRow({ item, canView, busy, onAnswer }: InboxRowProps) {
   const { t } = useT();
-  const id = useId();
   const waits = keys.workflows.waits;
   const [note, setNote] = useState('');
-  const assigned = item.binding.role
-    ? t(waits.bound_role, { role: item.binding.role })
-    : item.binding.user
-      ? t(keys.workflows.approve.assigned_you)
-      : t(waits.bound_anyone);
   return (
     <TableRow>
       <TableCell className="align-top">
@@ -49,11 +43,10 @@ export function InboxRow({ item, canView, busy, onAnswer }: InboxRowProps) {
       <TableCell className="align-top text-sm">
         {item.expires_at ? formatTime(item.expires_at) : t(waits.no_deadline)}
       </TableCell>
-      <TableCell className="align-top text-sm">{assigned}</TableCell>
+      <TableCell className="align-top text-sm">{assignedLabel(t, item.binding)}</TableCell>
       <TableCell className="align-top">
         <div className="space-y-2">
           <Textarea
-            id={id}
             aria-label={t(waits.note)}
             value={note}
             maxLength={MAX_NOTE_LENGTH}

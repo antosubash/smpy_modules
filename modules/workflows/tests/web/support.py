@@ -18,6 +18,7 @@ from typing import Any
 
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.templating import Jinja2Templates
+from simple_module_core.access.resources import ResourcePrincipal
 from simple_module_hosting.auth.csrf import get_csrf_token
 from simple_module_inertia import InertiaConfig, inertia_dependency_factory
 from sm_workflows.core import constants as c
@@ -36,6 +37,13 @@ INERTIA = {"X-Inertia": "true", "X-Inertia-Version": "test"}
 def as_user(user_id: str, *perms: str, roles: tuple[str, ...] = ()) -> dict[str, str]:
     """Headers that make a request come from ``user_id`` holding exactly ``perms``."""
     return {USER_HEADER: user_id, PERMS_HEADER: ",".join(perms), ROLES_HEADER: ",".join(roles)}
+
+
+def principal(user_id: str, *perms: str, roles: tuple[str, ...] = ()) -> ResourcePrincipal:
+    """The framework principal for ``user_id`` (for the props builders, no HTTP)."""
+    return ResourcePrincipal(
+        user_id=user_id, permissions=frozenset(perms), roles=frozenset(roles), tenant_id="default"
+    )
 
 
 VIEWER = as_user("viewer-1", c.PERM_VIEW, roles=("editor",))
