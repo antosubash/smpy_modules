@@ -94,3 +94,14 @@ description: Per-module invariants for records, events, newsletter, billing, ima
   Tokens are HMAC-derived, stored only as `sha256`, single-use and never shown
   (the admin gets metadata, never hash or nonce); every resume failure is
   `NotFound`. Every advance, sweep and step runs under the run's own tenant.
+- **notifications** ([usage](../../modules/notifications/docs/usage.md),
+  [operations](../../modules/notifications/docs/operations.md)):
+  `notify()` never commits; the email and the live update go out after the
+  caller's commit, and the `notifications_delivery` row is the outbox. Recipients
+  are user ids. A link is a relative path or an absolute same-origin URL and
+  never carries `token`, `t`, `code`, `otp`, `key`, `sig` or `signature`. Kinds
+  register at import time, never in `on_startup` (a worker only knows import-time
+  kinds; an unknown kind is digestible). `email_enabled=false` skips queued rows
+  as `email_disabled`, it does not defer them. The prune's beat entry is in
+  `tasks.BEAT_SCHEDULE`, so a beat whose queue subset excludes `notifications`
+  loses it. Suites calling `notify()` with eager Celery capture the tasks.
