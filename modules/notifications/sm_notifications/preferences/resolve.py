@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Collection
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from sqlalchemy import select
 from sqlmodel import col
 
-from sm_notifications.contracts.types import Channel, NotificationKind
 from sm_notifications.core import constants
 from sm_notifications.models import Preference, UserSettings
+
+if TYPE_CHECKING:  # importing contracts at runtime would cycle back through notify()
+    from sm_notifications.contracts.types import Channel, NotificationKind
 
 
 async def channels_for(
@@ -23,7 +25,7 @@ async def channels_for(
         return result
     rows = await db.execute(
         select(col(Preference.user_id), col(Preference.channel), col(Preference.enabled)).where(
-            Preference.kind == kind.key, col(Preference.user_id).in_(list(result))
+            col(Preference.kind) == kind.key, col(Preference.user_id).in_(list(result))
         )
     )
     for user_id, channel, enabled in rows.all():

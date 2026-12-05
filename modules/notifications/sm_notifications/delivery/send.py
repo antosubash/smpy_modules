@@ -47,6 +47,7 @@ from sm_notifications.core.tenancy import bound_tenant
 from sm_notifications.delivery.message import render_one
 from sm_notifications.delivery.runtime import DeliveryRuntime
 from sm_notifications.models import Delivery, Notification
+from sm_notifications.preferences.resolve import email_refused
 
 __all__ = ["DeliveryStats", "deliver_batch"]
 
@@ -211,8 +212,6 @@ async def _triage(
     stats: DeliveryStats,
 ) -> list[tuple[_Claim, Notification, str]]:  # fmt: skip
     """Skip the unreachable, move the over-cap to the digest; the rest, to send."""
-    from sm_notifications.preferences.resolve import email_refused  # cycle via contracts
-
     users = {c.user_id for c in claims}
     found = await runtime.lookup(db, tenant_id=bound_tenant(), user_ids=users)
     notes = await _notes(db, claims)
