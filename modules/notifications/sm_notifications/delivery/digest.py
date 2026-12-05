@@ -4,10 +4,16 @@ Beat runs :func:`digest_due` hourly; :func:`run_digest` handles one tenant. A us
 wait in ``digest`` because their email mode is ``daily`` or because the hourly cap moved
 them there. Each run:
 
+0. with ``email_enabled`` off (the admin kill switch) marks every waiting row **skipped**
+   (``email_disabled``) and sends nothing, as the deliver pass does: re-enabling email
+   never releases a backlog;
 1. marks the rows of a user whose mode is now ``off`` **skipped** (``email_off``);
-2. picks the users who are *due*: no digest in the last ``DIGEST_MIN_GAP_HOURS`` and either
-   the hour is ``digest_hour_utc`` or a row has waited ``DIGEST_AGE_HOURS`` (a missed hour,
-   or capped rows of an ``immediate`` user, never wait more than a day);
+2. picks the users who are *due*. The day is cut into windows starting at
+   ``digest_hour_utc:00``; a user is due when their last digest is before the current
+   window's start and either the hour is ``digest_hour_utc`` or a row has waited
+   ``DIGEST_AGE_HOURS`` (a missed hour, or capped rows of an ``immediate`` user, never wait
+   more than a day). So a user gets at most one digest per window, and an off-hour
+   catch-up never moves the next digest off the digest hour;
 3. with a console sender marks their rows **skipped** (``no_transport``), and a recipient
    the runtime refuses gets its rows skipped with the runtime's reason;
 4. *claims* each remaining user by moving ``last_digest_at`` to now, compare-and-set on the
@@ -92,8 +98,14 @@ async def _candidates(db: Any) -> dict[str, tuple[datetime, str, datetime | None
     }
 
 
+def _window_start(now: datetime, hour: int) -> datetime:
+    """The most recent ``hour:00`` at or before ``now``."""
+    start = now.replace(hour=hour, minute=0, second=0, microsecond=0)
+    return start if start <= now else start - timedelta(days=1)
+
+
 def _is_due(first: datetime, last: datetime | None, now: datetime, hour: int) -> bool:
-    if last is not None and now - last < timedelta(hours=constants.DIGEST_MIN_GAP_HOURS):
+    if last is not None and last >= _window_start(now, hour):
         return False
     return now.hour == hour or now - first >= timedelta(hours=constants.DIGEST_AGE_HOURS)
 
@@ -175,6 +187,10 @@ async def _send_digest(
 async def run_digest(runtime: DeliveryRuntime, db: Any, now: datetime) -> int:
     """Send the due digests of the bound tenant; the number of emails sent."""
     candidates = await _candidates(db)
+    if not runtime.settings.email_enabled:
+        await _skip(db, candidates, constants.ERR_EMAIL_DISABLED)
+        await db.commit()
+        return 0
     off = {u for u, (_, mode, _) in candidates.items() if mode == constants.EMAIL_MODE_OFF}
     await _skip(db, off, constants.ERR_EMAIL_OFF)
     hour = runtime.settings.digest_hour_utc

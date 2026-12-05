@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 
 import pytest
@@ -30,6 +31,10 @@ async def test_broadcast_once_per_user_after_commit(db):
         await notify(db, recipients=["u1", "u2", "u1"], kind="demo.alpha", title="t")
         assert captured.messages == []  # nothing before the commit
         await db.commit()
+        # The capture hub is not a RealtimeHub, so ``broadcast_sync`` hands it the
+        # message as a task on the running loop. aiosqlite's commit happens to yield
+        # to the loop after the commit hook; asyncpg's does not, so let it run.
+        await asyncio.sleep(0)
     messages = captured.for_channel(constants.CHANNEL_NAME)
     assert sorted(m.key for m in messages) == ["u1", "u2"]
     assert all(m.only == ("notifications",) for m in messages)

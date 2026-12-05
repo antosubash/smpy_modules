@@ -2,8 +2,10 @@
 
 For each row, in order:
 
-1. **skipped** (``no_transport``) for the whole batch when the mail sender only logs
-   (``delivers_email`` false): nothing piles up in a host without mail;
+1. **skipped** for the whole batch when ``email_enabled`` is off (``email_disabled``: the
+   admin kill switch, read at send time, so rows written before it was turned off never go
+   out and nothing piles up for when it is turned back on), or when the mail sender only
+   logs (``no_transport``, ``delivers_email`` false): nothing piles up in a host without mail;
 2. **skipped** with the runtime's reason when the recipient is missing, inactive,
    unverified, has no address or is not a member of the tenant;
    (``no_notification`` when its notification is gone);
@@ -192,6 +194,17 @@ async def _release(db: Any, claims: Sequence[_Claim], stats: DeliveryStats) -> N
     await db.commit()
 
 
+async def _skip_all(
+    db: Any, claims: Sequence[_Claim], code: str, stats: DeliveryStats
+) -> DeliveryStats:
+    for claim in claims:
+        stats.skipped += int(
+            await _write(db, claim, status=constants.STATUS_SKIPPED, error_code=code)
+        )
+    await db.commit()
+    return stats
+
+
 async def _triage(
     db: Any, runtime: DeliveryRuntime, claims: Sequence[_Claim], now: datetime,
     stats: DeliveryStats,
@@ -243,14 +256,10 @@ async def deliver_batch(
     now = now or _wall()
     claims = [_Claim(r.id, r.attempts, r.user_id, r.notification_id) for r in deliveries]
     sender = await resolve_mail_sender(db)
+    if not runtime.settings.email_enabled:
+        return await _skip_all(db, claims, constants.ERR_EMAIL_DISABLED, stats)
     if not getattr(sender, "delivers_email", False):
-        for claim in claims:
-            done = await _write(
-                db, claim, status=constants.STATUS_SKIPPED, error_code=constants.ERR_NO_TRANSPORT
-            )
-            stats.skipped += int(done)
-        await db.commit()
-        return stats
+        return await _skip_all(db, claims, constants.ERR_NO_TRANSPORT, stats)
     queue = await _triage(db, runtime, claims, now, stats)
     for i, (claim, note, address) in enumerate(queue):
         if _clock() - started >= constants.BATCH_SECONDS:

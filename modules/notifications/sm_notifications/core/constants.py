@@ -158,11 +158,11 @@ ERR_SEND_TIMEOUT: Final = "send_timeout"
 ERR_RENDER_FAILED: Final = "render_failed"
 ERR_LEASE_EXPIRED: Final = "lease_expired"
 ERR_EMAIL_OFF: Final = "email_off"
+ERR_EMAIL_DISABLED: Final = "email_disabled"
+"""The ``email_enabled`` setting (the admin kill switch) was off when the row came up."""
 
 # The daily digest and the prune.
 DIGEST_MAX_ITEMS: Final = 50
 DIGEST_AGE_HOURS: Final = 24
 """Rows older than this go out at the next hourly run, the digest hour or not."""
-DIGEST_MIN_GAP_HOURS: Final = 23
-"""The least time between two digests of one user: a day, less the beat's own drift."""
 PRUNE_BATCH: Final = 1000

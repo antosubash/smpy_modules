@@ -237,3 +237,17 @@ async def test_a_vanished_notification_is_no_notification(db, captured_mail, mon
     assert stats.skipped == 1 and captured_mail.messages == []
     row = (await _rows(db))["u1"]
     assert (row.status, row.error_code) == ("skipped", "no_notification")
+
+
+async def test_email_disabled_skips_the_batch(db, captured_mail):
+    """``email_enabled`` off is the admin kill switch, checked at send time."""
+    now = utcnow()
+    await add_pending(db, "u1", at=now)
+    await db.commit()
+    runtime = FakeRuntime({"u1": "u1@example.com"})
+    runtime.settings = runtime.settings.model_copy(update={"email_enabled": False})
+    stats = await _run(db, runtime, now)
+    assert stats.skipped == 1 and stats.sent == 0
+    assert captured_mail.messages == []
+    row = (await _rows(db))["u1"]
+    assert (row.status, row.error_code) == ("skipped", "email_disabled")

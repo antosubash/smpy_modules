@@ -25,7 +25,7 @@ from simple_module_db import all_tenants as unscoped
 from simple_module_db import finalize_session, mark_written
 from sqlalchemy import delete, func
 
-from sm_notifications.core.tenancy import tenant_scope, valid_tenant
+from sm_notifications.core.tenancy import all_tenants, tenant_scope, valid_tenant
 from sm_notifications.models import Delivery, Notification, Preference, UserSettings
 
 __all__ = ["delete_tenant_data", "delete_user_data", "on_tenant_deleted", "on_user_deleted"]
@@ -58,7 +58,7 @@ async def _run(
 
 
 async def delete_user_data(factory: Callable[[], Any], user_id: Any) -> int:
-    statements = [delete(t).where(_user_match(t.c.user_id, user_id)) for t in _TABLES]
+    statements = [all_tenants(delete(t).where(_user_match(t.c.user_id, user_id))) for t in _TABLES]
     return await _run(factory, statements, unscoped())
 
 
