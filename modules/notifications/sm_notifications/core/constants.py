@@ -115,7 +115,6 @@ STATUS_FAILED: Final = "failed"
 EMAIL_MODE_IMMEDIATE: Final = "immediate"
 EMAIL_MODE_DAILY: Final = "daily"
 EMAIL_MODE_OFF: Final = "off"
-EMAIL_MODES: Final = (EMAIL_MODE_IMMEDIATE, EMAIL_MODE_DAILY, EMAIL_MODE_OFF)
 
 # Contract channels (what a kind and a preference name; delivery rows use the two above).
 CHANNEL_IN_APP: Final = "in_app"

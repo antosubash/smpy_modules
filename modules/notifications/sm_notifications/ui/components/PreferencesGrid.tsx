@@ -3,7 +3,7 @@
 import { keys, useT } from '../utils/i18n';
 import type { Channel, EmailMode, Preferences } from '../utils/types';
 
-export const CHANNELS: Channel[] = ['in_app', 'email'];
+const CHANNELS: Channel[] = ['in_app', 'email'];
 const MODES: EmailMode[] = ['immediate', 'daily', 'off'];
 const HINT_ID = 'notifications-email-needs-in-app';
 

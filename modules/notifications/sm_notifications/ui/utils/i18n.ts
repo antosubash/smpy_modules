@@ -5,7 +5,7 @@
  * so any missing key is a type error at the call site.
  */
 
-import { t as frameworkT, useT as useFrameworkT } from '@simple-module-py/i18n';
+import { useT as useFrameworkT } from '@simple-module-py/i18n';
 import { useMemo } from 'react';
 
 import en from '../../locales/en.json';
@@ -42,10 +42,6 @@ const english: Record<string, string> = flatten(en, NAMESPACE, {});
 
 export type TranslateParams = Record<string, unknown>;
 export type Translate = (key: string, params?: TranslateParams) => string;
-
-export function translate(key: string, params?: TranslateParams): string {
-  return frameworkT(key, { defaultValue: english[key] ?? key, ...params });
-}
 
 export function useT(): { t: Translate } {
   const { t } = useFrameworkT();

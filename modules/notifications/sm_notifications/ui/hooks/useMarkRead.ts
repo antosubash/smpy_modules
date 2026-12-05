@@ -8,7 +8,7 @@ import type { NotificationItem } from '../utils/types';
 const COUNT_PROP = ['unread'];
 
 /** Same origin: an in-app visit with the path; otherwise a full navigation (Inertia would error). */
-export function go(link: string): void {
+function go(link: string): void {
   const url = new URL(link, window.location.href);
   if (url.origin === window.location.origin) router.visit(url.pathname + url.search + url.hash);
   else window.location.assign(url.href);

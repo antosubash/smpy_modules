@@ -11,7 +11,7 @@ import { INBOX_URL } from '../utils/api';
 import { keys, useT } from '../utils/i18n';
 
 /** The server counts up to this many, so a count at the cap means "at least". */
-export const UNREAD_CAP = 99;
+const UNREAD_CAP = 99;
 
 interface BellProps {
   auth?: { user?: { id?: unknown } | null };
