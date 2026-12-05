@@ -42,12 +42,12 @@ PUBLIC_PREFIX: Final = "/images"
 # Trailing slash: the list route is registered at "/" under VIEW_PREFIX, so
 # linking to the bare prefix costs a 307 round trip on every navigation.
 MENU_URL: Final = f"{VIEW_PREFIX}/"
+MENU_KEY: Final = "images.collections"
 MENU_ICON: Final = "image"
-MENU_ORDER: Final = 350
+MENU_ORDER: Final = 20
 MENU_LABEL: Final = "Image collections"
 MENU_LABEL_KEY: Final = "images.menu.collections"
-MENU_GROUP: Final = "Images"
-MENU_GROUP_KEY: Final = "images.menu.group_images"
+MENU_GROUP: Final = "data"
 
 #: The framework's settings module, by ``ModuleMeta.name``. Depending on it
 #: guarantees ``app.state.module_settings_registry`` exists by the time
