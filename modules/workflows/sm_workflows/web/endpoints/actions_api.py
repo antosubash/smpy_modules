@@ -24,9 +24,11 @@ from sm_workflows.contracts import (
     get_definition,
 )
 from sm_workflows.core import constants
+from sm_workflows.engine import tokens
 from sm_workflows.web import queries
 from sm_workflows.web.endpoints.deps import (
     CurrentActor,
+    Principal,
     RunId,
     Tenant,
     require_manage,
@@ -118,6 +120,28 @@ async def approve(
     """Answer a wait through its emailed token; the actor binding decides, not a permission."""
     payload = {"approved": body.approved, "note": body.note}
     result = await api.resume(db, body.token, payload, principal=actor)
+    await db.commit()
+    return {"result": _result(result)}
+
+
+@router.post("/inbox/{run_id}/{name}/resume", dependencies=[require_signed_in])
+async def inbox_resume(
+    body: ResumeBody,
+    tenant: Tenant,
+    actor: CurrentActor,
+    principal: Principal,
+    run_id: str = RunId,
+    name: str = WaitName,
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, str]:
+    """Answer a wait from the inbox: the actor binding decides, and a wait bound to
+    nobody also needs ``workflows.resume`` (``resume_by_name`` alone would open it to anyone)."""
+    token = await tokens.get_token(db, run_id, name, tenant_id=tenant)
+    unbound = token is not None and token.user_id is None and token.role is None
+    if unbound and not principal.has(constants.PERM_RESUME):
+        return {"result": "not_found"}
+    payload = {"approved": body.approved, "note": body.note}
+    result = await api.resume_by_name(db, run_id, name, payload, principal=actor)
     await db.commit()
     return {"result": _result(result)}
 

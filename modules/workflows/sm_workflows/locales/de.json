@@ -1,6 +1,7 @@
 {
   "menu": {
     "workflows": "Workflows",
+    "inbox": "Meine Freigaben",
     "group_system": "System"
   },
   "permission_group": "Workflows",

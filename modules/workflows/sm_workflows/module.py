@@ -54,6 +54,18 @@ class WorkflowsModule(ModuleBase):
                 permissions=[constants.PERM_VIEW],
             )
         )
+        registry.add(
+            MenuItem(
+                label=constants.MENU_INBOX_LABEL,
+                label_key=constants.MENU_INBOX_LABEL_KEY,
+                url=constants.INBOX_VIEW_PATH,
+                icon=constants.MENU_ICON,
+                group=constants.MENU_GROUP,
+                group_key=constants.MENU_GROUP_KEY,
+                order=constants.MENU_INBOX_ORDER,
+                section=MenuSection.SIDEBAR,
+            )
+        )
 
     def register_routes(self, api_router: APIRouter, view_router: APIRouter) -> None:
         """The admin console: Inertia views, JSON reads, and CSRF-checked actions."""

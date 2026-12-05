@@ -1,4 +1,4 @@
-"""The admin console's Inertia pages: the runs list, one run and the approval page."""
+"""The admin console's Inertia pages: runs, one run, the approval page and the inbox."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from sm_workflows.web.endpoints.deps import (
     require_signed_in,
     require_view,
 )
+from sm_workflows.web.inbox import inbox_props
 
 # Pages for any signed-in user; included before ``router`` so its ``/{run_id}``
 # catch-all never shadows them.
@@ -40,6 +41,18 @@ async def approve_page(
     response = await inertia.render(constants.PAGE_APPROVE, props)
     response.headers.update(_PRIVATE_HEADERS)
     return response
+
+
+@approver_router.get("/inbox", response_model=None)
+async def inbox_page(
+    inertia: InertiaDep,
+    tenant: Tenant,
+    principal: Principal,
+    page: int = Query(default=1, ge=1),
+    db: AsyncSession = Depends(get_db),
+) -> InertiaResponse:
+    props = await inbox_props(db, tenant, principal, page)
+    return await inertia.render(constants.PAGE_INBOX, props)
 
 
 @router.get("/", response_model=None)
