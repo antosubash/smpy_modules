@@ -1,8 +1,6 @@
-import { Badge } from '@simple-module-py/ui/components/ui/badge';
-
 import { keys, useT } from '../utils/i18n';
 import { RUN_STATUSES, type RunStatus } from '../utils/types';
-import { RunStatusBadge } from './RunStatusBadge';
+import { RunStatusBadge, StuckBadge } from './RunStatusBadge';
 
 /** The non-zero status counts of one workflow, plus how many are stuck. */
 export function DefinitionCounts({
@@ -25,14 +23,7 @@ export function DefinitionCounts({
           <span className="text-xs tabular-nums">{counts[status]}</span>
         </span>
       ))}
-      {stuck > 0 && (
-        <Badge
-          variant="outline"
-          className="border-amber-300 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
-        >
-          {t(keys.workflows.status.stuck)} {stuck}
-        </Badge>
-      )}
+      {stuck > 0 && <StuckBadge count={stuck} />}
     </span>
   );
 }

@@ -9,7 +9,7 @@ vi.mock('@simple-module-py/ui/layouts/AuthenticatedLayout', () => ({
   AuthenticatedLayout: ({ children }: { children: unknown }) => children,
 }));
 
-const { button, click, flush, mount, router, setValue, stubFetch } = await import(
+const { button, click, flush, flat, mount, router, setValue, stubFetch } = await import(
   './page-test-support'
 );
 const { default: Approve } = await import('../pages/Approve');
@@ -37,14 +37,6 @@ function valid(overrides: Partial<Extract<ApproveProps, { ready: true }>> = {}):
     can: { view: true },
     ...overrides,
   };
-}
-
-function flat(node: Record<string, unknown>, prefix: string, out: Record<string, string> = {}) {
-  for (const [name, value] of Object.entries(node)) {
-    if (typeof value === 'string') out[`${prefix}.${name}`] = value;
-    else flat(value as Record<string, unknown>, `${prefix}.${name}`, out);
-  }
-  return out;
 }
 
 afterEach(() => {

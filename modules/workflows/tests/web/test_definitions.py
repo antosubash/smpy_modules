@@ -14,7 +14,7 @@ from sm_workflows.core.tenancy import tenant_scope
 from tests.engine.support import Empty, define, insert_run
 from tests.web.support import INERTIA, VIEWER, as_user
 
-URL = f"{c.ADMIN_VIEW_PREFIX}/definitions"
+URL = c.DEFINITIONS_VIEW_PATH
 
 
 class Payload(BaseModel):

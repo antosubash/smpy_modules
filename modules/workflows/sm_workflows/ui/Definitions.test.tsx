@@ -9,7 +9,7 @@ vi.mock('@simple-module-py/ui/layouts/AuthenticatedLayout', () => ({
   AuthenticatedLayout: ({ children }: { children: unknown }) => children,
 }));
 
-const { mount } = await import('./page-test-support');
+const { flat, mount } = await import('./page-test-support');
 const { default: Definitions } = await import('../pages/Definitions');
 
 const ROW: DefinitionRow = {
@@ -24,14 +24,6 @@ const ROW: DefinitionRow = {
 
 function props(overrides: Partial<DefinitionsProps> = {}): DefinitionsProps {
   return { definitions: [ROW], orphans: [], ...overrides };
-}
-
-function flat(node: Record<string, unknown>, prefix: string, out: Record<string, string> = {}) {
-  for (const [name, value] of Object.entries(node)) {
-    if (typeof value === 'string') out[`${prefix}.${name}`] = value;
-    else flat(value as Record<string, unknown>, `${prefix}.${name}`, out);
-  }
-  return out;
 }
 
 afterEach(() => {

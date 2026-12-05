@@ -12,6 +12,20 @@ const TONE_CLASS: Record<Tone, string> = {
   bad: 'border-red-200 bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300',
 };
 
+/** The amber "Stuck" badge; `count` appends how many runs are stuck. */
+export function StuckBadge({ count }: { count?: number }) {
+  const { t } = useT();
+  return (
+    <Badge
+      variant="outline"
+      className="border-amber-300 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+    >
+      {t(STATUS_LABEL.stuck)}
+      {count === undefined ? '' : ` ${count}`}
+    </Badge>
+  );
+}
+
 export function RunStatusBadge({ status, stuck = false }: { status: RunStatus; stuck?: boolean }) {
   const { t } = useT();
   return (
@@ -19,14 +33,7 @@ export function RunStatusBadge({ status, stuck = false }: { status: RunStatus; s
       <Badge variant="outline" className={cn(TONE_CLASS[STATUS_TONE[status]])}>
         {t(STATUS_LABEL[status])}
       </Badge>
-      {stuck && (
-        <Badge
-          variant="outline"
-          className="border-amber-300 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
-        >
-          {t(STATUS_LABEL.stuck)}
-        </Badge>
-      )}
+      {stuck && <StuckBadge />}
     </span>
   );
 }

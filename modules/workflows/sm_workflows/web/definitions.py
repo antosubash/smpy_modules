@@ -78,7 +78,7 @@ async def _last_failures(db: AsyncSession, tenant: str) -> dict[str, dict[str, A
     return {
         row.name: {
             "run_id": row.id,
-            "at": serializers.iso(row.at) if not isinstance(row.at, str) else row.at,
+            "at": serializers.iso(row.at),
             "message": _message(row.error),
         }
         for row in (await db.execute(stmt)).all()
