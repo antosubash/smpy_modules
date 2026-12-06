@@ -6,8 +6,6 @@ import { type ResumeOutcome, resumeWait } from '../utils/api';
 import { keys, translate, useT } from '../utils/i18n';
 import { NoteField } from './NoteField';
 
-export { MAX_NOTE_LENGTH } from './NoteField';
-
 const copy = keys.workflows.waits;
 
 export function outcomeNotice({ result }: { result: ResumeOutcome }): Notice {
