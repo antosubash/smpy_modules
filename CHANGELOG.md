@@ -95,6 +95,12 @@ name the module they affect.
   for each token-capable operation; the curated
   pull/push/diff commands are dropped with it.
 
+### Fixed
+
+- **search: SQLite indexing timestamps** (#584). Normalize document sort dates
+  to UTC-aware values for every provider, treating naive timestamps as UTC, so
+  news and records indexing no longer fails on SQLite timezone loss.
+
 ## 0.0.18
 
 All nine `simple_module_*` packages are on PyPI. The release stopped before
@@ -140,9 +146,6 @@ tagged afterwards on the staged commit the packages were built from.
 
 ### Fixed
 
-- **search: SQLite indexing timestamps** (#584). Normalize document sort dates
-  to UTC-aware values for every provider, treating naive timestamps as UTC, so
-  news and records indexing no longer fails on SQLite timezone loss.
 - **records: CAPTCHA loading and CSP guidance under framework nonce CSP**
   (#409). `CaptchaWidget` now propagates the page's CSP nonce when creating the
   provider script dynamically (compatible with `'strict-dynamic'`), `RecordsModule`
