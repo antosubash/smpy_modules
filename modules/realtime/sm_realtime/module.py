@@ -42,7 +42,7 @@ class RealtimeModule(ModuleBase):
     meta = ModuleMeta(
         name=constants.MODULE_NAME,
         route_prefix=constants.ROUTE_PREFIX_API,
-        # The stream serves every signed-in user; the diagnostics page is admin-only.
+        # The session-only stream stays on the view router; diagnostics is an admin page.
         view_prefix=constants.VIEW_PREFIX,
         admin=AdminSurface(prefix=constants.ADMIN_PREFIX, menu_group=constants.MENU_GROUP),
         optional_depends_on=[constants._MODULE_AUTH, constants._MODULE_BACKGROUND_TASKS],
