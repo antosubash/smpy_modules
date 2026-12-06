@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,6 +34,14 @@ class SearchDocument:
     facets: Mapping[str, str | list[str]] = field(default_factory=dict)
     sort_date: datetime | None = None
     embeddable: bool = True
+
+    def __post_init__(self) -> None:
+        if self.sort_date is not None:
+            value = self.sort_date
+            if value.utcoffset() is None:
+                # SQLite drops timezone information from UTC source timestamps.
+                value = value.replace(tzinfo=UTC)
+            object.__setattr__(self, "sort_date", value.astimezone(UTC))
 
 
 @dataclass(frozen=True, slots=True)

@@ -7,6 +7,9 @@ name the module they affect.
 
 ### Changed
 
+- **search: behaviour change** (#583). The admin index page and admin JSON
+  search now require `search.view`, matching the menu item; source read
+  permissions alone return 403. Management permissions and public search are unchanged.
 - **Menus:** adopt framework 0.0.53's Content, Engagement and Organisation
   groups and nested module entries. Record types and Image collections are
   under admin Data; platform Billing under Access; Workflows, Search index
@@ -137,6 +140,9 @@ tagged afterwards on the staged commit the packages were built from.
 
 ### Fixed
 
+- **search: SQLite indexing timestamps** (#584). Normalize document sort dates
+  to UTC-aware values for every provider, treating naive timestamps as UTC, so
+  news and records indexing no longer fails on SQLite timezone loss.
 - **records: CAPTCHA loading and CSP guidance under framework nonce CSP**
   (#409). `CaptchaWidget` now propagates the page's CSP nonce when creating the
   provider script dynamically (compatible with `'strict-dynamic'`), `RecordsModule`
