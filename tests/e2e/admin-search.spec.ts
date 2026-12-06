@@ -128,9 +128,10 @@ test.describe('Admin search', () => {
 
   test('is reachable from the sidebar', async ({ page }) => {
     await login(page);
-    await page.goto('/dashboard/');
+    // Search index sits in the admin sidebar's System group.
+    await page.goto('/admin/');
 
-    await page.getByRole('link', { name: 'Search index' }).click();
+    await page.locator('aside').getByRole('link', { name: 'Search index' }).click();
 
     await expect(page).toHaveURL(/\/admin\/search\/$/);
   });
