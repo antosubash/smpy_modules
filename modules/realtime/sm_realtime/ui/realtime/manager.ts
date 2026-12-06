@@ -42,6 +42,8 @@ export class RealtimeManager {
   private attempt = 0;
   private openedAt?: number;
   private hasHello = false;
+  // A failed attempt before the first hello may have missed events the page owes.
+  private failedBeforeHello = false;
   private currentStatus: RealtimeStatus = 'idle';
   private currentStreamId: string | null = null;
 
@@ -160,8 +162,9 @@ export class RealtimeManager {
       if (source !== this.source) return;
       const data = readData(event);
       if (typeof data?.stream !== 'string') return;
-      const shouldReload = this.hasHello || data.reconnected === true;
+      const shouldReload = this.hasHello || this.failedBeforeHello || data.reconnected === true;
       this.hasHello = true;
+      this.failedBeforeHello = false;
       this.openedAt = performance.now();
       this.currentStreamId = data.stream;
       this.setStatus('open');
@@ -181,6 +184,7 @@ export class RealtimeManager {
     source.onerror = () => {
       if (source !== this.source) return;
       this.currentStreamId = null;
+      this.failedBeforeHello ||= !this.hasHello;
       if (source.readyState === Source.CLOSED) this.scheduleRetry();
       else {
         this.resetBackoffIfStable();
@@ -258,6 +262,7 @@ export class RealtimeManager {
     this.pendingProps.clear();
     this.attempt = 0;
     this.hasHello = false;
+    this.failedBeforeHello = false;
     this.setStatus('closed');
   }
 

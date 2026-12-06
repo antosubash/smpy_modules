@@ -258,3 +258,30 @@ it('does not reconnect a retry after the last subscription ends', () => {
   expect(FakeEventSource.instances).toHaveLength(1);
   expect(manager.status).toBe('closed');
 });
+
+it('reloads on the first hello after a failed attempt, not after a clean first connect', () => {
+  manager.subscribe({ channel: 'a', only: ['list'] });
+  const refused = advance(250);
+  refused.close();
+  refused.onerror?.();
+  const retried = advance(1000);
+  expect(retried).not.toBe(refused);
+  retried.emit('hello', { stream: 'second' });
+  expect(reload).toHaveBeenCalledWith(['list']);
+});
+
+it('does not reload on a first hello that follows no failure', () => {
+  manager.subscribe({ channel: 'a', only: ['list'] });
+  advance(250).emit('hello', { stream: 'first' });
+  advance(1000);
+  expect(reload).not.toHaveBeenCalled();
+});
+
+it('reloads on the first hello after a native retry while connecting', () => {
+  manager.subscribe({ channel: 'a', only: ['list'] });
+  const source = advance(250);
+  source.onerror?.();
+  expect(manager.status).toBe('connecting');
+  source.emit('hello', { stream: 'first' });
+  expect(reload).toHaveBeenCalledWith(['list']);
+});
