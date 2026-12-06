@@ -42,7 +42,7 @@ export class RealtimeManager {
   private attempt = 0;
   private openedAt?: number;
   private hasHello = false;
-  // A failed attempt before the first hello may have missed events the page owes.
+  // Reload subscribed props on the first hello if a connection attempt failed.
   private failedBeforeHello = false;
   private currentStatus: RealtimeStatus = 'idle';
   private currentStreamId: string | null = null;

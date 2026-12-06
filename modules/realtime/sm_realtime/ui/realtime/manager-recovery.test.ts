@@ -29,7 +29,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it('reloads on the first hello after a failed attempt, not after a clean first connect', () => {
+it('reloads on the first hello after a failed attempt closes the source', () => {
   manager.subscribe({ channel: 'a', only: ['list'] });
   const refused = advance(250);
   refused.close();
