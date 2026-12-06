@@ -7,6 +7,16 @@ name the module they affect.
 
 ### Changed
 
+- **workflows: console polish** (#553, part of #564). Users show by name
+  (full name, else email; unknown ids stay raw) on the runs list, run page,
+  approval page and inbox; dates follow the console language; a bad `?page=`
+  is page 1 instead of a 422; a finished run's open wait reads "Closed";
+  Cancel run asks first; cancel, retry and replay show a success toast; an
+  over-long note says so and note boxes count to 2000; the demo start keeps
+  its approval link in a dialog with Copy; "Initiator" reads "Started by" (as
+  in German); a long step error wraps; a run parked on a wait reloads every
+  15 s; a cut definitions failure message ends with `…`.
+
 - **Menus:** adopt framework 0.0.53's Content, Engagement and Organisation
   groups and nested module entries. Record types and Image collections are
   under admin Data; platform Billing under Access; Workflows, Search index

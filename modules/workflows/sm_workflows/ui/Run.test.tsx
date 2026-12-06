@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { RunProps } from './utils/types';
+import { BASE, props } from './run-fixtures';
 
 vi.mock('@inertiajs/react', async () => (await import('./page-test-support')).inertiaMock());
+vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 vi.mock('@simple-module-py/ui/layouts/AdminLayout', () => ({
   AdminLayout: ({ children }: { children: unknown }) => children,
 }));
@@ -11,73 +12,14 @@ const { button, click, flush, mount, router, setValue, stubFetch } = await impor
   './page-test-support'
 );
 const { default: Run } = await import('../pages/Run');
+const { toast } = await import('sonner');
 
-const BASE = '/api/workflows/runs/r1';
-
-function props(overrides: Partial<RunProps> = {}, run: Partial<RunProps['run']> = {}): RunProps {
-  return {
-    run: {
-      id: 'r1',
-      name: 'demo.approval',
-      version: 1,
-      status: 'waiting',
-      stuck: false,
-      attempts: 1,
-      start_key: null,
-      initiator_user_id: 'u-1',
-      created_at: '2026-12-04T10:00:00+00:00',
-      updated_at: '2026-12-04T10:05:00+00:00',
-      finished_at: null,
-      wake_at: null,
-      input: { order: 17 },
-      output: null,
-      error: null,
-      correlation_id: null,
-      heartbeat_at: null,
-      definition_registered: true,
-      ...run,
-    },
-    steps: [
-      {
-        seq: 0,
-        name: 'prepare',
-        kind: 'step',
-        status: 'completed',
-        attempts: 1,
-        started_at: '2026-12-04T10:00:00+00:00',
-        finished_at: '2026-12-04T10:00:01+00:00',
-        duration_ms: 1000,
-        output: { prepared: true },
-        error: null,
-      },
-      {
-        seq: 1,
-        name: 'approval',
-        kind: 'wait',
-        status: 'waiting',
-        attempts: 1,
-        started_at: '2026-12-04T10:00:02+00:00',
-        finished_at: null,
-        duration_ms: null,
-        output: null,
-        error: null,
-      },
-    ],
-    waits: [
-      {
-        name: 'approval',
-        user_id: null,
-        role: 'admin',
-        expires_at: '2026-12-07T10:00:00+00:00',
-        consumed_at: null,
-        created_at: '2026-12-04T10:00:02+00:00',
-        expired: false,
-      },
-    ],
-    can: { manage: true, resume: { approval: true } },
-    ...overrides,
-  };
-}
+/** The confirm button inside the open dialog (the page's own Cancel button sits outside it). */
+const confirmCancel = () =>
+  button(
+    'Cancel run',
+    document.body.querySelector('[role="alertdialog"], [role="dialog"]') ?? document,
+  );
 
 const timeline = (host: HTMLElement) => host.querySelector('[data-testid="step-timeline"]');
 
@@ -147,13 +89,27 @@ describe('Run', () => {
     failed.unmount();
   });
 
-  it('cancels and reloads', async () => {
+  it('asks before cancelling, then cancels, toasts and reloads', async () => {
     const calls = stubFetch({ [`POST ${BASE}/cancel`]: [200, { ok: true, status: 'cancelled' }] });
     const view = await mount(<Run {...props()} />);
     await click(button('Cancel run', view.host));
+    expect(calls).toHaveLength(0);
+    expect(document.body.textContent).toContain('Cancel this run?');
+    await click(confirmCancel());
     await flush();
     expect(calls.map((c) => c.url)).toEqual([`${BASE}/cancel`]);
+    expect(toast.success).toHaveBeenCalledWith('Run cancelled.');
     expect(router.reload).toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it('keeps the run when the cancel dialog is dismissed', async () => {
+    const calls = stubFetch({});
+    const view = await mount(<Run {...props()} />);
+    await click(button('Cancel run', view.host));
+    await click(button('Keep as is'));
+    await flush();
+    expect(calls).toHaveLength(0);
     view.unmount();
   });
 
@@ -175,6 +131,7 @@ describe('Run', () => {
     stubFetch({ [`POST ${BASE}/cancel`]: [409, { detail: 'not applicable' }] });
     const view = await mount(<Run {...props()} />);
     await click(button('Cancel run', view.host));
+    await click(confirmCancel());
     await flush();
     expect(view.host.querySelector('[role="alert"]')?.textContent).toContain(
       'no longer in a state this action applies to',

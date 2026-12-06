@@ -26,6 +26,8 @@ export interface RunRow {
   attempts: number;
   start_key: string | null;
   initiator_user_id: string | null;
+  /** Display name from the user directory; ``null`` when unknown. */
+  initiator_name: string | null;
   created_at: string;
   updated_at: string;
   finished_at: string | null;
@@ -80,6 +82,7 @@ export interface StepRow {
 export interface WaitRow {
   name: string;
   user_id: string | null;
+  user_name: string | null;
   role: string | null;
   /** ``null``: the wait has no timeout and its token never expires. */
   expires_at: string | null;
@@ -126,6 +129,7 @@ export type ApproveProps =
         version: number;
         created_at: string;
         initiator_user_id: string | null;
+        initiator_name: string | null;
         input: unknown;
       };
       can: { view: boolean };
@@ -137,6 +141,8 @@ export interface InboxItem {
   workflow: string;
   version: number;
   wait: string;
+  initiator_user_id: string | null;
+  initiator_name: string | null;
   created_at: string | null;
   /** ``null``: no deadline. */
   expires_at: string | null;
