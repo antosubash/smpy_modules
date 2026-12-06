@@ -84,7 +84,9 @@ export function StepTimeline({ runId, steps, runActive, canReplay, action }: Ste
                   <TableCell className="max-w-xs">
                     {/* An error wraps so it stays readable without a tooltip; output is clamped. */}
                     <div
-                      className={step.error ? 'max-w-xs break-words' : 'max-w-xs truncate'}
+                      className={
+                        step.error ? 'max-w-xs whitespace-normal break-words' : 'max-w-xs truncate'
+                      }
                       title={step.error ?? jsonPreview(step.output)}
                     >
                       {step.error ? (

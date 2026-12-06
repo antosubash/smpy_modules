@@ -79,6 +79,21 @@ describe('Run polish', () => {
     view.unmount();
   });
 
+  it('lets a long step error wrap instead of clipping it', async () => {
+    const base = props({}, { status: 'failed' });
+    const long = 'boom '.repeat(150);
+    const steps = base.steps.map((s, i) =>
+      i === 0 ? { ...s, status: 'failed' as const, error: long } : s,
+    );
+    const view = await mount(<Run {...base} steps={steps} />);
+    const cell = timeline(view.host)?.querySelector(
+      'tbody tr td div.whitespace-normal.break-words',
+    );
+    expect(cell?.textContent).toBe(long);
+    expect(cell?.classList.contains('truncate')).toBe(false);
+    view.unmount();
+  });
+
   it('counts the note and words a 422 as too long', async () => {
     stubFetch({ [`POST ${BASE}/waits/approval/resume`]: [422, { detail: 'too long' }] });
     const view = await mount(<Run {...props()} />);
