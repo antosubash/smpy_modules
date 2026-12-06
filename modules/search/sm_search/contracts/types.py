@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Literal
 
+from simple_module_core.runtime.datetimes import aware
 from sqlalchemy.ext.asyncio import AsyncSession
 
 Visibility = Literal["public", "internal", "private"]
@@ -37,11 +38,8 @@ class SearchDocument:
 
     def __post_init__(self) -> None:
         if self.sort_date is not None:
-            value = self.sort_date
-            if value.utcoffset() is None:
-                # SQLite drops timezone information from UTC source timestamps.
-                value = value.replace(tzinfo=UTC)
-            object.__setattr__(self, "sort_date", value.astimezone(UTC))
+            # SQLite drops timezone information from UTC source timestamps.
+            object.__setattr__(self, "sort_date", aware(self.sort_date).astimezone(UTC))
 
 
 @dataclass(frozen=True, slots=True)
