@@ -85,10 +85,13 @@ def _app(tmp_path, auth: type[BaseHTTPMiddleware]) -> FastAPI:
         )
     )
     api = APIRouter(prefix=constants.ROUTE_PREFIX_API)
-    view = APIRouter(prefix=constants.VIEW_PREFIX)
+    view = APIRouter(prefix=constants.LEGACY_VIEW_PREFIX)
+    admin = APIRouter(prefix=constants.VIEW_PREFIX)
     AiModule().register_routes(api, view)
+    AiModule().register_admin_routes(admin)
     app.include_router(api)
     app.include_router(view)
+    app.include_router(admin)
     return app
 
 

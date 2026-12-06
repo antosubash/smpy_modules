@@ -57,10 +57,13 @@ async def test_root_needs_view(client):
     assert (await client.get("/admin/events/", headers=headers())).status_code == 403
 
 
-def test_calendar_is_the_first_entry_of_the_events_group():
+def test_calendar_is_the_parent_of_the_events_entries():
     from sm_events.web.endpoints.menu import menu_items
 
-    items = sorted(menu_items(), key=lambda item: item.order)
+    items = menu_items()
+    assert items[0].parent == ""
+    assert all(item.parent == items[0].key for item in items[1:])
+    assert items[1:] == sorted(items[1:], key=lambda item: item.order)
     assert [item.label for item in items] == [
         "Calendar",
         "Events",
@@ -72,7 +75,7 @@ def test_calendar_is_the_first_entry_of_the_events_group():
     assert (items[-1].url, items[-1].icon, items[-1].order) == (
         "/admin/events/import",
         "upload",
-        420,
+        50,
     )
     assert items[-1].permissions == ["events.view", "events.manage"]
     assert items[0].url == "/admin/events/"

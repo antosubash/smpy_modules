@@ -1,7 +1,7 @@
 import { Head } from '@inertiajs/react';
 import { PageShell } from '@simple-module-py/ui/components/PageShell';
 import { Button } from '@simple-module-py/ui/components/ui/button';
-import { AuthenticatedLayout } from '@simple-module-py/ui/layouts/AuthenticatedLayout';
+import { AdminLayout } from '@simple-module-py/ui/layouts/AdminLayout';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -228,5 +228,5 @@ function Settings({ can_allow_private = false }: { can_allow_private?: boolean }
   );
 }
 
-Settings.layout = [AuthenticatedLayout];
+Settings.layout = [AdminLayout];
 export default Settings;

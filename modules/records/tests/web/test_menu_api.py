@@ -66,8 +66,11 @@ async def _sidebar(client: AsyncClient, *names: str) -> list[dict]:
     resp = await client.get("/admin/records/", headers={**roles(*names), **_INERTIA})
     assert resp.status_code == 200, resp.text
     items = resp.json()["props"]["menus"]["adminSidebar"]
-    # "My registrations" is the events-gated entry (tested with the registration suite).
-    return [item for item in items if item["label"] != "My registrations"]
+    assert len(items) == 1
+    hub = items[0]
+    assert hub["key"] == "records.types"
+    assert all(child["key"].startswith("records.type.") for child in hub["children"])
+    return [hub, *hub["children"]]
 
 
 async def test_create_carries_show_in_menu_and_defaults_to_off(client):
@@ -162,7 +165,7 @@ async def test_a_type_that_asked_for_it_is_in_the_shared_props(worker_client):
     entry = items[1]
     assert entry["url"] == "/admin/records/company"
     assert entry["icon"] == "building"
-    assert entry["group"] == "Records"
+    assert entry["group"] == "Data"
     assert "Quiets" not in labels
 
 

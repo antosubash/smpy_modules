@@ -9,13 +9,13 @@
   },
   "dependencies": {
     "@inertiajs/react": "^3.11.0",
-    "@simple-module-py/i18n": "0.0.51",
-    "@simple-module-py/ui": "0.0.51",
+    "@simple-module-py/i18n": "0.0.53",
+    "@simple-module-py/ui": "0.0.53",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@simple-module-py/tsconfig": "0.0.51",
+    "@simple-module-py/tsconfig": "0.0.53",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",

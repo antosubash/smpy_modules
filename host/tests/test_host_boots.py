@@ -98,6 +98,7 @@ def test_ai_routes_mounted(app):
     paths = set(app.openapi()["paths"])
     assert "/api/ai/settings" in paths
     assert "/api/ai/test" in paths
+    assert {"/admin/ai/", "/ai", "/ai/{path:path}"} <= _route_paths(app)
 
 
 def test_chat_registered(app):

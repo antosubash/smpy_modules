@@ -54,7 +54,9 @@ def test_views_and_menu_mounted():
     app = create_app(Settings())
     paths = {ctx.path for ctx in iter_route_contexts(app.routes)}
     assert paths >= VIEW_PATHS
-    urls = {i.url for i in app.state.sm.menu_registry.all_items if i.group == "Newsletter"}
+    urls = {
+        i.url for i in app.state.sm.menu_registry.all_items if i.key.startswith("newsletter.")
+    }
     assert urls == MENU_URLS
 
 
@@ -99,7 +101,7 @@ def test_people_screens_are_mounted():
     perms = {
         i.url: set(i.permissions)
         for i in app.state.sm.menu_registry.all_items
-        if i.group == "Newsletter"
+        if i.key.startswith("newsletter.")
     }
     assert perms["/admin/newsletter/segments"] == {"newsletter.view"}
     assert perms["/admin/newsletter/subscribers"] == {"newsletter.view", "records.view"}
@@ -114,7 +116,7 @@ def test_import_is_mounted():
     items = {
         i.url: set(i.permissions)
         for i in app.state.sm.menu_registry.all_items
-        if i.group == "Newsletter"
+        if i.key.startswith("newsletter.")
     }
     assert items["/admin/newsletter/import"] == {"newsletter.manage"}
     limit = get_body_limits(app).limit_for("POST", "/api/newsletter/imports")

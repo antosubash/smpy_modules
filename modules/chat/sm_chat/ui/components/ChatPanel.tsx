@@ -85,7 +85,7 @@ export function ChatPanel({
   const handleOpenAiSettings = (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    router.visit('/ai/');
+    router.visit('/admin/ai/');
   };
 
   return (
@@ -102,7 +102,7 @@ export function ChatPanel({
             <AlertDescription className="space-y-2">
               <p>{t(keys.chat.errors.not_configured_body)}</p>
               <a
-                href="/ai/"
+                href="/admin/ai/"
                 onClick={handleOpenAiSettings}
                 className="inline-flex text-xs font-medium text-primary underline underline-offset-2"
               >

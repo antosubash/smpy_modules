@@ -63,7 +63,7 @@ def test_views_and_menu_mounted():
         "/admin/events/edit/new",
         "/admin/events/edit/{event_id}",
     }
-    items = [i for i in app.state.sm.menu_registry.all_items if i.group == "Events"]
+    items = [i for i in app.state.sm.menu_registry.all_items if i.key.startswith("events.")]
     assert {i.url for i in items} == {
         "/admin/events/",
         "/admin/events/list",
@@ -72,7 +72,7 @@ def test_views_and_menu_mounted():
         "/admin/events/import",
         "/admin/events/reminders",
     }
-    assert min(items, key=lambda i: i.order).url == "/admin/events/"
+    assert next(i for i in items if not i.parent).url == "/admin/events/"
     assert {i.url: i.permissions for i in items} == {
         "/admin/events/": ["events.view"],
         "/admin/events/list": ["events.view"],

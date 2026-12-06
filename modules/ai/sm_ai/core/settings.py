@@ -8,8 +8,8 @@ embeddings as separate endpoints (e.g. two vLLM processes on one GPU host).
 No environment, ``.env`` or secrets-file sources (``DbBackedSettings``): an
 ``SM_AI_*`` variable is dead, so a worker started from another directory can
 no longer see a different provider than the web host (#124). Configure on
-``/ai/`` (which encrypts the API keys) or headlessly with
-``scripts/set_setting.py``. The generic Settings screen links to ``/ai/`` and
+``/admin/ai/`` (which encrypts the API keys) or headlessly with
+``scripts/set_setting.py``. The generic Settings screen links to ``/admin/ai/`` and
 refuses writes (``manage_url``, #164), so its validation and key encryption
 cannot be bypassed there.
 
@@ -81,7 +81,7 @@ class AiSettings(DbBackedSettings):
         description="Endpoint URL. Required for openai_compatible; optional override otherwise.",
     )
     chat_api_key: str = Field(
-        default="", description="Provider API key. Save it on /ai/ to store it encrypted."
+        default="", description="Provider API key. Save it on /admin/ai/ to store it encrypted."
     )
 
     # --- fast slot (optional — falls back to chat when provider & model are blank) ---
@@ -103,7 +103,7 @@ class AiSettings(DbBackedSettings):
         description="Endpoint URL. Required for openai_compatible; optional override otherwise.",
     )
     fast_api_key: str = Field(
-        default="", description="Provider API key. Save it on /ai/ to store it encrypted."
+        default="", description="Provider API key. Save it on /admin/ai/ to store it encrypted."
     )
 
     # --- vision slot (optional — falls back to chat when provider & model are blank) ---
@@ -125,7 +125,7 @@ class AiSettings(DbBackedSettings):
         description="Endpoint URL. Required for openai_compatible; optional override otherwise.",
     )
     vision_api_key: str = Field(
-        default="", description="Provider API key. Save it on /ai/ to store it encrypted."
+        default="", description="Provider API key. Save it on /admin/ai/ to store it encrypted."
     )
 
     # --- embedding slot (unconfigured by default) ---
@@ -141,7 +141,7 @@ class AiSettings(DbBackedSettings):
         description="Endpoint URL. Required for openai_compatible; optional override otherwise.",
     )
     embedding_api_key: str = Field(
-        default="", description="Provider API key. Save it on /ai/ to store it encrypted."
+        default="", description="Provider API key. Save it on /admin/ai/ to store it encrypted."
     )
     # Consumer-visible: vector stores fix their width to it.
     embedding_dim: int = Field(default=0, description="Embedding vector width.")

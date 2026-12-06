@@ -578,8 +578,7 @@
   "menu": {
     "articles": "Artikel",
     "categories": "Kategorien",
-    "trash": "Papierkorb",
-    "group_news": "News"
+    "trash": "Papierkorb"
   },
   "bundle": {
     "title": "News",

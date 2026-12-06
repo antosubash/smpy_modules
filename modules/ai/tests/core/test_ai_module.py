@@ -28,7 +28,8 @@ class TestMeta:
     def test_meta(self):
         assert AiModule.meta.name == constants.MODULE_NAME
         assert AiModule.meta.route_prefix == constants.ROUTE_PREFIX_API
-        assert AiModule.meta.view_prefix == constants.VIEW_PREFIX
+        assert AiModule.meta.view_prefix == constants.LEGACY_VIEW_PREFIX
+        assert AiModule.meta.admin.prefix == constants.VIEW_PREFIX
         assert constants._MODULE_SETTINGS in AiModule.meta.depends_on
 
     def test_requires_framework(self):
@@ -51,7 +52,7 @@ class TestRegisterSettings:
             services.reset()
 
     def test_generic_settings_screen_defers_to_the_ai_page(self):
-        # #164: /ai/ is the one write path, so its validation (provider list,
+        # #164: /admin/ai/ is the one write path, so its validation (provider list,
         # base URL, embedding_dim bound) and key encryption cannot be bypassed
         # on the generic screen — which then links here and refuses writes.
         app = FastAPI()

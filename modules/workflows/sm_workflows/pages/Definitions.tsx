@@ -14,7 +14,7 @@ import {
   TableHeader,
   TableRow,
 } from '@simple-module-py/ui/components/ui/table';
-import { AuthenticatedLayout } from '@simple-module-py/ui/layouts/AuthenticatedLayout';
+import { AdminLayout } from '@simple-module-py/ui/layouts/AdminLayout';
 
 import { DefinitionCounts } from '../ui/components/DefinitionCounts';
 import { DefinitionsTable } from '../ui/components/DefinitionsTable';
@@ -78,5 +78,5 @@ function Definitions({ definitions, orphans }: DefinitionsProps) {
   );
 }
 
-Definitions.layout = [AuthenticatedLayout];
+Definitions.layout = [AdminLayout];
 export default Definitions;

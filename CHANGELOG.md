@@ -5,6 +5,17 @@ name the module they affect.
 
 ## 0.0.19 (unreleased)
 
+### Changed
+
+- **Menus:** adopt framework 0.0.53's Content, Engagement and Organisation
+  groups and nested module entries. Record types and Image collections are
+  under admin Data; platform Billing under Access; Workflows, Search index
+  and AI under System with AdminLayout. My approvals and My registrations
+  stay personal app-sidebar entries with their existing URLs and access gates.
+- **AI view URL:** settings move from `/ai/` to `/admin/ai/`. Old `/ai` and
+  `/ai/...` links permanently redirect with HTTP 308, preserving the path,
+  query and method. JSON APIs remain under `/api/ai/...`.
+
 ### Added
 
 - **workflows: approval page** for emailed approval links. `GET

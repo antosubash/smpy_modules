@@ -37,14 +37,14 @@ test.describe('CSRF protection — ai', () => {
     // An empty update changes nothing, so the shared database is left alone.
     const ok = await page.request.put('/api/ai/settings', {
       data: {},
-      headers: await moduleCsrfHeader(page, '/ai/'),
+      headers: await moduleCsrfHeader(page, '/admin/ai/'),
     });
     expect(ok.status(), await ok.text()).toBe(200);
     expect((await context.cookies()).map((c) => c.name)).not.toContain('sm_ai_csrf');
   });
 
   test('a stale token on save reads as "reload"', async ({ page }) => {
-    await page.goto('/ai/');
+    await page.goto('/admin/ai/');
     await expect(page.getByRole('heading', { name: 'AI' })).toBeVisible();
     // What a session that changed under an open tab looks like to the server.
     await page.route('**/api/ai/settings', (route) =>

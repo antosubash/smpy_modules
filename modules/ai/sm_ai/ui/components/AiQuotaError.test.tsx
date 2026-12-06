@@ -97,7 +97,7 @@ describe('AiQuotaError', () => {
     await mount(
       <AiQuotaError
         error="ai_not_configured"
-        action={<a href="/ai/">Open AI settings</a>}
+        action={<a href="/admin/ai/">Open AI settings</a>}
         onDismiss={onDismiss}
       />,
     );

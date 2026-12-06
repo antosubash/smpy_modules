@@ -167,7 +167,7 @@ describe('ChatPanel', () => {
 
     const banner = host?.querySelector('[data-testid="chat-ai-unconfigured"]');
     expect(banner?.textContent).toContain('AI is not configured');
-    expect(banner?.querySelector('a[href="/ai/"]')).not.toBeNull();
+    expect(banner?.querySelector('a[href="/admin/ai/"]')).not.toBeNull();
 
     const textarea = host?.querySelector<HTMLTextAreaElement>(
       '[data-testid="chat-composer-input"]',

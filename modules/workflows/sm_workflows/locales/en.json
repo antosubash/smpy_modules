@@ -1,8 +1,7 @@
 {
   "menu": {
     "workflows": "Workflows",
-    "inbox": "My approvals",
-    "group_system": "System"
+    "inbox": "My approvals"
   },
   "permission_group": "Workflows",
   "page": {

@@ -6,7 +6,9 @@ vi.mock('@inertiajs/react', () => ({ Head: () => null }));
 vi.mock('@simple-module-py/ui/components/PageShell', () => ({
   PageShell: ({ children }: { children: unknown }) => <main>{children as never}</main>,
 }));
-vi.mock('../components/RecordsLayout', () => ({ RecordsLayout: () => null }));
+vi.mock('@simple-module-py/ui/layouts/AuthenticatedLayout', () => ({
+  AuthenticatedLayout: () => null,
+}));
 vi.mock('../utils/my-registrations-api', () => ({ listMine: vi.fn(), cancelMine: vi.fn() }));
 const api = await import('../utils/my-registrations-api');
 const MyRegistrations = (await import('../../pages/MyRegistrations')).default;

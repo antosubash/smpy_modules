@@ -95,9 +95,9 @@ Unconfigured `fast` and `vision` tiers transparently fall back to `chat`. The
 `openai_compatible` provider covers vLLM, Ollama and LM Studio (base URL
 required; a blank key is replaced by a protocol-satisfying placeholder).
 
-Configure at `/ai/` (permission `ai.manage`) or headlessly with
+Configure at `/admin/ai/` (permission `ai.manage`) or headlessly with
 `scripts/set_setting.py sm_ai <field> <value>`. The generic Settings screen
-links to `/ai/` rather than editing these fields itself, so the page's
+links to `/admin/ai/` rather than editing these fields itself, so the page's
 validation and key encryption apply to every save. The module
 reads no `SM_AI_*` environment variables: settings live in the database at
 SYSTEM scope, so every tenant shares one provider configuration and one API
@@ -114,7 +114,8 @@ host read the same settings themselves, re-reading at most once a minute.
 
 | Route | Purpose |
 |---|---|
-| `GET /ai/` | admin settings page |
+| `GET /admin/ai/` | admin settings page (System → AI) |
+| `/ai` and `/ai/...` | permanent 308 redirect to `/admin/ai` and `/admin/ai/...`, preserving path and query |
 | `GET`/`PUT /api/ai/settings` | read (secrets masked) / update |
 | `POST /api/ai/test` | probe the chat, fast, vision, or embedding slot |
 | `POST /api/ai/models` | list the model ids the slot's saved endpoint serves (first 500, sorted) |

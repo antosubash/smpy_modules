@@ -11,7 +11,7 @@ export type AiQuotaErrorProps = {
   error: unknown;
   /** Optional custom heading; defaults to a localized title based on error type. */
   title?: string;
-  /** Optional trailing action (for example a link to `/ai/` or billing). */
+  /** Optional trailing action (for example a link to `/admin/ai/` or billing). */
   action?: React.ReactNode;
   /** Optional dismiss handler; shows a dismiss button when provided. */
   onDismiss?: () => void;

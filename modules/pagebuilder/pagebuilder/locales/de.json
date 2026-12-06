@@ -1476,8 +1476,7 @@
     "pages": "Seiten",
     "layout": "Website-Layout",
     "media": "Mediathek",
-    "import_export": "Import / Export",
-    "group_site": "Website"
+    "import_export": "Import / Export"
   },
   "public": {
     "skip_to_content": "Zum Inhalt springen",

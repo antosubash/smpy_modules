@@ -16,6 +16,7 @@ from sm_images.core import constants
 def register(registry: MenuRegistry) -> None:
     registry.add(
         MenuItem(
+            key=constants.MENU_KEY,
             label=constants.MENU_LABEL,
             label_key=constants.MENU_LABEL_KEY,
             url=constants.MENU_URL,
@@ -23,7 +24,6 @@ def register(registry: MenuRegistry) -> None:
             order=constants.MENU_ORDER,
             section=MenuSection.ADMIN_SIDEBAR,
             group=constants.MENU_GROUP,
-            group_key=constants.MENU_GROUP_KEY,
             permissions=[constants.PERM_VIEW],
         )
     )

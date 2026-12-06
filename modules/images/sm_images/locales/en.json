@@ -1,8 +1,7 @@
 {
   "permission_group": "Images",
   "menu": {
-    "collections": "Image collections",
-    "group_images": "Images"
+    "collections": "Image collections"
   },
   "common": {
     "cancel": "Cancel",

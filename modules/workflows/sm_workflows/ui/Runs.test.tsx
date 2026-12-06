@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RunsProps } from './utils/types';
 
 vi.mock('@inertiajs/react', async () => (await import('./page-test-support')).inertiaMock());
-vi.mock('@simple-module-py/ui/layouts/AuthenticatedLayout', () => ({
-  AuthenticatedLayout: ({ children }: { children: unknown }) => children,
+vi.mock('@simple-module-py/ui/layouts/AdminLayout', () => ({
+  AdminLayout: ({ children }: { children: unknown }) => children,
 }));
 
 const { button, click, flush, mount, router, setValue, stubFetch } = await import(

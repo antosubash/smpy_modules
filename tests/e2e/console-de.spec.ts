@@ -27,7 +27,7 @@ test.describe('Console in German', () => {
     await page.goto('/admin/records');
     await expect(page.getByText('Datensatztypen', { exact: true }).first()).toBeVisible();
 
-    await page.goto('/ai/');
+    await page.goto('/admin/ai/');
     await expect(page.getByRole('heading', { name: 'KI', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Verbindung testen' }).first()).toBeVisible();
   });
@@ -95,7 +95,7 @@ test.describe('Console in German', () => {
     // Back on the same screen, now in German — and it stays German.
     await expect(page).toHaveURL(/\/pagebuilder\/$/);
     await expect(page.getByRole('heading', { name: 'Seiten', exact: true })).toBeVisible();
-    await page.goto('/ai/');
+    await page.goto('/admin/ai/');
     await expect(page.getByRole('heading', { name: 'KI', exact: true })).toBeVisible();
   });
 });
