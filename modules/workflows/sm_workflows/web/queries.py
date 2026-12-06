@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
+from fastapi import Request
 from simple_module_core.access.resources import ResourcePrincipal
 from simple_module_core.runtime.datetimes import utcnow
 from sqlalchemy import and_, case, func, select
@@ -23,11 +24,13 @@ from sm_workflows.core import constants
 from sm_workflows.core.status import ACTIVE, RunStatus
 from sm_workflows.models import WorkflowRun, WorkflowStep, WorkflowToken
 from sm_workflows.web import serializers
+from sm_workflows.web.names import user_labels
 
 __all__ = [
     "Actor",
     "clean_status",
     "load_run",
+    "page_number",
     "run_props",
     "runs_props",
     "stuck_clause",
@@ -70,6 +73,14 @@ def clean_status(status: str | None) -> str | None:
     return status if status in _STATUSES or status == constants.STUCK_FILTER else None
 
 
+def page_number(raw: str | None) -> int:
+    """A positive page number; anything else (``0``, ``-1``, ``abc``, empty) is page 1."""
+    try:
+        return max(int(raw), 1) if raw is not None else 1
+    except ValueError:
+        return 1
+
+
 async def _counts(db: AsyncSession, tenant: str, cutoff: datetime) -> dict[str, int]:
     stmt = (
         select(
@@ -97,6 +108,7 @@ async def runs_props(
     status: str | None,
     name: str | None,
     page: int,
+    request: Request | None = None,
 ) -> dict[str, Any]:
     """The ``Workflows/Runs`` props: one page of runs, newest first."""
     cutoff = stuck_cutoff()
@@ -121,8 +133,9 @@ async def runs_props(
     )
     runs = (await db.execute(stmt)).scalars().all()
     manage = principal.has(constants.PERM_MANAGE)
+    names = await user_labels(request, db, (r.initiator_user_id for r in runs))
     return {
-        "runs": [serializers.run_row(r, stuck=_is_stuck(r, cutoff)) for r in runs],
+        "runs": [serializers.run_row(r, stuck=_is_stuck(r, cutoff), names=names) for r in runs],
         "counts": await _counts(db, tenant, cutoff),
         "filters": {"status": status, "name": name or None},
         "definitions": [d.name for d in list_definitions()],
@@ -144,7 +157,11 @@ async def load_run(db: AsyncSession, tenant: str, run_id: str) -> WorkflowRun | 
 
 
 async def run_props(
-    db: AsyncSession, tenant: str, run_id: str, principal: ResourcePrincipal
+    db: AsyncSession,
+    tenant: str,
+    run_id: str,
+    principal: ResourcePrincipal,
+    request: Request | None = None,
 ) -> dict[str, Any] | None:
     """The ``Workflows/Run`` props, or ``None`` when the tenant has no such run."""
     run = await load_run(db, tenant, run_id)
@@ -168,6 +185,7 @@ async def run_props(
         .all()
     )
     now = utcnow()
+    names = await user_labels(request, db, [run.initiator_user_id, *(t.user_id for t in tokens)])
     actor = Actor.of(principal)
     may_resume = principal.has(constants.PERM_RESUME) and run.status in ACTIVE
 
@@ -180,9 +198,10 @@ async def run_props(
             run,
             stuck=_is_stuck(run, stuck_cutoff()),
             registered=get_definition(run.name) is not None,
+            names=names,
         ),
         "steps": [serializers.step_row(s) for s in steps],
-        "waits": [serializers.wait_row(t, now=now) for t in tokens],
+        "waits": [serializers.wait_row(t, now=now, names=names) for t in tokens],
         "can": {
             "manage": principal.has(constants.PERM_MANAGE),
             "resume": {t.name: resumable(t) for t in tokens},

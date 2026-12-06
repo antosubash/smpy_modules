@@ -22,6 +22,9 @@ export const STEP_STATUS_LABEL: Record<StepStatus, string> = {
   waiting: copy.step_status.waiting,
 };
 
+/** A `waiting` step of a run that is no longer active will never be answered. */
+export const STEP_CLOSED_LABEL = copy.step_status.closed;
+
 export const KIND_LABEL: Record<StepKind, string> = {
   step: copy.kind.step,
   sleep: copy.kind.sleep,
@@ -69,11 +72,30 @@ export function actionErrorKey(status: number): string {
   return copy.actions.failed;
 }
 
-/** A timestamp in the viewer's locale, or the empty string. */
-export function formatTime(value: string | null | undefined): string {
+/** The server caps a resume note at this many characters. */
+export const MAX_NOTE_LENGTH = 2000;
+
+/** The message for a refused answer: a 422 is a note over the server's cap. */
+export function answerErrorKey(status: number): string {
+  return status === 422 ? copy.waits.note_too_long : actionErrorKey(status);
+}
+
+/** `locale` as a tag `Intl` accepts: blank or malformed becomes `en`, `_` becomes `-`. */
+export function intlLocale(locale: string | null | undefined): string {
+  const tag = (locale ?? '').trim().replace(/_/g, '-');
+  if (!tag) return 'en';
+  try {
+    return Intl.getCanonicalLocales(tag)[0] ?? 'en';
+  } catch {
+    return 'en';
+  }
+}
+
+/** A timestamp in the console's language, or the empty string. */
+export function formatTime(value: string | null | undefined, locale?: string | null): string {
   if (!value) return '';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(intlLocale(locale));
 }
 
 /** Who a wait is assigned to, from the viewer's side: their role, them, or anyone allowed. */

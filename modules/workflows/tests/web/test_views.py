@@ -116,6 +116,7 @@ async def test_viewer_sees_run_detail_without_token_secrets(client, waiting_run)
         assert set(wait) == {
             "name",
             "user_id",
+            "user_name",
             "role",
             "expires_at",
             "consumed_at",

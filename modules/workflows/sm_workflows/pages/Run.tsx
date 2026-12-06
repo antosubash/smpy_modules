@@ -3,6 +3,7 @@
 import { Head, Link } from '@inertiajs/react';
 import { PageShell } from '@simple-module-py/ui/components/PageShell';
 import { AdminLayout } from '@simple-module-py/ui/layouts/AdminLayout';
+import { useEffect, useRef } from 'react';
 
 import { JsonBlock } from '../ui/components/JsonBlock';
 import { NoticeBanner } from '../ui/components/NoticeBanner';
@@ -10,23 +11,39 @@ import { RunActions } from '../ui/components/RunActions';
 import { RunStatusBadge } from '../ui/components/RunStatusBadge';
 import { StepTimeline } from '../ui/components/StepTimeline';
 import { WaitsPanel } from '../ui/components/WaitsPanel';
+import { useFormatTime } from '../ui/hooks/useFormatTime';
 import { useRunAction } from '../ui/hooks/useRunAction';
 import { useRunRefresh } from '../ui/hooks/useRunRefresh';
 import { DEFINITIONS_URL, RUNS_URL } from '../ui/utils/api';
 import { keys, useT } from '../ui/utils/i18n';
-import { ERROR_CODE_LABEL, formatTime, isKnownErrorCode } from '../ui/utils/labels';
-import type { RunProps } from '../ui/utils/types';
+import { ERROR_CODE_LABEL, isKnownErrorCode } from '../ui/utils/labels';
+import { ACTIVE_STATUSES, type RunProps } from '../ui/utils/types';
 
 function Run({ run, steps, waits, can }: RunProps) {
   const { t } = useT();
   const copy = keys.workflows.run;
+  const formatTime = useFormatTime();
   const action = useRunAction();
   useRunRefresh(run, steps, waits);
+  const runActive = ACTIVE_STATUSES.has(run.status);
+
+  // A delivered-answer notice describes the status it arrived under: drop it once the run moves on.
+  // An error notice stays: a 409's "the run moved on" arrives together with the new status.
+  const { clearNotice } = action;
+  const shownStatus = useRef(run.status);
+  useEffect(() => {
+    if (shownStatus.current === run.status) return;
+    shownStatus.current = run.status;
+    clearNotice('info');
+  }, [run.status, clearNotice]);
 
   const meta: [string, string][] = [
     [t(copy.id), run.id],
     [t(copy.attempts), String(run.attempts)],
-    [t(copy.initiator), run.initiator_user_id ?? t(keys.workflows.runs.system)],
+    [
+      t(copy.initiator),
+      run.initiator_name ?? run.initiator_user_id ?? t(keys.workflows.runs.system),
+    ],
     [t(copy.started), formatTime(run.created_at)],
     [t(copy.updated), formatTime(run.updated_at)],
     [t(copy.finished), formatTime(run.finished_at)],
@@ -90,10 +107,17 @@ function Run({ run, steps, waits, can }: RunProps) {
           <StepTimeline
             runId={run.id}
             steps={steps}
+            runActive={runActive}
             canReplay={can.manage && run.status !== 'running' && run.status !== 'cancelled'}
             action={action}
           />
-          <WaitsPanel runId={run.id} waits={waits} resume={can.resume} action={action} />
+          <WaitsPanel
+            runId={run.id}
+            waits={waits}
+            resume={can.resume}
+            action={action}
+            runActive={runActive}
+          />
         </div>
       </PageShell>
     </>

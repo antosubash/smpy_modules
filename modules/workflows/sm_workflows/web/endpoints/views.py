@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from simple_module_db.engine.deps import get_db
 from simple_module_hosting.frontend.inertia_deps import InertiaDep
 from simple_module_inertia import InertiaResponse
@@ -26,6 +26,10 @@ from sm_workflows.web.inbox import inbox_props
 approver_router = APIRouter(dependencies=[require_signed_in])
 router = APIRouter(dependencies=[require_view])
 
+# ``?page=`` is parsed leniently (``queries.page_number``): a bad value is page 1; only one
+# longer than ``PAGE_PARAM_LEN`` is a 422.
+PAGE_PARAM_LEN = 12
+
 # The link carries a bearer token: keep it out of caches and off other origins. Same-origin
 # Referer stays, so the top bar's language switch can redirect back to this page.
 _PRIVATE_HEADERS = {"Referrer-Policy": "same-origin", "Cache-Control": "no-store"}
@@ -33,13 +37,14 @@ _PRIVATE_HEADERS = {"Referrer-Policy": "same-origin", "Cache-Control": "no-store
 
 @approver_router.get("/approve", response_model=None)
 async def approve_page(
+    request: Request,
     inertia: InertiaDep,
     tenant: Tenant,
     principal: Principal,
     t: str | None = None,
     db: AsyncSession = Depends(get_db),
 ) -> InertiaResponse:
-    props = await approve_props(db, tenant, t, principal)
+    props = await approve_props(db, tenant, t, principal, request)
     response = await inertia.render(constants.PAGE_APPROVE, props)
     response.headers.update(_PRIVATE_HEADERS)
     return response
@@ -47,27 +52,37 @@ async def approve_page(
 
 @approver_router.get("/inbox", response_model=None)
 async def inbox_page(
+    request: Request,
     inertia: InertiaDep,
     tenant: Tenant,
     principal: Principal,
-    page: int = Query(default=1, ge=1),
+    page: str | None = Query(default=None, max_length=PAGE_PARAM_LEN),
     db: AsyncSession = Depends(get_db),
 ) -> InertiaResponse:
-    props = await inbox_props(db, tenant, principal, page)
+    props = await inbox_props(db, tenant, principal, queries.page_number(page), request)
     return await inertia.render(constants.PAGE_INBOX, props)
 
 
 @router.get("/", response_model=None)
 async def runs_page(
+    request: Request,
     inertia: InertiaDep,
     tenant: Tenant,
     principal: Principal,
     status: str | None = Query(default=None, max_length=constants.STATUS_LEN),
     name: str | None = Query(default=None, max_length=constants.NAME_LEN),
-    page: int = Query(default=1, ge=1),
+    page: str | None = Query(default=None, max_length=PAGE_PARAM_LEN),
     db: AsyncSession = Depends(get_db),
 ) -> InertiaResponse:
-    props = await queries.runs_props(db, tenant, principal, status=status, name=name, page=page)
+    props = await queries.runs_props(
+        db,
+        tenant,
+        principal,
+        status=status,
+        name=name,
+        page=queries.page_number(page),
+        request=request,
+    )
     return await inertia.render(constants.PAGE_RUNS, props)
 
 
@@ -80,13 +95,14 @@ async def definitions_page(
 
 @router.get("/{run_id}", response_model=None)
 async def run_page(
+    request: Request,
     inertia: InertiaDep,
     tenant: Tenant,
     principal: Principal,
     run_id: str = RunId,
     db: AsyncSession = Depends(get_db),
 ) -> InertiaResponse:
-    props = await queries.run_props(db, tenant, run_id, principal)
+    props = await queries.run_props(db, tenant, run_id, principal, request)
     if props is None:
         raise HTTPException(status_code=404, detail=constants.NOT_FOUND_DETAIL)
     return await inertia.render(constants.PAGE_RUN, props)

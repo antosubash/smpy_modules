@@ -16,6 +16,8 @@ const { default: Inbox } = await import('../pages/Inbox');
 
 const ITEM: InboxItem = {
   run_id: 'r1',
+  initiator_user_id: null,
+  initiator_name: null,
   workflow: 'demo.approval',
   version: 1,
   wait: 'approval',
@@ -102,6 +104,28 @@ describe('Inbox', () => {
     await flush();
     expect(view.host.querySelector('[role="alert"]')).not.toBeNull();
     expect(router.reload).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it('shows who started each run', async () => {
+    const named: InboxItem = { ...ITEM, initiator_name: 'Ada', initiator_user_id: 'u-1' };
+    const byId: InboxItem = { ...ITEM, run_id: 'r2', wait: 'b', initiator_user_id: 'u-2' };
+    const system: InboxItem = { ...ITEM, run_id: 'r3', wait: 'c' };
+    const view = await mount(<Inbox {...props({ items: [named, byId, system], total: 3 })} />);
+    const text = view.host.textContent ?? '';
+    expect(text).toContain('Started by Ada');
+    expect(text).toContain('Started by u-2');
+    expect(text).toContain('Started by System');
+    view.unmount();
+  });
+
+  it('says the note is too long on a 422', async () => {
+    stubFetch({ [`POST ${URL_}`]: [422, { detail: 'too long' }] });
+    const view = await mount(<Inbox {...props()} />);
+    expect(view.host.textContent).toContain('0 / 2000');
+    await click(button('Approve', view.host));
+    await flush();
+    expect(view.host.querySelector('[role="alert"]')?.textContent).toContain('2000 characters');
     view.unmount();
   });
 
