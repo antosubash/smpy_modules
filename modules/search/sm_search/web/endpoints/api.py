@@ -6,7 +6,6 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel
-from simple_module_core.access.permissions import grants
 from simple_module_db import get_db
 from simple_module_hosting.auth.permissions import RequiresPermission
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -102,7 +101,7 @@ class PausePayload(BaseModel):
     paused: bool
 
 
-@router.get("/admin")
+@router.get("/admin", dependencies=[Depends(RequiresPermission(constants.PERM_VIEW))])
 async def api_search_admin(
     request: Request,
     response: Response,
@@ -117,17 +116,9 @@ async def api_search_admin(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Authenticated admin search across all sources the caller is permitted to read."""
-    user = getattr(request.state, "user", None)
-    if user is None:
-        raise HTTPException(status_code=401, detail="Not authenticated")
+    user = request.state.user
     perms = _caller_permissions(request)
     sources = list_search_sources(request.app)
-    has_access = grants(perms, constants.PERM_VIEW) or any(
-        any(grants(perms, rp) for rp in src.read_permissions) for src in sources
-    )
-    if not has_access:
-        raise HTTPException(status_code=403, detail="Forbidden")
-
     response.headers["Cache-Control"] = constants.PRIVATE_CACHE_CONTROL
     settings = current_settings(request.app)
     await drain_outbox_if_eager(
