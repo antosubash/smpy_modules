@@ -1,7 +1,6 @@
 {
   "menu": {
-    "search": "Search index",
-    "group_find": "Find"
+    "search": "Search index"
   },
   "permission_group": "Search",
   "page": {

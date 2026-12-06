@@ -7,15 +7,15 @@ import {
   TableHeader,
   TableRow,
 } from '@simple-module-py/ui/components/ui/table';
-
+import { useFormatTime } from '../hooks/useFormatTime';
 import { runUrl } from '../utils/api';
 import { keys, useT } from '../utils/i18n';
-import { formatTime } from '../utils/labels';
 import type { RunRow } from '../utils/types';
 import { RunStatusBadge } from './RunStatusBadge';
 
 export function RunsTable({ runs }: { runs: RunRow[] }) {
   const { t } = useT();
+  const formatTime = useFormatTime();
   const copy = keys.workflows.runs;
   return (
     <div className="max-w-full overflow-x-auto rounded-lg border">
@@ -53,7 +53,7 @@ export function RunsTable({ runs }: { runs: RunRow[] }) {
                 <TableCell className="text-sm">{formatTime(run.created_at)}</TableCell>
                 <TableCell className="text-sm">{formatTime(run.updated_at)}</TableCell>
                 <TableCell className="font-mono text-xs">
-                  {run.initiator_user_id ?? t(copy.system)}
+                  {run.initiator_name ?? run.initiator_user_id ?? t(copy.system)}
                 </TableCell>
               </TableRow>
             ))

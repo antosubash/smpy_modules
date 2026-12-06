@@ -62,14 +62,14 @@ class SearchModule(ModuleBase):
     def register_menu_items(self, registry: MenuRegistry) -> None:
         registry.add(
             MenuItem(
+                key=constants.MENU_KEY,
                 label=constants.MENU_LABEL,
                 label_key=constants.MENU_LABEL_KEY,
                 url=constants.ADMIN_VIEW_URL,
                 icon=constants.MENU_ICON,
                 group=constants.MENU_GROUP,
-                group_key=constants.MENU_GROUP_KEY,
                 order=constants.MENU_ORDER,
-                section=MenuSection.SIDEBAR,
+                section=MenuSection.ADMIN_SIDEBAR,
                 permissions=[constants.PERM_VIEW],
             )
         )

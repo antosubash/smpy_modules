@@ -17,6 +17,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, FastAPI
 from simple_module_core.access.permissions import PermissionRegistry
 from simple_module_core.modules.module import ModuleBase, ModuleMeta
+from simple_module_core.web.admin_surface import AdminSurface
 from simple_module_core.web.menu import MenuItem, MenuRegistry, MenuSection
 
 from sm_ai.core import constants
@@ -29,7 +30,13 @@ class AiModule(ModuleBase):
     meta = ModuleMeta(
         name=constants.MODULE_NAME,
         route_prefix=constants.ROUTE_PREFIX_API,
-        view_prefix=constants.VIEW_PREFIX,
+        # The legacy router only redirects; the screen belongs to the admin surface.
+        view_prefix=constants.LEGACY_VIEW_PREFIX,
+        admin=AdminSurface(
+            prefix=constants.VIEW_PREFIX,
+            routes="sm_ai.web.endpoints.views:router",
+            menu_group=constants.MENU_GROUP,
+        ),
         depends_on=[constants._MODULE_SETTINGS],
         version=_VERSION,
         i18n_audience="admin",
@@ -50,7 +57,8 @@ class AiModule(ModuleBase):
         if dead:
             logger.warning(
                 "Ignoring %s: the AI module reads no environment variables. "
-                "Set them on /ai/ or with scripts/set_setting.py (see the ai operations docs).",
+                "Set them on /admin/ai/ or with scripts/set_setting.py "
+                "(see the ai operations docs).",
                 ", ".join(dead),
             )
 
@@ -62,7 +70,7 @@ class AiModule(ModuleBase):
             constants.PACKAGE,
             AiSettings,
             lambda s: services.install(services.AiServices(settings=s)),
-            # The generic Settings screen links to /ai/ and refuses writes
+            # The generic Settings screen links to /admin/ai/ and refuses writes
             # (#164): a second editor would skip the provider and base-URL
             # checks, the embedding_dim bound and key encryption.
             manage_url=constants.MENU_URL,
@@ -117,14 +125,14 @@ class AiModule(ModuleBase):
     def register_menu_items(self, registry: MenuRegistry) -> None:
         registry.add(
             MenuItem(
+                key=constants.MENU_KEY,
                 label=constants.MENU_LABEL,
                 label_key=constants.MENU_LABEL_KEY,
                 url=constants.MENU_URL,
                 icon=constants.MENU_ICON,
                 order=constants.MENU_ORDER,
-                section=MenuSection.SIDEBAR,
+                section=MenuSection.ADMIN_SIDEBAR,
                 group=constants.MENU_GROUP,
-                group_key=constants.MENU_GROUP_KEY,
                 roles=["admin"],
             )
         )
@@ -134,9 +142,10 @@ class AiModule(ModuleBase):
 
         from sm_ai.web.endpoints.agents import router as agents_router
         from sm_ai.web.endpoints.api import router as api
+        from sm_ai.web.endpoints.legacy_views import redirect_view
+        from sm_ai.web.endpoints.legacy_views import router as legacy_views
         from sm_ai.web.endpoints.threads import router as threads_router
         from sm_ai.web.endpoints.usage import router as usage_router
-        from sm_ai.web.endpoints.views import router as views
 
         # The write surface can redirect chat_base_url and thereby point the
         # stored provider key at an attacker's server. So the framework's CSRF
@@ -147,4 +156,6 @@ class AiModule(ModuleBase):
         api_router.include_router(agents_router, dependencies=csrf)
         api_router.include_router(threads_router, dependencies=csrf)
         api_router.include_router(usage_router, dependencies=csrf)
-        view_router.include_router(views)
+        # An empty path cannot be included through an unprefixed child router.
+        view_router.add_api_route("", redirect_view, methods=constants.LEGACY_VIEW_METHODS)
+        view_router.include_router(legacy_views)

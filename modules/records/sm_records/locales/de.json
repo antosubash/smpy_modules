@@ -725,9 +725,11 @@
     "upload_progress_label": "Upload-Fortschritt",
     "uploading": "{name} wird hochgeladen … {percent}"
   },
+  "search": {
+    "source_label": "Datensätze"
+  },
   "menu": {
     "all_types": "Alle Datensatztypen",
-    "group_records": "Datensätze",
     "my_registrations": "Meine Anmeldungen"
   },
   "public_submissions": {

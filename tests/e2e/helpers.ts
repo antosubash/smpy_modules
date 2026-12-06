@@ -62,7 +62,7 @@ export async function moduleCsrfHeader(
     | '/admin/records/'
     | '/admin/images/'
     | '/pagebuilder/'
-    | '/ai/'
+    | '/admin/ai/'
     | '/admin/billing/usage'
     | '/admin/newsletter/'
     | '/admin/events/calendars'

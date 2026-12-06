@@ -578,8 +578,7 @@
   "menu": {
     "articles": "Articles",
     "categories": "Categories",
-    "trash": "Trash",
-    "group_news": "News"
+    "trash": "Trash"
   },
   "bundle": {
     "title": "News",

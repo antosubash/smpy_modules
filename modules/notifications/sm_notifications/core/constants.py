@@ -29,10 +29,11 @@ ROUTE_PREFIX_API: Final = "/api/notifications"
 VIEW_PREFIX: Final = "/notifications"
 VIEW_URL: Final = VIEW_PREFIX
 
+MENU_KEY: Final = "notifications.inbox"
 MENU_LABEL: Final = "Notifications"
 MENU_LABEL_KEY: Final = "notifications.menu.notifications"
 MENU_ICON: Final = "bell"
-MENU_ORDER: Final = 5
+MENU_ORDER: Final = 12  # after the framework Dashboard (10), before the Assistant (15)
 
 PERM_GROUP: Final = "Notifications"
 PERM_GROUP_KEY: Final = "notifications.permission_group"

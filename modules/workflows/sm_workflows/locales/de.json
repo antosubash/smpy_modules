@@ -1,8 +1,7 @@
 {
   "menu": {
     "workflows": "Workflows",
-    "inbox": "Meine Freigaben",
-    "group_system": "System"
+    "inbox": "Meine Freigaben"
   },
   "permission_group": "Workflows",
   "page": {
@@ -26,7 +25,8 @@
   "step_status": {
     "completed": "Abgeschlossen",
     "failed": "Fehlgeschlagen",
-    "waiting": "Wartet"
+    "waiting": "Wartet",
+    "closed": "Geschlossen"
   },
   "kind": {
     "step": "Schritt",
@@ -61,7 +61,14 @@
     "next_page": "Weiter",
     "page_indicator": "Seite {page} von {pages} ({total} Läufe)",
     "counts_label": "Läufe nach Status",
-    "definitions_link": "Definitionen"
+    "definitions_link": "Definitionen",
+    "demo_started_title": "Demo-Lauf gestartet",
+    "demo_started_body": "Dieser Link beantwortet den Freigabeschritt des Laufs. Öffnen Sie ihn, um zuzustimmen oder abzulehnen, oder geben Sie ihn an die zuständige Person weiter.",
+    "copy_link": "Link kopieren",
+    "copied": "Kopiert",
+    "open_approval": "Freigabeseite öffnen",
+    "view_run": "Lauf ansehen",
+    "close": "Schließen"
   },
   "run": {
     "back": "Alle Läufe",
@@ -89,7 +96,13 @@
     "replay_title": "Ab Schritt {seq} wiederholen?",
     "replay_description": "Schritt {seq} und alle folgenden werden gelöscht und erneut ausgeführt. Schritte mit Nebenwirkungen können diese wiederholen.",
     "replay_confirm": "Wiederholen",
+    "replayed_toast": "Wiederholung gestartet.",
     "dismiss": "Nicht ändern",
+    "cancel_title": "Diesen Lauf abbrechen?",
+    "cancel_description": "Der Lauf wird gestoppt und kann nicht fortgesetzt werden. Bereits ausgeführte Schritte bleiben wie aufgezeichnet.",
+    "cancel_confirm": "Lauf abbrechen",
+    "cancelled_toast": "Lauf abgebrochen.",
+    "retried_toast": "Wiederholung gestartet.",
     "conflict": "Der Lauf ist nicht mehr in einem Zustand, für den diese Aktion gilt. Die Seite wurde aktualisiert.",
     "not_found": "Dieser Lauf oder Wartepunkt existiert nicht mehr.",
     "wait_closed": "Dieser Wartepunkt ist nicht mehr offen: Er wurde beantwortet, ist abgelaufen oder der Lauf ist beendet.",
@@ -119,7 +132,10 @@
     "consumed": "Beantwortet {at}",
     "expired": "Abgelaufen",
     "open": "Offen",
+    "closed": "Geschlossen",
     "note": "Notiz (optional)",
+    "note_count": "{count} / {max}",
+    "note_too_long": "Die Notiz ist zu lang (höchstens {max} Zeichen).",
     "approve": "Genehmigen",
     "reject": "Ablehnen",
     "delivered": "Ihre Antwort wurde übermittelt.",
@@ -152,7 +168,8 @@
     "col_expires": "Läuft ab",
     "col_assigned": "Zugewiesen an",
     "col_answer": "Antwort",
-    "page_indicator": "Seite {page} von {pages} ({total} wartend)"
+    "page_indicator": "Seite {page} von {pages} ({total} wartend)",
+    "started_by": "Gestartet von {name}"
   },
   "definitions": {
     "title": "Workflow-Definitionen",

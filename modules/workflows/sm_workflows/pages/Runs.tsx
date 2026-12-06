@@ -3,13 +3,14 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { PageShell } from '@simple-module-py/ui/components/PageShell';
 import { Button } from '@simple-module-py/ui/components/ui/button';
-import { AuthenticatedLayout } from '@simple-module-py/ui/layouts/AuthenticatedLayout';
+import { AdminLayout } from '@simple-module-py/ui/layouts/AdminLayout';
 import { useRef, useState } from 'react';
 
+import { DemoStartedDialog } from '../ui/components/DemoStartedDialog';
 import { RunsFilterBar } from '../ui/components/RunsFilterBar';
 import { RunsTable } from '../ui/components/RunsTable';
 import { StatusCounts } from '../ui/components/StatusCounts';
-import { DEFINITIONS_URL, RUNS_URL, runsQuery, runUrl, startDemo } from '../ui/utils/api';
+import { DEFINITIONS_URL, RUNS_URL, runsQuery, type StartedDemo, startDemo } from '../ui/utils/api';
 import { keys, useT } from '../ui/utils/i18n';
 import type { RunsFilters, RunsProps } from '../ui/utils/types';
 
@@ -21,6 +22,7 @@ function Runs({ runs, counts, filters, definitions, page, pages, total, can }: R
   const { t } = useT();
   const copy = keys.workflows.runs;
   const [starting, setStarting] = useState(false);
+  const [started, setStarted] = useState<StartedDemo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false); // a second click before the re-render disables the button
 
@@ -32,8 +34,11 @@ function Runs({ runs, counts, filters, definitions, page, pages, total, can }: R
     const result = await startDemo();
     inFlight.current = false;
     setStarting(false);
-    if (result.ok) router.visit(runUrl(result.data.run_id));
-    else setError(t(copy.start_demo_failed));
+    if (result.ok) {
+      // Stay here: the link is what the person needs. Refresh the list behind the dialog.
+      setStarted(result.data);
+      router.reload();
+    } else setError(t(copy.start_demo_failed));
   }
 
   return (
@@ -96,9 +101,16 @@ function Runs({ runs, counts, filters, definitions, page, pages, total, can }: R
           </div>
         </div>
       </PageShell>
+      {started && (
+        <DemoStartedDialog
+          runId={started.run_id}
+          approvalPath={started.approval_path}
+          onClose={() => setStarted(null)}
+        />
+      )}
     </>
   );
 }
 
-Runs.layout = [AuthenticatedLayout];
+Runs.layout = [AdminLayout];
 export default Runs;

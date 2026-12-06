@@ -73,7 +73,12 @@ async def _menu(app, locale: str) -> list[dict]:
         permissions=sorted({p for i in await _ours(app) for p in i.permissions}),
         translate=translator.t,
     )
-    return [entry for entries in menus.values() for entry in entries]
+    return [
+        entry
+        for entries in menus.values()
+        for item in entries
+        for entry in [item, *item["children"]]
+    ]
 
 
 async def test_every_entry_has_a_label_key(app):
@@ -84,8 +89,9 @@ async def test_every_entry_has_a_label_key(app):
     assert len(items) == 32
     missing = [i.label for i in items if not i.label_key.startswith(_OUR_NAMESPACES)]
     assert not missing, f"menu items without a module label_key: {missing}"
-    no_group_key = [i.label for i in items if i.group and not i.group_key]
-    assert not no_group_key, f"grouped menu items without a group_key: {no_group_key}"
+    registry = MenuRegistry()
+    assert all(not i.group_key for i in items)
+    assert all(registry.resolve_group(i) is not None for i in items if i.group)
 
 
 async def test_every_key_resolves(app):
@@ -102,20 +108,18 @@ async def test_german_sidebar(app):
     assert ("/pagebuilder/media", "Mediathek") in labels
     assert ("/pagebuilder/content", "Import / Export") in labels
     assert ("/admin/news/", "Artikel") in labels
-    assert ("/ai/", "KI") in labels
+    assert ("/admin/ai/", "KI") in labels
     assert ("/analytics/", "Analysen") in labels
     assert ("/admin/images/", "Bildersammlungen") in labels
     assert ("/admin/newsletter/", "Kampagnen") in labels
     assert ("/realtime", "Echtzeitdiagnose") in labels
-    assert {"Website", "Datensätze", "Zugriff", "Bilder", "Newsletter"} <= {
-        e["group"] for e in menu
-    }
+    assert {"Inhalte", "Engagement", "Daten", "Zugriff", "System"} <= {e["group"] for e in menu}
 
 
-async def test_english_sidebar_is_unchanged(app):
+async def test_english_sidebar_keeps_module_labels(app):
     """The en catalogue's values are the literals the items already carried."""
-    shipped = {(e["url"], e["label"], e["group"]) for e in await _menu(app, "en")}
-    assert {(i.url, i.label, i.group) for i in await _ours(app)} <= shipped
+    shipped = {(e["url"], e["label"]) for e in await _menu(app, "en")}
+    assert {(i.url, i.label) for i in await _ours(app)} <= shipped
 
 
 async def test_my_registrations_is_absent_on_a_host_without_events(monkeypatch):

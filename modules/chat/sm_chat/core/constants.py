@@ -25,6 +25,7 @@ VIEW_INDEX: Final = "/"
 MENU_URL: Final = f"{VIEW_PREFIX}/"
 MENU_LABEL: Final = "Assistant"
 MENU_LABEL_KEY: Final = "chat.menu.assistant"
+MENU_KEY: Final = "chat.assistant"
 MENU_ICON: Final = "message-square"
 MENU_ORDER: Final = 15
 

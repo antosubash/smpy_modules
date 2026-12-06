@@ -62,8 +62,10 @@ test.describe('Records — permissions', () => {
         await other.goto(path);
         // The framework's error page (the host's Error.tsx re-exports it, #89):
         // a "No access" heading naming the records permission the role lacks.
+        // This user has no admin menu entries, so the card renders without
+        // the admin shell (and without a <main>).
         await expect(other.getByRole('heading', { name: 'No access', level: 1 })).toBeVisible();
-        await expect(other.locator('main code', { hasText: /^records\./ })).toBeVisible();
+        await expect(other.locator('code', { hasText: /^records\./ })).toBeVisible();
       }
 
       // …and the JSON API refuses the same session, so the screens are not

@@ -2,7 +2,7 @@
 
 import { Head, usePage } from '@inertiajs/react';
 import { Button } from '@simple-module-py/ui/components/ui/button';
-import { AuthenticatedLayout } from '@simple-module-py/ui/layouts/AuthenticatedLayout';
+import { AdminLayout } from '@simple-module-py/ui/layouts/AdminLayout';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { AdminResultCard } from '../ui/components/AdminResultCard';
@@ -260,5 +260,5 @@ function AdminIndex({
   );
 }
 
-AdminIndex.layout = [AuthenticatedLayout];
+AdminIndex.layout = [AdminLayout];
 export default AdminIndex;

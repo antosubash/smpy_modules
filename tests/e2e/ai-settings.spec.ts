@@ -17,7 +17,7 @@ const allowPrivate = (page: Page) =>
 test.describe('AI settings', () => {
   test.beforeEach(async ({ page }) => {
     await login(page);
-    await page.goto('/ai/');
+    await page.goto('/admin/ai/');
     await expect(page.getByRole('heading', { name: 'AI' })).toBeVisible();
   });
 
@@ -114,7 +114,7 @@ test.describe('AI settings', () => {
     await expect(page.locator('#ai-embedding-url-error')).toHaveCount(0);
   });
 
-  test('the generic Settings screen links to /ai/ instead of editing it (#164)', async ({
+  test('the generic Settings screen links to /admin/ai/ instead of editing it (#164)', async ({
     page,
   }) => {
     await page.goto('/admin/settings/');

@@ -60,6 +60,7 @@ class NotificationsModule(ModuleBase):
         # For any signed-in user: no permission, no role.
         registry.add(
             MenuItem(
+                key=constants.MENU_KEY,
                 label=constants.MENU_LABEL,
                 label_key=constants.MENU_LABEL_KEY,
                 url=constants.VIEW_URL,

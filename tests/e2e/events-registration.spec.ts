@@ -106,7 +106,8 @@ test('My registrations is in the menu and says why an unverified address sees no
   page,
 }) => {
   await login(page);
-  await page.goto('/admin/records/');
+  // Personal, so it sits in the app sidebar, not the admin one.
+  await page.goto('/dashboard/');
   const link = page.locator('aside').getByRole('link', { name: 'My registrations' });
   await expect(link).toBeVisible();
   await link.click();

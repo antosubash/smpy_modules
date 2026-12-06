@@ -43,10 +43,10 @@ it renders ``draft_data`` through the reader's own screen, which is the only
 way ``approve`` — a single action that publishes — can be exercised by someone
 who has actually seen what they are publishing.
 """
-# The rail splits by section rather than lumping every content surface into
-# one "Content" group: which module a screen belongs to is then legible from
-# the sidebar as well as from the URL.
-MENU_GROUP: Final = "News"
+MENU_GROUP: Final = "content"
+MENU_KEY_ARTICLES: Final = "news.articles"
+MENU_KEY_CATEGORIES: Final = "news.categories"
+MENU_KEY_TRASH: Final = "news.trash"
 # Names from the framework's NavIcon map, which renders an unknown name as a
 # blank box: "newspaper", "tags" and "trash-2" are lucide icons it never
 # imported. scripts/tests/test_nav_icons.py checks the icon names modules
@@ -63,7 +63,6 @@ MENU_LABEL_TRASH: Final = "Trash"
 MENU_LABEL_KEY_ARTICLES: Final = "news.menu.articles"
 MENU_LABEL_KEY_CATEGORIES: Final = "news.menu.categories"
 MENU_LABEL_KEY_TRASH: Final = "news.menu.trash"
-MENU_GROUP_KEY: Final = "news.menu.group_news"
 
 # Modules this one depends on. PageBuilder is deliberately absent: it was here
 # while an article *was* a page, and a ``depends_on`` entry is a hard one — it

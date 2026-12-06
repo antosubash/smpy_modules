@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RunsProps } from './utils/types';
 
 vi.mock('@inertiajs/react', async () => (await import('./page-test-support')).inertiaMock());
-vi.mock('@simple-module-py/ui/layouts/AuthenticatedLayout', () => ({
-  AuthenticatedLayout: ({ children }: { children: unknown }) => children,
+vi.mock('@simple-module-py/ui/layouts/AdminLayout', () => ({
+  AdminLayout: ({ children }: { children: unknown }) => children,
 }));
 
 const { button, click, flush, mount, router, setValue, stubFetch } = await import(
@@ -21,6 +21,7 @@ const RUN = {
   attempts: 1,
   start_key: null,
   initiator_user_id: 'u-42',
+  initiator_name: null,
   created_at: '2026-12-04T10:00:00+00:00',
   updated_at: '2026-12-04T10:05:00+00:00',
   finished_at: null,
@@ -143,15 +144,57 @@ describe('Runs', () => {
     view.unmount();
   });
 
-  it('starts the demo run and opens it', async () => {
+  it('starts the demo run and shows its approval link in a dialog', async () => {
     const calls = stubFetch({
-      'POST /api/workflows/demo/start': [200, { run_id: 'new-1', created: true }],
+      'POST /api/workflows/demo/start': [
+        200,
+        { run_id: 'new-1', created: true, approval_path: '/admin/workflows/approve?t=abc' },
+      ],
     });
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
     const view = await mount(<Runs {...props({ can: { manage: true, startDemo: true } })} />);
     await click(button('Start demo run', view.host));
     await flush();
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(['POST /api/workflows/demo/start']);
-    expect(router.visit).toHaveBeenCalledWith('/admin/workflows/new-1');
+    expect(router.visit).not.toHaveBeenCalled();
+    expect(router.reload).toHaveBeenCalled();
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain('Demo run started');
+    const link = `${window.location.origin}/admin/workflows/approve?t=abc`;
+    expect(dialog?.querySelector('input')?.value).toBe(link);
+    expect(dialog?.querySelector('a[href="/admin/workflows/approve?t=abc"]')).not.toBeNull();
+    expect(dialog?.querySelector('a[href="/admin/workflows/new-1"]')).not.toBeNull();
+    await click(button('Copy link', document.body));
+    expect(writeText).toHaveBeenCalledWith(link);
+    expect(button('Copied', document.body)).not.toBeNull();
+    await click(button('Close', document.body));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    view.unmount();
+  });
+
+  it('selects the link when the clipboard is unavailable', async () => {
+    stubFetch({
+      'POST /api/workflows/demo/start': [
+        200,
+        { run_id: 'new-1', created: true, approval_path: '/admin/workflows/approve?t=abc' },
+      ],
+    });
+    vi.stubGlobal('navigator', {
+      clipboard: {
+        writeText: vi.fn(async () => {
+          throw new Error('denied');
+        }),
+      },
+    });
+    const view = await mount(<Runs {...props({ can: { manage: true, startDemo: true } })} />);
+    await click(button('Start demo run', view.host));
+    await flush();
+    const input = document.querySelector('[role="dialog"] input') as HTMLInputElement;
+    const select = vi.spyOn(input, 'select');
+    await click(button('Copy link', document.body));
+    expect(select).toHaveBeenCalled();
+    expect(button('Copied', document.body)).toBeNull();
     view.unmount();
   });
 

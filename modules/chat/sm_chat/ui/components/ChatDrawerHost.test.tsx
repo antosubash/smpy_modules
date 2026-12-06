@@ -120,7 +120,7 @@ describe('ChatDrawerHost', () => {
   }
 
   it('is hidden when chat prop is absent or on /chat/', async () => {
-    await mount(<ChatDrawerHost initialPage={{ url: '/ai/', props: {} }} />);
+    await mount(<ChatDrawerHost initialPage={{ url: '/admin/ai/', props: {} }} />);
     expect(host?.querySelector('[data-testid="chat-drawer-trigger"]')).toBeNull();
 
     await act(async () => {

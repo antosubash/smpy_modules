@@ -30,10 +30,10 @@ PUBLIC_METHODS: Final = frozenset({"GET", "HEAD"})
 
 MENU_LABEL: Final = "Search index"
 MENU_LABEL_KEY: Final = "search.menu.search"
-MENU_GROUP: Final = "Find"
-MENU_GROUP_KEY: Final = "search.menu.group_find"
+MENU_GROUP: Final = "system"
+MENU_KEY: Final = "search.index"
 MENU_ICON: Final = "search"
-MENU_ORDER: Final = 15
+MENU_ORDER: Final = 510
 
 PERM_GROUP: Final = "Search"
 PERM_GROUP_KEY: Final = "search.permission_group"

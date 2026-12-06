@@ -5,6 +5,27 @@ name the module they affect.
 
 ## 0.0.19 (unreleased)
 
+### Changed
+
+- **workflows: console polish** (#553, part of #564). Users show by name
+  (full name, else email; unknown ids stay raw) on the runs list, run page,
+  approval page and inbox; dates follow the console language; a bad `?page=`
+  is page 1 instead of a 422; a finished run's open wait reads "Closed";
+  Cancel run asks first; cancel, retry and replay show a success toast; an
+  over-long note says so and note boxes count to 2000; the demo start keeps
+  its approval link in a dialog with Copy; "Initiator" reads "Started by" (as
+  in German); a long step error wraps; a run parked on a wait reloads every
+  15 s; a cut definitions failure message ends with `…`.
+
+- **Menus:** adopt framework 0.0.53's Content, Engagement and Organisation
+  groups and nested module entries. Record types and Image collections are
+  under admin Data; platform Billing under Access; Workflows, Search index
+  and AI under System with AdminLayout. My approvals and My registrations
+  stay personal app-sidebar entries with their existing URLs and access gates.
+- **AI view URL:** settings move from `/ai/` to `/admin/ai/`. Old `/ai` and
+  `/ai/...` links permanently redirect with HTTP 308, preserving the path,
+  query and method. JSON APIs remain under `/api/ai/...`.
+
 ### Added
 
 - **notifications: new `simple_module_notifications` module** (#401). In-app

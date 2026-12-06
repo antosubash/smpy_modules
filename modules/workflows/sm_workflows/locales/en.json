@@ -1,8 +1,7 @@
 {
   "menu": {
     "workflows": "Workflows",
-    "inbox": "My approvals",
-    "group_system": "System"
+    "inbox": "My approvals"
   },
   "permission_group": "Workflows",
   "page": {
@@ -26,7 +25,8 @@
   "step_status": {
     "completed": "Completed",
     "failed": "Failed",
-    "waiting": "Waiting"
+    "waiting": "Waiting",
+    "closed": "Closed"
   },
   "kind": {
     "step": "Step",
@@ -52,7 +52,7 @@
     "col_status": "Status",
     "col_started": "Started",
     "col_updated": "Updated",
-    "col_initiator": "Initiator",
+    "col_initiator": "Started by",
     "empty": "No runs match these filters.",
     "system": "System",
     "start_demo": "Start demo run",
@@ -61,7 +61,14 @@
     "next_page": "Next",
     "page_indicator": "Page {page} of {pages} ({total} runs)",
     "counts_label": "Runs by status",
-    "definitions_link": "Definitions"
+    "definitions_link": "Definitions",
+    "demo_started_title": "Demo run started",
+    "demo_started_body": "This link answers the run's approval step. Open it to approve or reject, or share it with the person who should.",
+    "copy_link": "Copy link",
+    "copied": "Copied",
+    "open_approval": "Open approval page",
+    "view_run": "View run",
+    "close": "Close"
   },
   "run": {
     "back": "All runs",
@@ -72,7 +79,7 @@
     "finished": "Finished",
     "wakes": "Wakes",
     "correlation": "Correlation ID",
-    "initiator": "Initiator",
+    "initiator": "Started by",
     "unregistered": "This workflow's definition is not registered in this deployment; the run cannot advance.",
     "input": "Input",
     "output": "Output",
@@ -89,7 +96,13 @@
     "replay_title": "Replay from step {seq}?",
     "replay_description": "Steps {seq} and later are deleted and run again. Steps with side effects may repeat them.",
     "replay_confirm": "Replay",
+    "replayed_toast": "Replay started.",
     "dismiss": "Keep as is",
+    "cancel_title": "Cancel this run?",
+    "cancel_description": "The run stops and cannot be resumed. Steps already done stay as recorded.",
+    "cancel_confirm": "Cancel run",
+    "cancelled_toast": "Run cancelled.",
+    "retried_toast": "Retry started.",
     "conflict": "The run is no longer in a state this action applies to. The page has been refreshed.",
     "not_found": "This run or wait no longer exists.",
     "wait_closed": "This wait is no longer open: it was answered, it expired, or the run ended.",
@@ -119,7 +132,10 @@
     "consumed": "Answered {at}",
     "expired": "Expired",
     "open": "Open",
+    "closed": "Closed",
     "note": "Note (optional)",
+    "note_count": "{count} / {max}",
+    "note_too_long": "The note is too long (at most {max} characters).",
     "approve": "Approve",
     "reject": "Reject",
     "delivered": "Your answer was delivered.",
@@ -152,7 +168,8 @@
     "col_expires": "Expires",
     "col_assigned": "Assigned to",
     "col_answer": "Answer",
-    "page_indicator": "Page {page} of {pages} ({total} waiting)"
+    "page_indicator": "Page {page} of {pages} ({total} waiting)",
+    "started_by": "Started by {name}"
   },
   "definitions": {
     "title": "Workflow definitions",

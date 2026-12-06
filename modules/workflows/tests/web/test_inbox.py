@@ -220,7 +220,9 @@ async def test_menu_item_needs_no_permission():
     assert not inbox.permissions
     assert inbox.url == c.INBOX_VIEW_PATH
     workflows = items[c.MENU_LABEL_KEY]
-    assert (inbox.group, inbox.order) == (workflows.group, workflows.order + 1)
+    assert inbox.group == ""
+    assert inbox.section.value == "sidebar"
+    assert (workflows.section.value, workflows.group) == ("adminSidebar", "system")
     shown = registry.get_for_user(is_authenticated=True, roles=[], permissions=[])
     urls = [m["url"] for group in shown.values() for m in group]
     assert c.INBOX_VIEW_PATH in urls
