@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { seedArticle } from './article-helpers';
 import { login, moduleCsrfHeader, uniqueSlug } from './helpers';
@@ -45,6 +45,20 @@ async function makeArticle(page: Page, title: string, category: string) {
 const hitsForSource = (page: Page, sourceId: string) =>
   page.locator(`[data-testid="admin-search-hit"][data-source="${sourceId}"]`);
 
+/**
+ * Load the search page for `q` until `sourceId` lists `text`. Indexing is
+ * eventually consistent: in eager mode each query drains the outbox, and an
+ * entry that loses a SQLite write race (simple_module_python#1407) stays
+ * queued for the next drain, so one page load can miss it. Retrying the
+ * search, not only the DOM assertion, waits for that next drain.
+ */
+async function searchUntil(page: Page, q: string, hits: Locator, text: string) {
+  await expect(async () => {
+    await page.goto(`${SEARCH}?q=${q}`, { timeout: 5_000 });
+    await expect(hits).toContainText(text, { timeout: 3_000 });
+  }).toPass({ timeout: 20_000 });
+}
+
 test.describe('Admin search', () => {
   test('renders the search heading and input', async ({ page }) => {
     await login(page);
@@ -60,10 +74,9 @@ test.describe('Admin search', () => {
     await makeArticle(page, `Article about ${term}`, 'Research');
     await makePage(page, `Page about ${term}`);
 
-    await page.goto(`${SEARCH}?q=${term}`);
-
+    await searchUntil(page, term, hitsForSource(page, 'articles'), `Article about ${term}`);
+    await searchUntil(page, term, hitsForSource(page, 'pages'), `Page about ${term}`);
     await expect(hitsForSource(page, 'articles')).toContainText(`Article about ${term}`);
-    await expect(hitsForSource(page, 'pages')).toContainText(`Page about ${term}`);
     await expect(hitsForSource(page, 'pages')).not.toContainText(`Article about ${term}`);
   });
 
@@ -72,10 +85,8 @@ test.describe('Admin search', () => {
     const term = `bodyterm${Date.now().toString(36)}`;
     await makePage(page, 'A page with an unrelated title', `Something about ${term} inside`);
 
-    await page.goto(`${SEARCH}?q=${term}`);
-
     const hit = hitsForSource(page, 'pages').first();
-    await expect(hit).toContainText('unrelated title');
+    await searchUntil(page, term, hit, 'unrelated title');
     await expect(hit).toContainText(term);
   });
 
@@ -84,9 +95,12 @@ test.describe('Admin search', () => {
     const category = `Cat${Date.now().toString(36)}`;
     await makeArticle(page, 'Titled nothing like the category', category);
 
-    await page.goto(`${SEARCH}?q=${category}`);
-
-    await expect(hitsForSource(page, 'articles')).toContainText('Titled nothing like the category');
+    await searchUntil(
+      page,
+      category,
+      hitsForSource(page, 'articles'),
+      'Titled nothing like the category',
+    );
   });
 
   test('the source tabs narrow results to one kind', async ({ page }) => {
@@ -95,7 +109,8 @@ test.describe('Admin search', () => {
     await makeArticle(page, `Article ${term}`, 'Research');
     await makePage(page, `Page ${term}`);
 
-    await page.goto(`${SEARCH}?q=${term}`);
+    await searchUntil(page, term, hitsForSource(page, 'articles'), `Article ${term}`);
+    await searchUntil(page, term, hitsForSource(page, 'pages'), `Page ${term}`);
     await expect(hitsForSource(page, 'pages')).toBeVisible();
 
     await page.getByRole('tab', { name: /^Articles \(\d+\)$/ }).click();
@@ -114,6 +129,7 @@ test.describe('Admin search', () => {
     await login(page);
     const term = `link${Date.now().toString(36)}`;
     await makePage(page, `Linkable ${term}`);
+    await searchUntil(page, term, hitsForSource(page, 'pages'), `Linkable ${term}`);
 
     await page.goto(SEARCH);
     await page.getByTestId('admin-search-input').fill(term);
