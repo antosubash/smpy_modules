@@ -183,7 +183,7 @@ below use an authenticated principal plus per-agent permissions/roles (see
 [agents.md](agents.md)). `PUT` and `POST` also need
 the session's CSRF token in an `X-CSRF-Token` header. The check is the
 framework's `RequiresCsrf`, the one billing, news, records and pagebuilder use,
-so one token serves every module. The settings view (`GET /ai/`) shares it as
+so one token serves every module. The settings view (`GET /admin/ai/`) shares it as
 the `csrf_token` Inertia prop (`simple_module_hosting.csrf.get_csrf_token`),
 and the page sends it from there; there is no CSRF cookie. A missing or wrong
 token gives `403 {"detail": "CSRF token missing or invalid — …"}`, before the

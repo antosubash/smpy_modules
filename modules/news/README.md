@@ -151,7 +151,7 @@ bundle written before news joined leaves every article alone. The code is
 
 ## Usage
 
-Go to **News** in the sidebar. "New article" creates the article and drops you
+Go to **Content → Articles** in the sidebar; Categories and Trash are nested under Articles. "New article" creates the article and drops you
 into its **body canvas** — this module's own block editor — to write it.
 Headline, URL, category, tags, byline, display date and feed behaviour are
 edited on the **article screen**; the list edits category and date inline. A

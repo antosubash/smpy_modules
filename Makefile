@@ -64,14 +64,16 @@ sync-module-deps:
 # slice of an `.ics` import; `events.janitor`, hourly cleanup of imports and revoked links;
 # `events.reminders`, the reminder mails every minute, which also needs a mail sender that
 # delivers and `beat`; `events.refresh_subscriptions`, the external calendars every minute, which
-# also needs a secret key the worker can read: `SM_SECRET_KEY` or the stored one). Run
+# also needs a secret key the worker can read: `SM_SECRET_KEY` or the stored one) and the
+# `workflows` queue (`workflows.advance`, one run's next steps; `workflows.sweep`, the 30 s
+# watchdog that wakes due, lost and stuck runs, which needs `beat`). Run
 # from the repo root; PYTHONPATH=host makes host/worker.py importable as
 # `worker`, and the root .env stays the single source of settings. One queue
 # set per target, so the heavy and GPU work can run on other machines.
 CELERY = PYTHONPATH=host uv run --project host celery -A worker:celery
 
 worker:
-	$(CELERY) worker -l info -Q images,newsletter,events,celery -c 4
+	$(CELERY) worker -l info -Q images,newsletter,events,search,workflows,celery -c 4
 
 worker-imports:
 	$(CELERY) worker -l info -Q images_imports -c 1 -n imports@%h

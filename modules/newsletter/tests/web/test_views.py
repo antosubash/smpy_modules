@@ -163,17 +163,17 @@ def _has(tree: dict, dotted: str) -> bool:
 def test_menu_items():
     items = menu_items()
     assert [(i.label, i.icon, i.order, i.permissions) for i in items] == [
-        ("Campaigns", "mail", 300, [constants.PERM_VIEW]),
-        ("Segments", "filter", 310, [constants.PERM_VIEW]),
+        ("Campaigns", "mail", 10, [constants.PERM_VIEW]),
+        ("Segments", "filter", 10, [constants.PERM_VIEW]),
         (
             "Subscribers",
             "users",
-            320,
+            20,
             [constants.PERM_VIEW, constants.PERM_RECORDS_VIEW],
         ),
-        ("Suppressions", "shield", 330, [constants.PERM_MANAGE]),
-        ("Import", "upload", 360, [constants.PERM_MANAGE]),
-        ("Settings", "settings", 390, [constants.PERM_MANAGE]),
+        ("Suppressions", "shield", 30, [constants.PERM_MANAGE]),
+        ("Import", "upload", 40, [constants.PERM_MANAGE]),
+        ("Settings", "settings", 50, [constants.PERM_MANAGE]),
     ]
     assert [i.url for i in items] == [
         f"{VIEW}/",
@@ -187,14 +187,14 @@ def test_menu_items():
         # The catalogue's namespace prefix is not part of the file's key tree.
         tree = json.loads((LOCALES / f"{lang}.json").read_text())
         for item in items:
-            assert item.group_key == constants.MENU_GROUP_KEY
-            for key in (item.label_key, item.group_key):
-                assert _has(tree, key.removeprefix(f"{constants.LOCALE_NAMESPACE}."))
+            assert item.group == "engagement"
+            assert item.group_key == ""
+            assert _has(tree, item.label_key.removeprefix(f"{constants.LOCALE_NAMESPACE}."))
 
 
 def test_menu_has_segments():
     (item,) = [i for i in menu_items() if i.label == "Segments"]
-    assert (item.icon, item.order, item.permissions) == ("filter", 310, [constants.PERM_VIEW])
+    assert (item.icon, item.order, item.permissions) == ("filter", 10, [constants.PERM_VIEW])
     assert item.url == f"{VIEW}/segments"
 
 
@@ -213,7 +213,7 @@ async def test_suppressions_page_needs_manage(client):
 
 def test_menu_has_suppressions():
     (item,) = [i for i in menu_items() if i.label == "Suppressions"]
-    assert (item.icon, item.order, item.permissions) == ("shield", 330, [constants.PERM_MANAGE])
+    assert (item.icon, item.order, item.permissions) == ("shield", 30, [constants.PERM_MANAGE])
     assert item.url == f"{VIEW}/suppressions"
 
 
@@ -249,7 +249,7 @@ async def test_subscribers_page_needs_both_permissions(client):
 
 def test_menu_has_subscribers():
     (item,) = [i for i in menu_items() if i.label == "Subscribers"]
-    assert (item.icon, item.order) == ("users", 320)
+    assert (item.icon, item.order) == ("users", 20)
     assert item.permissions == [constants.PERM_VIEW, constants.PERM_RECORDS_VIEW]
     assert item.url == f"{VIEW}/subscribers"
 
@@ -292,5 +292,5 @@ async def test_import_page_lists_only_readable(built, client):
 
 def test_menu_has_import():
     (item,) = [i for i in menu_items() if i.label == "Import"]
-    assert (item.icon, item.order, item.permissions) == ("upload", 360, [constants.PERM_MANAGE])
+    assert (item.icon, item.order, item.permissions) == ("upload", 40, [constants.PERM_MANAGE])
     assert item.url == f"{VIEW}/import"

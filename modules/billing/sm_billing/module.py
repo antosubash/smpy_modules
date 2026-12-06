@@ -104,6 +104,8 @@ class BillingModule(ModuleBase):
         registry.add_many(
             [
                 MenuItem(
+                    key=c.MENU_KEY,
+                    group=c.MENU_GROUP,
                     label=c.MENU_LABEL,
                     label_key=c.MENU_LABEL_KEY,
                     url=c.MENU_URL,
@@ -113,6 +115,7 @@ class BillingModule(ModuleBase):
                     permissions=[c.PERM_VIEW],
                 ),
                 MenuItem(
+                    key=c.ADMIN_MENU_KEY,
                     label=c.ADMIN_MENU_LABEL,
                     label_key=c.MENU_LABEL_KEY,
                     url=c.ADMIN_MENU_URL,
@@ -121,7 +124,6 @@ class BillingModule(ModuleBase):
                     section=MenuSection.ADMIN_SIDEBAR,
                     permissions=[c.PERM_PLATFORM_VIEW],
                     group=c.ADMIN_MENU_GROUP,
-                    group_key=c.ADMIN_MENU_GROUP_KEY,
                 ),
             ]
         )

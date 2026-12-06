@@ -22,6 +22,7 @@ from sm_events.content import calendar_redirects
 from sm_events.core import constants, timezones
 from sm_events.core.access import POLICY, visible_calendars
 from sm_events.core.errors import Forbidden, NotFound, SlugTaken
+from sm_events.core.search_source import enqueue_calendar_events_reindex
 from sm_events.models import Calendar, Visibility
 from sm_events.models.calendar import CALENDAR_SLUG_CONSTRAINT
 from sm_events.reminders import leads
@@ -103,12 +104,15 @@ async def update_calendar(db: Any, cal: Calendar, data: CalendarPatch) -> Calend
             # redirects to this calendar, so a bookmark or a subscription survives.
             await calendar_redirects.release_slug(db, new_slug)
             await calendar_redirects.record_rename(db, calendar_id=cal.id, old_slug=old_slug)
+    if new_slug is not None and new_slug != old_slug:
+        await enqueue_calendar_events_reindex(db, cal.tenant_id)
     return cal
 
 
 async def set_visibility(db: Any, cal: Calendar, visibility: Visibility) -> Calendar:
     cal.visibility = visibility.value
     await db.flush()
+    await enqueue_calendar_events_reindex(db, cal.tenant_id)
     return cal
 
 
@@ -120,8 +124,10 @@ async def set_owner(db: Any, cal: Calendar, owner_id: str) -> Calendar:
 
 async def trash_calendar(db: Any, cal: Calendar) -> None:
     """Soft delete. The slug stays reserved, so a restore never collides."""
+    tenant_id = cal.tenant_id
     await db.delete(cal)
     await db.flush()
+    await enqueue_calendar_events_reindex(db, tenant_id)
 
 
 async def restore_calendar(db: Any, who: ResourcePrincipal, calendar_id: uuid.UUID) -> Calendar:
@@ -141,4 +147,5 @@ async def restore_calendar(db: Any, who: ResourcePrincipal, calendar_id: uuid.UU
     row.deleted_at = None
     row.deleted_by = None
     await db.flush()
+    await enqueue_calendar_events_reindex(db, row.tenant_id)
     return row

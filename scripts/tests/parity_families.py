@@ -200,6 +200,7 @@ FAMILIES: tuple[Family, ...] = (
             Copy("modules/images/tests/pg_support.py"),
             Copy("modules/newsletter/tests/pg_support.py"),
             Copy("modules/events/tests/pg_support.py"),
+            Copy("modules/workflows/tests/pg_support.py"),
         ),
         shared=("_shared", "_pg", "arm_reset", "USING_POSTGRES"),
     ),

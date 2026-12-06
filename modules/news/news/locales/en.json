@@ -318,30 +318,6 @@
     "purge_confirm": "Delete for good",
     "purged_toast": "Deleted for good"
   },
-  "search": {
-    "title": "Search",
-    "description": "Headlines, slugs, body text, categories, tags and filenames — across articles, pages and media.",
-    "input_label": "Search everything",
-    "section_legend": "Filter by section",
-    "filter_all": "Everything",
-    "filter_articles": "Articles",
-    "filter_pages": "Pages",
-    "filter_media": "Media",
-    "prompt_title": "Type to search",
-    "prompt_description": "The same index the Articles and Pages lists use — those scope themselves to their own section, this one does not.",
-    "searching": "Searching",
-    "no_match_title": "Nothing matches “{query}”",
-    "no_match_description": "Try a shorter search — this looks in headlines, slugs, body text, categories, tags and filenames.",
-    "section_results": "{label} results",
-    "section_heading": "{label} · {total}",
-    "untitled": "Untitled",
-    "more_articles_one": "{count} more article →",
-    "more_articles_other": "{count} more articles →",
-    "more_pages_one": "{count} more page →",
-    "more_pages_other": "{count} more pages →",
-    "more_media_one": "{count} more file →",
-    "more_media_other": "{count} more files →"
-  },
   "preview": {
     "label": "Preview",
     "badge": "Preview",
@@ -602,10 +578,7 @@
   "menu": {
     "articles": "Articles",
     "categories": "Categories",
-    "trash": "Trash",
-    "search": "Search everything",
-    "group_news": "News",
-    "group_find": "Find"
+    "trash": "Trash"
   },
   "bundle": {
     "title": "News",

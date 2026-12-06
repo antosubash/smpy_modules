@@ -1,6 +1,6 @@
 [project]
 name = "simple_module_chat"
-version = "0.0.19"
+version = "0.0.20"
 description = "Generic cross-module workspace chat assistant built on simple_module_ai"
 requires-python = ">=3.12"
 readme = "README.md"
@@ -10,7 +10,7 @@ keywords = ["simple-module", "chat", "ai"]
 # Ranges, never `==`: an exact framework pin makes a published module
 # uninstallable in any host running a newer framework build.
 dependencies = [
-    "simple_module_core>=0.0.50,<0.1",  # floor: framework area imports first shipped in 0.0.50
+    "simple_module_core>=0.0.53,<0.1",  # floor: stable menu keys, parents and canonical groups first shipped in 0.0.53
     "simple_module_db>=0.0.50,<0.1",  # floor: framework area imports first shipped in 0.0.50
     "simple_module_hosting>=0.0.50,<0.1",  # floor: framework area imports first shipped in 0.0.50
     "simple_module_inertia>=0.0.36,<0.1",

@@ -1,6 +1,6 @@
 [project]
 name = "simple-module-python-modules"
-version = "0.0.19"
+version = "0.0.20"
 description = "Distributable modules for simple_module_python applications"
 requires-python = ">=3.12"
 dependencies = []
@@ -74,6 +74,8 @@ include = [
     "modules/pagebuilder/pagebuilder/contracts",
     "modules/records/sm_records/contracts",
     "modules/records/sm_records/web/schemas",
+    "modules/search/sm_search/contracts",
+    "modules/workflows/sm_workflows/contracts",
     # Their callers in other modules.
     "modules/ai/sm_ai/core/constants.py",
     "modules/ai/sm_ai/metering/requests.py",
@@ -142,6 +144,14 @@ include = [
     "modules/newsletter/sm_newsletter/web/schemas/subscribers.py",
     "modules/newsletter/sm_newsletter/web/services/unsubscribe.py",
     "modules/records/sm_records/public_submissions/captcha.py",
+    "modules/pagebuilder/pagebuilder/content/search_source.py",
+    "modules/news/news/integrations/search_source.py",
+    "modules/images/sm_images/core/search_source.py",
+    "modules/events/sm_events/core/search_source.py",
+    "modules/events/sm_events/core/search_sync.py",
+    "modules/records/sm_records/core/search_source.py",
+    "modules/records/sm_records/core/search_sync.py",
+    "modules/search/sm_search/integrations/chat_provider.py",
 ]
 
 [tool.pytest.ini_options]
@@ -159,6 +169,8 @@ testpaths = [
     "modules/newsletter/tests",
     "modules/pagebuilder/tests",
     "modules/records/tests",
+    "modules/search/tests",
+    "modules/workflows/tests",
     "scripts/tests",
 ]
 addopts = "--durations=20 -m 'not perf'"

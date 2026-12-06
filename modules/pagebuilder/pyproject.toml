@@ -1,6 +1,6 @@
 [project]
 name = "simple_module_pagebuilder"
-version = "0.0.19"
+version = "0.0.20"
 description = "Drag-and-drop visual page builder for simple_module apps"
 readme = "README.md"
 license = "MIT"
@@ -10,7 +10,7 @@ requires-python = ">=3.12"
 dependencies = [
     # Ranges, not exact pins: an `==` here would make this module
     # uninstallable in any host running a newer framework build.
-    "simple_module_core>=0.0.50,<0.1",  # floor: framework area imports first shipped in 0.0.50
+    "simple_module_core>=0.0.53,<0.1",  # floor: stable menu keys, parents and canonical groups first shipped in 0.0.53
     "simple_module_db>=0.0.50,<0.1",  # floor: framework area imports first shipped in 0.0.50
     "simple_module_hosting>=0.0.50,<0.1",  # floor: token gates, token-aware CSRF, API equivalents
     "simple_module_inertia>=0.0.36,<0.1",
@@ -35,6 +35,8 @@ dev = ["pytest>=8.0", "pytest-asyncio>=0.24", "simple_module_test>=0.0.36,<0.1"]
 ai = ["simple_module_ai>=0.0.18,<0.1"]
 # floor: 0.0.20 - ChatProvider, ChatContext, ChatSuggestedPrompt, and register_chat_provider shipped in 0.0.20.
 chat = ["simple_module_chat>=0.0.20,<0.1"]
+# floor: 0.0.21 - SearchSource, SearchDocument, register_search_source, and outbox enqueue helpers ship in 0.0.21.
+search = ["simple_module_search>=0.0.21,<0.1"]
 
 [build-system]
 requires = ["hatchling"]
@@ -85,3 +87,4 @@ pythonpath = ["tests"]
 [tool.uv.sources]
 simple_module_ai = { workspace = true }
 simple_module_chat = { workspace = true }
+simple_module_search = { workspace = true }

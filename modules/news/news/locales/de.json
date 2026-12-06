@@ -318,30 +318,6 @@
     "purge_confirm": "Endgültig löschen",
     "purged_toast": "Endgültig gelöscht"
   },
-  "search": {
-    "title": "Suche",
-    "description": "Überschriften, Slugs, Fließtext, Kategorien, Schlagwörter und Dateinamen – in Artikeln, Seiten und Medien.",
-    "input_label": "Alles durchsuchen",
-    "section_legend": "Nach Bereich filtern",
-    "filter_all": "Alles",
-    "filter_articles": "Artikel",
-    "filter_pages": "Seiten",
-    "filter_media": "Medien",
-    "prompt_title": "Zum Suchen eingeben",
-    "prompt_description": "Derselbe Index, den die Listen „Artikel“ und „Seiten“ verwenden – diese beschränken sich auf ihren eigenen Bereich, diese Suche nicht.",
-    "searching": "Suche läuft",
-    "no_match_title": "Nichts passt zu „{query}“",
-    "no_match_description": "Versuchen Sie eine kürzere Suche – sie durchsucht Überschriften, Slugs, Fließtext, Kategorien, Schlagwörter und Dateinamen.",
-    "section_results": "Ergebnisse: {label}",
-    "section_heading": "{label} · {total}",
-    "untitled": "Ohne Titel",
-    "more_articles_one": "{count} weiterer Artikel →",
-    "more_articles_other": "{count} weitere Artikel →",
-    "more_pages_one": "{count} weitere Seite →",
-    "more_pages_other": "{count} weitere Seiten →",
-    "more_media_one": "{count} weitere Datei →",
-    "more_media_other": "{count} weitere Dateien →"
-  },
   "preview": {
     "label": "Vorschau",
     "badge": "Vorschau",
@@ -602,10 +578,7 @@
   "menu": {
     "articles": "Artikel",
     "categories": "Kategorien",
-    "trash": "Papierkorb",
-    "search": "Alles durchsuchen",
-    "group_news": "News",
-    "group_find": "Finden"
+    "trash": "Papierkorb"
   },
   "bundle": {
     "title": "News",

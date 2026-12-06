@@ -139,7 +139,7 @@ Turns accept either inline base64 images (`image/png`, `image/jpeg`,
 or consumer file references (`{"type": "ref", "ref": "..."}`) resolved and
 authorized server-side through `AgentDefinition.attachment_resolver(ctx, ref)`.
 
-Per-turn guardrails are configured in Admin Settings (`/ai/`) and clamped per
+Per-turn guardrails are configured in Admin Settings (`/admin/ai/`) and clamped per
 agent: `agent_max_requests` (default 12), `agent_max_tokens` (default 32,000),
 and `agent_request_timeout_seconds` (default 120s). Cancellation via
 `POST /api/ai/threads/{thread_id}/cancel` writes `cancel_requested_at` in the DB

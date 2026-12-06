@@ -56,9 +56,9 @@ async def test_content_route_does_not_shadow_the_page_editor(authed_client):
 
 async def test_menu_lists_import_export():
     # async only to match the module-level asyncio mark; nothing here awaits.
-    from pagebuilder.web.menu import IMPORT_EXPORT
+    from pagebuilder.web.menu import IMPORT_EXPORT, MEDIA, PAGES
 
     assert IMPORT_EXPORT.label == "Import / Export"
     assert IMPORT_EXPORT.url == "/pagebuilder/content"
-    # After Media library (220), so the group reads in workflow order.
-    assert IMPORT_EXPORT.order == 230
+    assert IMPORT_EXPORT.parent == MEDIA.parent == PAGES.key
+    assert IMPORT_EXPORT.order > MEDIA.order

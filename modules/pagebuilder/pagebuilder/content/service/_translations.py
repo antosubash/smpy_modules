@@ -18,6 +18,7 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
+from pagebuilder.content.search_source import enqueue_page_upsert
 from pagebuilder.content.service._host import HostBase
 from pagebuilder.contracts.schemas import (
     PageDetail,
@@ -157,6 +158,7 @@ class TranslationsMixin(HostBase):
                 status_code=409, detail=f"Slug {slug!r} is already used in {locale}."
             ) from exc
         await self.db.refresh(page)
+        await enqueue_page_upsert(self.db, page)
         return page
 
     async def _sibling(self, group: str, locale: str) -> Page | None:

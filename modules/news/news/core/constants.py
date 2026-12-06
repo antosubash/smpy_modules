@@ -43,10 +43,10 @@ it renders ``draft_data`` through the reader's own screen, which is the only
 way ``approve`` — a single action that publishes — can be exercised by someone
 who has actually seen what they are publishing.
 """
-# The rail splits by section rather than lumping every content surface into
-# one "Content" group: which module a screen belongs to is then legible from
-# the sidebar as well as from the URL.
-MENU_GROUP: Final = "News"
+MENU_GROUP: Final = "content"
+MENU_KEY_ARTICLES: Final = "news.articles"
+MENU_KEY_CATEGORIES: Final = "news.categories"
+MENU_KEY_TRASH: Final = "news.trash"
 # Names from the framework's NavIcon map, which renders an unknown name as a
 # blank box: "newspaper", "tags" and "trash-2" are lucide icons it never
 # imported. scripts/tests/test_nav_icons.py checks the icon names modules
@@ -55,15 +55,6 @@ MENU_GROUP: Final = "News"
 MENU_ICON: Final = "scroll-text"
 MENU_ICON_CATEGORIES: Final = "tag"
 MENU_ICON_TRASH: Final = "trash"
-MENU_ICON_SEARCH: Final = "search"
-MENU_LABEL_SEARCH: Final = "Search everything"
-MENU_GROUP_SEARCH: Final = "Find"
-
-# Mounted at the app root rather than under VIEW_PREFIX: the screen spans
-# articles and — where pagebuilder is installed — pages and media, so filing it
-# under the news console would misdescribe what it searches.
-ADMIN_SEARCH_PREFIX: Final = "/admin"
-ADMIN_SEARCH_URL: Final = f"{ADMIN_SEARCH_PREFIX}/search"
 MENU_LABEL_ARTICLES: Final = "Articles"
 MENU_LABEL_CATEGORIES: Final = "Categories"
 MENU_LABEL_TRASH: Final = "Trash"
@@ -72,9 +63,6 @@ MENU_LABEL_TRASH: Final = "Trash"
 MENU_LABEL_KEY_ARTICLES: Final = "news.menu.articles"
 MENU_LABEL_KEY_CATEGORIES: Final = "news.menu.categories"
 MENU_LABEL_KEY_TRASH: Final = "news.menu.trash"
-MENU_LABEL_KEY_SEARCH: Final = "news.menu.search"
-MENU_GROUP_KEY: Final = "news.menu.group_news"
-MENU_GROUP_KEY_SEARCH: Final = "news.menu.group_find"
 
 # Modules this one depends on. PageBuilder is deliberately absent: it was here
 # while an article *was* a page, and a ``depends_on`` entry is a hard one — it
@@ -95,7 +83,6 @@ _PAGE_ARTICLE_EDITOR: Final = "News/ArticleEditor"
 _PAGE_ARTICLE_BODY: Final = "News/ArticleBody"
 _PAGE_PUBLIC_ARTICLE: Final = "News/PublicArticle"
 _PAGE_PUBLIC_INDEX: Final = "News/PublicIndex"
-_PAGE_SEARCH: Final = "News/Search"
 _PAGE_TRASH: Final = "News/Trash"
 
 PERM_VIEW: Final = "news.view"

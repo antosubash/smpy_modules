@@ -30,6 +30,8 @@ IMAGES = "modules/images/sm_images"
 NEWSLETTER = "modules/newsletter/sm_newsletter"
 EVENTS = "modules/events/sm_events"
 CHAT = "modules/chat/sm_chat"
+SEARCH = "modules/search/sm_search"
+WORKFLOWS = "modules/workflows/sm_workflows"
 
 _RECORDS_ADMIN = (
     "Records' admin rule (#112): on a multi-tenant host an anonymous request is "
@@ -57,6 +59,8 @@ TENANCY_FAMILIES: tuple[Family, ...] = (
             Copy(f"{NEWSLETTER}/core/tenancy/_mode.py", {"logger": "_log"}),
             Copy(f"{EVENTS}/core/tenancy/_mode.py", {"logger": "_log"}),
             Copy(f"{CHAT}/core/tenancy/_mode.py", {"logger": "_log"}),
+            Copy(f"{SEARCH}/core/tenancy/_mode.py", {"logger": "_log"}),
+            Copy(f"{WORKFLOWS}/core/tenancy/_mode.py", {"logger": "_log"}),
         ),
         shared=(
             "TenancyMode",
@@ -159,6 +163,14 @@ TENANCY_FAMILIES: tuple[Family, ...] = (
                 f"{EVENTS}/core/tenancy/_guard.py",
                 {"sm_events": "MODULE", "_sm_events_tenant_guard": "_MODULE_tenant_guard"},
             ),
+            Copy(
+                f"{SEARCH}/core/tenancy/_guard.py",
+                {"sm_search": "MODULE", "_sm_search_tenant_guard": "_MODULE_tenant_guard"},
+            ),
+            Copy(
+                f"{WORKFLOWS}/core/tenancy/_guard.py",
+                {"sm_workflows": "MODULE", "_sm_workflows_tenant_guard": "_MODULE_tenant_guard"},
+            ),
         ),
     ),
     Family(
@@ -192,6 +204,14 @@ TENANCY_FAMILIES: tuple[Family, ...] = (
                 f"{EVENTS}/core/tenancy/__init__.py",
                 {"sm_events": "MODULE", "events_all_tenants": "MODULE_all_tenants"},
             ),
+            Copy(
+                f"{SEARCH}/core/tenancy/__init__.py",
+                {"sm_search": "MODULE", "search_all_tenants": "MODULE_all_tenants"},
+            ),
+            Copy(
+                f"{WORKFLOWS}/core/tenancy/__init__.py",
+                {"sm_workflows": "MODULE", "workflows_all_tenants": "MODULE_all_tenants"},
+            ),
         ),
         shared=("ALL_TENANTS", "TenantUnbound", "all_tenants", "install_guard"),
     ),
@@ -203,6 +223,8 @@ TENANCY_FAMILIES: tuple[Family, ...] = (
             Copy(f"{IMAGES}/core/tenancy/__init__.py", {"_resolved": "upstream_tenant"}),
             Copy(f"{NEWSLETTER}/core/tenancy/__init__.py", {"_resolved": "upstream_tenant"}),
             Copy(f"{EVENTS}/core/tenancy/__init__.py", {"_resolved": "upstream_tenant"}),
+            Copy(f"{SEARCH}/core/tenancy/__init__.py", {"_resolved": "upstream_tenant"}),
+            Copy(f"{WORKFLOWS}/core/tenancy/__init__.py", {"_resolved": "upstream_tenant"}),
         ),
         shared=("resolve_public",),
         differ={

@@ -24,6 +24,7 @@ from sm_events.content.types import validate_extra
 from sm_events.core import constants
 from sm_events.core.errors import InvalidParent, UnknownType
 from sm_events.core.errors_extensions import TypeNotInstalled
+from sm_events.core.search_sync import enqueue_event_upsert
 from sm_events.models import Calendar, Event
 from sm_events.models.enums import EventStatus
 from sm_events.registration import guards as registration_guards
@@ -97,6 +98,7 @@ async def create_core(
         if before_history is not None:
             await before_history(event)
         await revisions.record(db, event, action="created", actor=actor, note=note)
+    await enqueue_event_upsert(db, event)
     return event
 
 
@@ -229,3 +231,4 @@ async def apply_patch(
         bus.emit(db, *specific)
         if not any(specific):  # a write a specific event covers announces only that one
             bus.emit(db, notices.updated(event, names))
+    await enqueue_event_upsert(db, event)

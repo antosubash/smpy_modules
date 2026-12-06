@@ -230,3 +230,4 @@ async def startup(module: Any, app: FastAPI) -> None:
     from sm_records.core import type_permissions
 
     await type_permissions.refresh(module, force=True)
+    module.register_search_sources(app)

@@ -17,13 +17,13 @@ const SHELLED_PAGES = [
   '/admin/news/',
   '/admin/news/categories',
   '/admin/news/trash',
-  '/admin/search',
+  '/admin/search/',
   '/pagebuilder/',
   '/pagebuilder/media',
   '/pagebuilder/pending',
   '/pagebuilder/trash',
   '/pagebuilder/content',
-  '/ai/',
+  '/admin/ai/',
   '/admin/records/',
   '/admin/billing/plans',
 ];
@@ -87,12 +87,24 @@ test.describe('Persistent layouts', () => {
       '/pagebuilder/',
       '/pagebuilder/media',
       '/pagebuilder/content',
-      '/ai/',
     ]) {
       await page.locator(`${SIDEBAR} a[href="${href}"]`).first().click();
       await expect(page).toHaveURL(new RegExp(`${href.replace(/\//g, '\\/')}$`));
       await expectOneShell(page);
       await expect(page.locator(`${SIDEBAR}[data-e2e-kept="yes"]`)).toHaveCount(1);
     }
+  });
+
+  test('admin navigation keeps its own shell mounted', async ({ page }) => {
+    await page.goto('/admin/search/');
+    await expectOneShell(page);
+    await page.evaluate((selector) => {
+      const aside = document.querySelector(selector);
+      if (aside instanceof HTMLElement) aside.dataset.e2eKept = 'yes';
+    }, SIDEBAR);
+    await page.locator(`${SIDEBAR} a[href="/admin/ai/"]`).click();
+    await expect(page).toHaveURL(/\/admin\/ai\/$/);
+    await expectOneShell(page);
+    await expect(page.locator(`${SIDEBAR}[data-e2e-kept="yes"]`)).toHaveCount(1);
   });
 });

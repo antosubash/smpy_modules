@@ -1,6 +1,6 @@
 [project]
 name = "simple_module_billing"
-version = "0.0.19"
+version = "0.0.20"
 description = "Plans, subscriptions and Stripe billing for multi-tenant SimpleModule apps"
 requires-python = ">=3.12"
 readme = "README.md"
@@ -12,7 +12,7 @@ keywords = ["simple-module", "billing", "saas", "stripe", "subscriptions", "tena
 # first release carrying ``simple_module_tenants`` and its entitlements seam;
 # the floor is 0.0.36 like every other module here (#211).
 dependencies = [
-    "simple_module_core>=0.0.50,<0.1",  # floor: framework area imports first shipped in 0.0.50
+    "simple_module_core>=0.0.53,<0.1",  # floor: stable menu keys, parents and canonical groups first shipped in 0.0.53
     "simple_module_db>=0.0.50,<0.1",  # floor: framework area imports first shipped in 0.0.50
     "simple_module_hosting>=0.0.50,<0.1",  # floor: framework area imports first shipped in 0.0.50
     "simple_module_inertia>=0.0.36,<0.1",

@@ -1,8 +1,8 @@
 # AI user guide
 
 The AI settings page is for platform administrators. It appears as **AI** in
-the sidebar's **Administration** group for users with the `admin` role. The
-page lives at `/ai/`. The page and its API both require the `ai.manage`
+the admin sidebar's **System** group for users with the `admin` role. The
+page lives at `/admin/ai/`. The page and its API both require the `ai.manage`
 permission.
 
 The page is titled **AI**, with the description "Connection settings for the

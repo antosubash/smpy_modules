@@ -1,8 +1,8 @@
 import { Head } from '@inertiajs/react';
 import { PageShell } from '@simple-module-py/ui/components/PageShell';
 import { Button } from '@simple-module-py/ui/components/ui/button';
+import { AuthenticatedLayout } from '@simple-module-py/ui/layouts/AuthenticatedLayout';
 import { useCallback, useEffect, useState } from 'react';
-import { RecordsLayout } from '../ui/components/RecordsLayout';
 import { keys, useT } from '../ui/utils/i18n';
 import { cancelMine, listMine, type Mine } from '../ui/utils/my-registrations-api';
 
@@ -119,5 +119,5 @@ function MyRegistrations() {
   );
 }
 
-MyRegistrations.layout = [RecordsLayout];
+MyRegistrations.layout = [AuthenticatedLayout];
 export default MyRegistrations;

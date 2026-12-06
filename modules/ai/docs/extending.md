@@ -62,7 +62,7 @@ class FieldReviewModule(ModuleBase):
 
 ## 2. Choose the right model tier (`chat`, `fast`, `vision`) or `embedding` slot
 
-`simple_module_ai` exposes four admin-configured slots in `/ai/`:
+`simple_module_ai` exposes four admin-configured slots in `/admin/ai/`:
 
 - **`chat`** — primary conversational & tool-calling tier (`AgentDefinition(tier="chat")`).
 - **`fast`** — low-latency / lower-cost tier for autocomplete, tagging, quick classification (`tier="fast"`).
@@ -306,14 +306,14 @@ for fast, deterministic coverage without network calls.
   `{"chat": bool, "fast": bool, "vision": bool, "embedding": bool}` before rendering AI controls or
   scheduling background jobs.
 - Client-side: check the `ai` shared prop or pass slot booleans from your Inertia view so buttons
-  link administrators to `/ai/` when no provider is configured yet.
+  link administrators to `/admin/ai/` when no provider is configured yet.
 
 ---
 
 ## 14. Guardrails, CSRF, and cancellation best practices
 
 - **Clamp guardrails per agent:** `AgentDefinition(max_requests=10, max_tokens=16_000)` is always
-  clamped against the admin's global limits in `/ai/` — an agent can only tighten, never loosen,
+  clamped against the admin's global limits in `/admin/ai/` — an agent can only tighten, never loosen,
   global budgets.
 - **Protect every mutating endpoint with `RequiresCsrf()`** and pass `X-CSRF-Token` from Inertia's
   `csrfToken` shared prop on all `POST` / `DELETE` calls (including `/api/ai/threads/...`).

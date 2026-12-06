@@ -149,6 +149,12 @@ class PagebuilderModule(ModuleBase):
         from pagebuilder.content.chat_provider import register_chat_provider_if_installed
 
         register_chat_provider_if_installed(app)
+        self.register_search_sources(app)
+
+    def register_search_sources(self, app: FastAPI) -> None:
+        from pagebuilder.content.search_source import register_search_source_if_installed
+
+        register_search_source_if_installed(app)
 
     async def on_shutdown(self, app: FastAPI) -> None:
         """Stop the scheduler's polling task.

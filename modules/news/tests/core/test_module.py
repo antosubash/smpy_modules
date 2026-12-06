@@ -118,14 +118,6 @@ class TestMenu:
         item = next(i for i in registry.all_items if i.url == constants.MENU_URL)
         assert item.group == constants.MENU_GROUP
 
-    def test_search_sits_outside_the_news_group(self):
-        """Where pagebuilder is installed it searches pages and media too, so
-        filing it under News would say something untrue about what it covers."""
-        registry = MenuRegistry()
-        NewsModule().register_menu_items(registry)
-        item = next(i for i in registry.all_items if i.url == constants.ADMIN_SEARCH_URL)
-        assert item.group != constants.MENU_GROUP
-
     def test_menu_url_ends_in_a_slash(self):
         # The list route is registered at "/" under the view prefix, so the
         # bare prefix costs a 307 on every navigation.
@@ -136,7 +128,26 @@ class TestMenu:
         # non-empty list would hide the entry from everyone outside it.
         registry = MenuRegistry()
         NewsModule().register_menu_items(registry)
-        assert registry.all_items[0].roles == []
+        assert all(item.roles == [] for item in registry.all_items)
+
+    def test_menu_permissions_match_the_views(self):
+        registry = MenuRegistry()
+        NewsModule().register_menu_items(registry)
+        assert {item.url: item.permissions for item in registry.all_items} == {
+            constants.MENU_URL: [constants.PERM_VIEW],
+            constants.MENU_URL_CATEGORIES: [constants.PERM_EDIT],
+            constants.MENU_URL_TRASH: [constants.PERM_EDIT],
+        }
+
+    def test_view_only_users_see_articles_without_edit_screens(self):
+        registry = MenuRegistry()
+        NewsModule().register_menu_items(registry)
+        assert registry.get_for_user(is_authenticated=True)["sidebar"] == []
+        [articles] = registry.get_for_user(
+            is_authenticated=True, permissions=[constants.PERM_VIEW]
+        )["sidebar"]
+        assert articles["url"] == constants.MENU_URL
+        assert articles["children"] == []
 
 
 class TestPublicRoutes:

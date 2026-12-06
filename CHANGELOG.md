@@ -3,7 +3,82 @@
 One version covers every package in this repo (releases are lockstep). Entries
 name the module they affect.
 
-## 0.0.20 (unreleased)
+## 0.0.21 (unreleased)
+
+### Changed
+
+- **Menus:** adopt framework 0.0.53's Content, Engagement and Organisation
+  groups and nested module entries. Record types and Image collections are
+  under admin Data; platform Billing under Access; Workflows, Search index
+  and AI under System with AdminLayout. My approvals and My registrations
+  stay personal app-sidebar entries with their existing URLs and access gates.
+- **AI view URL:** settings move from `/ai/` to `/admin/ai/`. Old `/ai` and
+  `/ai/...` links permanently redirect with HTTP 308, preserving the path,
+  query and method. JSON APIs remain under `/api/ai/...`.
+- **host: Python framework pins bumped to 0.0.52** (the npm packages stay at
+  0.0.51 until simple_module_python#1381 is fixed), which first ships
+  `runtime.context` (`sm_context`) and `runtime.schedule` (`ScheduledJob`);
+  `simple_module_workflows` floors `simple_module_core` and
+  `simple_module_background_tasks` at `>=0.0.52`.
+- **chat: requires `simple_module_ai>=0.0.20`** (#542). The chat UI renames
+  threads through `PATCH /api/ai/threads/{id}`, which first shipped in ai
+  0.0.20; chat 0.0.20 declared `>=0.0.18`.
+
+### Added
+
+- **workflows: approval page** for emailed approval links. `GET
+  /admin/workflows/approve?t=<token>` shows the request to any signed-in user
+  the token's binding allows, with Approve/Reject and a note; every unusable
+  link reads "no longer valid". `sm_workflows.contracts.approval_path(token)`
+  builds the link, `POST /api/workflows/approve` answers it, and the demo
+  start returns `approval_path`. The page answers only a wait the run is
+  parked on (earlier it shows "not ready" and the POST answers `not_ready`
+  without consuming the token) and sends `Referrer-Policy: same-origin`.
+- **workflows: "My approvals" inbox.** `GET /admin/workflows/inbox` lists the
+  open waits the signed-in user may answer (bound to them or their role;
+  unbound ones only with `workflows.resume`), newest first, with a note box and
+  Approve/Reject per row. `POST /api/workflows/inbox/{run_id}/{name}/resume`
+  answers one, and the menu item needs no permission. The approval page's
+  "no longer valid" state links to the inbox.
+- **workflows: definitions page.** `GET /admin/workflows/definitions` lists
+  each registered workflow (version, earlier versions, input model) with the
+  workspace's run counts per status, stuck runs and the last failure, links to
+  the runs filtered by name, and shows names that have runs but no registered
+  definition under "Not registered".
+- **search: new `simple_module_search` module** (#399). Unified full-text
+  search index (`TSVector` + GIN on Postgres, escaped `ILIKE` fallback on
+  SQLite) with optional `sm_ai` hybrid semantic RRF ranking, durable
+  `search_outbox` + Celery draining, `smpy search` CLI (`import`, `flush`,
+  `status`, `pause`, `resume`), admin console (`/admin/search/`), public site
+  search (`/search`, `/{locale}/search`), `SiteSearch` PageBuilder Puck block,
+  and optional read-only `ChatProvider` (`search__query`).
+- **pagebuilder, news, images, events, records: optional `SearchSource`
+  integrations** (#399). Each module registers an optional `SearchSource`
+  (`pages`, `articles`, `images`, `events`, `records`) and enqueues outbox
+  updates without hard-depending on `simple_module_search`. Enforces SQL-level
+  visibility policies (`ImagesCollectionPolicy`, `CalendarPolicy`), zero-PII
+  indexing, and public-only/non-embeddable indexing for `records`.
+- **workflows: new `simple_module_workflows` module** (#515). Durable,
+  replayable async workflows on the database and Celery, with no new
+  infrastructure: `@workflow` definitions, persisted `run.step`, `run.sleep`
+  and `run.wait_for`, single-use HMAC-derived resume tokens (hashed at rest,
+  bound to run, wait, tenant and optionally actor), idempotent starts,
+  versioning with `previous_versions`, a `workflows` Celery queue with a 30 s
+  sweep watchdog (also a `workflows.sweep` `ScheduledJob`), an admin console
+  (`/admin/workflows`: cancel, retry, replay from a step, resume a wait),
+  and `WorkflowTestRunner` / `fake_workflows` test helpers. See
+  `modules/workflows/docs/`. `make worker` now serves the `workflows` queue.
+  The run page reloads itself while a run moves.
+- **chat: configurable `ChatDrawerHost` trigger placement** (#1371). New
+  `hideOn(page)` and `triggerClassName` props, plus a `chatTrigger: false` page
+  prop, let apps move or hide the floating trigger per page. Defaults unchanged.
+
+### Removed
+
+- **news: retired legacy `/admin/search` screen and sidebar item** (#399).
+  Replaced by the unified `/admin/search/` console in `simple_module_search`.
+
+## 0.0.20
 
 ### Added
 
@@ -17,8 +92,6 @@ name the module they affect.
   HITL draft-creation actions where applicable, and active-screen
   `context_resolver`s. Tools return editorial metadata and aggregate metrics,
   never individual user, subscriber or attendee records.
-- **ai: `PATCH /api/ai/threads/{id}` renames a thread** (#540). The chat
-  workspace uses it, so `simple_module_chat` requires `simple_module_ai>=0.0.20`.
 
 ## 0.0.19
 

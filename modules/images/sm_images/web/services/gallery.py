@@ -17,6 +17,7 @@ from sqlalchemy import exists, func, select, update
 from sm_images.core import constants
 from sm_images.core.access import redaction
 from sm_images.core.errors import Conflict, NotFound, absent
+from sm_images.core.search_source import enqueue_collection_upsert
 from sm_images.map import revoke as map_revoke
 from sm_images.map import schedule as map_schedule
 from sm_images.models import (
@@ -153,3 +154,4 @@ async def delete(db: Any, collection: Collection, image: Image) -> None:
     await stats.recompute(db, collection.id)
     if located:
         await map_revoke.point_removed(db, collection)
+    await enqueue_collection_upsert(db, collection)

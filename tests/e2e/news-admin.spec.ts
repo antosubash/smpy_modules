@@ -16,17 +16,20 @@ test.describe('News admin', () => {
   test('is reachable from the sidebar', async ({ page }) => {
     await login(page);
     await page.goto('/dashboard/');
-    // "News" is the sidebar *group* now, holding Articles and Categories —
-    // the rail splits by section rather than lumping both modules under
-    // "Content". The link to click is therefore the leaf, not the group.
-    // Each leaf draws its icon. NavIcon renders a name it does not know as an
+    // Articles is the parent row in the Content group; Categories and Trash
+    // are its children, shown once Articles is the active item.
+    // Each row draws its icon. NavIcon renders a name it does not know as an
     // empty box, which is how News once shipped three blank icons.
-    for (const name of ['Articles', 'Categories', 'Search everything']) {
-      await expect(page.getByRole('link', { name, exact: true }).locator('svg')).toHaveCount(1);
-    }
-    await page.getByRole('link', { name: 'Articles', exact: true }).click();
+    const articles = page.getByRole('link', { name: 'Articles', exact: true });
+    await expect(articles.locator('svg')).toHaveCount(1);
+    await articles.click();
     await expect(page).toHaveURL(/\/news\/?$/);
     await expect(page.getByRole('heading', { name: 'News', level: 1 })).toBeVisible();
+    for (const name of ['Categories', 'Trash']) {
+      const child = page.getByRole('link', { name, exact: true });
+      await expect(child).toBeVisible();
+      await expect(child.locator('svg')).toHaveCount(1);
+    }
   });
 
   test('lists an article with its public URL and lets its category be edited', async ({ page }) => {

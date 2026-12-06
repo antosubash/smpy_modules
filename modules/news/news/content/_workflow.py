@@ -19,6 +19,7 @@ from news.content._claims import claim, due_candidates, release, retire_missed_w
 from news.content._fresh import claim_status
 from news.content._schedule import ScheduleMixin
 from news.content._trash import _elapsed
+from news.integrations.search_source import enqueue_article_upsert
 from news.models import ArticleStatus, NewsArticle, RevisionEvent
 
 logger = logging.getLogger(__name__)
@@ -52,6 +53,7 @@ class WorkflowMixin(ScheduleMixin):
         self.db.add(article)
         await self.db.flush()
         await self.db.refresh(article)
+        await enqueue_article_upsert(self.db, article)
         return article
 
     async def publish(self, article_id: int) -> NewsArticle:

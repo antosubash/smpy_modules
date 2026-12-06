@@ -67,11 +67,12 @@ class AnalyticsModule(ModuleBase):
     def register_menu_items(self, registry: MenuRegistry) -> None:
         registry.add(
             MenuItem(
+                key=c.MENU_KEY,
                 label="Analytics",
                 label_key="analytics.menu.analytics",
                 url=f"{c.VIEW_PREFIX}/",
                 icon="bar-chart-3",
-                order=117,
+                order=c.MENU_ORDER,
                 permissions=[c.PERM_VIEW],
             )
         )
