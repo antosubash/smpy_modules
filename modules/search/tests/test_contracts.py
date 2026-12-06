@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta, timezone
+
 import pytest
 from fastapi import FastAPI
 from sm_search.contracts import (
@@ -19,7 +22,24 @@ from sm_search.models.outbox import SearchOutboxRow
 from sqlalchemy import select
 from sqlmodel import col
 
-from tests.conftest import make_memory_source
+from tests.conftest import make_doc, make_memory_source
+
+
+@pytest.mark.parametrize(
+    "sort_date",
+    [
+        datetime(2026, 1, 15, 12),
+        datetime(2026, 1, 15, 12, tzinfo=UTC),
+        datetime(2026, 1, 15, 14, tzinfo=timezone(timedelta(hours=2))),
+        None,
+    ],
+)
+def test_document_normalizes_sort_date_to_utc(sort_date) -> None:
+    doc = replace(make_doc(), sort_date=sort_date)
+    expected = datetime(2026, 1, 15, 12, tzinfo=UTC) if sort_date is not None else None
+    assert doc.sort_date == expected
+    if doc.sort_date is not None:
+        assert doc.sort_date.tzinfo is UTC
 
 
 def test_registry_register_list_get_clear() -> None:
