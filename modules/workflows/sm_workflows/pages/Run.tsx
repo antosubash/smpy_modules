@@ -16,24 +16,25 @@ import { useRunAction } from '../ui/hooks/useRunAction';
 import { useRunRefresh } from '../ui/hooks/useRunRefresh';
 import { DEFINITIONS_URL, RUNS_URL } from '../ui/utils/api';
 import { keys, useT } from '../ui/utils/i18n';
-import { answerErrorKey, ERROR_CODE_LABEL, isKnownErrorCode } from '../ui/utils/labels';
+import { ERROR_CODE_LABEL, isKnownErrorCode } from '../ui/utils/labels';
 import { ACTIVE_STATUSES, type RunProps } from '../ui/utils/types';
 
 function Run({ run, steps, waits, can }: RunProps) {
   const { t } = useT();
   const copy = keys.workflows.run;
   const formatTime = useFormatTime();
-  const action = useRunAction(answerErrorKey);
+  const action = useRunAction();
   useRunRefresh(run, steps, waits);
   const runActive = ACTIVE_STATUSES.has(run.status);
 
   // A delivered-answer notice describes the status it arrived under: drop it once the run moves on.
+  // An error notice stays: a 409's "the run moved on" arrives together with the new status.
   const { clearNotice } = action;
   const shownStatus = useRef(run.status);
   useEffect(() => {
     if (shownStatus.current === run.status) return;
     shownStatus.current = run.status;
-    clearNotice();
+    clearNotice('info');
   }, [run.status, clearNotice]);
 
   const meta: [string, string][] = [

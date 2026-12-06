@@ -22,12 +22,14 @@ export interface RunAction {
     onSuccess?: (data: T) => Notice | null,
     /** Translation key of a success toast, shown when the call succeeds. */
     successText?: string,
+    /** Words a refusal by its status (default: {@link actionErrorKey}). */
+    errorKey?: (status: number) => string,
   ) => Promise<void>;
-  clearNotice: () => void;
+  /** Drop the notice; with `tone`, only a notice of that tone (an error stays unless asked). */
+  clearNotice: (tone?: Notice['tone']) => void;
 }
 
-/** `errorKey` words a refusal by its status (default: {@link actionErrorKey}). */
-export function useRunAction(errorKey: (status: number) => string = actionErrorKey): RunAction {
+export function useRunAction(): RunAction {
   const { t } = useT();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -40,6 +42,7 @@ export function useRunAction(errorKey: (status: number) => string = actionErrorK
       call: () => Promise<ApiResult<T>>,
       onSuccess?: (data: T) => Notice | null,
       successText?: string,
+      errorKey: (status: number) => string = actionErrorKey,
     ) => {
       if (inFlight.current) return;
       inFlight.current = true;
@@ -58,10 +61,13 @@ export function useRunAction(errorKey: (status: number) => string = actionErrorK
       // A 409 means the run moved on under the viewer: show where it is now.
       if (result.status === 409) router.reload();
     },
-    [t, errorKey],
+    [t],
   );
 
-  const clearNotice = useCallback(() => setNotice(null), []);
+  const clearNotice = useCallback(
+    (tone?: Notice['tone']) => setNotice((n) => (tone && n?.tone !== tone ? n : null)),
+    [],
+  );
 
   return { busy, notice, perform, clearNotice };
 }

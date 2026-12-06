@@ -24,24 +24,22 @@ const wait = (name: string, consumed: boolean) =>
 
 describe('isMoving', () => {
   it('follows pending and running runs', () => {
-    expect(isMoving(run('pending'), [], [])).toBe(true);
-    expect(isMoving(run('running'), [], [])).toBe(true);
+    expect(isMoving(run('pending'))).toBe(true);
+    expect(isMoving(run('running'))).toBe(true);
   });
 
   it('always follows a waiting run (someone may answer at any time)', () => {
-    const open = [step('approval', 'waiting')];
-    expect(isMoving(run('waiting'), open, [wait('approval', true)])).toBe(true);
-    expect(isMoving(run('waiting'), open, [wait('approval', false)])).toBe(true);
-    expect(isMoving({ status: 'waiting', stuck: true } as RunDetail, open, [])).toBe(false);
+    expect(isMoving(run('waiting'))).toBe(true);
+    expect(isMoving({ status: 'waiting', stuck: true } as RunDetail)).toBe(false);
   });
 
   it('gives up on a stuck run', () => {
-    expect(isMoving({ status: 'running', stuck: true } as RunDetail, [], [])).toBe(false);
+    expect(isMoving({ status: 'running', stuck: true } as RunDetail)).toBe(false);
   });
 
   it('leaves settled runs alone', () => {
     for (const status of ['completed', 'failed', 'cancelled'] as const) {
-      expect(isMoving(run(status), [], [wait('approval', true)])).toBe(false);
+      expect(isMoving(run(status))).toBe(false);
     }
   });
 
@@ -49,11 +47,11 @@ describe('isMoving', () => {
     const now = Date.parse('2026-12-05T12:00:00Z');
     const asleep = (ms: number) =>
       ({ status: 'sleeping', wake_at: new Date(now + ms).toISOString() }) as RunDetail;
-    expect(isMoving(asleep(5_000), [], [], now)).toBe(true);
-    expect(isMoving(asleep(-60_000), [], [], now)).toBe(true); // due; the sweep wakes it
-    expect(isMoving(asleep(SLEEP_FOLLOW_MS), [], [], now)).toBe(true);
-    expect(isMoving(asleep(SLEEP_FOLLOW_MS + 1), [], [], now)).toBe(false);
-    expect(isMoving({ status: 'sleeping', wake_at: null } as RunDetail, [], [], now)).toBe(false);
+    expect(isMoving(asleep(5_000), now)).toBe(true);
+    expect(isMoving(asleep(-60_000), now)).toBe(true); // due; the sweep wakes it
+    expect(isMoving(asleep(SLEEP_FOLLOW_MS), now)).toBe(true);
+    expect(isMoving(asleep(SLEEP_FOLLOW_MS + 1), now)).toBe(false);
+    expect(isMoving({ status: 'sleeping', wake_at: null } as RunDetail, now)).toBe(false);
   });
 });
 

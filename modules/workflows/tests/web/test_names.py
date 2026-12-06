@@ -142,3 +142,10 @@ async def test_page_beyond_the_last_is_clamped(named):
 
 def test_page_number():
     assert [page_number(v) for v in (None, "", "0", "-3", "x", "2", "07")] == [1, 1, 1, 1, 1, 2, 7]
+
+
+async def test_page_param_length_cap(named):
+    http, _ = named
+    assert (await _get(http, RUNS, page="1" * 12))["page"] == 1
+    response = await http.get(RUNS, headers=ADMIN | INERTIA, params={"page": "1" * 13})
+    assert response.status_code == 422

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { Notice, RunAction } from '../hooks/useRunAction';
 import { type ResumeOutcome, resumeWait } from '../utils/api';
 import { keys, translate, useT } from '../utils/i18n';
+import { answerErrorKey } from '../utils/labels';
 import { NoteField } from './NoteField';
 
 const copy = keys.workflows.waits;
@@ -30,7 +31,12 @@ export function ApproveForm({ runId, wait, action }: ApproveFormProps) {
   const [note, setNote] = useState('');
 
   const answer = (approved: boolean) =>
-    action.perform(() => resumeWait(runId, wait, approved, note.trim()), outcomeNotice);
+    action.perform(
+      () => resumeWait(runId, wait, approved, note.trim()),
+      outcomeNotice,
+      undefined,
+      answerErrorKey,
+    );
 
   return (
     <div className="mt-3 space-y-2">

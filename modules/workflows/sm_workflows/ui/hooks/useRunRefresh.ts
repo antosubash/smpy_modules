@@ -29,12 +29,7 @@ function untilWake(run: RunDetail, now: number): number | null {
  * request that started it. A stuck run is not moving: nothing will change on
  * its own.
  */
-export function isMoving(
-  run: RunDetail,
-  _steps: StepRow[],
-  _waits: WaitRow[],
-  now = Date.now(),
-): boolean {
+export function isMoving(run: RunDetail, now = Date.now()): boolean {
   if (run.stuck) return false;
   if (run.status === 'pending' || run.status === 'running') return true;
   if (run.status === 'sleeping') {
@@ -69,7 +64,7 @@ export function nextDelay(
 
 /** One reload at a time: the next is scheduled when the last finishes; a hidden tab skips. */
 export function useRunRefresh(run: RunDetail, steps: StepRow[], waits: WaitRow[]): void {
-  const moving = isMoving(run, steps, waits);
+  const moving = isMoving(run);
   const { status, wake_at: wakeAt } = run;
   // The effect outlives renders while the run keeps moving; read the newest props.
   const latest = useRef({ run, steps, waits });

@@ -26,7 +26,8 @@ from sm_workflows.web.inbox import inbox_props
 approver_router = APIRouter(dependencies=[require_signed_in])
 router = APIRouter(dependencies=[require_view])
 
-# ``?page=`` is parsed leniently (``queries.page_number``): a bad value is page 1, never a 422.
+# ``?page=`` is parsed leniently (``queries.page_number``): a bad value is page 1; only one
+# longer than ``PAGE_PARAM_LEN`` is a 422.
 PAGE_PARAM_LEN = 12
 
 # The link carries a bearer token: keep it out of caches and off other origins. Same-origin

@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 describe('Run polish', () => {
-  it('shows the initiator name, the user name on a wait, and the locale-neutral fallback', async () => {
+  it('shows the initiator name and the user name on a wait instead of their ids', async () => {
     const base = props({}, { initiator_name: 'Ada Lovelace' });
     const waits = base.waits.map((w) => ({ ...w, user_id: 'u-9', user_name: 'Grace Hopper' }));
     const view = await mount(<Run {...props({ waits }, { initiator_name: 'Ada Lovelace' })} />);
@@ -72,6 +72,7 @@ describe('Run polish', () => {
     stubFetch({ [`POST ${BASE}/waits/approval/resume`]: [422, { detail: 'too long' }] });
     const view = await mount(<Run {...props()} />);
     expect(view.host.textContent).toContain('0 / 2000');
+    expect(view.host.querySelector('textarea')?.getAttribute('maxlength')).toBe('2000');
     const note = view.host.querySelector('textarea');
     if (!note) throw new Error('no note field');
     await setValue(note, 'abc');
@@ -80,6 +81,17 @@ describe('Run polish', () => {
     await flush();
     expect(view.host.querySelector('[role="alert"]')?.textContent).toBe(
       'The note is too long (at most 2000 characters).',
+    );
+    view.unmount();
+  });
+
+  it('words a 422 on retry as a failed action, not a long note', async () => {
+    stubFetch({ [`POST ${BASE}/retry`]: [422, { detail: 'bad' }] });
+    const view = await mount(<Run {...props({}, { status: 'failed' })} />);
+    await click(button('Retry run', view.host));
+    await flush();
+    expect(view.host.querySelector('[role="alert"]')?.textContent).toBe(
+      'The action failed. Try again.',
     );
     view.unmount();
   });
