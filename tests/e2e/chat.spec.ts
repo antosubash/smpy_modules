@@ -8,7 +8,7 @@ test.describe('Workspace Assistant (Chat)', () => {
   });
 
   test('loads /chat/ via sidebar link and returns 200 from /api/chat/context', async ({ page }) => {
-    await page.goto('/admin/ai/');
+    await page.goto('/dashboard/');
     const navLink = page.getByRole('link', { name: 'Assistant' });
     await expect(navLink).toBeVisible();
     await navLink.click();

@@ -25,6 +25,28 @@ async def test_old_view_prefix_redirects_permanently_with_path_and_query(tmp_pat
         services.reset()
 
 
+@pytest.mark.parametrize(
+    ("path", "root_path", "target"),
+    [
+        ("/%61i/", "", "/admin/ai/"),
+        ("/a%69/escaped%2Fpath", "", "/admin/ai/escaped%2Fpath"),
+        ("/console/ai/escaped%2Fpath", "/console", "/console/admin/ai/escaped%2Fpath"),
+        ("/ai/escaped%2Fpath", "/console", "/console/admin/ai/escaped%2Fpath"),
+    ],
+)
+async def test_redirect_replaces_the_routed_prefix(tmp_path, path, root_path, target):
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=_app(tmp_path, GrantAll), root_path=root_path),
+            base_url="http://test",
+        ) as client:
+            response = await client.get(path + "?tag=a%2Fb&tag=c", follow_redirects=False)
+        assert response.status_code == 308
+        assert response.headers["location"] == target + "?tag=a%2Fb&tag=c"
+    finally:
+        services.reset()
+
+
 async def test_new_view_and_original_api_are_served(tmp_path):
     try:
         async with AsyncClient(
