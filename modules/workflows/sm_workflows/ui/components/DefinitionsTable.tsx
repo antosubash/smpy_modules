@@ -7,15 +7,15 @@ import {
   TableHeader,
   TableRow,
 } from '@simple-module-py/ui/components/ui/table';
-
+import { useFormatTime } from '../hooks/useFormatTime';
 import { runsByNameUrl, runUrl } from '../utils/api';
 import { keys, useT } from '../utils/i18n';
-import { formatTime } from '../utils/labels';
 import type { DefinitionRow } from '../utils/types';
 import { DefinitionCounts } from './DefinitionCounts';
 
 export function DefinitionsTable({ rows }: { rows: DefinitionRow[] }) {
   const { t } = useT();
+  const formatTime = useFormatTime();
   const copy = keys.workflows.definitions;
   return (
     <div className="max-w-full overflow-x-auto rounded-lg border">

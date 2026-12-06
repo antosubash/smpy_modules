@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 import { login } from './helpers';
 
@@ -12,6 +12,16 @@ import { login } from './helpers';
 const RUN_URL = /\/admin\/workflows\/(?!$)[^/?#]+$/;
 const TIMELINE = ['prepare', 'pause', 'token:approval', 'approval'];
 
+/** Start the demo from the runs list: a dialog keeps the approval link; open the run. */
+async function startDemoRun(page: Page) {
+  await page.goto('/admin/workflows/');
+  await page.getByRole('button', { name: 'Start demo run' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Demo run started' });
+  await expect(dialog.getByRole('textbox')).toHaveValue(/\/admin\/workflows\/approve\?t=/);
+  await dialog.getByRole('link', { name: 'View run' }).click();
+  await expect(page).toHaveURL(RUN_URL);
+}
+
 test.describe('Workflows: demo approval', () => {
   test('an admin starts the demo run, approves it and sees it completed', async ({ page }) => {
     // The slow SQLite writes below (simple_module_python#1378) can eat the default 60 s.
@@ -20,8 +30,7 @@ test.describe('Workflows: demo approval', () => {
     await page.goto('/admin/workflows/');
     await expect(page.getByRole('heading', { name: 'Workflow runs' })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Start demo run' }).click();
-    await expect(page).toHaveURL(RUN_URL);
+    await startDemoRun(page);
     const runId = decodeURIComponent(new URL(page.url()).pathname.split('/').pop() ?? '');
     await expect(page.getByRole('heading', { name: 'demo.approval' })).toBeVisible();
 
@@ -37,8 +46,8 @@ test.describe('Workflows: demo approval', () => {
     // On SQLite the framework's eager TaskExecution handlers write on the
     // request's loop and can each wait out a 5 s lock while another request
     // writes (simple_module_python#1378), so the answer may take over 10 s.
-    await expect(page.getByText('Your answer was delivered.')).toBeVisible({ timeout: 30_000 });
-    // The form goes once the wait is answered; the reload shows the finished run.
+    // The "delivered" notice clears as soon as the run moves on, so wait for the
+    // form to go and the answered wait instead of the notice.
     await expect(waits.getByRole('button', { name: 'Approve' })).toHaveCount(0);
     await expect(waits.getByText(/^Answered /)).toBeVisible({ timeout: 30_000 });
 
@@ -57,5 +66,21 @@ test.describe('Workflows: demo approval', () => {
     const body = await detail.json();
     expect(body.run.status).toBe('completed');
     expect(body.run.output).toEqual({ approved: true, note: 'Looks good' });
+  });
+
+  test('cancel asks first, then closes the open wait', async ({ page }) => {
+    test.setTimeout(120_000);
+    await login(page);
+    await startDemoRun(page);
+    const waits = page.getByTestId('waits-panel');
+    await expect(waits.getByText('Open', { exact: true })).toBeVisible({ timeout: 30_000 });
+
+    await page.getByRole('button', { name: 'Cancel run' }).click();
+    const confirm = page.getByRole('alertdialog', { name: 'Cancel this run?' });
+    await confirm.getByRole('button', { name: 'Cancel run' }).click();
+
+    await expect(page.getByText('Run cancelled.')).toBeVisible({ timeout: 30_000 });
+    await expect(waits.getByText('Closed', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(waits.getByText('Expired', { exact: true })).toHaveCount(0);
   });
 });

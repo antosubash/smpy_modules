@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from fastapi import Request
 from simple_module_core.access.resources import ResourcePrincipal
 from simple_module_core.runtime.datetimes import utcnow
 from sqlalchemy import select
@@ -27,6 +28,7 @@ from sm_workflows.core.status import ACTIVE, RunStatus, StepKind, StepStatus
 from sm_workflows.engine import tokens
 from sm_workflows.models import WorkflowStep
 from sm_workflows.web import serializers
+from sm_workflows.web.names import user_labels
 from sm_workflows.web.queries import Actor, load_run
 
 __all__ = ["approve_props", "is_not_ready"]
@@ -65,7 +67,11 @@ async def is_not_ready(db: AsyncSession, tenant: str, raw: str, actor: Any) -> b
 
 
 async def approve_props(
-    db: AsyncSession, tenant: str, raw: str | None, principal: ResourcePrincipal
+    db: AsyncSession,
+    tenant: str,
+    raw: str | None,
+    principal: ResourcePrincipal,
+    request: Request | None = None,
 ) -> dict[str, Any]:
     if not raw or len(raw) > constants.MAX_TOKEN_LEN:
         return {"valid": False}
@@ -79,6 +85,7 @@ async def approve_props(
         return {"valid": False}
     if not await _is_open_wait(db, run.id, run.status, row.name):
         return {"valid": True, "ready": False}
+    names = await user_labels(request, db, [run.initiator_user_id])
     return {
         "valid": True,
         "ready": True,
@@ -94,6 +101,7 @@ async def approve_props(
             "version": run.version,
             "created_at": serializers.iso(run.created_at),
             "initiator_user_id": run.initiator_user_id,
+            "initiator_name": names.get(run.initiator_user_id or ""),
             "input": run.input,
         },
         "can": {"view": principal.has(constants.PERM_VIEW)},

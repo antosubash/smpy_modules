@@ -21,11 +21,12 @@ _MESSAGE_LEN = 200
 
 
 def _message(error: Any) -> str:
-    """The first line of a run's error message, cut to ``_MESSAGE_LEN`` characters."""
+    """The first line of a run's error message, cut to ``_MESSAGE_LEN`` (ending in ``…``)."""
     raw = error.get("message") if isinstance(error, dict) else error
     text = "" if raw is None else str(raw)
     lines = text.strip().splitlines()
-    return (lines[0] if lines else "")[:_MESSAGE_LEN]
+    first = lines[0] if lines else ""
+    return first if len(first) <= _MESSAGE_LEN else first[: _MESSAGE_LEN - 1] + "…"
 
 
 async def _counts(db: AsyncSession, tenant: str) -> dict[str, dict[str, int]]:

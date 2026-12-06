@@ -94,7 +94,7 @@ async def test_last_failure_is_newest_first_line_truncated(client, sf):
     )
     failure = (await _props(client))["definitions"][1]["last_failure"]
     assert failure["run_id"] == long_id
-    assert failure["message"] == "y" * 200
+    assert failure["message"] == "y" * 199 + "…"
 
 
 async def test_unregistered_names_are_orphans(client, sf):
@@ -124,3 +124,10 @@ async def test_other_tenants_runs_are_absent(client, sf):
 
 async def test_needs_view_permission(client):
     assert (await client.get(URL, headers=as_user("x") | INERTIA)).status_code == 403
+
+
+async def test_message_is_cut_with_an_ellipsis_only_when_longer(client, sf):
+    define("t.a", _noop)
+    await insert_run(sf, "t.a", status=RunStatus.FAILED, error={"message": "z" * 200})
+    props = await _props(client)
+    assert props["definitions"][0]["last_failure"]["message"] == "z" * 200

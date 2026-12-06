@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { updateI18n } from '@simple-module-py/i18n';
+import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import de from '../locales/de.json';
 import type { ApproveProps } from './utils/types';
@@ -32,6 +33,7 @@ function valid(overrides: Partial<Extract<ApproveProps, { ready: true }>> = {}):
       version: 1,
       created_at: '2026-12-04T10:00:00+00:00',
       initiator_user_id: 'u-1',
+      initiator_name: null,
       input: { order: 17 },
     },
     can: { view: true },
@@ -134,6 +136,35 @@ describe('Approve', () => {
     expect(view.host.textContent).toContain("This request isn't ready yet");
     await click(button('Reload', view.host));
     expect(router.reload).toHaveBeenCalled();
+    // Still not ready until the fresh props arrive.
+    expect(view.host.textContent).toContain("This request isn't ready yet");
+    const options = router.reload.mock.calls[0]?.[0] as { onSuccess?: () => void } | undefined;
+    await act(async () => options?.onSuccess?.());
+    expect(button('Approve', view.host)).not.toBeNull();
+    view.unmount();
+  });
+
+  it('shows the initiator name, falling back to the id', async () => {
+    const named = valid();
+    if (!named.valid || !named.ready) throw new Error('fixture');
+    const view = await mount(
+      <Approve {...valid({ run: { ...named.run, initiator_name: 'Ada' } })} />,
+    );
+    expect(view.host.textContent).toContain('Ada');
+    expect(view.host.textContent).not.toContain('u-1');
+    view.unmount();
+    const plain = await mount(<Approve {...valid()} />);
+    expect(plain.host.textContent).toContain('u-1');
+    plain.unmount();
+  });
+
+  it('shows a counter and the note-too-long message on a 422', async () => {
+    stubFetch({ [`POST ${URL_}`]: [422, { detail: 'too long' }] });
+    const view = await mount(<Approve {...valid()} />);
+    expect(view.host.textContent).toContain('0 / 2000');
+    await click(button('Approve', view.host));
+    await flush();
+    expect(view.host.querySelector('[role="alert"]')?.textContent).toContain('2000 characters');
     expect(button('Approve', view.host)).not.toBeNull();
     view.unmount();
   });

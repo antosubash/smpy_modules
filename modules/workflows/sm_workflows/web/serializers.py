@@ -6,6 +6,7 @@ nothing the console shows (or a viewer copies) can be turned into a token.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
 
@@ -24,7 +25,9 @@ def deadline(value: datetime) -> str | None:
     return None if value >= NO_DEADLINE else value.isoformat()
 
 
-def run_row(run: WorkflowRun, *, stuck: bool) -> dict[str, Any]:
+def run_row(
+    run: WorkflowRun, *, stuck: bool, names: Mapping[str, str] | None = None
+) -> dict[str, Any]:
     return {
         "id": run.id,
         "name": run.name,
@@ -34,6 +37,7 @@ def run_row(run: WorkflowRun, *, stuck: bool) -> dict[str, Any]:
         "attempts": run.attempts,
         "start_key": run.start_key,
         "initiator_user_id": run.initiator_user_id,
+        "initiator_name": (names or {}).get(run.initiator_user_id or ""),
         "created_at": iso(run.created_at),
         "updated_at": iso(run.updated_at),
         "finished_at": iso(run.finished_at),
@@ -41,9 +45,11 @@ def run_row(run: WorkflowRun, *, stuck: bool) -> dict[str, Any]:
     }
 
 
-def run_detail(run: WorkflowRun, *, stuck: bool, registered: bool) -> dict[str, Any]:
+def run_detail(
+    run: WorkflowRun, *, stuck: bool, registered: bool, names: Mapping[str, str] | None = None
+) -> dict[str, Any]:
     return {
-        **run_row(run, stuck=stuck),
+        **run_row(run, stuck=stuck, names=names),
         "input": run.input,
         "output": run.output,
         "error": run.error,
@@ -73,10 +79,13 @@ def step_row(step: WorkflowStep) -> dict[str, Any]:
     }
 
 
-def wait_row(token: WorkflowToken, *, now: datetime) -> dict[str, Any]:
+def wait_row(
+    token: WorkflowToken, *, now: datetime, names: Mapping[str, str] | None = None
+) -> dict[str, Any]:
     return {
         "name": token.name,
         "user_id": token.user_id,
+        "user_name": (names or {}).get(token.user_id or ""),
         "role": token.role,
         "expires_at": deadline(token.expires_at),
         "consumed_at": iso(token.consumed_at),
