@@ -25,11 +25,11 @@ name the module they affect.
 - **AI view URL:** settings move from `/ai/` to `/admin/ai/`. Old `/ai` and
   `/ai/...` links permanently redirect with HTTP 308, preserving the path,
   query and method. JSON APIs remain under `/api/ai/...`.
-- **host: Python framework pins bumped to 0.0.52** (the npm packages stay at
-  0.0.51 until simple_module_python#1381 is fixed), which first ships
-  `runtime.context` (`sm_context`) and `runtime.schedule` (`ScheduledJob`);
-  `simple_module_workflows` floors `simple_module_core` and
-  `simple_module_background_tasks` at `>=0.0.52`.
+- **host: framework pins bumped to 0.0.53** (Python and npm packages).
+  `runtime.context` (`sm_context`) and `runtime.schedule` (`ScheduledJob`)
+  first shipped in 0.0.52; `simple_module_workflows` requires
+  `simple_module_core>=0.0.53` (menu keys and groups) and
+  `simple_module_background_tasks>=0.0.52`.
 - **chat: requires `simple_module_ai>=0.0.20`** (#542). The chat UI renames
   threads through `PATCH /api/ai/threads/{id}`, which first shipped in ai
   0.0.20; chat 0.0.20 declared `>=0.0.18`.
