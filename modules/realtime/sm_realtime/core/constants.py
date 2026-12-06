@@ -8,10 +8,14 @@ LOCALE_NAMESPACE: Final = "realtime"
 
 ROUTE_PREFIX_API: Final = "/api/realtime"
 VIEW_PREFIX: Final = "/realtime"
+ADMIN_PREFIX: Final = "/admin/realtime"
+MENU_URL: Final = f"{ADMIN_PREFIX}/"
 MENU_LABEL: Final = "Realtime diagnostics"
 MENU_LABEL_KEY: Final = "realtime.diagnostics.title"
+MENU_GROUP: Final = "system"
+MENU_KEY: Final = "realtime.diagnostics"
 MENU_ICON: Final = "activity"
-MENU_ORDER: Final = 90
+MENU_ORDER: Final = 530
 STREAM_PATH: Final = "/stream"
 STREAM_URL: Final = f"{VIEW_PREFIX}{STREAM_PATH}"
 

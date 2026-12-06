@@ -196,7 +196,7 @@ async def test_note_invalidation(db, note, tenant_id):
   with a SIGTERM handler, Realtime schedules stream closure and calls the
   server's handler.
 - Default concurrent stream caps are **5 per user, 500 per tenant and 20 per
-  IP**, enforced independently in each web process. The `/realtime` admin
+  IP**, enforced independently in each web process. The `/admin/realtime/` admin
   diagnostics page reports the current tenant's counts in that process and
   the configured caps. Its test event counter is in memory per tenant and
   process, so compare counters using tabs routed to the same web process.

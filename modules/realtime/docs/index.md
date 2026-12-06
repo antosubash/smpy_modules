@@ -17,4 +17,4 @@ source repository (#514).
 | --- | --- |
 | Adding live updates to a module: channels, publishing, the hook, tests | [usage.md](usage.md) |
 | Running it: Redis, proxies, caps, shutdown | [usage.md#operations](usage.md#operations) |
-| Checking it works in a running host | the **Realtime diagnostics** admin page at `/realtime` |
+| Checking it works in a running host | the **Realtime diagnostics** admin page at `/admin/realtime/` |

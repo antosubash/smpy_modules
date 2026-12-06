@@ -13,10 +13,10 @@ from simple_module_core.eventing.invalidation import InvalidationBus
 from simple_module_core.modules.app_state import get_inertia_shared_providers
 from simple_module_core.modules.module import ModuleBase, ModuleMeta
 from simple_module_core.settings.module_settings import register_module_settings
+from simple_module_core.web.admin_surface import AdminSurface
 from simple_module_core.web.menu import MenuItem, MenuRegistry, MenuSection
 from simple_module_core.web.public_routes import PublicRouteRegistry
 from simple_module_hosting.auth.csrf import RequiresCsrf
-from simple_module_hosting.auth.permissions import RequiresPermission
 from simple_module_hosting.frontend.shared_props import register_inertia_shared_provider
 
 from sm_realtime.contracts import ChannelSpec, register_channel
@@ -30,7 +30,6 @@ from sm_realtime.hub.hub import RealtimeHub
 from sm_realtime.hub.redis_transport import RedisTransport, redis_health_check
 from sm_realtime.hub.revocation import subscribe_revocations
 from sm_realtime.web.endpoints.api import router as api
-from sm_realtime.web.endpoints.views import diagnostics
 from sm_realtime.web.endpoints.views import router as stream_router
 from sm_realtime.web.origin import OriginStreamMiddleware
 from sm_realtime.web.shared_props import realtime_shared_props
@@ -43,7 +42,9 @@ class RealtimeModule(ModuleBase):
     meta = ModuleMeta(
         name=constants.MODULE_NAME,
         route_prefix=constants.ROUTE_PREFIX_API,
+        # The stream serves every signed-in user; the diagnostics page is admin-only.
         view_prefix=constants.VIEW_PREFIX,
+        admin=AdminSurface(prefix=constants.ADMIN_PREFIX, menu_group=constants.MENU_GROUP),
         optional_depends_on=[constants._MODULE_AUTH, constants._MODULE_BACKGROUND_TASKS],
         version=_VERSION,
         i18n_audience="admin",
@@ -76,7 +77,9 @@ class RealtimeModule(ModuleBase):
             MenuItem(
                 label=constants.MENU_LABEL,
                 label_key=constants.MENU_LABEL_KEY,
-                url=constants.VIEW_PREFIX,
+                key=constants.MENU_KEY,
+                group=constants.MENU_GROUP,
+                url=constants.MENU_URL,
                 icon=constants.MENU_ICON,
                 order=constants.MENU_ORDER,
                 section=MenuSection.ADMIN_SIDEBAR,
@@ -86,13 +89,6 @@ class RealtimeModule(ModuleBase):
 
     def register_routes(self, api_router: APIRouter, view_router: APIRouter) -> None:
         api_router.include_router(api, dependencies=[Depends(RequiresCsrf())])
-        view_router.add_api_route(
-            "/",
-            diagnostics,
-            methods=["GET"],
-            response_model=None,
-            dependencies=[Depends(RequiresPermission(constants.PERM_VIEW_DIAGNOSTICS))],
-        )
         view_router.include_router(stream_router)
 
     def register_public_routes(self, registry: PublicRouteRegistry) -> None:

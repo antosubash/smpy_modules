@@ -59,7 +59,8 @@ name the module they affect.
   the runs filtered by name, and shows names that have runs but no registered
   definition under "Not registered".
 - **realtime: new `simple_module_realtime` module** (#514). Tenant-scoped
-  SSE invalidations with a `useRealtime` hook for Inertia partial reloads.
+  SSE invalidations with a `useRealtime` hook for Inertia partial reloads;
+  admin diagnostics at `/admin/realtime/` under System.
 
 - **search: new `simple_module_search` module** (#399). Unified full-text
   search index (`TSVector` + GIN on Postgres, escaped `ILIKE` fallback on
