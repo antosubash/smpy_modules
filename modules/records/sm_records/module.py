@@ -105,16 +105,17 @@ class RecordsModule(SubmissionHooks, ModuleBase):
         self.type_permissions.register(registry)
 
     def register_menu_items(self, registry: MenuRegistry) -> None:
-        """Deliberately not role-gated: menu role filtering is a plain
-        intersection with no admin bypass, so listing roles here would hide
-        the entry from an ``admin`` user. The views carry their own
-        permission dependencies."""
+        """Gate the hub with the index view's permission, keeping roles empty:
+        role filtering is a plain intersection with no admin bypass.
+        Visible per-type children retain a container when the hub is hidden.
+        """
         registry.add(
             MenuItem(
                 key=constants.MENU_KEY,
                 label=constants.MENU_LABEL,
                 label_key=constants.MENU_LABEL_KEY,
                 url=constants.MENU_URL,
+                permissions=[constants.PERM_VIEW],
                 icon=constants.MENU_ICON,
                 order=constants.MENU_ORDER,
                 section=MenuSection.ADMIN_SIDEBAR,

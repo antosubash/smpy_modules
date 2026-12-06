@@ -65,6 +65,31 @@ def test_nested_types_keep_case_insensitive_alphabetical_order():
     assert [item["label"] for item in hub["children"]] == ["apples", "Bananas", "zebras"]
 
 
+def test_hub_requires_view_permission_without_restricting_roles():
+    registry = MenuRegistry()
+    RecordsModule().register_menu_items(registry)
+    hub = next(item for item in registry.all_items if item.url == constants.MENU_URL)
+    assert hub.permissions == [constants.PERM_VIEW]
+    assert hub.roles == []
+    assert registry.get_for_user(is_authenticated=True)["adminSidebar"] == []
+    [shown] = registry.get_for_user(
+        is_authenticated=True, permissions=[constants.PERM_VIEW]
+    )["adminSidebar"]
+    assert shown["url"] == constants.MENU_URL
+
+
+def test_registry_keeps_supplied_type_entries_with_only_a_per_type_grant():
+    registry = MenuRegistry()
+    RecordsModule().register_menu_items(registry)
+    # The provider filters types before supplying them to the registry.
+    items = menu.type_menu_items([_type("company", "Companies")])
+    [hub] = registry.get_for_user(
+        is_authenticated=True, permissions=["records.type.company"], extra_items=items
+    )["adminSidebar"]
+    assert hub["url"] == f"{constants.VIEW_PREFIX}/company"
+    assert [item["label"] for item in hub["children"]] == ["Companies"]
+
+
 def test_items_sort_by_plural_label_case_folded():
     items = menu.type_menu_items(
         [_type("z", "zebras"), _type("a", "Apples"), _type("m", "mangoes"), _type("b", "Bananas")]
