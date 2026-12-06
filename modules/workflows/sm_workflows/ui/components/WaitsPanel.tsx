@@ -33,22 +33,31 @@ export function WaitsPanel({ runId, waits, resume, action, runActive }: WaitsPan
               : wait.role
                 ? t(copy.bound_role, { role: wait.role })
                 : t(copy.bound_anyone);
+            // Cancelling a run expires its links at that moment, so in a finished run an
+            // unanswered wait is closed, whatever its stored expiry says.
+            const closed = !runActive && !wait.consumed_at;
+            const expired = wait.expired && !closed;
             const state = wait.consumed_at
               ? t(copy.consumed, { at: formatTime(wait.consumed_at) })
-              : wait.expired
-                ? t(copy.expired)
-                : t(runActive ? copy.open : copy.closed);
+              : closed
+                ? t(copy.closed)
+                : expired
+                  ? t(copy.expired)
+                  : t(copy.open);
             return (
               <li key={wait.name} className="rounded-lg border p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-sm font-medium">{wait.name}</span>
-                  <Badge variant={wait.expired ? 'destructive' : 'outline'}>{state}</Badge>
+                  <Badge variant={expired ? 'destructive' : 'outline'}>{state}</Badge>
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {bound} ·{' '}
-                  {wait.expires_at
-                    ? t(copy.expires, { at: formatTime(wait.expires_at) })
-                    : t(copy.no_deadline)}
+                  {bound}
+                  {!closed &&
+                    ` · ${
+                      wait.expires_at
+                        ? t(copy.expires, { at: formatTime(wait.expires_at) })
+                        : t(copy.no_deadline)
+                    }`}
                 </p>
                 {resume[wait.name] && (
                   <ApproveForm runId={runId} wait={wait.name} action={action} />

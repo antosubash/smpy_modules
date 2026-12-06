@@ -53,6 +53,17 @@ describe('Run polish', () => {
     view.unmount();
   });
 
+  it('shows Closed, not Expired, for a wait the cancel expired', async () => {
+    const base = props({}, { status: 'cancelled' });
+    const waits = base.waits.map((w) => ({ ...w, expired: true }));
+    const view = await mount(<Run {...base} waits={waits} />);
+    const panel = view.host.querySelector('[data-testid="waits-panel"]')?.textContent ?? '';
+    expect(panel).toContain('Closed');
+    expect(panel).not.toContain('Expired');
+    expect(panel).not.toContain('Expires');
+    view.unmount();
+  });
+
   it('keeps Waiting and Open on an active run', async () => {
     const view = await mount(<Run {...props()} />);
     const rows = timeline(view.host)?.querySelectorAll('tbody tr') ?? [];
