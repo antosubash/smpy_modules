@@ -189,8 +189,7 @@ def test_menu_items():
         for item in items:
             assert item.group == "engagement"
             assert item.group_key == ""
-            for key in (item.label_key,):
-                assert _has(tree, key.removeprefix(f"{constants.LOCALE_NAMESPACE}."))
+            assert _has(tree, item.label_key.removeprefix(f"{constants.LOCALE_NAMESPACE}."))
 
 
 def test_menu_has_segments():
