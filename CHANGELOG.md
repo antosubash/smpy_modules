@@ -7,6 +7,9 @@ name the module they affect.
 
 ### Changed
 
+- **search: behaviour change** (#583). The admin index page and admin JSON
+  search now require `search.view`, matching the menu item; source read
+  permissions alone return 403. Management permissions and public search are unchanged.
 - **workflows: console polish** (#553, part of #564). Users show by name
   (full name, else email; unknown ids stay raw) on the runs list, run page,
   approval page and inbox; dates follow the console language; a bad `?page=`
@@ -101,6 +104,12 @@ name the module they affect.
   API accepts API tokens, so `simple_module_remote` already generates a command
   for each token-capable operation; the curated
   pull/push/diff commands are dropped with it.
+
+### Fixed
+
+- **search: SQLite indexing timestamps** (#584). Normalize document sort dates
+  to UTC-aware values for every provider, treating naive timestamps as UTC, so
+  news and records indexing no longer fails on SQLite timezone loss.
 
 ## 0.0.18
 

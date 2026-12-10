@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from simple_module_db import init_db
 from simple_module_db.models.listeners import attach_session_listeners
 from simple_module_db.scoping.query_filter import EngineTenancy, bind_engine_policy
@@ -21,11 +23,29 @@ from sm_search.indexing.service import (
 from sm_search.models import Base
 from sm_search.models.document import SearchDocumentRow
 from sm_search.models.outbox import SearchOutboxRow
+from sm_search.query.engine import search_public
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col
 
 from tests.conftest import make_doc, make_memory_source
+
+
+async def test_indexing_normalizes_naive_sort_date_to_utc(db_session) -> None:
+    doc = make_doc(title="Timezone document", sort_date=datetime(2026, 1, 15, 12))
+    expected = datetime(2026, 1, 15, 12, tzinfo=UTC)
+    await upsert_documents(db_session, "default", [doc])
+    await db_session.commit()
+    with tenant_scope("default"):
+        row = (await db_session.execute(select(SearchDocumentRow))).scalar_one()
+        await db_session.refresh(row)
+    assert row.sort_date == expected
+    assert row.sort_date.tzinfo is UTC
+    result = await search_public(
+        db_session, "default", "Timezone", [make_memory_source("articles", {})], locale="en"
+    )
+    assert result.total == 1
+    assert result.hits[0].sort_date == expected
 
 
 async def test_upsert_update_delete_and_flush(db_session) -> None:

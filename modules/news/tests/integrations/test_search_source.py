@@ -2,21 +2,36 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
+import pytest
 from fastapi import FastAPI
 from news.content.articles import ArticlesService
 from news.content.taxonomy import tag_service
 from news.core import constants
 from news.integrations.search_source import (
     SOURCE_ID,
+    article_to_document,
     build_search_source,
     register_search_source_if_installed,
 )
+from news.models import NewsArticle
 from news.module import NewsModule
 from sm_search.contracts import get_search_source
 from sm_search.models import Base as SearchBase
 from sm_search.models.outbox import SearchOutboxRow
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+
+@pytest.mark.parametrize("date_field", ["published_at", "updated_at", "created_at"])
+def test_article_document_normalizes_naive_sort_date(date_field: str) -> None:
+    article = NewsArticle(id=10, title="SQLite article", slug="sqlite-article")
+    article.published_at = article.updated_at = None
+    setattr(article, date_field, datetime(2026, 1, 15, 12))
+    doc = article_to_document(article)
+    assert doc.sort_date == datetime(2026, 1, 15, 12, tzinfo=UTC)
+    assert doc.sort_date.tzinfo is UTC
 
 
 async def _ensure_search_tables(db: AsyncSession) -> None:
