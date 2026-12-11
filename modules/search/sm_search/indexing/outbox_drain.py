@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Mapping
-from weakref import WeakKeyDictionary
+from weakref import WeakValueDictionary
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -141,9 +141,7 @@ async def drain_outbox(
                         docs = await source.get_document(db, tid, did)
                     await delete_document(db, tid, sid, did)
                     if docs:
-                        await upsert_documents(
-                            db, tid, docs, with_embeddings=cfg.semantic_enabled
-                        )
+                        await upsert_documents(db, tid, docs, with_embeddings=cfg.semantic_enabled)
                 await _delete_outbox_rows(db, tid, items)
             processed += 1
         except Exception as exc:
@@ -163,8 +161,8 @@ def _is_celery_eager() -> bool:
         return False
 
 
-_eager_drain_locks: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock] = (
-    WeakKeyDictionary()
+_eager_drain_locks: WeakValueDictionary[asyncio.AbstractEventLoop, asyncio.Lock] = (
+    WeakValueDictionary()
 )
 
 

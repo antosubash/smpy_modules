@@ -20,19 +20,35 @@ const SUGGEST_DEBOUNCE_MS = 220;
 export function PublicSearchBar({ value, locale, onChange, onSubmit }: PublicSearchBarProps) {
   const { t } = useT();
   const copy = keys.search.public;
-  const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
+  const [suggestions, setSuggestions] = useState<{ key: string; items: SearchSuggestion[] }>({
+    key: '',
+    items: [],
+  });
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLFormElement>(null);
   const suggestTimerRef = useRef<number | null>(null);
   const suggestControllerRef = useRef<AbortController | null>(null);
+  const suggestCancelledRef = useRef(false);
+
+  const trimmedValue = value.trim();
+  const suggestionKey = `${locale}\0${trimmedValue}`;
+  const visibleSuggestions = suggestions.key === suggestionKey ? suggestions.items : [];
 
   const cancelPendingSuggest = useCallback(() => {
+    let cancelled = false;
     if (suggestTimerRef.current !== null) {
       window.clearTimeout(suggestTimerRef.current);
       suggestTimerRef.current = null;
+      cancelled = true;
     }
-    suggestControllerRef.current?.abort();
-    suggestControllerRef.current = null;
+    if (suggestControllerRef.current !== null) {
+      suggestControllerRef.current.abort();
+      suggestControllerRef.current = null;
+      cancelled = true;
+    }
+    if (cancelled) {
+      suggestCancelledRef.current = true;
+    }
   }, []);
 
   const handleContainerBlur = (event: React.FocusEvent) => {
@@ -41,28 +57,42 @@ export function PublicSearchBar({ value, locale, onChange, onSubmit }: PublicSea
     }
   };
 
-  useEffect(() => {
-    const trimmed = value.trim();
-    if (trimmed.length < 2) {
-      setSuggestions([]);
-      return;
-    }
-    const controller = new AbortController();
-    suggestControllerRef.current = controller;
-    suggestTimerRef.current = window.setTimeout(() => {
-      suggestTimerRef.current = null;
-      void suggestPublic(trimmed, locale, controller.signal)
-        .then((res) => {
-          setSuggestions(res.suggestions);
-        })
-        .catch(() => {
-          // Suggestions are optional progressive enhancement.
-        });
-    }, SUGGEST_DEBOUNCE_MS);
-    return () => {
+  const scheduleSuggest = useCallback(
+    (trimmed: string) => {
       cancelPendingSuggest();
-    };
-  }, [cancelPendingSuggest, locale, value]);
+      if (trimmed.length < 2) {
+        suggestCancelledRef.current = false;
+        setSuggestions({ key: '', items: [] });
+        return;
+      }
+      suggestCancelledRef.current = false;
+      const controller = new AbortController();
+      suggestControllerRef.current = controller;
+      const key = `${locale}\0${trimmed}`;
+      suggestTimerRef.current = window.setTimeout(() => {
+        suggestTimerRef.current = null;
+        void suggestPublic(trimmed, locale, controller.signal)
+          .then((res) => {
+            if (suggestControllerRef.current === controller) {
+              suggestControllerRef.current = null;
+            }
+            setSuggestions({ key, items: res.suggestions });
+          })
+          .catch(() => {
+            if (suggestControllerRef.current === controller) {
+              suggestControllerRef.current = null;
+            }
+            // Suggestions are optional progressive enhancement.
+          });
+      }, SUGGEST_DEBOUNCE_MS);
+    },
+    [cancelPendingSuggest, locale],
+  );
+
+  useEffect(() => {
+    scheduleSuggest(trimmedValue);
+    return cancelPendingSuggest;
+  }, [cancelPendingSuggest, scheduleSuggest, trimmedValue]);
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -80,7 +110,12 @@ export function PublicSearchBar({ value, locale, onChange, onSubmit }: PublicSea
             <input
               type="search"
               value={value}
-              onFocus={() => setOpen(true)}
+              onFocus={() => {
+                setOpen(true);
+                if (suggestCancelledRef.current && trimmedValue.length >= 2) {
+                  scheduleSuggest(trimmedValue);
+                }
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Escape') setOpen(false);
               }}
@@ -99,7 +134,7 @@ export function PublicSearchBar({ value, locale, onChange, onSubmit }: PublicSea
                 onClick={() => {
                   onChange('');
                   onSubmit('');
-                  setSuggestions([]);
+                  setSuggestions({ key: '', items: [] });
                 }}
                 aria-label={t(copy.clear)}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
@@ -118,13 +153,13 @@ export function PublicSearchBar({ value, locale, onChange, onSubmit }: PublicSea
           </button>
         </div>
 
-        {open && suggestions.length > 0 && (
+        {open && visibleSuggestions.length > 0 && (
           <ul
             aria-label={t(copy.suggestions_label)}
             className="absolute left-0 right-0 z-20 mt-1 max-h-60 overflow-auto rounded-md border bg-popover p-1 shadow-md"
             data-testid="public-search-suggestions"
           >
-            {suggestions.map((item) => (
+            {visibleSuggestions.map((item) => (
               <li key={`${item.source_id}:${item.doc_id}:${item.url || item.title}`}>
                 <button
                   type="button"

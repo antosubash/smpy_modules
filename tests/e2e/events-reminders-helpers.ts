@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 import {
   calendarUrl,
@@ -8,13 +8,13 @@ import {
   seedWriter,
   wednesday,
 } from './events-calendar-helpers';
-import { publishEvent } from './events-seed';
+import { type CreatedCalendar, publishEvent } from './events-seed';
 import { login, moduleCsrfHeader } from './helpers';
 
-/** Seeds and settings for the reminders specs. Everything goes through the API with unique
- *  names, so each spec file stands alone. Delivery itself (the beat, the mail) is covered by the
- *  Python suite and scripts/bg_tasks_smoke.py: this host runs tasks eagerly on the console mail
- *  transport, and the plan has no dev-only tick hook. */
+/** Seeds and settings for the reminders specs. Calendars get unique slugs (with realistic plain
+ *  names for screenshots), so each spec file stands alone. Delivery itself (the beat, the mail) is
+ *  covered by the Python suite and scripts/bg_tasks_smoke.py: this host runs tasks eagerly on the
+ *  console mail transport, and the plan has no dev-only tick hook. */
 
 const SETTINGS = '/api/settings/modules';
 const CSRF_VIEW = '/admin/events/reminders';
@@ -57,7 +57,7 @@ export async function resetReminders(page: Page): Promise<void> {
 }
 
 export type Published = {
-  cal: { id: string; name: string; slug: string };
+  cal: CreatedCalendar;
   id: string;
   title: string;
   day: string;
@@ -105,3 +105,19 @@ export async function readerPage(browser: import('@playwright/test').Browser, ba
 
 export const followUrl = (id: string) => `/api/events/events/${id}/follow`;
 export const csrf = (page: Page) => moduleCsrfHeader(page, CSRF_VIEW);
+
+/** A calendar's row by its slug: the name is plain (screenshots), so retries share it. */
+export const calendarRow = (page: Page, slug: string) =>
+  page.getByRole('row').filter({ has: page.getByRole('cell', { name: slug, exact: true }) });
+
+/** Click a follow Save button and wait for the PUT to commit before subsequent navigations. */
+export async function saveFollow(page: Page, eventId: string, button: Locator): Promise<void> {
+  const targetPath = followUrl(eventId);
+  const [res] = await Promise.all([
+    page.waitForResponse(
+      (r) => new URL(r.url()).pathname === targetPath && r.request().method() === 'PUT',
+    ),
+    button.click(),
+  ]);
+  expect(res.status()).toBe(200);
+}
