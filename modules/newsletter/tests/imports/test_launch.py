@@ -172,3 +172,84 @@ def test_celery_eager_reads_the_app_conf(monkeypatch):
     assert launch_mod.celery_eager() is True
     monkeypatch.setitem(current_app.conf, "task_always_eager", False)
     assert launch_mod.celery_eager() is False
+
+
+def _configure_worker_db(monkeypatch, st) -> None:
+    import background_tasks
+    from background_tasks.core import sync_db
+
+    real = background_tasks.settings_for
+    monkeypatch.setattr(
+        background_tasks,
+        "settings_for",
+        lambda cls, pkg, **kw: SETTINGS if pkg == "sm_records" else real(cls, pkg, **kw),
+    )
+    sync_db.set_database_url(st.engine.url.render_as_string(hide_password=False))
+    worker.reset_worker_runtime()
+
+
+async def test_eager_run_import_delay_chains_slices_to_done(world, monkeypatch):
+    """Eager .delay() from a running loop iterates slices to done on the background thread."""
+    from background_tasks.core import sync_db
+    from celery import Celery, current_app
+
+    _app, st = world
+    _configure_worker_db(monkeypatch, st)
+    jid = await export(st)
+
+    prev = current_app._get_current_object()  # type: ignore[attr-defined]
+    eager_app = Celery("eager-import-test")
+    eager_app.conf.task_always_eager = True
+    eager_app.conf.task_eager_propagates = True
+    eager_app.set_current()
+    try:
+        res = tasks.run_import.delay("default", jid)
+        assert res.result is None
+        worker.join_eager_tasks(5)
+    finally:
+        prev.set_current()
+        worker.join_eager_tasks(5)
+        worker.reset_worker_runtime()
+        sync_db.set_database_url(None)
+        sync_db.dispose_sync_engine()
+
+    job = await job_row(st, jid)
+    assert job.status == "done"
+    assert counts(job) == (3, 0, 0, 3, 0)
+    assert await staged_count(st, jid) == 0
+
+
+async def test_eager_janitor_preserves_non_default_celery_app(world, monkeypatch):
+    """Detached import_janitor binds the caller's Celery app so relaunches stay eager."""
+    from datetime import timedelta
+
+    from background_tasks.core import sync_db
+    from celery import Celery, current_app
+    from sm_newsletter.imports.constants import LEASE
+
+    _app, st = world
+    monkeypatch.setattr(
+        "sm_newsletter.core.clock.utcnow", lambda: NOW + LEASE + timedelta(minutes=1)
+    )
+    _configure_worker_db(monkeypatch, st)
+    jid = await export(st)
+
+    prev = current_app._get_current_object()  # type: ignore[attr-defined]
+    eager_app = Celery("eager-janitor-test")
+    eager_app.conf.task_always_eager = True
+    eager_app.conf.task_eager_propagates = True
+    eager_app.set_current()
+    try:
+        res = tasks.import_janitor.delay()
+        assert res.result is None
+        worker.join_eager_tasks(5)
+    finally:
+        prev.set_current()
+        worker.join_eager_tasks(5)
+        worker.reset_worker_runtime()
+        sync_db.set_database_url(None)
+        sync_db.dispose_sync_engine()
+
+    job = await job_row(st, jid)
+    assert job.status == "done"
+    assert counts(job) == (3, 0, 0, 3, 0)

@@ -217,8 +217,10 @@ Applying hands the import to the Celery task
 - The task binds the tenant (`tenant_scope`), claims a lease (5 minutes,
   renewed per batch) and works in slices of at most 45 seconds in batches of
   200 rows. At the end of a slice it releases the lease and enqueues the next
-  slice. **Under Celery eager** (tests, e2e, a host without a broker) it runs
-  every slice inline in the request.
+  slice. **Under Celery eager** (tests, e2e, a host without a broker), applying
+  through the request launcher awaits every slice inline in the request; a direct
+  eager call to `newsletter.run_import` from a running event loop detaches to a
+  background thread and iterates slices to completion there.
 - Each row's outcome is stored in the same transaction as its effects, so a
   crash rolls the batch back and the next claim redoes it. Every write after the
   claim is fenced on the lease owner; a worker that lost its lease writes

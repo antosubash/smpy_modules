@@ -13,9 +13,9 @@ make beat     # schedules newsletter.dispatch and the hourly reconcile
 ```
 
 With `SM_BG_TASKS_TASK_ALWAYS_EAGER=true` and **no beat**, nothing is dispatched:
-eager mode runs a task inline when something calls it, and nothing calls this
-one. A campaign then sits in `scheduled` and never starts. `make dev` starts
-neither.
+eager mode runs a task locally (inline, or on a background thread when invoked from
+a running event loop) only when something calls it, and nothing calls this one. A
+campaign then sits in `scheduled` and never starts. `make dev` starts neither.
 
 ## Postgres connections: direct or session pooling
 

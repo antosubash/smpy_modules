@@ -38,8 +38,8 @@ def _worker_sources() -> dict[str, Any]:
 
 
 @shared_task(name=DRAIN_OUTBOX)
-def drain_outbox_task(tenant_id: str | None = None) -> dict[str, int]:
-    """Drain pending ``search_outbox`` entries."""
+def drain_outbox_task(tenant_id: str | None = None) -> dict[str, int] | None:
+    """Drain pending ``search_outbox`` entries (``None`` when eager mode runs in background)."""
     from sm_search.core.worker import run_platform
     from sm_search.indexing.service import drain_outbox
 
@@ -55,7 +55,7 @@ def drain_outbox_task(tenant_id: str | None = None) -> dict[str, int]:
 
 
 @shared_task(name=REINDEX_SOURCE)
-def reindex_source_task(tenant_id: str, source_id: str) -> dict[str, Any]:
+def reindex_source_task(tenant_id: str, source_id: str) -> dict[str, Any] | None:
     """Enqueue a reindex_source outbox entry for ``(tenant_id, source_id)``."""
     from sm_search.contracts.outbox import enqueue_reindex_source
     from sm_search.core.tenancy import valid_tenant
