@@ -57,7 +57,7 @@ export async function resetReminders(page: Page): Promise<void> {
 }
 
 export type Published = {
-  cal: { id: string; name: string };
+  cal: { id: string; name: string; slug: string };
   id: string;
   title: string;
   day: string;

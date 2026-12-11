@@ -70,7 +70,11 @@ test('follow from the popover, see it on the page, change the times, stop', asyn
   await expect(detail.getByRole('checkbox', { name: '1 hour before' })).toBeChecked();
   await detail.getByRole('checkbox', { name: '1 day before' }).click();
   await shoot(detail, '01-remind-me-control');
+  const saveFollow = page.waitForResponse(
+    (r) => r.url().includes(followUrl(seeded.id)) && r.request().method() === 'PUT',
+  );
   await detail.getByRole('button', { name: 'Save' }).click();
+  expect((await saveFollow).status()).toBe(200);
   await expect(detail.getByRole('button', { name: 'Reminding: 1 h, 1 day' })).toBeVisible();
 
   await page.goto('/admin/events/reminders');
@@ -102,7 +106,11 @@ test('the editor header has the control for a published event, and a draft has n
   await page.goto(`/admin/events/edit/${seeded.id}`);
   await page.getByRole('button', { name: 'Remind me' }).click();
   await page.getByRole('checkbox', { name: '15 minutes before' }).click();
+  const saveFollow = page.waitForResponse(
+    (r) => r.url().includes(followUrl(seeded.id)) && r.request().method() === 'PUT',
+  );
   await page.getByRole('button', { name: 'Save' }).first().click();
+  expect((await saveFollow).status()).toBe(200);
   await expect(page.getByRole('button', { name: /Reminding: 15 min/ })).toBeVisible();
   const draftCal = await seedCalendar(page, { visibility: 'internal' });
   const day = wednesday();
@@ -126,7 +134,9 @@ test('calendar defaults are what the control preselects', async ({ page, baseURL
   await enableReminders(page, baseURL as string);
   const seeded = await seedPublished(page, 'Open studio', 'internal', 'Studio events');
   await page.goto('/admin/events/calendars');
-  const row = page.getByRole('row', { name: new RegExp(seeded.cal.name) });
+  const row = page
+    .getByRole('row')
+    .filter({ has: page.getByText(seeded.cal.slug, { exact: true }) });
   await row.getByRole('button', { name: /^Edit/ }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('checkbox', { name: 'Use the site default' }).click();
@@ -149,7 +159,11 @@ test('German, and a phone', async ({ page, context, baseURL }) => {
   try {
     const detail = await openPopover(page, seeded);
     await detail.getByRole('button', { name: 'Erinnern' }).click();
+    const saveFollow = page.waitForResponse(
+      (r) => r.url().includes(followUrl(seeded.id)) && r.request().method() === 'PUT',
+    );
     await detail.getByRole('button', { name: 'Speichern' }).click();
+    expect((await saveFollow).status()).toBe(200);
     await page.goto('/admin/events/reminders');
     await expect(page.getByRole('heading', { name: 'Erinnerungen', level: 1 })).toBeVisible();
     await expect(page.getByText('Meine Erinnerungen')).toBeVisible();

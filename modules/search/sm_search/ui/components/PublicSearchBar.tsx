@@ -2,7 +2,7 @@
 
 import { Search, X } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { suggestPublic } from '../utils/api';
 import { keys, useT } from '../utils/i18n';
@@ -23,6 +23,17 @@ export function PublicSearchBar({ value, locale, onChange, onSubmit }: PublicSea
   const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLFormElement>(null);
+  const suggestTimerRef = useRef<number | null>(null);
+  const suggestControllerRef = useRef<AbortController | null>(null);
+
+  const cancelPendingSuggest = useCallback(() => {
+    if (suggestTimerRef.current !== null) {
+      window.clearTimeout(suggestTimerRef.current);
+      suggestTimerRef.current = null;
+    }
+    suggestControllerRef.current?.abort();
+    suggestControllerRef.current = null;
+  }, []);
 
   const handleContainerBlur = (event: React.FocusEvent) => {
     if (!containerRef.current?.contains(event.relatedTarget as Node | null)) {
@@ -37,7 +48,9 @@ export function PublicSearchBar({ value, locale, onChange, onSubmit }: PublicSea
       return;
     }
     const controller = new AbortController();
-    const timer = window.setTimeout(() => {
+    suggestControllerRef.current = controller;
+    suggestTimerRef.current = window.setTimeout(() => {
+      suggestTimerRef.current = null;
       void suggestPublic(trimmed, locale, controller.signal)
         .then((res) => {
           setSuggestions(res.suggestions);
@@ -47,13 +60,13 @@ export function PublicSearchBar({ value, locale, onChange, onSubmit }: PublicSea
         });
     }, SUGGEST_DEBOUNCE_MS);
     return () => {
-      window.clearTimeout(timer);
-      controller.abort();
+      cancelPendingSuggest();
     };
-  }, [locale, value]);
+  }, [cancelPendingSuggest, locale, value]);
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    cancelPendingSuggest();
     setOpen(false);
     onSubmit(value);
   };

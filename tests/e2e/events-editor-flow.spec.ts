@@ -75,18 +75,29 @@ test('a stale save shows the conflict panel; Save mine keeps both edits', async 
   await other.goto(edit(event.id));
   await expect(field(other, 'Venue')).toHaveValue('Hall A');
 
+  const eventPatch = (p: typeof page) =>
+    p.waitForResponse(
+      (r) => r.url().endsWith(`/api/events/events/${event.id}`) && r.request().method() === 'PATCH',
+    );
+
+  const otherSave = eventPatch(other);
   await field(other, 'Venue').fill('Hall B');
   await save(other).click();
+  expect((await otherSave).status()).toBe(200);
   await expect(save(other)).toBeDisabled();
   const title = `Race mine ${uniqueSlug('ev')}`;
+  const staleSave = eventPatch(page);
   await field(page, 'Title').fill(title);
   await save(page).click();
-  await expect(
-    page.getByRole('region', { name: 'Someone else saved this event first' }),
-  ).toBeVisible();
+  expect((await staleSave).status()).toBe(409);
+  const conflictPanel = page.getByRole('region', { name: 'Someone else saved this event first' });
+  await expect(conflictPanel).toBeVisible();
   await expect(save(page)).toBeDisabled();
 
+  const saveMine = eventPatch(page);
   await page.getByRole('button', { name: 'Save mine over theirs' }).click();
+  expect((await saveMine).status()).toBe(200);
+  await expect(conflictPanel).toHaveCount(0);
   await expect.poll(async () => (await apiGet(page, event.id)).texts.en?.title).toBe(title);
   expect((await apiGet(page, event.id)).venue_name).toBe('Hall B');
   await other.close();

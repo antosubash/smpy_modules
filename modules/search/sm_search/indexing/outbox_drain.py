@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Mapping
+from weakref import WeakKeyDictionary
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -161,6 +163,20 @@ def _is_celery_eager() -> bool:
         return False
 
 
+_eager_drain_locks: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock] = (
+    WeakKeyDictionary()
+)
+
+
+def _eager_drain_lock() -> asyncio.Lock:
+    loop = asyncio.get_running_loop()
+    lock = _eager_drain_locks.get(loop)
+    if lock is None:
+        lock = asyncio.Lock()
+        _eager_drain_locks[loop] = lock
+    return lock
+
+
 async def drain_outbox_if_eager(
     db: AsyncSession,
     sources: Mapping[str, SearchSource],
@@ -172,6 +188,7 @@ async def drain_outbox_if_eager(
     cfg = settings or current_settings()
     if cfg.indexing_paused or not sources or not _is_celery_eager():
         return
-    summary = await drain_outbox(db, sources, tenant_id=tenant_id, settings=cfg)
-    if summary.get("processed", 0) > 0 or summary.get("failed", 0) > 0:
-        await db.commit()
+    async with _eager_drain_lock():
+        summary = await drain_outbox(db, sources, tenant_id=tenant_id, settings=cfg)
+        if summary.get("processed", 0) > 0 or summary.get("failed", 0) > 0:
+            await db.commit()

@@ -29,8 +29,16 @@ test.describe('Search module (Admin & Public)', () => {
     await expect(page.getByTestId('public-search-empty')).toBeVisible();
     await expect(page.getByTestId('search-index-status-panel')).toHaveCount(0);
 
-    await page.getByTestId('public-search-input').fill('zzznomatchexpected');
+    const unmatchable = `zzznomatch${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    const searchResponse = page.waitForResponse(
+      (r) =>
+        r.url().includes('/api/search/public?') &&
+        r.url().includes(`q=${unmatchable}`) &&
+        r.request().method() === 'GET',
+    );
+    await page.getByTestId('public-search-input').fill(unmatchable);
     await page.getByTestId('public-search-submit').click();
+    expect((await searchResponse).status()).toBe(200);
 
     await expect(page.getByTestId('public-search-no-results')).toBeVisible();
   });
