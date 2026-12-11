@@ -21,94 +21,129 @@ __all__ = ["notify_in_worker"]
 
 logger = logging.getLogger(__name__)
 
+_HOST_PACKAGE = "host"
 
-def _is_single_tenant() -> bool:
-    """Return ``True`` only when the host is confirmed single-tenant (fail closed)."""
+
+def _known_tenancy() -> TenancyMode | None:
+    """Return the host's tenancy mode if known without querying the DB, else ``None``."""
     from background_tasks.core import sync_db
     from simple_module_hosting.config.host_settings import HostSettings
 
     app = st.live_app()
     if app is not None:
-        return mode_of(app) is TenancyMode.SINGLE
+        return mode_of(app)
     tenancy = st.installed_tenancy()
     if tenancy is not None:
-        return tenancy is TenancyMode.SINGLE
+        return tenancy
     wt = sync_db.worker_tenancy()
     if wt is not None:
-        return not wt.multi_tenant
+        return TenancyMode.MULTI if wt.multi_tenant else TenancyMode.SINGLE
     if sync_db.engine_tenancy().tenant_strict:
-        return False
+        return TenancyMode.MULTI
     try:
-        return not bool(HostSettings().multi_tenant)
+        if HostSettings().multi_tenant:
+            return TenancyMode.MULTI
     except Exception:
-        return False
+        return TenancyMode.MULTI
+    return None
 
 
-def _resolve_worker_tenant(tenant_id: str | None) -> str:
-    """Pick the tenant to bind (validation happens in :func:`tenant_scope`)."""
-    from simple_module_db.models.listeners import current_tenant_id
+async def _hydrate_host_settings(db: Any) -> Any | None:
+    """Hydrate ``HostSettings`` from ``db`` (env outranks DB), or ``None`` if no table."""
+    from simple_module_core.settings.settings_hydrate import hydrate_settings
+    from simple_module_db.queries.stored_settings import (
+        SessionOverrideSource,
+        settings_table_exists,
+    )
+    from simple_module_hosting.config.host_settings import HostSettings
 
-    chosen = tenant_id if tenant_id is not None else current_tenant_id.get()
-    if chosen is not None:
-        return chosen
-    if not _is_single_tenant():
-        raise TenantUnbound(
-            "tenant_id is required when notifying from a worker on a multi-tenant host"
-        )
-    return DEFAULT_TENANT
+    if not await settings_table_exists(db):
+        return None
+    return await hydrate_settings(
+        HostSettings, SessionOverrideSource(db), _HOST_PACKAGE, lenient=True
+    )
 
 
-async def _db_email_enabled(db: Any) -> bool:
-    """Hydrate ``email_enabled`` directly from ``db`` when no runtime is available.
-
-    Fails closed (``False``) if the stored-settings read fails so a headless-app
-    outage or backoff never bypasses the email kill switch.
-    """
+async def _hydrate_notifications_settings(db: Any) -> st.NotificationsSettings | None:
+    """Hydrate ``NotificationsSettings`` from ``db`` (env outranks DB), or ``None`` if no table."""
     from simple_module_core.settings.settings_hydrate import hydrate_settings
     from simple_module_db.queries.stored_settings import (
         SessionOverrideSource,
         settings_table_exists,
     )
 
+    if not await settings_table_exists(db):
+        return None
+    return await hydrate_settings(
+        st.NotificationsSettings, SessionOverrideSource(db), constants.PACKAGE, lenient=True
+    )
+
+
+async def _resolve_worker_context(db: Any, *, host_settings: Any | None = None) -> tuple[str, bool]:
+    """Resolve ``(public_origin, email_enabled)`` for a worker notification.
+
+    In a web process (eager execution), read the live app's current settings
+    directly (an explicitly cleared live origin is authoritative). In a worker
+    process, hydrate host and notification settings directly from env + DB so
+    every call sees fresh values without building a headless app; read errors
+    fail closed (relative links only, email suppressed).
+    """
+    from simple_module_hosting.config.host_settings import HostSettings
+    from simple_module_hosting.pipeline.public_urls import public_origin
+
+    app = st.live_app()
+    if app is not None:
+        return st.origin_of(app), st.current_settings(app).email_enabled
+
     try:
-        if not await settings_table_exists(db):
-            return st.current_settings().email_enabled
-        hydrated = await hydrate_settings(
-            st.NotificationsSettings,
-            SessionOverrideSource(db),
-            constants.PACKAGE,
-            lenient=True,
+        host = host_settings if host_settings is not None else await _hydrate_host_settings(db)
+    except Exception as exc:
+        logger.warning(
+            "notifications: could not read host settings in worker (%s)", type(exc).__name__
         )
-        return hydrated.email_enabled
+        await db.rollback()
+        origin = ""
+    else:
+        if host is not None:
+            origin = public_origin(host)
+        else:
+            env_origin = public_origin(HostSettings())
+            origin = env_origin or (st.current_origin() if st.has_installed_services() else "")
+
+    try:
+        notif = await _hydrate_notifications_settings(db)
     except Exception as exc:
         logger.warning(
             "notifications: could not read email_enabled in worker (%s); suppressing email",
             type(exc).__name__,
         )
         await db.rollback()
-        return False
+        email_enabled = False
+    else:
+        email_enabled = (
+            notif.email_enabled if notif is not None else st.current_settings().email_enabled
+        )
 
-
-async def _resolve_worker_context(db: Any) -> tuple[str, bool]:
-    """Resolve ``(public_origin, email_enabled)`` for a worker notification.
-
-    In a web process (eager execution), read the live app's current settings
-    directly (an explicitly cleared live origin is authoritative). Otherwise
-    resolve via the headless worker runtime so every call sees fresh DB-backed
-    settings; when the headless runtime is unavailable, hydrate ``email_enabled``
-    directly from ``db``.
-    """
-    from sm_notifications.delivery.worker_app import delivery_runtime
-
-    app = st.live_app()
-    if app is not None:
-        return st.origin_of(app), st.current_settings(app).email_enabled
-    runtime = await delivery_runtime(db)
-    if runtime is not None:
-        return runtime.public_base_url, runtime.settings.email_enabled
-    email_enabled = await _db_email_enabled(db)
-    origin = st.current_origin() if st.has_installed_services() else ""
     return origin, email_enabled
+
+
+async def _resolve_default_tenant(db: Any) -> tuple[str, Any | None]:
+    """Confirm single-tenant from DB when no process-level tenancy was known."""
+    try:
+        host = await _hydrate_host_settings(db)
+    except Exception as exc:
+        logger.warning(
+            "notifications: could not verify host tenancy in worker (%s)", type(exc).__name__
+        )
+        await db.rollback()
+        raise TenantUnbound(
+            "tenant_id is required when notifying from a worker with unknown tenancy"
+        ) from exc
+    if host is not None and host.multi_tenant:
+        raise TenantUnbound(
+            "tenant_id is required when notifying from a worker on a multi-tenant host"
+        )
+    return DEFAULT_TENANT, host
 
 
 async def notify_in_worker(
@@ -128,13 +163,43 @@ async def notify_in_worker(
     on a single-tenant host), resolves the host's public origin and notification
     settings, writes the rows, and commits so delivery and live updates are kicked.
     """
+    from simple_module_db.models.listeners import current_tenant_id
+
     from sm_notifications.contracts.notify import _notify
     from sm_notifications.core.worker import worker_session_factory
 
-    tenant = _resolve_worker_tenant(tenant_id)
-    with tenant_scope(tenant):
-        async with worker_session_factory()() as db:
-            public_origin, email_enabled = await _resolve_worker_context(db)
+    chosen = tenant_id if tenant_id is not None else current_tenant_id.get()
+    if chosen is None:
+        mode = _known_tenancy()
+        if mode is TenancyMode.MULTI:
+            raise TenantUnbound(
+                "tenant_id is required when notifying from a worker on a multi-tenant host"
+            )
+        if mode is TenancyMode.SINGLE:
+            chosen = DEFAULT_TENANT
+
+    if chosen is not None:
+        with tenant_scope(chosen):
+            async with worker_session_factory()() as db:
+                public_origin, email_enabled = await _resolve_worker_context(db)
+                created = await _notify(
+                    db,
+                    recipients=recipients,
+                    kind=kind,
+                    title=title,
+                    body=body,
+                    link=link,
+                    dedupe_key=dedupe_key,
+                    public_origin=public_origin,
+                    email_enabled=email_enabled,
+                )
+                await db.commit()
+        return created
+
+    async with worker_session_factory()() as db:
+        tenant, host = await _resolve_default_tenant(db)
+        with tenant_scope(tenant):
+            public_origin, email_enabled = await _resolve_worker_context(db, host_settings=host)
             created = await _notify(
                 db,
                 recipients=recipients,

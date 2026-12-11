@@ -7,48 +7,22 @@ from types import SimpleNamespace
 import pytest
 from background_tasks.core import sync_db
 from simple_module_db.models.listeners import TenantIsolationError
-from sm_notifications.contracts import TenantUnbound, kinds, notify_in_worker
-from sm_notifications.contracts.kinds import NotificationKind, register_kind
-from sm_notifications.core import constants, worker
+from simple_module_db.queries.stored_settings import Setting
+from sm_notifications.contracts import TenantUnbound, notify_in_worker
+from sm_notifications.core import constants
 from sm_notifications.core import settings as st
-from sm_notifications.core.tenancy import TenancyMode, all_tenants, tenant_scope
-from sm_notifications.delivery import worker_app
-from sm_notifications.models import Delivery, Notification
-from sqlalchemy import select
+from sm_notifications.core.tenancy import TenancyMode, tenant_scope
+
+from ._worker_helpers import all_deliveries, all_notifications, reset_worker_env, seed_settings
 
 KIND = "demo.worker"
 
 
 @pytest.fixture(autouse=True)
 def _setup(monkeypatch, sf):
-    monkeypatch.setattr(kinds, "_REGISTRY", {})
-    register_kind(NotificationKind(KIND, "demo.worker"))
-    monkeypatch.setattr(worker, "worker_session_factory", lambda: sf)
-    monkeypatch.setattr(
-        sync_db,
-        "engine_tenancy",
-        lambda: SimpleNamespace(tenant_strict=False, default_tenant_id="default"),
-    )
-
-    async def no_runtime(_db):
-        return None
-
-    monkeypatch.setattr(worker_app, "delivery_runtime", no_runtime)
-    st.reset()
+    reset_worker_env(monkeypatch, sf, KIND)
     yield
     st.reset()
-
-
-async def _all_notifications(sf):
-    async with sf() as db:
-        rows = (await db.execute(all_tenants(select(Notification)))).scalars().all()
-        return [(r.tenant_id, r.user_id, r.link) for r in rows]
-
-
-async def _all_deliveries(sf):
-    async with sf() as db:
-        rows = (await db.execute(all_tenants(select(Delivery)))).scalars().all()
-        return [(r.tenant_id, r.user_id, r.status) for r in rows]
 
 
 @pytest.mark.unbound_tenant
@@ -62,8 +36,8 @@ async def test_single_tenant_defaults_tenant_persists_and_kicks(sf, captured_tas
         dedupe_key="k1",
     )
     assert len(ids) == 1
-    assert await _all_notifications(sf) == [("default", "u1", "/items/1")]
-    assert await _all_deliveries(sf) == [("default", "u1", "pending")]
+    assert await all_notifications(sf) == [("default", "u1", "/items/1")]
+    assert await all_deliveries(sf) == [("default", "u1", "pending")]
     assert [t.name for t in captured_tasks.calls] == [constants.TASK_DELIVER]
 
 
@@ -71,8 +45,8 @@ async def test_single_tenant_defaults_tenant_persists_and_kicks(sf, captured_tas
 async def test_multi_tenant_explicit_tenant_persists_and_kicks(sf, captured_tasks, monkeypatch):
     monkeypatch.setattr(
         sync_db,
-        "engine_tenancy",
-        lambda: SimpleNamespace(tenant_strict=True, default_tenant_id="default"),
+        "worker_tenancy",
+        lambda: SimpleNamespace(multi_tenant=True, default_tenant="default"),
     )
     ids = await notify_in_worker(
         tenant_id="acme",
@@ -82,11 +56,11 @@ async def test_multi_tenant_explicit_tenant_persists_and_kicks(sf, captured_task
         link="/runs/42",
     )
     assert len(ids) == 2
-    assert sorted(await _all_notifications(sf)) == [
+    assert sorted(await all_notifications(sf)) == [
         ("acme", "u1", "/runs/42"),
         ("acme", "u2", "/runs/42"),
     ]
-    assert sorted(await _all_deliveries(sf)) == [
+    assert sorted(await all_deliveries(sf)) == [
         ("acme", "u1", "pending"),
         ("acme", "u2", "pending"),
     ]
@@ -97,8 +71,8 @@ async def test_multi_tenant_explicit_tenant_persists_and_kicks(sf, captured_task
 async def test_multi_tenant_uses_bound_scope_and_refuses_mismatch(sf, monkeypatch):
     monkeypatch.setattr(
         sync_db,
-        "engine_tenancy",
-        lambda: SimpleNamespace(tenant_strict=True, default_tenant_id="default"),
+        "worker_tenancy",
+        lambda: SimpleNamespace(multi_tenant=True, default_tenant="default"),
     )
     with tenant_scope("acme"):
         ids = await notify_in_worker(recipients=["u1"], kind=KIND, title="In scope")
@@ -107,19 +81,19 @@ async def test_multi_tenant_uses_bound_scope_and_refuses_mismatch(sf, monkeypatc
             await notify_in_worker(
                 tenant_id="other", recipients=["u2"], kind=KIND, title="Cross tenant"
             )
-    assert await _all_notifications(sf) == [("acme", "u1", None)]
+    assert await all_notifications(sf) == [("acme", "u1", None)]
 
 
 @pytest.mark.unbound_tenant
 async def test_multi_tenant_missing_tenant_id_fails_closed(sf, captured_tasks, monkeypatch):
     monkeypatch.setattr(
         sync_db,
-        "engine_tenancy",
-        lambda: SimpleNamespace(tenant_strict=True, default_tenant_id="default"),
+        "worker_tenancy",
+        lambda: SimpleNamespace(multi_tenant=True, default_tenant="default"),
     )
     with pytest.raises(TenantUnbound):
         await notify_in_worker(recipients=["u1"], kind=KIND, title="Missing tenant")
-    assert await _all_notifications(sf) == []
+    assert await all_notifications(sf) == []
     assert captured_tasks.calls == []
 
 
@@ -131,7 +105,7 @@ async def test_multi_tenant_live_app_missing_tenant_id_fails_closed(sf):
     st.register_live_app(multi_app)
     with pytest.raises(TenantUnbound):
         await notify_in_worker(recipients=["u1"], kind=KIND, title="Missing tenant")
-    assert await _all_notifications(sf) == []
+    assert await all_notifications(sf) == []
 
 
 @pytest.mark.unbound_tenant
@@ -139,7 +113,7 @@ async def test_multi_tenant_live_app_missing_tenant_id_fails_closed(sf):
 async def test_invalid_tenant_id_rejected(sf, bad):
     with pytest.raises(ValueError, match="not a valid tenant id"):
         await notify_in_worker(tenant_id=bad, recipients=["u1"], kind=KIND, title="Bad tenant")
-    assert await _all_notifications(sf) == []
+    assert await all_notifications(sf) == []
 
 
 @pytest.mark.unbound_tenant
@@ -147,7 +121,7 @@ async def test_max_length_tenant_id_accepted(sf):
     tenant = "a" * 50
     ids = await notify_in_worker(tenant_id=tenant, recipients=["u1"], kind=KIND, title="Max tenant")
     assert len(ids) == 1
-    assert await _all_notifications(sf) == [(tenant, "u1", None)]
+    assert await all_notifications(sf) == [(tenant, "u1", None)]
 
 
 @pytest.mark.unbound_tenant
@@ -171,7 +145,7 @@ async def test_installed_origin_allows_same_origin_and_refuses_cross_origin(sf, 
             title="Cross origin",
             link="https://evil.example/orders/7",
         )
-    assert await _all_notifications(sf) == [("default", "u1", "https://app.example/orders/7")]
+    assert await all_notifications(sf) == [("default", "u1", "https://app.example/orders/7")]
     assert len(captured_tasks.calls) == 1
 
 
@@ -203,14 +177,12 @@ async def test_live_app_origin_allows_same_origin_and_refuses_cross_origin(sf):
 
 
 @pytest.mark.unbound_tenant
-async def test_worker_runtime_origin_and_email_disabled(sf, captured_tasks, monkeypatch):
-    async def fake_runtime(_db):
-        return SimpleNamespace(
-            public_base_url="https://worker.example",
-            settings=st.NotificationsSettings(email_enabled=False),
-        )
-
-    monkeypatch.setattr(worker_app, "delivery_runtime", fake_runtime)
+async def test_db_settings_origin_and_email_disabled(sf, captured_tasks):
+    await seed_settings(
+        sf,
+        Setting(key="host.public_base_url", value="https://worker.example", value_type="string"),
+        Setting(key=f"{constants.PACKAGE}.email_enabled", value="false", value_type="bool"),
+    )
     ids = await notify_in_worker(
         recipients=["u1"],
         kind=KIND,
@@ -218,8 +190,8 @@ async def test_worker_runtime_origin_and_email_disabled(sf, captured_tasks, monk
         link="https://worker.example/orders/9",
     )
     assert len(ids) == 1
-    assert await _all_notifications(sf) == [("default", "u1", "https://worker.example/orders/9")]
-    assert await _all_deliveries(sf) == []
+    assert await all_notifications(sf) == [("default", "u1", "https://worker.example/orders/9")]
+    assert await all_deliveries(sf) == []
     assert captured_tasks.calls == []
 
     with pytest.raises(ValueError, match="link must be a path or an absolute URL on this site"):

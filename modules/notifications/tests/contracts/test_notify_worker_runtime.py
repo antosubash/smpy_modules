@@ -1,4 +1,4 @@
-"""Regression tests for ``notify_in_worker`` runtime, tenancy, settings, and commit hooks."""
+"""Regression tests for ``notify_in_worker`` tenancy, settings hydration, and commit hooks."""
 
 from __future__ import annotations
 
@@ -9,50 +9,23 @@ import pytest
 from background_tasks.core import sync_db
 from fastapi import FastAPI
 from simple_module_db.queries.stored_settings import Setting
-from sm_notifications.contracts import NotificationKind, TenantUnbound, kinds, notify_in_worker
-from sm_notifications.contracts.kinds import register_kind
+from sm_notifications.contracts import TenantUnbound, _worker, notify_in_worker
 from sm_notifications.core import constants, live, worker
 from sm_notifications.core import settings as st
-from sm_notifications.core.tenancy import TenancyMode, all_tenants
-from sm_notifications.delivery import worker_app
-from sm_notifications.models import Delivery, Notification
+from sm_notifications.core.tenancy import TenancyMode
 from sm_notifications.module import NotificationsModule
-from sqlalchemy import select
+from sqlalchemy import update
+
+from ._worker_helpers import all_deliveries, all_notifications, reset_worker_env, seed_settings
 
 KIND = "demo.worker_runtime"
 
 
 @pytest.fixture(autouse=True)
 def _setup(monkeypatch, sf):
-    monkeypatch.setattr(kinds, "_REGISTRY", {})
-    register_kind(NotificationKind(KIND, "demo.worker_runtime"))
-    monkeypatch.setattr(worker, "worker_session_factory", lambda: sf)
-    monkeypatch.setattr(sync_db, "worker_tenancy", lambda: None)
-    monkeypatch.setattr(
-        sync_db,
-        "engine_tenancy",
-        lambda: SimpleNamespace(tenant_strict=False, default_tenant_id="default"),
-    )
-
-    async def no_runtime(_db):
-        return None
-
-    monkeypatch.setattr(worker_app, "delivery_runtime", no_runtime)
-    st.reset()
+    reset_worker_env(monkeypatch, sf, KIND)
     yield
     st.reset()
-
-
-async def _all_notifications(sf):
-    async with sf() as db:
-        rows = (await db.execute(all_tenants(select(Notification)))).scalars().all()
-        return [(r.tenant_id, r.user_id, r.link) for r in rows]
-
-
-async def _all_deliveries(sf):
-    async with sf() as db:
-        rows = (await db.execute(all_tenants(select(Delivery)))).scalars().all()
-        return [(r.tenant_id, r.user_id, r.status) for r in rows]
 
 
 @pytest.mark.unbound_tenant
@@ -72,42 +45,50 @@ async def test_unconfigured_multi_tenant_env_fails_closed_before_session(monkeyp
 
 
 @pytest.mark.unbound_tenant
-async def test_headless_register_settings_does_not_bypass_subsequent_hydration(
-    sf, captured_tasks, monkeypatch
-):
+async def test_db_only_multi_tenant_setting_fails_closed(sf, captured_tasks):
+    await seed_settings(sf, Setting(key="host.multi_tenant", value="true", value_type="bool"))
+    with pytest.raises(TenantUnbound):
+        await notify_in_worker(recipients=["u1"], kind=KIND, title="DB multi-tenant")
+    assert await all_notifications(sf) == []
+    assert captured_tasks.calls == []
+
+
+@pytest.mark.unbound_tenant
+async def test_register_settings_does_not_bypass_db_hydration_between_calls(sf, captured_tasks):
     """Real ``NotificationsModule.register_settings`` installs ``_current`` with an empty
-    origin; subsequent worker calls must still resolve through ``delivery_runtime``."""
-    email_flag = True
+    origin; worker calls must still hydrate fresh DB settings on every call."""
+    NotificationsModule().register_settings(FastAPI())
+    assert st.has_installed_services() is True
 
-    async def fake_runtime(_db):
-        headless = FastAPI()
-        NotificationsModule().register_settings(headless)
-        return SimpleNamespace(
-            public_base_url="https://worker.example",
-            settings=st.NotificationsSettings(email_enabled=email_flag),
-        )
-
-    monkeypatch.setattr(worker_app, "delivery_runtime", fake_runtime)
-
+    await seed_settings(
+        sf,
+        Setting(key="host.public_base_url", value="https://worker.example", value_type="string"),
+        Setting(key=f"{constants.PACKAGE}.email_enabled", value="true", value_type="bool"),
+    )
     ids1 = await notify_in_worker(
-        recipients=["u1"],
-        kind=KIND,
-        title="First",
-        link="https://worker.example/orders/1",
+        recipients=["u1"], kind=KIND, title="First", link="https://worker.example/orders/1"
     )
     assert len(ids1) == 1
-    assert st.has_installed_services() is True
     assert len(captured_tasks.calls) == 1
 
-    email_flag = False
-    ids2 = await notify_in_worker(
-        recipients=["u2"],
-        kind=KIND,
-        title="Second",
-        link="https://worker.example/orders/2",
-    )
+    async with sf() as db:
+        await db.execute(
+            update(Setting)
+            .where(Setting.key == f"{constants.PACKAGE}.email_enabled")
+            .values(value="false")
+        )
+        await db.execute(
+            update(Setting).where(Setting.key == "host.public_base_url").values(value="")
+        )
+        await db.commit()
+
+    with pytest.raises(ValueError, match="link must be a path or an absolute URL on this site"):
+        await notify_in_worker(
+            recipients=["u2"], kind=KIND, title="Retired", link="https://worker.example/orders/2"
+        )
+    ids2 = await notify_in_worker(recipients=["u2"], kind=KIND, title="Second", link="/orders/2")
     assert len(ids2) == 1
-    assert await _all_deliveries(sf) == [("default", "u1", "pending")]
+    assert await all_deliveries(sf) == [("default", "u1", "pending")]
     assert len(captured_tasks.calls) == 1
 
 
@@ -147,17 +128,28 @@ async def test_live_app_origin_follows_reloaded_host_settings_and_clear(sf):
 
 
 @pytest.mark.unbound_tenant
-async def test_headless_backoff_respects_db_email_disabled(sf, captured_tasks):
-    async with sf() as db:
-        conn = await db.connection()
-        await conn.run_sync(lambda sync_conn: Setting.__table__.create(sync_conn, checkfirst=True))
-        db.add(Setting(key=f"{constants.PACKAGE}.email_enabled", value="false", value_type="bool"))
-        await db.commit()
+async def test_env_public_base_url_works_without_settings_table(sf, monkeypatch):
+    monkeypatch.setenv("SM_PUBLIC_BASE_URL", "https://env.example")
+    ids = await notify_in_worker(
+        recipients=["u1"], kind=KIND, title="Env origin", link="https://env.example/orders/3"
+    )
+    assert len(ids) == 1
+    with pytest.raises(ValueError, match="link must be a path or an absolute URL on this site"):
+        await notify_in_worker(
+            recipients=["u1"], kind=KIND, title="Wrong", link="https://other.example/orders/3"
+        )
 
+
+@pytest.mark.unbound_tenant
+async def test_failed_notifications_settings_read_suppresses_email(sf, captured_tasks, monkeypatch):
+    async def boom(_db):
+        raise RuntimeError("settings read failed")
+
+    monkeypatch.setattr(_worker, "_hydrate_notifications_settings", boom)
     ids = await notify_in_worker(recipients=["u1"], kind=KIND, title="Quiet", link="/items/9")
     assert len(ids) == 1
-    assert await _all_notifications(sf) == [("default", "u1", "/items/9")]
-    assert await _all_deliveries(sf) == []
+    assert await all_notifications(sf) == [("default", "u1", "/items/9")]
+    assert await all_deliveries(sf) == []
     assert captured_tasks.calls == []
 
 
@@ -173,8 +165,8 @@ async def test_commit_emits_realtime_broadcasts_and_failure_emits_nothing(
     monkeypatch.setattr(live, "broadcast_sync", capture_broadcast)
     monkeypatch.setattr(
         sync_db,
-        "engine_tenancy",
-        lambda: SimpleNamespace(tenant_strict=True, default_tenant_id="default"),
+        "worker_tenancy",
+        lambda: SimpleNamespace(multi_tenant=True, default_tenant="default"),
     )
 
     ids = await notify_in_worker(
@@ -214,11 +206,11 @@ async def test_commit_emits_realtime_broadcasts_and_failure_emits_nothing(
             title="Rollback",
             link="/runs/6",
         )
-    assert sorted(await _all_notifications(sf)) == [
+    assert sorted(await all_notifications(sf)) == [
         ("acme", "u1", "/runs/5"),
         ("acme", "u2", "/runs/5"),
     ]
-    assert sorted(await _all_deliveries(sf)) == [
+    assert sorted(await all_deliveries(sf)) == [
         ("acme", "u1", "pending"),
         ("acme", "u2", "pending"),
     ]
