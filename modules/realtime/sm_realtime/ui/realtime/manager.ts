@@ -77,10 +77,10 @@ export class RealtimeManager {
     );
     const carried = this.carry.take(subscription);
     if (options?.resync) {
-      const merged = carried.length
-        ? [...new Set([...carried, ...subscription.only])]
-        : subscription.only;
-      this.reloadSubscriptions([[id, subscription]], merged);
+      this.reloadSubscriptions(
+        [[id, subscription]],
+        carried.length ? [...carried, ...subscription.only] : subscription.only,
+      );
     } else if (carried.length) {
       this.reloadSubscriptions([[id, subscription]], carried);
     }

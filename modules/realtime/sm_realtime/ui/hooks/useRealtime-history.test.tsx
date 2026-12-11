@@ -136,9 +136,9 @@ it('reloads subscribed props via the real Inertia adapter for both ready and Sus
     expect.objectContaining({ only: ['readyItems'], preserveErrors: true }),
   );
 
-  // Consecutive history restore must reload SecondReadyPage exactly once (even after throttle cooldown).
+  // Consecutive history restore (even sharing the same URL) must reload SecondReadyPage exactly once.
   reloadSpy.mockClear();
-  await popTo('SecondReadyPage', '/second', REALTIME_PROPS);
+  await popTo('SecondReadyPage', '/ready', REALTIME_PROPS);
   await new Promise((r) => setTimeout(r, 150));
   expect(reloadSpy).toHaveBeenCalledTimes(1);
   expect(reloadSpy).toHaveBeenCalledWith(
