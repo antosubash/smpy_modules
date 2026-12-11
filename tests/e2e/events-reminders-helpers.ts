@@ -12,9 +12,9 @@ import { type CreatedCalendar, publishEvent } from './events-seed';
 import { login, moduleCsrfHeader } from './helpers';
 
 /** Seeds and settings for the reminders specs. Calendars get unique slugs (with realistic plain
- *  names for screenshots), so each spec file stands alone. Follow scenarios configure a dummy SMTP
- *  sink (127.0.0.1:9) so reminder availability passes; real delivery (the beat, the mail) is
- *  covered by the Python suite and scripts/bg_tasks_smoke_events.py. */
+ *  names for screenshots), so each spec file stands alone. Follow scenarios configure a
+ *  placeholder SMTP address (127.0.0.1:9) so reminder availability passes; real delivery (the
+ *  beat, the mail) is covered by the Python suite and scripts/bg_tasks_smoke_events.py. */
 
 const SETTINGS = '/api/settings/modules';
 const CSRF_VIEW = '/admin/events/reminders';

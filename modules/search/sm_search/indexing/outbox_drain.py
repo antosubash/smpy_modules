@@ -187,6 +187,10 @@ async def drain_outbox_if_eager(
     if cfg.indexing_paused or not sources or not _is_celery_eager():
         return
     async with _eager_drain_lock():
-        summary = await drain_outbox(db, sources, tenant_id=tenant_id, settings=cfg)
-        if summary.get("processed", 0) > 0 or summary.get("failed", 0) > 0:
-            await db.commit()
+        try:
+            summary = await drain_outbox(db, sources, tenant_id=tenant_id, settings=cfg)
+            if summary.get("processed", 0) > 0 or summary.get("failed", 0) > 0:
+                await db.commit()
+        except BaseException:
+            await db.rollback()
+            raise

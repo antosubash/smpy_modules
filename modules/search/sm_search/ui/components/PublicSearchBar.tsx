@@ -75,9 +75,10 @@ export function PublicSearchBar({ value, locale, onChange, onSubmit }: PublicSea
         suggestTimerRef.current = null;
         void suggestPublic(trimmed, locale, controller.signal)
           .then((res) => {
-            if (suggestControllerRef.current === controller) {
-              suggestControllerRef.current = null;
+            if (suggestControllerRef.current !== controller) {
+              return;
             }
+            suggestControllerRef.current = null;
             setSuggestions({ key, items: res.suggestions });
           })
           .catch(() => {
@@ -173,7 +174,9 @@ export function PublicSearchBar({ value, locale, onChange, onSubmit }: PublicSea
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
-                    suppressedValueRef.current = item.title.trim();
+                    if (item.title !== value) {
+                      suppressedValueRef.current = item.title.trim();
+                    }
                     cancelPendingSuggest();
                     onChange(item.title);
                     setOpen(false);

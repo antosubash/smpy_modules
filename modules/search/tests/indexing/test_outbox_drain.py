@@ -140,3 +140,61 @@ async def test_drain_outbox_if_eager_skips_when_guarded(
         mock_lock.assert_not_called()
         mock_drain.assert_not_awaited()
         db.commit.assert_not_awaited()
+
+
+async def test_drain_outbox_if_eager_rolls_back_inside_lock_before_next_drain() -> None:
+    """When commit fails, rollback finishes before a waiting drain can enter."""
+    events: list[str] = []
+    rollback_started = asyncio.Event()
+    release_rollback = asyncio.Event()
+
+    first_db = MagicMock()
+    first_db.commit = AsyncMock(side_effect=RuntimeError("commit failed"))
+
+    async def first_rollback() -> None:
+        events.append("rollback_start:first")
+        rollback_started.set()
+        await release_rollback.wait()
+        events.append("rollback_end:first")
+
+    first_db.rollback = AsyncMock(side_effect=first_rollback)
+
+    second_db = MagicMock()
+    second_db.commit = AsyncMock(side_effect=lambda: events.append("commit:second"))
+    second_db.rollback = AsyncMock()
+
+    async def fake_drain(db, _sources, *, tenant_id=None, settings=None):
+        events.append("drain:first" if db is first_db else "drain:second")
+        return {"paused": 0, "processed": 1, "failed": 0, "coalesced": 0}
+
+    sources = {"articles": MagicMock()}
+    cfg = SearchSettings()
+
+    with (
+        patch.object(outbox_drain, "_is_celery_eager", return_value=True),
+        patch.object(outbox_drain, "drain_outbox", side_effect=fake_drain),
+    ):
+        task1 = asyncio.create_task(
+            outbox_drain.drain_outbox_if_eager(first_db, sources, tenant_id="default", settings=cfg)
+        )
+        await rollback_started.wait()
+        task2 = asyncio.create_task(
+            outbox_drain.drain_outbox_if_eager(
+                second_db, sources, tenant_id="default", settings=cfg
+            )
+        )
+        await asyncio.sleep(0)
+        assert events == ["drain:first", "rollback_start:first"]
+
+        release_rollback.set()
+        with pytest.raises(RuntimeError, match="commit failed"):
+            await task1
+        await task2
+
+    assert events == [
+        "drain:first",
+        "rollback_start:first",
+        "rollback_end:first",
+        "drain:second",
+        "commit:second",
+    ]
