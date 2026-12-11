@@ -43,15 +43,18 @@ name the module they affect.
 
 ### Added
 
-- **notifications: new `simple_module_notifications` module** (#401). In-app
+- **notifications: new `simple_module_notifications` module** (#401, #574). In-app
   inbox (`/notifications`) with live updates, per-kind channel preferences, a
   `notify()` contract other modules call (never commits; recipients are user
-  ids; relative or same-origin links), email delivery through a database outbox
-  on the `notifications` Celery queue with an hourly cap, a daily digest and a
-  daily retention prune, plus the `captured_notifications` test fixture. The
-  host's `demo.approval` workflow gains a `notify` step. `NotificationsBell` is
-  exported but not mounted until the framework topbar slot exists
-  (simple_module_python#1395). See `modules/notifications/docs/`.
+  ids; relative or same-origin links) and `notify_in_worker()` (with
+  `TenantUnbound`) for Celery tasks and workflow steps (opens and commits its
+  own tenant-scoped session and resolves host origin/settings), email delivery
+  through a database outbox on the `notifications` Celery queue with an hourly
+  cap, a daily digest and a daily retention prune, plus the
+  `captured_notifications` test fixture. The host's `demo.approval` workflow
+  gains a `notify` step. `NotificationsBell` is exported but not mounted until
+  the framework topbar slot exists (simple_module_python#1395). See
+  `modules/notifications/docs/`.
 
 - **workflows: approval page** for emailed approval links. `GET
   /admin/workflows/approve?t=<token>` shows the request to any signed-in user

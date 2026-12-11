@@ -98,9 +98,14 @@ def get_app_services(app: Any) -> NotificationsServices:
 
 def origin_of(app: Any) -> str:
     """The host's public origin (``""`` when it has none: links are then paths only)."""
+    from simple_module_core.modules.app_state import get_host_services
     from simple_module_hosting.pipeline.public_urls import public_origin
 
-    return public_origin(getattr(getattr(app.state, "sm", None), "settings", None))
+    live = getattr(get_host_services(app), "settings", None)
+    settings = (
+        live if live is not None else getattr(getattr(app.state, "sm", None), "settings", None)
+    )
+    return public_origin(settings)
 
 
 def current_origin() -> str:
