@@ -99,17 +99,39 @@ export async function type(input: HTMLInputElement, value: string) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
+export async function waitFor<T>(
+  check: () => T | null | undefined | false,
+  message: string,
+  timeout = 15_000,
+): Promise<T> {
+  const deadline = Date.now() + timeout;
+  while (true) {
+    const found = check();
+    if (found !== null && found !== undefined && found !== false) return found;
+    if (Date.now() >= deadline) throw new Error(message);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  }
+}
 export async function pickCover() {
   const browse = button('Choose from media library');
   if (!browse) throw new Error('Missing media picker button');
   await act(async () => browse.click());
-  await flush();
-  const pick = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] ul button')].find(
-    (b) => b.textContent?.includes('Cover photo'),
+  // FileGallery is lazy-loaded and fetches the upload list asynchronously; wait for the
+  // item rather than assuming a fixed flush window finishes under full-suite load (#561).
+  const pick = await waitFor(
+    () =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] ul button')].find((b) =>
+        b.textContent?.includes('Cover photo'),
+      ),
+    'Missing cover in gallery',
   );
-  if (!pick) throw new Error('Missing cover in gallery');
   await act(async () => pick.click());
-  await flush();
+  await waitFor(
+    () => document.querySelector('[role="dialog"]') === null,
+    'Media picker dialog did not close',
+  );
 }
 
 export function input(selector = 'input'): HTMLInputElement {

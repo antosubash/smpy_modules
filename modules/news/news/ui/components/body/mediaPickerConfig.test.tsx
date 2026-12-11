@@ -70,6 +70,7 @@ describe('article body Image picker', () => {
     expect(saved.content[0].props.url).toBe('https://external.example/photo.png');
     expect(requests.some((u) => u.includes('/pagebuilder/'))).toBe(false);
   });
+  // Room for pickCover's 15 s wait when the lazy gallery chunk loads under full-suite load.
   it('stores the chosen URL and fills an empty alt, preserving other block props', async () => {
     await editor(true);
     await pickCover();
@@ -83,13 +84,13 @@ describe('article body Image picker', () => {
     await type(url(), 'https://external.example/photo.png');
     expect(saved.content[0].props.url).toBe('https://external.example/photo.png');
     expect(saved.content[0].props.alt).toBe('A green canopy');
-  });
+  }, 20_000);
   it('preserves alt text an editor already wrote', async () => {
     await editor(true, 'My description');
     await pickCover();
     expect(saved.content[0].props.alt).toBe('My description');
     expect(saved.content[0].props.url).toBe('/media/default/cover.webp');
-  });
+  }, 20_000);
   it('disables picking on a read-only block', async () => {
     await editor(true, '', true);
     expect(button('Choose from media library')?.disabled).toBe(true);
