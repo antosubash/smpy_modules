@@ -3,7 +3,7 @@ import { useT } from '@simple-module-py/i18n';
 import { Badge } from '@simple-module-py/ui/components/ui/badge';
 import { Button } from '@simple-module-py/ui/components/ui/button';
 import { AdminLayout } from '@simple-module-py/ui/layouts/AdminLayout';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { realtimeHeaders, useRealtime } from '../index';
 import { type DiagnosticsStats, StatsCard } from '../ui/components/StatsCard';
@@ -25,9 +25,32 @@ function Diagnostics({ pings, stats }: DiagnosticsProps) {
   });
   const [sending, setSending] = useState(false);
   const [sendFailed, setSendFailed] = useState(false);
+  const sendButtonRef = useRef<HTMLButtonElement>(null);
+  const restoreFocusRef = useRef(false);
+  const sendDisabled = status !== 'open' || sending || !csrfToken;
+
+  useEffect(() => {
+    if (!restoreFocusRef.current) return;
+    if (!sending && !sendDisabled) {
+      restoreFocusRef.current = false;
+      const active = document.activeElement;
+      if (!active || active === document.body) {
+        sendButtonRef.current?.focus();
+      }
+      return;
+    }
+    const clearOnOtherFocus = (event: FocusEvent) => {
+      if (event.target !== sendButtonRef.current && event.target !== document.body) {
+        restoreFocusRef.current = false;
+      }
+    };
+    document.addEventListener('focusin', clearOnOtherFocus);
+    return () => document.removeEventListener('focusin', clearOnOtherFocus);
+  }, [sending, sendDisabled]);
 
   async function sendTestEvent() {
-    if (!csrfToken) return;
+    if (!csrfToken || sending) return;
+    restoreFocusRef.current = document.activeElement === sendButtonRef.current;
     setSending(true);
     setSendFailed(false);
     try {
@@ -60,8 +83,9 @@ function Diagnostics({ pings, stats }: DiagnosticsProps) {
         </header>
         <div className="flex flex-wrap items-center gap-4">
           <Button
+            ref={sendButtonRef}
             data-testid="realtime-send"
-            disabled={status !== 'open' || sending || !csrfToken}
+            disabled={sendDisabled}
             onClick={sendTestEvent}
           >
             {t(copy.send)}

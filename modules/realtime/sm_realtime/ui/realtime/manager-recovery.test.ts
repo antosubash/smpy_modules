@@ -21,6 +21,7 @@ beforeEach(() => {
     reload,
     EventSourceImpl,
     random: () => 0.5,
+    probe: () => 'retry',
   });
 });
 

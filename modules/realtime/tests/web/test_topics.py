@@ -53,12 +53,13 @@ def _request(*permissions: str) -> Request:
 async def test_permission_spec():
     specs = {"records": ChannelSpec("records", permission="records.view")}
     parsed = [("records", None)]
-    assert await authorize_topics(_request(), specs, parsed) == ([], ["records"], [])
+    assert await authorize_topics(_request(), specs, parsed) == ([], ["records"], [], False)
     for permission in ("records.view", "*"):
         assert await authorize_topics(_request(permission), specs, parsed) == (
             ["records"],
             [],
             [("records", None)],
+            False,
         )
 
 
@@ -77,7 +78,7 @@ async def test_authorize_callable_and_exception_denies(caplog):
     specs = {"records": ChannelSpec("records", "records.view", authorize)}
     assert await authorize_topics(
         request, specs, parse_topics(["records:visible", "records:hidden", "records:error"])
-    ) == (["records:visible"], ["records:hidden", "records:error"], [("records", "visible")])
+    ) == (["records:visible"], ["records:hidden", "records:error"], [("records", "visible")], True)
     assert "policy failed" in caplog.text
 
 

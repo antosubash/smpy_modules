@@ -58,7 +58,16 @@ from `a-z`, `0-9`, `_`, `.` and `-`. Keys contain 1–128 characters from
 The stream checks the permission before calling the callback. Deny a missing
 key on keyed channels so a subscriber cannot bypass the resource filter by
 requesting the whole channel. Keep the equivalent authorization on the
-Inertia page and on mutation endpoints.
+Inertia page and on mutation endpoints. If no requested topics are approved
+(for example, missing `c`, invalid names, or all topics denied), the endpoint
+returns a bodyless `204 No Content` with `Cache-Control: no-store` without
+allocating a stream or consuming a cap slot; if no topic is approved because
+an authorizer raised an exception, it returns a retryable `503`. The stream
+endpoint also supports `HEAD` with the same authentication and topic
+authorization checks (`401`, `403`, `204`, `503`, or `200`, without opening a stream)
+so clients can classify closed connections without re-consuming cap slots;
+`ChannelSpec.authorize` callbacks run for both `GET` and `HEAD` and should
+not depend on `request.method == "GET"` or SSE-only headers.
 
 ## Publish after committing
 
@@ -131,7 +140,14 @@ export default function NotePage({ note }: { note: { id: string; title: string }
 The hook shares one EventSource per tab and returns `{ status }`. The stream
 URL carries a digest of the current tenant, so switching tenants reconnects. When
 enabled for the signed-in session, it requests the specified topic and
-coalesces received invalidations into Inertia partial reloads. A notice with
+coalesces received invalidations into Inertia partial reloads. If all active
+subscriptions have syntactically invalid topics, no `EventSource` is opened.
+When an `EventSource` closes with an error, the manager sends a same-origin
+`HEAD` probe to the stream URL: a `401` (signed out) or `204` (no authorized
+topics for the current topic set) pauses retries in `closed` state instead of
+reconnecting in a loop, and resumes automatically on the next Inertia
+navigation, bfcache `pageshow`, new subscription, or (for `204`) when a
+subscription change alters the effective topic URL. A notice with
 a nonempty `only` list supplies the props for that reload. Otherwise the hook
 uses its own `only` list. Restoring a page from browser history (Inertia Back/Forward
 navigation or a bfcache `pageshow` event with `persisted: true`) also queues a
