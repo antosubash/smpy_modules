@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Collection
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
+from simple_module_db import all_tenants
 from sm_notifications.core.settings import NotificationsSettings
+from sm_notifications.core.tenancy import all_tenants as tagged
+from sm_notifications.core.tenancy import tenant_scope
 from sm_notifications.delivery.runtime import Lookup
 from sm_notifications.models import Delivery, Notification
+from sqlalchemy import select
 
 BASE = "https://app.example.org"
 
@@ -74,3 +78,19 @@ async def add_pending(
     db.add(row)
     await db.flush()
     return row
+
+
+async def seed_due(sf: Any, tenant: str, user: str, now: datetime) -> None:
+    """Insert one due pending delivery row in ``tenant``."""
+    with tenant_scope(tenant):
+        async with sf() as db:
+            await add_pending(db, user, at=now - timedelta(seconds=1))
+            await db.commit()
+
+
+async def delivery_statuses(sf: Any) -> dict[tuple[str, str], tuple[str, int]]:
+    """Snapshot ``(tenant_id, user_id) -> (status, attempts)`` across all tenants."""
+    with all_tenants():
+        async with sf() as db:
+            rows = (await db.execute(tagged(select(Delivery)))).scalars().all()
+            return {(r.tenant_id, r.user_id): (r.status, r.attempts) for r in rows}

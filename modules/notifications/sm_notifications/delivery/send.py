@@ -18,7 +18,7 @@ For each row, in order:
 
 No send starts more than ``BATCH_SECONDS`` into the batch, so every send ends inside the
 claim's lease: the rows left are handed back (``pending``, due now, the attempt refunded)
-for the next tick, never re-claimed by another worker while this one still holds them.
+for a later round or tick, never re-claimed by another worker while this one still holds them.
 Every write is fenced on the row still being ``pending`` with the ``attempts`` this pass
 claimed it with, so a row someone else has claimed since is never overwritten.
 
@@ -49,7 +49,7 @@ from sm_notifications.delivery.runtime import DeliveryRuntime
 from sm_notifications.models import Delivery, Notification
 from sm_notifications.preferences.resolve import email_refused
 
-__all__ = ["DeliveryStats", "deliver_batch", "release_claimed"]
+__all__ = ["DeliveryStats", "deliver_batch"]
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +68,7 @@ class DeliveryStats:
     retried: int = 0
     failed: int = 0
     released: int = 0
-    """Not sent before the batch's deadline: handed back for the next tick."""
+    """Not sent before the batch's deadline: handed back for a later round or tick."""
 
     def __add__(self, other: DeliveryStats) -> DeliveryStats:
         return DeliveryStats(
@@ -196,31 +196,6 @@ async def _release(db: Any, claims: Sequence[_Claim], stats: DeliveryStats) -> N
     await db.commit()
 
 
-async def release_claimed(
-    db: Any, claimed: Sequence[tuple[Any, int, datetime]], stats: DeliveryStats
-) -> None:
-    """After a failure that is no send's (a directory or database error): hand the rows
-    back unsent, due now, the attempt refunded. ``claimed`` is ``(id, attempts, lease)``
-    as the claim made them; the fence also needs the row's ``next_attempt_at`` to be that
-    lease, so a row this pass already retried or finished is left as it is."""
-    await db.rollback()
-    at = _wall()
-    for row_id, attempts, lease in claimed:
-        result = await db.execute(
-            update(Delivery)
-            .where(
-                col(Delivery.id) == row_id,
-                col(Delivery.attempts) == attempts,
-                col(Delivery.status) == constants.STATUS_PENDING,
-                col(Delivery.next_attempt_at) == lease,
-            )
-            .values(attempts=attempts - 1, next_attempt_at=at)
-            .execution_options(synchronize_session=False)
-        )
-        stats.released += int(result.rowcount == 1)  # type: ignore[attr-defined]
-    await db.commit()
-
-
 async def _skip_all(
     db: Any, claims: Sequence[_Claim], code: str, stats: DeliveryStats
 ) -> DeliveryStats:
@@ -274,15 +249,24 @@ async def deliver_batch(
     *,
     now: datetime | None = None,
     started: float | None = None,
+    time_budget: float = constants.BATCH_SECONDS,
+    sweep_budget: float | None = None,
 ) -> DeliveryStats:
-    """Send ``deliveries`` (claimed by :func:`~.claim.claim_batch` and committed); ``now`` is
-    the claim's time (the hourly window), each send is stamped with its own. ``started``
-    is the ``_clock()`` reading taken just before the claim, so ``BATCH_SECONDS`` counts
-    from the start of the lease (default: now)."""
+    """Send claimed ``deliveries``; ``now`` is the claim time (hourly window) and ``started``
+    is ``_clock()`` just before the claim. No new send starts once elapsed time reaches
+    ``min(time_budget, BATCH_SECONDS)`` (an in-flight send may finish up to
+    ``SEND_TIMEOUT_SECONDS`` later, still inside the lease). When ``sweep_budget`` is given,
+    the first send may still start if preparation exceeded ``time_budget`` as long as elapsed
+    time is below ``min(sweep_budget, BATCH_SECONDS)``, preventing livelock on tiny slices."""
     stats = DeliveryStats()
     if not deliveries:
         return stats
     started = _clock() if started is None else started
+    hard_deadline = min(
+        constants.BATCH_SECONDS,
+        time_budget if sweep_budget is None else sweep_budget,
+    )
+    slice_deadline = min(time_budget, hard_deadline)
     now = now or _wall()
     claims = [_Claim(r.id, r.attempts, r.user_id, r.notification_id) for r in deliveries]
     sender = await resolve_mail_sender(db)
@@ -292,7 +276,8 @@ async def deliver_batch(
         return await _skip_all(db, claims, constants.ERR_NO_TRANSPORT, stats)
     queue = await _triage(db, runtime, claims, now, stats)
     for i, (claim, note, address) in enumerate(queue):
-        if _clock() - started >= constants.BATCH_SECONDS:
+        limit = hard_deadline if i == 0 else slice_deadline
+        if _clock() - started >= limit:
             await _release(db, [c for c, _, _ in queue[i:]], stats)
             break
         await _send_one(db, sender, runtime, claim, note, address, stats)

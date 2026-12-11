@@ -11,6 +11,7 @@ never take the same row; SQLite has a single writer.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -20,7 +21,7 @@ from sqlmodel import col
 from sm_notifications.core import constants
 from sm_notifications.models import Delivery
 
-__all__ = ["claim_batch", "due"]
+__all__ = ["claim_batch", "due", "release_claimed"]
 
 _LEASE = timedelta(minutes=constants.CLAIM_LEASE_MINUTES)
 
@@ -58,3 +59,29 @@ async def claim_batch(
         row.next_attempt_at = now + _LEASE
     await db.flush()
     return rows
+
+
+async def release_claimed(
+    db: Any, claimed: Sequence[tuple[Any, int, datetime]], *, at: datetime
+) -> int:
+    """After a failure that is no send's (a directory or database error): hand the rows
+    back unsent, due now, the attempt refunded. ``claimed`` is ``(id, attempts, lease)``
+    as the claim made them; the fence also needs the row's ``next_attempt_at`` to be that
+    lease, so a row this pass already retried or finished is left as it is."""
+    await db.rollback()
+    released = 0
+    for row_id, attempts, lease in claimed:
+        result = await db.execute(
+            update(Delivery)
+            .where(
+                col(Delivery.id) == row_id,
+                col(Delivery.attempts) == attempts,
+                col(Delivery.status) == constants.STATUS_PENDING,
+                col(Delivery.next_attempt_at) == lease,
+            )
+            .values(attempts=attempts - 1, next_attempt_at=at)
+            .execution_options(synchronize_session=False)
+        )
+        released += int(result.rowcount == 1)  # type: ignore[attr-defined]
+    await db.commit()
+    return released
