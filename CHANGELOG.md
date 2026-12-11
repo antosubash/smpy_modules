@@ -52,8 +52,6 @@ name the module they affect.
   host's `demo.approval` workflow gains a `notify` step. `NotificationsBell` is
   exported but not mounted until the framework topbar slot exists
   (simple_module_python#1395). See `modules/notifications/docs/`.
-- **realtime: new `simple_module_realtime` module** (#514). Tenant-scoped
-  SSE invalidations with a `useRealtime` hook for Inertia partial reloads.
 
 - **workflows: approval page** for emailed approval links. `GET
   /admin/workflows/approve?t=<token>` shows the request to any signed-in user
@@ -106,6 +104,12 @@ name the module they affect.
   `hideOn(page)` and `triggerClassName` props, plus a `chatTrigger: false` page
   prop, let apps move or hide the floating trigger per page. Defaults unchanged.
 
+### Fixed
+
+- **search: SQLite indexing timestamps** (#584). Normalize document sort dates
+  to UTC-aware values for every provider, treating naive timestamps as UTC, so
+  news and records indexing no longer fails on SQLite timezone loss.
+
 ### Removed
 
 - **news: retired legacy `/admin/search` screen and sidebar item** (#399).
@@ -135,12 +139,6 @@ name the module they affect.
   API accepts API tokens, so `simple_module_remote` already generates a command
   for each token-capable operation; the curated
   pull/push/diff commands are dropped with it.
-
-### Fixed
-
-- **search: SQLite indexing timestamps** (#584). Normalize document sort dates
-  to UTC-aware values for every provider, treating naive timestamps as UTC, so
-  news and records indexing no longer fails on SQLite timezone loss.
 
 ## 0.0.18
 
@@ -206,7 +204,7 @@ tagged afterwards on the staged commit the packages were built from.
   `exports` (`"."` and `"./widgets-base.css"`), and updated
   `host/client_app/styles.css` to import `@simple-module-py/pagebuilder/widgets-base.css`.
 
-## 0.0.16 (unreleased)
+## 0.0.17
 
 ### Added
 
@@ -230,6 +228,56 @@ tagged afterwards on the staged commit the packages were built from.
   (`null` for unformalised free-text categories without a managed row), so hosts
   can link directly to `/<prefix>/category/<slug>` even when a category has a
   custom or renamed slug.
+
+### Changed
+
+- **Demo host:** upgrade framework PyPI and npm packages from 0.0.47 to 0.0.50;
+  port file ownership and OAuth token/identity migrations, and update typed
+  framework imports and their minimum versions. All add-ons now need framework
+  0.0.50 for these area paths. Removed the obsolete Users token-secret setup.
+- **Events:** use the framework's live `principal_for` for reminders and import
+  slices, including tenant-role access and worker-side account revocation (#430).
+  Captured import permissions remain a one-hour ceiling.
+- **records: move HTTP DTOs to `sm_records.web.schemas`** (#376), keeping
+  `sm_records.contracts` for cross-module contracts with explicit exports.
+  Deprecated aliases preserve the moved `sm_records.contracts.*` paths until 0.0.17.
+
+### Fixed
+
+- **events/records: public registration references use calendar and event slugs** (#427).
+  Panel props, queries and signed form tokens no longer reveal internal event UUIDs. Every load
+  and submit resolves the current public reference; renamed slugs or changes to publication or
+  privacy expire an open form. An opaque HMAC binding also expires a form when its slug is reused
+  by another event. Stored registrations and seat counters are unchanged.
+  The admin registrants list resolves current event titles in batches for each signup's language,
+  preserving stored snapshots. Records' events extra requires events 0.0.17 for `resolve_public`.
+- **host: serve `/favicon.ico` instead of 404** (#474). The demo host now serves
+  a built-in ICO icon anonymously at `/favicon.ico` (`GET`/`HEAD`, unthrottled)
+  and redirects to `/api/branding/favicon` when branding has a custom favicon
+  configured.
+- **images, newsletter: public image byte routes use their own per-IP rate limit** (#458). Public image renditions, display copies, and originals (`/api/images/public/c/{slug}/images/{id}/r/{size}`, `…/display`, `…/original`) and the newsletter brand logo (`/newsletter/brand/logo`) now carry a dedicated `600/minute` per-IP rate instead of spending the host's `rate_limit_public` budget, while collection pages and JSON APIs keep the host rate.
+- **events: German public pages no longer log a React `use()` error** (#489). `PageLocale` keeps a stable `<Suspense>`/`use()` path across cold and cached renders and starts preloading the document's language chunk earlier at module load.
+- **records, events: public registration and website submission forms speak the page's language** (#488). `RegistrationPanel` and `RecordFormRender` wrap their public form tree in records' `<PageLocale>` provider so form labels, validation errors, and confirmation text follow the page's content locale instead of the visitor's console language cookie.
+- **news validates and sanitises article body links and embed sources** (#364).
+  `PUT /api/news/articles/{id}/body` and uploaded `news/` bundle sections now check body documents
+  using the same link rules as pagebuilder (`news.content.links`, parity-checked against
+  `pagebuilder.content.links`): `Embed.url`, `Video.url` and `Audio.url` accept only `http(s)` or
+  relative URLs, and `Sources.items`, `href`/`*Href` props and Markdown links accept only
+  `http(s)`, `mailto`, `tel` or relative addresses. The `Embed`, `Video`, `Audio` and `Sources`
+  blocks also sanitise their URLs at render via `news/ui/utils/safeLinks.ts`.
+- **images' share picker masks email addresses and filters substring matches** (#407).
+  `GET /api/images/collections/{id}/share-candidates` now shares events' masking and filtering
+  rules: partial-address queries no longer match, nameless or address-shaped labels are masked, and
+  an address is shown in full only when `q` equals it (case-insensitive).
+- **images, ai and events reject cloud metadata and control endpoints in the shared SSRF guard**
+  (#426). `url_safety.is_public_address` now checks `ALWAYS_DENIED` (moved from events'
+  `policy.py` into all three parity copies), refusing Azure's wireserver (`168.63.129.16`),
+  Alibaba (`100.100.100.200`), Oracle (`192.0.0.192`), and IPv6 metadata/control ranges plus
+  their IPv6-embedded forms.
+
+## 0.0.16
+
+### Added
 
 - **news: reusable public metadata** (#446). `ArticleHead`, `ArchiveHead`, their
   prop types and `safeJsonLd` are exported from `@simple-module-py/news` so host
@@ -542,24 +590,12 @@ tagged afterwards on the staged commit the packages were built from.
 
 ### Changed
 
-- **Demo host:** upgrade framework PyPI and npm packages from 0.0.47 to 0.0.50;
-  port file ownership and OAuth token/identity migrations, and update typed
-  framework imports and their minimum versions. All add-ons now need framework
-  0.0.50 for these area paths. Removed the obsolete Users token-secret setup.
-- **Events:** use the framework's live `principal_for` for reminders and import
-  slices, including tenant-role access and worker-side account revocation (#430).
-  Captured import permissions remain a one-hour ceiling.
-
-- **records: move HTTP DTOs to `sm_records.web.schemas`** (#376), keeping
-  `sm_records.contracts` for cross-module contracts with explicit exports.
-  Deprecated aliases preserve the moved `sm_records.contracts.*` paths until 0.0.17.
-
 - Mark ai, analytics, billing, events and newsletter catalogues as admin audience
   (#417): anonymous Inertia i18n JSON loses 136,045 bytes in English and 154,295
   in German (uncompressed); events keeps its bundled public translations and
   newsletter its server-rendered copy. Modules with shared public strings stay public.
 
-- **Earlier demo-host upgrade: framework 0.0.44 → 0.0.47.** The host ports the
+- **The demo host runs framework 0.0.47** (was 0.0.44). The host ports the
   one new framework revision, `e480d7dd348f` (`users_oauth_account` profile
   columns), and adds `c7a41e9d2b60` of its own, which retypes
   `users_access_token.expires_at` on SQLite only (Postgres is unaffected), so
@@ -680,21 +716,6 @@ tagged afterwards on the staged commit the packages were built from.
 
 ### Fixed
 
-- **events/records: public registration references use calendar and event slugs** (#427).
-  Panel props, queries and signed form tokens no longer reveal internal event UUIDs. Every load
-  and submit resolves the current public reference; renamed slugs or changes to publication or
-  privacy expire an open form. An opaque HMAC binding also expires a form when its slug is reused
-  by another event. Stored registrations and seat counters are unchanged.
-  The admin registrants list resolves current event titles in batches for each signup's language,
-  preserving stored snapshots. Records' events extra requires events 0.0.17 for `resolve_public`.
-
-- **host: serve `/favicon.ico` instead of 404** (#474). The demo host now serves
-  a built-in ICO icon anonymously at `/favicon.ico` (`GET`/`HEAD`, unthrottled)
-  and redirects to `/api/branding/favicon` when branding has a custom favicon
-  configured.
-- **images, newsletter: public image byte routes use their own per-IP rate limit** (#458). Public image renditions, display copies, and originals (`/api/images/public/c/{slug}/images/{id}/r/{size}`, `…/display`, `…/original`) and the newsletter brand logo (`/newsletter/brand/logo`) now carry a dedicated `600/minute` per-IP rate instead of spending the host's `rate_limit_public` budget, while collection pages and JSON APIs keep the host rate.
-- **events: German public pages no longer log a React `use()` error** (#489). `PageLocale` keeps a stable `<Suspense>`/`use()` path across cold and cached renders and starts preloading the document's language chunk earlier at module load.
-- **records, events: public registration and website submission forms speak the page's language** (#488). `RegistrationPanel` and `RecordFormRender` wrap their public form tree in records' `<PageLocale>` provider so form labels, validation errors, and confirmation text follow the page's content locale instead of the visitor's console language cookie.
 - **analytics: reuse host configuration and support skipped pages** (#483, #477).
   The adapter caches configuration per origin and tenant for three minutes,
   shares in-flight requests and backs off for 30 seconds after failures. Its
@@ -824,22 +845,6 @@ tagged afterwards on the staged commit the packages were built from.
 - **news: gallery share images work in social previews** (#441). Public article
   metadata now makes relative image paths absolute using the configured public
   base URL (or request origin), while stored media references stay relative.
-- **news validates and sanitises article body links and embed sources** (#364).
-  `PUT /api/news/articles/{id}/body` and uploaded `news/` bundle sections now check body documents
-  using the same link rules as pagebuilder (`news.content.links`, parity-checked against
-  `pagebuilder.content.links`): `Embed.url`, `Video.url` and `Audio.url` accept only `http(s)` or
-  relative URLs, and `Sources.items`, `href`/`*Href` props and Markdown links accept only
-  `http(s)`, `mailto`, `tel` or relative addresses. The `Embed`, `Video`, `Audio` and `Sources`
-  blocks also sanitise their URLs at render via `news/ui/utils/safeLinks.ts`.
-- **images' share picker masks email addresses and filters substring matches** (#407).
-  `GET /api/images/collections/{id}/share-candidates` now shares events' masking and filtering
-  rules: partial-address queries no longer match, nameless or address-shaped labels are masked, and
-  an address is shown in full only when `q` equals it (case-insensitive).
-- **images, ai and events reject cloud metadata and control endpoints in the shared SSRF guard**
-  (#426). `url_safety.is_public_address` now checks `ALWAYS_DENIED` (moved from events'
-  `policy.py` into all three parity copies), refusing Azure's wireserver (`168.63.129.16`),
-  Alibaba (`100.100.100.200`), Oracle (`192.0.0.192`), and IPv6 metadata/control ranges plus
-  their IPv6-embedded forms.
 - Every package's `Repository` URL, and images' import User-Agent, name the
   repository by its current name, `antosubash/smpy_modules`; they still named
   the old `simple_module_python_modules`.

@@ -8,6 +8,7 @@ the framework to a version that does not exist. These tests are the guard.
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -84,7 +85,8 @@ def _copy_of_the_tree(tmp_path: Path) -> Path:
     it, or a concurrent manifest check could read it.
     """
     root = tmp_path / "repo"
-    for path in [SCRIPT, *bump_version.targets()]:
+    extras = [REPO / "package-lock.json", REPO / "CHANGELOG.md"]
+    for path in [SCRIPT, *bump_version.targets(), *extras]:
         target = root / path.relative_to(REPO)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
@@ -120,3 +122,89 @@ def test_a_real_bump_moves_every_module_not_just_the_first(tmp_path):
     assert _run_in(root, "9.9.9").returncode == 0
     assert _run_in(root, "--check", "9.9.9").returncode == 0
     assert _run_in(root, "--check-current").returncode == 0
+
+
+def test_bump_updates_package_lock_workspace_versions_only(tmp_path):
+    """A bump syncs workspace versions in package-lock.json without touching external deps."""
+    root = _copy_of_the_tree(tmp_path)
+    lock_path = root / "package-lock.json"
+    before = json.loads(lock_path.read_text(encoding="utf-8"))
+    ui_version_before = before["packages"]["node_modules/@simple-module-py/ui"]["version"]
+
+    result = _run_in(root, "9.9.9")
+    assert result.returncode == 0, result.stderr
+
+    after = json.loads(lock_path.read_text(encoding="utf-8"))
+    assert after["packages"]["modules/pagebuilder"]["version"] == "9.9.9"
+    assert after["packages"]["modules/ai"]["version"] == "9.9.9"
+    assert after["packages"]["node_modules/@simple-module-py/ui"]["version"] == ui_version_before
+
+
+def test_check_current_detects_package_lock_drift(tmp_path):
+    """A workspace package lagging in package-lock.json fails --check-current."""
+    root = _copy_of_the_tree(tmp_path)
+    lock_path = root / "package-lock.json"
+    data = json.loads(lock_path.read_text(encoding="utf-8"))
+    data["packages"]["modules/ai"]["version"] = "0.0.19"
+    lock_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+    result = _run_in(root, "--check-current")
+    assert result.returncode == 1
+    assert "package-lock.json (modules/ai)" in result.stderr
+
+
+def test_bump_promotes_top_unreleased_changelog_heading(tmp_path):
+    """Bumping renames the top '(unreleased)' heading and stays idempotent afterwards."""
+    root = _copy_of_the_tree(tmp_path)
+    changelog = root / "CHANGELOG.md"
+    changelog.write_text(
+        "# Changelog\n\n## 0.0.21 (unreleased)\n\n- item\n\n## 0.0.20\n",
+        encoding="utf-8",
+    )
+
+    result = _run_in(root, "0.0.21")
+    assert result.returncode == 0, result.stderr
+    assert "## 0.0.21\n" in changelog.read_text(encoding="utf-8")
+    assert "(unreleased)" not in changelog.read_text(encoding="utf-8")
+    assert _run_in(root, "--check-current").returncode == 0
+
+    # A second bump when there is no top (unreleased) heading leaves CHANGELOG untouched.
+    before = changelog.read_text(encoding="utf-8")
+    assert _run_in(root, "0.0.22").returncode == 0
+    assert changelog.read_text(encoding="utf-8") == before
+
+
+def test_check_current_rejects_stale_and_misplaced_changelog_headings(tmp_path):
+    """Stale, misplaced, multiple, or duplicate CHANGELOG headings fail --check-current."""
+    root = _copy_of_the_tree(tmp_path)
+    changelog = root / "CHANGELOG.md"
+
+    # Unreleased version <= current package version (e.g. 0.0.19 or 0.0.20 when at 0.0.20).
+    changelog.write_text("# Changelog\n\n## 0.0.19 (unreleased)\n\n## 0.0.18\n", encoding="utf-8")
+    res = _run_in(root, "--check-current")
+    assert res.returncode == 1
+    assert "must be newer than current version" in res.stderr
+
+    # Stale (unreleased) heading below a released heading.
+    changelog.write_text(
+        "# Changelog\n\n## 0.0.20\n\n## 0.0.16 (unreleased)\n",
+        encoding="utf-8",
+    )
+    res = _run_in(root, "--check-current")
+    assert res.returncode == 1
+    assert "must be the top section" in res.stderr
+
+    # Multiple (unreleased) headings.
+    changelog.write_text(
+        "# Changelog\n\n## 0.0.21 (unreleased)\n\n## 0.0.22 (unreleased)\n",
+        encoding="utf-8",
+    )
+    res = _run_in(root, "--check-current")
+    assert res.returncode == 1
+    assert "multiple (unreleased) headings" in res.stderr
+
+    # Duplicate version heading.
+    changelog.write_text("# Changelog\n\n## 0.0.20\n\n## 0.0.20\n", encoding="utf-8")
+    res = _run_in(root, "--check-current")
+    assert res.returncode == 1
+    assert "duplicate heading for 0.0.20" in res.stderr
