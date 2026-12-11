@@ -29,9 +29,9 @@ export type ChatPanelProps = {
   error: ParsedAiError | null;
   compact?: boolean;
   threadTitle?: string;
-  /** Optional inline heading content shown inside `<h2>` when the thread has no messages; falls back to `chat.empty.title`. */
+  /** Optional inline heading content shown inside `<h2>` when the thread has no messages or pending approvals; falls back to `chat.empty.title`. */
   emptyTitle?: React.ReactNode;
-  /** Optional description shown when the thread has no messages; falls back to `chat.empty.description`. */
+  /** Optional description shown when the thread has no messages or pending approvals; falls back to `chat.empty.description`. */
   emptyDescription?: React.ReactNode;
   requestMetadata?: ChatRequestMetadata;
   onSendMessage: (text: string, requestMetadata?: ChatRequestMetadata) => void | Promise<void>;

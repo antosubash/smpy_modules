@@ -1,55 +1,42 @@
 // @vitest-environment happy-dom
-import * as React from 'react';
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ChatDrawerHost, type InertiaPageLike } from './ChatDrawerHost';
+import {
+  createDomMount,
+  createInertiaRouterMock,
+  makeJsonResponse,
+  pressDrawerShortcut,
+} from './chatDrawerTestHarness';
 
-type SuccessHandler = (event: { detail: { page: InertiaPageLike } }) => void;
-const listeners = new Map<string, Set<SuccessHandler>>();
+const routerMock = vi.hoisted(() => ({
+  mock: null as ReturnType<typeof createInertiaRouterMock> | null,
+}));
 
 vi.mock('@inertiajs/react', () => ({
   router: {
     visit: vi.fn(),
-    on: (eventName: string, handler: SuccessHandler) => {
-      let bucket = listeners.get(eventName);
-      if (!bucket) {
-        bucket = new Set();
-        listeners.set(eventName, bucket);
-      }
-      bucket.add(handler);
-      return () => bucket?.delete(handler);
+    on: (
+      eventName: string,
+      handler: Parameters<ReturnType<typeof createInertiaRouterMock>['on']>[1],
+    ) => {
+      if (!routerMock.mock) routerMock.mock = createInertiaRouterMock();
+      return routerMock.mock.on(eventName, handler);
     },
   },
 }));
 
-(globalThis as unknown as { React: unknown }).React = React;
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-function emitEvent(eventName: 'success' | 'navigate', page: InertiaPageLike) {
-  for (const fn of listeners.get(eventName) ?? []) fn({ detail: { page } });
-}
-
-const pressShortcut = (mod: 'ctrlKey' | 'metaKey') =>
-  act(async () => {
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'K', shiftKey: true, [mod]: true }));
-  });
-
-const makeJsonResponse = (data: unknown, status = 200): Response =>
-  new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
-
 describe('ChatDrawerHost trigger placement', () => {
-  let root: Root | undefined;
-  let host: HTMLDivElement | undefined;
+  const dom = createDomMount();
 
   const chat = { enabled: true, drawer_enabled: true };
-  const trigger = () => host?.querySelector<HTMLElement>('[data-testid="chat-drawer-trigger"]');
-  const drawer = () => host?.querySelector('[data-testid="chat-drawer"]');
+  const trigger = () => dom.host?.querySelector<HTMLElement>('[data-testid="chat-drawer-trigger"]');
+  const drawer = () => dom.host?.querySelector('[data-testid="chat-drawer"]');
   const news = { url: '/news/', component: 'News/Index', props: { chat } };
 
   beforeEach(() => {
-    listeners.clear();
+    routerMock.mock = createInertiaRouterMock();
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
       if (url === '/api/chat/context') {
@@ -67,34 +54,24 @@ describe('ChatDrawerHost trigger placement', () => {
   });
 
   afterEach(() => {
-    act(() => root?.unmount());
-    host?.remove();
+    dom.cleanup();
     vi.restoreAllMocks();
   });
-
-  async function mount(node: React.ReactElement) {
-    host = document.createElement('div');
-    document.body.append(host);
-    root = createRoot(host);
-    await act(async () => {
-      root?.render(node);
-    });
-  }
 
   it.each([
     ['hideOn', { url: '/map/', component: 'Map/Index', props: { chat } }],
     ['chatTrigger: false', { url: '/x/', props: { chat, chatTrigger: false } }],
   ])('%s hides the trigger and shortcut until navigation restores them', async (_, hidden) => {
     const hideOn = (p: InertiaPageLike) => p.component === 'Map/Index';
-    await mount(<ChatDrawerHost initialPage={hidden} hideOn={hideOn} />);
+    await dom.mount(<ChatDrawerHost initialPage={hidden} hideOn={hideOn} />);
     expect(trigger()).toBeNull();
-    await pressShortcut('ctrlKey');
+    await pressDrawerShortcut('ctrlKey');
     expect(drawer()).toBeNull();
-    await act(async () => emitEvent('success', news));
+    await act(async () => routerMock.mock?.emit('success', news));
     expect(trigger()).not.toBeNull();
-    await pressShortcut('metaKey');
+    await pressDrawerShortcut('metaKey');
     expect(drawer()).not.toBeNull();
-    await act(async () => emitEvent('navigate', hidden));
+    await act(async () => routerMock.mock?.emit('navigate', hidden));
     expect(trigger()).toBeNull();
     expect(drawer()).toBeNull();
   });
@@ -103,7 +80,7 @@ describe('ChatDrawerHost trigger placement', () => {
     [undefined, ['fixed', 'right-5', 'bottom-5'], []],
     ['bottom-24 left-5', ['fixed', 'bottom-24', 'left-5'], ['bottom-5']],
   ])('triggerClassName=%s merges over the default placement', async (cls, has, lacks) => {
-    await mount(
+    await dom.mount(
       <ChatDrawerHost initialPage={{ url: '/news/', props: { chat } }} triggerClassName={cls} />,
     );
     const classes = trigger()?.className.split(' ') ?? [];

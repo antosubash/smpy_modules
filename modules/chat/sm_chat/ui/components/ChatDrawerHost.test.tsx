@@ -1,52 +1,39 @@
 // @vitest-environment happy-dom
-import * as React from 'react';
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ChatDrawerHost, type InertiaPageLike } from './ChatDrawerHost';
+import { ChatDrawerHost } from './ChatDrawerHost';
+import {
+  createDomMount,
+  createInertiaRouterMock,
+  makeJsonResponse,
+  pressDrawerShortcut,
+} from './chatDrawerTestHarness';
 
-type SuccessHandler = (event: { detail: { page: InertiaPageLike } }) => void;
-const listeners = new Map<string, Set<SuccessHandler>>();
-const visitMock = vi.fn();
+const routerMock = vi.hoisted(() => ({
+  visit: vi.fn(),
+  mock: null as ReturnType<typeof createInertiaRouterMock> | null,
+}));
 
 vi.mock('@inertiajs/react', () => ({
   router: {
-    visit: (...args: unknown[]) => visitMock(...args),
-    on: (eventName: string, handler: SuccessHandler) => {
-      let bucket = listeners.get(eventName);
-      if (!bucket) {
-        bucket = new Set();
-        listeners.set(eventName, bucket);
-      }
-      bucket.add(handler);
-      return () => bucket?.delete(handler);
+    visit: (...args: unknown[]) => routerMock.visit(...args),
+    on: (
+      eventName: string,
+      handler: Parameters<ReturnType<typeof createInertiaRouterMock>['on']>[1],
+    ) => {
+      if (!routerMock.mock) routerMock.mock = createInertiaRouterMock();
+      return routerMock.mock.on(eventName, handler);
     },
   },
 }));
 
-(globalThis as unknown as { React: unknown }).React = React;
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-function emitEvent(eventName: 'success' | 'navigate', page: InertiaPageLike) {
-  for (const fn of listeners.get(eventName) ?? []) fn({ detail: { page } });
-}
-
-const emitSuccess = (page: InertiaPageLike) => emitEvent('success', page);
-const pressShortcut = (mod: 'ctrlKey' | 'metaKey') =>
-  act(async () => {
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'K', shiftKey: true, [mod]: true }));
-  });
-const makeJsonResponse = (data: unknown, status = 200): Response =>
-  new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
-
 describe('ChatDrawerHost', () => {
-  let root: Root | undefined;
-  let host: HTMLDivElement | undefined;
+  const dom = createDomMount();
 
   beforeEach(() => {
-    listeners.clear();
-    visitMock.mockReset();
+    routerMock.mock = createInertiaRouterMock();
+    routerMock.visit.mockReset();
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
       if (url === '/api/chat/context') {
@@ -94,46 +81,36 @@ describe('ChatDrawerHost', () => {
   });
 
   afterEach(() => {
-    act(() => root?.unmount());
-    host?.remove();
+    dom.cleanup();
     vi.restoreAllMocks();
   });
 
-  async function mount(node: React.ReactElement) {
-    host = document.createElement('div');
-    document.body.append(host);
-    root = createRoot(host);
-    await act(async () => {
-      root?.render(node);
-    });
-  }
-
   it('is hidden when chat prop is absent or on /chat/', async () => {
-    await mount(<ChatDrawerHost initialPage={{ url: '/admin/ai/', props: {} }} />);
-    expect(host?.querySelector('[data-testid="chat-drawer-trigger"]')).toBeNull();
+    await dom.mount(<ChatDrawerHost initialPage={{ url: '/admin/ai/', props: {} }} />);
+    expect(dom.host?.querySelector('[data-testid="chat-drawer-trigger"]')).toBeNull();
 
     await act(async () => {
-      emitSuccess({
+      routerMock.mock?.emit('success', {
         url: '/chat/',
         component: 'Chat/Index',
         props: { chat: { enabled: true, drawer_enabled: true } },
       });
     });
-    expect(host?.querySelector('[data-testid="chat-drawer-trigger"]')).toBeNull();
+    expect(dom.host?.querySelector('[data-testid="chat-drawer-trigger"]')).toBeNull();
 
     // Browser back/forward restoration emits Inertia `navigate`
     await act(async () => {
-      emitEvent('navigate', {
+      routerMock.mock?.emit('navigate', {
         url: '/analytics/',
         component: 'Analytics/Index',
         props: { chat: { enabled: true, drawer_enabled: true } },
       });
     });
-    expect(host?.querySelector('[data-testid="chat-drawer-trigger"]')).not.toBeNull();
+    expect(dom.host?.querySelector('[data-testid="chat-drawer-trigger"]')).not.toBeNull();
   });
 
   it('resets drawer state when user account changes', async () => {
-    await mount(
+    await dom.mount(
       <ChatDrawerHost
         initialPage={{
           url: '/news/',
@@ -145,13 +122,13 @@ describe('ChatDrawerHost', () => {
       />,
     );
     await act(async () => {
-      host?.querySelector<HTMLButtonElement>('[data-testid="chat-drawer-trigger"]')?.click();
+      dom.host?.querySelector<HTMLButtonElement>('[data-testid="chat-drawer-trigger"]')?.click();
     });
-    expect(host?.querySelector('[data-testid="chat-drawer"]')).not.toBeNull();
+    expect(dom.host?.querySelector('[data-testid="chat-drawer"]')).not.toBeNull();
 
     // Switching account unmounts & remounts the session cleanly (drawer closed, fresh state)
     await act(async () => {
-      emitSuccess({
+      routerMock.mock?.emit('success', {
         url: '/news/',
         props: {
           auth: { user: { id: 'user-b' } },
@@ -159,12 +136,12 @@ describe('ChatDrawerHost', () => {
         },
       });
     });
-    expect(host?.querySelector('[data-testid="chat-drawer"]')).toBeNull();
-    expect(host?.querySelector('[data-testid="chat-drawer-trigger"]')).not.toBeNull();
+    expect(dom.host?.querySelector('[data-testid="chat-drawer"]')).toBeNull();
+    expect(dom.host?.querySelector('[data-testid="chat-drawer-trigger"]')).not.toBeNull();
 
     // Re-open as user-b in tenant-a, then switch active tenant to tenant-b
     await act(async () => {
-      emitSuccess({
+      routerMock.mock?.emit('success', {
         url: '/news/',
         props: {
           auth: { user: { id: 'user-b' } },
@@ -174,12 +151,12 @@ describe('ChatDrawerHost', () => {
       });
     });
     await act(async () => {
-      host?.querySelector<HTMLButtonElement>('[data-testid="chat-drawer-trigger"]')?.click();
+      dom.host?.querySelector<HTMLButtonElement>('[data-testid="chat-drawer-trigger"]')?.click();
     });
-    expect(host?.querySelector('[data-testid="chat-drawer"]')).not.toBeNull();
+    expect(dom.host?.querySelector('[data-testid="chat-drawer"]')).not.toBeNull();
 
     await act(async () => {
-      emitSuccess({
+      routerMock.mock?.emit('success', {
         url: '/news/',
         props: {
           auth: { user: { id: 'user-b' } },
@@ -188,11 +165,11 @@ describe('ChatDrawerHost', () => {
         },
       });
     });
-    expect(host?.querySelector('[data-testid="chat-drawer"]')).toBeNull();
+    expect(dom.host?.querySelector('[data-testid="chat-drawer"]')).toBeNull();
   });
 
   it('opens on click and Ctrl+Shift+K, persists across navigation, and sends current_path', async () => {
-    await mount(
+    await dom.mount(
       <ChatDrawerHost
         initialPage={{
           url: '/news/',
@@ -208,19 +185,21 @@ describe('ChatDrawerHost', () => {
       />,
     );
 
-    const trigger = host?.querySelector<HTMLButtonElement>('[data-testid="chat-drawer-trigger"]');
+    const trigger = dom.host?.querySelector<HTMLButtonElement>(
+      '[data-testid="chat-drawer-trigger"]',
+    );
     expect(trigger).not.toBeNull();
 
     // Open with Ctrl+Shift+K
-    await pressShortcut('ctrlKey');
-    const drawer = host?.querySelector('[data-testid="chat-drawer"]');
+    await pressDrawerShortcut('ctrlKey');
+    const drawer = dom.host?.querySelector('[data-testid="chat-drawer"]');
     expect(drawer).not.toBeNull();
     expect(drawer?.textContent).toContain('Custom Drawer Title');
     expect(drawer?.textContent).toContain('Custom drawer helper text.');
 
     // Navigate to another admin page — drawer stays open and updates path
     await act(async () => {
-      emitSuccess({
+      routerMock.mock?.emit('success', {
         url: '/analytics/',
         component: 'Analytics/Index',
         props: {
@@ -230,10 +209,10 @@ describe('ChatDrawerHost', () => {
         },
       });
     });
-    expect(host?.querySelector('[data-testid="chat-drawer"]')).not.toBeNull();
+    expect(dom.host?.querySelector('[data-testid="chat-drawer"]')).not.toBeNull();
 
     // Click suggested prompt and verify request_metadata has updated current_path
-    const promptBtn = Array.from(host?.querySelectorAll('button') ?? []).find((b) =>
+    const promptBtn = Array.from(dom.host?.querySelectorAll('button') ?? []).find((b) =>
       b.textContent?.includes('Latest news'),
     );
     expect(promptBtn).toBeDefined();
