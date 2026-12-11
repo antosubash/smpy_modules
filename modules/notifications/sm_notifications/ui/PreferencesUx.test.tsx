@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { updateI18n } from '@simple-module-py/i18n';
+import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@inertiajs/react', async () => (await import('./page-test-support')).inertiaMock());
@@ -105,28 +106,65 @@ describe('Preferences UX and i18n', () => {
     expect(fireBack().defaultPrevented).toBe(false);
     expect(confirm).not.toHaveBeenCalled();
 
-    // Dirty: Inertia visit and Back are guarded, partial reload is allowed.
+    // Dirty: Inertia visit and Back are guarded, same-path state-preserving reload is allowed.
     await click(view.host.querySelector('input[type="radio"][value="daily"]'));
     const onBefore = vi
       .mocked(router.on)
       .mock.calls.find(([eventName]) => eventName === 'before')?.[1] as
-      | ((event: { detail: { visit: { only: string[]; url: URL } } }) => boolean)
+      | ((event: {
+          detail: {
+            visit: { method: string; only: string[]; preserveState: boolean; url: URL };
+          };
+        }) => boolean)
       | undefined;
     expect(onBefore).toBeDefined();
 
-    const url = new URL('http://localhost/notifications');
-    expect(onBefore?.({ detail: { visit: { only: ['unread'], url } } })).toBe(true);
+    const samePath = new URL(window.location.href);
+    const inboxUrl = new URL('/notifications', window.location.origin);
+    expect(
+      onBefore?.({
+        detail: { visit: { method: 'get', only: ['unread'], preserveState: true, url: samePath } },
+      }),
+    ).toBe(true);
     expect(confirm).not.toHaveBeenCalled();
-    expect(onBefore?.({ detail: { visit: { only: [], url } } })).toBe(false);
+
+    // A partial visit to a different page (Inbox) still prompts.
+    expect(
+      onBefore?.({
+        detail: { visit: { method: 'get', only: ['unread'], preserveState: true, url: inboxUrl } },
+      }),
+    ).toBe(false);
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect(fireBack().defaultPrevented).toBe(true);
+
+    expect(
+      onBefore?.({
+        detail: { visit: { method: 'get', only: [], preserveState: false, url: inboxUrl } },
+      }),
+    ).toBe(false);
     expect(confirm).toHaveBeenCalledTimes(2);
+    expect(fireBack().defaultPrevented).toBe(true);
+    expect(confirm).toHaveBeenCalledTimes(3);
+
+    // An i18n catalogue update (e.g. from a live partial reload) must not refetch or wipe the draft.
+    await act(async () => {
+      updateI18n({ locale: 'en', messages: { 'host.notifications.demo': 'Demo' } });
+    });
+    await flush();
+    expect(
+      view.host.querySelector<HTMLInputElement>('input[type="radio"][value="daily"]')?.checked,
+    ).toBe(true);
+    expect(fireBack().defaultPrevented).toBe(true);
+    expect(confirm).toHaveBeenCalledTimes(4);
 
     // While the JSON PUT is still pending, navigation and Back remain guarded.
     await click(button('Save', view.host));
-    expect(onBefore?.({ detail: { visit: { only: [], url } } })).toBe(false);
+    expect(
+      onBefore?.({
+        detail: { visit: { method: 'get', only: [], preserveState: false, url: inboxUrl } },
+      }),
+    ).toBe(false);
     expect(fireBack().defaultPrevented).toBe(true);
-    expect(confirm).toHaveBeenCalledTimes(4);
+    expect(confirm).toHaveBeenCalledTimes(6);
 
     // Once the PUT resolves, dirty state clears and the guard detaches.
     releasePut();

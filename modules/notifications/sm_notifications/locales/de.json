@@ -26,6 +26,7 @@
     "empty": "Sie haben keine Benachrichtigungen.",
     "empty_unread": "Nichts Ungelesenes.",
     "load_failed": "Die Benachrichtigungen konnten nicht geladen werden.",
+    "retry": "Erneut versuchen",
     "unread_dot": "Ungelesen",
     "settings": "Einstellungen"
   },

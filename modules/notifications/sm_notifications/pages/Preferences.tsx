@@ -32,6 +32,7 @@ function Preferences() {
   const [value, setValue] = useState<Prefs | null>(null);
   const [saved, setSaved] = useState<Prefs | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
   // Preferences saves via JSON fetch (not an Inertia visit), so keep the leave guard active until it settles.
@@ -39,7 +40,14 @@ function Preferences() {
   // Remember each kind's email state when "In the app" is toggled off, so toggling it back on restores it.
   const rememberedEmail = useRef<Record<string, boolean>>({});
 
-  const allowPartialReload = useCallback((visit: { only: string[] }) => visit.only.length > 0, []);
+  const allowPartialReload = useCallback(
+    (visit: { method: string; only: string[]; preserveState: unknown; url: URL }) =>
+      visit.method === 'get' &&
+      visit.only.length > 0 &&
+      visit.preserveState === true &&
+      visit.url.pathname === window.location.pathname,
+    [],
+  );
   useLeaveGuard(isDirty(value, saved), t(copy.unsaved_changes), neverNavSaving, allowPartialReload);
 
   useEffect(() => {
@@ -49,15 +57,16 @@ function Preferences() {
       if (result.ok) {
         setValue(result.data);
         setSaved(result.data);
+        setLoadFailed(false);
         rememberedEmail.current = {};
       } else {
-        setError(t(copy.load_failed));
+        setLoadFailed(true);
       }
     });
     return () => {
       live = false;
     };
-  }, [t, copy.load_failed]);
+  }, []);
 
   function toggle(kind: string, channel: Channel, on: boolean) {
     setValue(
@@ -121,9 +130,9 @@ function Preferences() {
         }
       >
         <div className="space-y-5">
-          {error && (
+          {(error ?? (loadFailed ? t(copy.load_failed) : null)) && (
             <p role="alert" className="text-sm text-destructive">
-              {error}
+              {error ?? t(copy.load_failed)}
             </p>
           )}
           {value && (

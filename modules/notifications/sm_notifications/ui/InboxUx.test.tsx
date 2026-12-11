@@ -16,14 +16,30 @@ const { default: Inbox } = await import('../pages/Inbox');
 afterEach(resetInboxTest);
 
 describe('Inbox UX', () => {
-  it('immediately clears the Unread tab when Mark all read succeeds', async () => {
-    stubFetch({
-      'GET /api/notifications?unread=true': [
-        [200, { items: [note('c')], next_cursor: 'cur-1' }],
-        [200, { items: [], next_cursor: null }],
-      ],
-      'POST /api/notifications/read-all': [200, { updated: 1 }],
-    });
+  it('immediately clears the Unread tab when Mark all read succeeds before reconciliation finishes', async () => {
+    let unreadCalls = 0;
+    let releaseReconcile = () => {};
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: Request) => {
+        const url = new URL(input.url);
+        const key = `${input.method} ${url.pathname}${url.search}`;
+        if (key === 'POST /api/notifications/read-all') {
+          return Response.json({ updated: 1 });
+        }
+        if (key === 'GET /api/notifications?unread=true') {
+          unreadCalls += 1;
+          if (unreadCalls === 1) {
+            return Response.json({ items: [note('c')], next_cursor: 'cur-1' });
+          }
+          await new Promise<void>((resolve) => {
+            releaseReconcile = resolve;
+          });
+          return Response.json({ items: [], next_cursor: null });
+        }
+        return Response.json({ detail: 'unexpected' }, { status: 500 });
+      }),
+    );
     const view = await mount(<Inbox {...props()} />);
     await click(button('Unread', view.host));
     await flush();
@@ -32,9 +48,13 @@ describe('Inbox UX', () => {
 
     await click(button('Mark all read', view.host));
     await flush();
+    // Stale rows and pagination disappear immediately while reconciliation GET is still pending.
     expect(view.host.textContent).not.toContain('Title c');
-    expect(view.host.textContent).toContain('Nothing unread.');
     expect(button('Load more', view.host)).toBeNull();
+
+    releaseReconcile();
+    await flush();
+    expect(view.host.textContent).toContain('Nothing unread.');
     view.unmount();
   });
 
@@ -79,11 +99,12 @@ describe('Inbox UX', () => {
     view.unmount();
   });
 
-  it('hides the empty message when the reconciliation fetch after Mark all read fails', async () => {
+  it('hides the empty message on reconciliation failure and lets Retry recover without switching tabs', async () => {
     stubFetch({
       'GET /api/notifications?unread=true': [
         [200, { items: [note('c')], next_cursor: null }],
         [500, { detail: 'boom' }],
+        [200, { items: [note('recovered')], next_cursor: null }],
       ],
       'POST /api/notifications/read-all': [200, { updated: 1 }],
     });
@@ -96,6 +117,11 @@ describe('Inbox UX', () => {
     await flush();
     expect(view.host.querySelector('[role="alert"]')).not.toBeNull();
     expect(view.host.textContent).not.toContain('Nothing unread.');
+
+    await click(button('Retry', view.host));
+    await flush();
+    expect(view.host.querySelector('[role="alert"]')).toBeNull();
+    expect(view.host.textContent).toContain('Title recovered');
     view.unmount();
   });
 

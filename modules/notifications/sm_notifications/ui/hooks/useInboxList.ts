@@ -13,6 +13,7 @@ export interface InboxList {
   loading: boolean;
   error: boolean;
   choose: (unreadOnly: boolean) => void;
+  retry: () => void;
   more: () => void;
   patch: (change: (item: NotificationItem) => NotificationItem) => void;
   markAllRead: (stamp: string) => void;
@@ -69,6 +70,11 @@ export function useInboxList(initial: NotificationsPage): InboxList {
     [fetchPage, setUnreadOnly],
   );
 
+  const retry = useCallback(async () => {
+    const data = await fetchPage(onUnread.current, null);
+    if (data) setPage(data);
+  }, [fetchPage]);
+
   const more = useCallback(async () => {
     const data = await fetchPage(unreadOnly, page.next_cursor);
     if (data)
@@ -105,6 +111,7 @@ export function useInboxList(initial: NotificationsPage): InboxList {
     loading,
     error,
     choose: (only) => void choose(only),
+    retry: () => void retry(),
     more: () => void more(),
     patch,
     markAllRead,

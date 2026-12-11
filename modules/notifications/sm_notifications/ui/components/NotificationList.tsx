@@ -26,9 +26,12 @@ export function NotificationList({ list, onOpen, onMarkAll, unread, markingAll }
   const panelBody = (
     <div className="space-y-4">
       {list.error && (
-        <p role="alert" className="text-sm text-destructive">
-          {t(copy.load_failed)}
-        </p>
+        <div role="alert" className="flex items-center gap-3 text-sm text-destructive">
+          <span>{t(copy.load_failed)}</span>
+          <Button type="button" variant="outline" size="sm" onClick={list.retry}>
+            {t(copy.retry)}
+          </Button>
+        </div>
       )}
       {list.items.length === 0 && !list.loading && !list.error ? (
         <p className="py-8 text-center text-sm text-muted-foreground">

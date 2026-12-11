@@ -26,6 +26,7 @@
     "empty": "You have no notifications.",
     "empty_unread": "Nothing unread.",
     "load_failed": "The notifications could not be loaded.",
+    "retry": "Retry",
     "unread_dot": "Unread",
     "settings": "Settings"
   },
