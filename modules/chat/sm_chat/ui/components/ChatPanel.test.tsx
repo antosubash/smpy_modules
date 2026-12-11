@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ChatContextData, ChatMessage, PendingApprovalItem } from '../utils/types';
@@ -67,11 +68,15 @@ describe('ChatPanel', () => {
     });
   }
 
-  it('renders empty state with providers and clickable suggested prompts', async () => {
+  it('renders generic empty state with providers and clickable suggested prompts', async () => {
     const onSendMessage = vi.fn();
     await mount(<ChatPanel {...makeProps({ onSendMessage })} />);
 
-    expect(host?.textContent).toContain('How can I help?');
+    const emptyState = host?.querySelector('[data-testid="chat-empty-state"]');
+    expect(emptyState?.textContent).toContain('How can I help?');
+    expect(emptyState?.textContent).toContain(
+      'Ask questions or request help with the current page.',
+    );
     expect(host?.textContent).toContain('PageBuilder');
     expect(host?.textContent).toContain('News');
 
@@ -83,6 +88,42 @@ describe('ChatPanel', () => {
       promptBtn?.click();
     });
     expect(onSendMessage).toHaveBeenCalledWith('Summarize the last 5 news articles.', undefined);
+  });
+
+  it('supports custom emptyTitle and block-level emptyDescription overrides without invalid HTML nesting', async () => {
+    const node = (
+      <ChatPanel
+        {...makeProps({
+          emptyTitle: 'Satellite Assistant',
+          emptyDescription: (
+            <div data-testid="custom-empty-desc">
+              <p>Ask about imagery classification tasks.</p>
+            </div>
+          ),
+        })}
+      />
+    );
+    await mount(node);
+
+    const emptyState = host?.querySelector('[data-testid="chat-empty-state"]');
+    expect(emptyState?.textContent).toContain('Satellite Assistant');
+    expect(emptyState?.textContent).not.toContain('How can I help?');
+    const descWrapper = emptyState?.querySelector('[data-testid="chat-empty-description"]');
+    expect(descWrapper?.tagName).toBe('DIV');
+    expect(descWrapper?.querySelector('[data-testid="custom-empty-desc"]')?.textContent).toBe(
+      'Ask about imagery classification tasks.',
+    );
+    expect(emptyState?.textContent).not.toContain(
+      'Ask questions or request help with the current page.',
+    );
+
+    // Server-rendered markup must keep the block override inside the styled wrapper when parsed.
+    const parsed = document.createElement('div');
+    parsed.innerHTML = renderToStaticMarkup(node);
+    const parsedWrapper = parsed.querySelector('[data-testid="chat-empty-description"]');
+    expect(parsedWrapper?.querySelector('[data-testid="custom-empty-desc"]')?.textContent).toBe(
+      'Ask about imagery classification tasks.',
+    );
   });
 
   it('shows streaming messages, tool call pills, and stop button', async () => {
