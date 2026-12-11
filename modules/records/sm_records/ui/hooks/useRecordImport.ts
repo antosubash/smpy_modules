@@ -10,6 +10,9 @@ import {
   importFileTooLarge,
   importRecords,
 } from '../utils/io';
+import { useFallbackPoll, useRecordsRealtime } from './useRecordsRealtime';
+
+const IMPORT_ONLY = ['records'];
 
 export type ImportPhase = 'idle' | 'checking' | 'applying';
 
@@ -43,6 +46,11 @@ export function useRecordImport(typeKey: string, maxImportBytes: number) {
   /** The run whose answer is still wanted. Incremented per request; a
    *  response carrying an older ticket is a stale one. */
   const runId = useRef(0);
+  const { isRealtimeOpen } = useRecordsRealtime(typeKey, IMPORT_ONLY);
+
+  useFallbackPoll(phase === 'applying', isRealtimeOpen, () => {
+    router.reload({ only: IMPORT_ONLY });
+  });
 
   /** `overrideOptions` lets a change made *while the dialog is already open*
    *  (the options trigger lives inside it, above Apply — R21) re-run the dry
@@ -72,7 +80,7 @@ export function useRecordImport(typeKey: string, maxImportBytes: number) {
       // writes invisible behind the dialog until a manual page reload. Same
       // partial reload a delete/restore uses (`pages/RecordList.tsx`).
       if (!dryRun && result.created + result.updated > 0) {
-        router.reload({ only: ['records'] });
+        router.reload({ only: IMPORT_ONLY });
       }
     } catch (error) {
       if (ticket !== runId.current) return;

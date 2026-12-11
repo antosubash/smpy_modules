@@ -59,6 +59,13 @@ type write (:func:`sm_records.web.menu.mark_dirty`)."""
 #: guarantees ``app.state.module_settings_registry`` exists by the time
 #: ``register_settings`` runs — the host topo-sorts modules on this field.
 _MODULE_SETTINGS: Final = "Settings"
+_MODULE_REALTIME: Final = "Realtime"
+
+REALTIME_CHANNEL: Final = "records.type"
+REALTIME_EVENT_REINDEXED: Final = "reindexed"
+REALTIME_EVENT_IMPORTED: Final = "imported"
+REALTIME_REINDEX_ONLY: Final = ("type",)
+REALTIME_IMPORT_ONLY: Final = ("records",)
 
 PERM_GROUP: Final = "records"
 PERM_VIEW: Final = "records.view"

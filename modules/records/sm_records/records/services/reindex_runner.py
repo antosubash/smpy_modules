@@ -40,6 +40,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from sm_records.core import constants, live
 from sm_records.core.constants import REINDEX_ALL
 from sm_records.core.settings import RecordsSettings
 from sm_records.core.tenancy import tenant_scope
@@ -188,6 +189,8 @@ async def _rebuild_locked(
         await session.commit()
         await lock_type(session, rtype)
 
+    type_key = rtype.key
+    tenant_id = rtype.tenant_id
     pending = pending_map(rtype)
     if not pending:
         # Nothing pending for the map indexes, but a reduce index carries no
@@ -196,6 +199,13 @@ async def _rebuild_locked(
         if await rebuild_type(session, rtype, batch_size=settings.reindex_batch_size):
             mark_written(session)
             await session.commit()
+            live.broadcast_type_invalidation(
+                type_key,
+                event=constants.REALTIME_EVENT_REINDEXED,
+                only=constants.REALTIME_REINDEX_ONLY,
+                tenant_id=tenant_id,
+                to_others=False,
+            )
         return 0
     started_at_schema = rtype.schema_version
 
@@ -227,6 +237,13 @@ async def _rebuild_locked(
     # it either way, so say so explicitly.
     mark_written(session)
     await session.commit()
+    live.broadcast_type_invalidation(
+        type_key,
+        event=constants.REALTIME_EVENT_REINDEXED,
+        only=constants.REALTIME_REINDEX_ONLY,
+        tenant_id=tenant_id,
+        to_others=False,
+    )
 
     # After the commit, not inside it: ``ANALYZE`` takes the write lock,
     # and the rebuild has no reason to keep holding one while it runs. The

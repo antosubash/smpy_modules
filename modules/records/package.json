@@ -11,13 +11,17 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "sonner": "^2.0.0",
-    "@simple-module-py/events": "*"
+    "@simple-module-py/events": "*",
+    "@simple-module-py/realtime": ">=0.0.20"
   },
   "peerDependenciesMeta": {
     "@simple-module-py/pagebuilder": {
       "optional": true
     },
     "@simple-module-py/events": {
+      "optional": true
+    },
+    "@simple-module-py/realtime": {
       "optional": true
     }
   },
