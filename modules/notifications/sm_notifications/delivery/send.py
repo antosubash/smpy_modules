@@ -274,15 +274,16 @@ async def deliver_batch(
     *,
     now: datetime | None = None,
     started: float | None = None,
+    time_budget: float = constants.BATCH_SECONDS,
 ) -> DeliveryStats:
-    """Send ``deliveries`` (claimed by :func:`~.claim.claim_batch` and committed); ``now`` is
-    the claim's time (the hourly window), each send is stamped with its own. ``started``
-    is the ``_clock()`` reading taken just before the claim, so ``BATCH_SECONDS`` counts
-    from the start of the lease (default: now)."""
+    """Send claimed ``deliveries``; ``now`` is the claim time (hourly window) and ``started``
+    is ``_clock()`` just before the claim. Stops at ``min(time_budget, BATCH_SECONDS)`` so
+    every send finishes inside the lease."""
     stats = DeliveryStats()
     if not deliveries:
         return stats
     started = _clock() if started is None else started
+    deadline = min(time_budget, constants.BATCH_SECONDS)
     now = now or _wall()
     claims = [_Claim(r.id, r.attempts, r.user_id, r.notification_id) for r in deliveries]
     sender = await resolve_mail_sender(db)
@@ -292,7 +293,7 @@ async def deliver_batch(
         return await _skip_all(db, claims, constants.ERR_NO_TRANSPORT, stats)
     queue = await _triage(db, runtime, claims, now, stats)
     for i, (claim, note, address) in enumerate(queue):
-        if _clock() - started >= constants.BATCH_SECONDS:
+        if _clock() - started >= deadline:
             await _release(db, [c for c, _, _ in queue[i:]], stats)
             break
         await _send_one(db, sender, runtime, claim, note, address, stats)

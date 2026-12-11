@@ -77,7 +77,7 @@ async def test_budget_is_install_wide(sf, captured_mail):
 @pytest.mark.unbound_tenant
 async def test_a_later_tenant_never_sends_past_its_own_lease(sf, monkeypatch):
     """Each send takes 300 s. t2 is claimed 300 s into the tick: its lease runs from
-    then, its sends stop by its own deadline, and none ends after its own lease."""
+    then, it gets the remaining sweep time budget (210 s), and no send ends past its lease."""
     from simple_module_core.mailer.mail import install_mail_sender
     from sm_notifications.delivery import claim as claim_mod
     from sm_notifications.delivery import send, tick
@@ -119,7 +119,7 @@ async def test_a_later_tenant_never_sends_past_its_own_lease(sf, monkeypatch):
         async with sf() as db:
             rows = (await db.execute(tagged(select(Delivery)))).scalars().all()
     sent = {r.user_id: r.sent_at for r in rows if r.status == "sent"}
-    assert "a" in sent and len(sent) == 3 and stats.released == 1  # t2: two sent, one back
+    assert "a" in sent and len(sent) == 2 and stats.released == 2  # t2: one sent, two back
     assert all(leases[u] == now + timedelta(seconds=300 + 600) for u in ("b1", "b2", "b3"))
     for user, at in sent.items():
         assert at <= leases[user], user
