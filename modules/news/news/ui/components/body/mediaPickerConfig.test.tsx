@@ -70,7 +70,7 @@ describe('article body Image picker', () => {
     expect(saved.content[0].props.url).toBe('https://external.example/photo.png');
     expect(requests.some((u) => u.includes('/pagebuilder/'))).toBe(false);
   });
-  // Room for pickCover's 15 s wait when the lazy gallery chunk loads under full-suite load.
+  // Room for pickCover's 14 s wait budget when the lazy gallery chunk loads under full-suite load.
   it('stores the chosen URL and fills an empty alt, preserving other block props', async () => {
     await editor(true);
     await pickCover();

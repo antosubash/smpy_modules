@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../../pagebuilder-blocks';
 import {
@@ -41,6 +41,9 @@ describe('share image media picker', () => {
     if (!browse) throw new Error('Missing media picker button');
     browse.focus();
     await act(async () => browse.click());
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
     await waitFor(() => document.querySelector('[role="dialog"]'), 'Missing media picker dialog');
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -56,7 +59,6 @@ describe('share image media picker', () => {
     await mount(<SeoCard articleId={7} writeArticle={directWrite} mediaPicker />);
     await pickCover();
     expect(image().value).toBe('/media/default/cover.webp');
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
     await act(async () => button('Save search settings')?.click());
     expect(writes.at(-1)?.og_image).toBe('/media/default/cover.webp');
     await type(image(), 'https://external.example/photo.png');

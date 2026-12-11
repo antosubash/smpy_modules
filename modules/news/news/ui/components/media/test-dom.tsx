@@ -102,30 +102,39 @@ export async function type(input: HTMLInputElement, value: string) {
 export async function waitFor<T>(
   check: () => T | null | undefined | false,
   message: string,
-  timeout = 15_000,
+  timeout = 2_000,
 ): Promise<T> {
-  const deadline = Date.now() + timeout;
-  while (true) {
-    const found = check();
-    if (found !== null && found !== undefined && found !== false) return found;
-    if (Date.now() >= deadline) throw new Error(message);
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-  }
+  return vi.waitFor(
+    async () => {
+      const found = check();
+      if (found !== null && found !== undefined && found !== false) return found;
+      // Sleep inside act() so async fetches and Radix timers settle without act warnings.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      const after = check();
+      if (after !== null && after !== undefined && after !== false) return after;
+      throw new Error(message);
+    },
+    { timeout, interval: 0 },
+  );
 }
 export async function pickCover() {
   const browse = button('Choose from media library');
   if (!browse) throw new Error('Missing media picker button');
   await act(async () => browse.click());
-  // FileGallery is lazy-loaded and fetches the upload list asynchronously; wait for the
-  // item rather than assuming a fixed flush window finishes under full-suite load (#561).
+  // FileGallery is lazy-loaded and fetches the upload list asynchronously; settle the
+  // chunk and wait for the item rather than assuming a fixed flush window (#561).
+  await act(async () => {
+    await vi.dynamicImportSettled();
+  });
   const pick = await waitFor(
     () =>
       [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] ul button')].find((b) =>
         b.textContent?.includes('Cover photo'),
       ),
     'Missing cover in gallery',
+    12_000,
   );
   await act(async () => pick.click());
   await waitFor(
