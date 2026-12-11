@@ -35,6 +35,7 @@ async def read(db: Any, user_id: str) -> dict[str, Any]:
             {
                 "key": kind.key,
                 "label_key": kind.label_key,
+                "label": kind.label,
                 "module": _module_of(kind),
                 "channels": {ch: ch in on for ch in constants.CHANNELS},
             }

@@ -31,7 +31,10 @@ function go(link: string): void {
   else window.location.assign(url.href);
 }
 
-export function useMarkRead(patch: (change: (item: NotificationItem) => NotificationItem) => void) {
+export function useMarkRead(
+  patch: (change: (item: NotificationItem) => NotificationItem) => void,
+  onMarkAllRead: (stamp: string) => void,
+) {
   const busy = useRef(false); // a second click in the same tick sees `markingAll` unchanged
   const opening = useRef(false);
   const [markingAll, setMarkingAll] = useState(false);
@@ -68,7 +71,7 @@ export function useMarkRead(patch: (change: (item: NotificationItem) => Notifica
     busy.current = false;
     setMarkingAll(false);
     if (!result.ok) return;
-    patch((row) => (row.read_at === null ? { ...row, read_at: stamp() } : row));
+    onMarkAllRead(stamp());
     router.reload({ only: COUNT_PROP });
   }
 

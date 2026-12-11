@@ -15,10 +15,9 @@ applied after every catalogue. An override can only replace a key some
 catalogue already defines, so a typo is skipped and logged rather than
 inventing copy.
 
-The empty `host/locales/en.json` and `de.json` exist only because the
-framework registers a `host` namespace whenever `host/locales/` exists, and
-logs a missing-file warning per locale without them. The host has no strings
-of its own.
+The `host/locales/en.json` and `de.json` catalogues hold strings owned by the
+demo host itself (such as its demo workflow notification kind), registered by
+the framework under the `host` namespace.
 
 When the framework pin moves, `host/tests/test_ui_locales.py` fails if the
 German console would miss a `ui` key, if an override names a key the

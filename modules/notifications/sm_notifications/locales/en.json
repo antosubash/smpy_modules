@@ -48,6 +48,7 @@
     "saved": "Settings saved.",
     "save_failed": "The settings could not be saved.",
     "load_failed": "The settings could not be loaded.",
-    "back": "Back to notifications"
+    "back": "Back to notifications",
+    "unsaved_changes": "You have unsaved changes. Leave this page and lose them?"
   }
 }

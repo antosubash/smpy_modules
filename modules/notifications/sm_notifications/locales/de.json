@@ -48,6 +48,7 @@
     "saved": "Einstellungen gespeichert.",
     "save_failed": "Die Einstellungen konnten nicht gespeichert werden.",
     "load_failed": "Die Einstellungen konnten nicht geladen werden.",
-    "back": "Zurück zu den Benachrichtigungen"
+    "back": "Zurück zu den Benachrichtigungen",
+    "unsaved_changes": "Sie haben nicht gespeicherte Änderungen. Seite verlassen und die Änderungen verwerfen?"
   }
 }

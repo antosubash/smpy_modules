@@ -8,24 +8,48 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { PreferencesGrid } from '../ui/components/PreferencesGrid';
+import { useUnsavedGuard } from '../ui/hooks/useUnsavedGuard';
 import { getPreferences, INBOX_URL, savePreferences } from '../ui/utils/api';
 import { keys, useT } from '../ui/utils/i18n';
 import type { Channel, EmailMode, Preferences as Prefs } from '../ui/utils/types';
+
+function isDirty(current: Prefs | null, saved: Prefs | null): boolean {
+  if (!current || !saved) return false;
+  if (current.email_mode !== saved.email_mode) return true;
+  return current.kinds.some((k, i) => {
+    const base = saved.kinds[i];
+    return (
+      !base ||
+      base.channels.in_app !== k.channels.in_app ||
+      base.channels.email !== k.channels.email
+    );
+  });
+}
 
 function Preferences() {
   const { t } = useT();
   const copy = keys.notifications.preferences;
   const [value, setValue] = useState<Prefs | null>(null);
+  const [saved, setSaved] = useState<Prefs | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
+  // Remember each kind's email state when "In the app" is toggled off, so toggling it back on restores it.
+  const rememberedEmail = useRef<Record<string, boolean>>({});
+
+  useUnsavedGuard(isDirty(value, saved));
 
   useEffect(() => {
     let live = true;
     void getPreferences().then((result) => {
       if (!live) return;
-      if (result.ok) setValue(result.data);
-      else setError(t(copy.load_failed));
+      if (result.ok) {
+        setValue(result.data);
+        setSaved(result.data);
+        rememberedEmail.current = {};
+      } else {
+        setError(t(copy.load_failed));
+      }
     });
     return () => {
       live = false;
@@ -40,8 +64,16 @@ function Preferences() {
           kinds: prev.kinds.map((k) => {
             if (k.key !== kind) return k;
             const channels = { ...k.channels, [channel]: on };
-            // Off in the app means no email either (the server stores it so too).
-            if (!channels.in_app) channels.email = false;
+            if (channel === 'in_app') {
+              if (!on) {
+                rememberedEmail.current[kind] = k.channels.email;
+                channels.email = false;
+              } else if (kind in rememberedEmail.current) {
+                channels.email = rememberedEmail.current[kind] ?? false;
+              }
+            } else {
+              delete rememberedEmail.current[kind];
+            }
             return { ...k, channels };
           }),
         },
@@ -65,6 +97,8 @@ function Preferences() {
     }
     if (result.ok) {
       setValue(result.data);
+      setSaved(result.data);
+      rememberedEmail.current = {};
       toast.success(t(copy.saved));
     } else {
       setError(result.detail ?? t(copy.save_failed));

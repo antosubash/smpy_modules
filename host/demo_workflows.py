@@ -48,8 +48,16 @@ APPROVER_ROLE: Final = "admin"
 APPROVAL_TTL: Final = timedelta(days=3)
 NOTIFY_STEP: Final = "notify"
 NOTIFICATION_KIND: Final = "demo.approval_requested"
+NOTIFICATION_KIND_LABEL_KEY: Final = "host.notifications.demo_approval_requested"
+NOTIFICATION_KIND_LABEL: Final = "Demo approval requests"
 
-register_kind(NotificationKind(key=NOTIFICATION_KIND, label_key="Demo approval requests"))
+register_kind(
+    NotificationKind(
+        key=NOTIFICATION_KIND,
+        label_key=NOTIFICATION_KIND_LABEL_KEY,
+        label=NOTIFICATION_KIND_LABEL,
+    )
+)
 
 
 class DemoInput(BaseModel):

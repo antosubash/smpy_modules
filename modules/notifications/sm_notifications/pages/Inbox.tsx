@@ -15,7 +15,7 @@ import type { InboxProps } from '../ui/utils/types';
 function Inbox({ notifications, unread, user_id: userId }: InboxProps) {
   const { t } = useT();
   const list = useInboxList(notifications);
-  const marks = useMarkRead(list.patch);
+  const marks = useMarkRead(list.patch, list.markAllRead);
   // The notice reloads the list; the count lives in its own prop (the shared one is shadowed).
   useNotificationsLive(userId, () => router.reload({ only: ['unread'] }));
   const title = t(keys.notifications.page.inbox_title);

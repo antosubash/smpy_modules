@@ -29,6 +29,7 @@ export type Channel = 'in_app' | 'email';
 export interface KindPreference {
   key: string;
   label_key: string;
+  label?: string;
   module: string;
   channels: Record<Channel, boolean>;
 }

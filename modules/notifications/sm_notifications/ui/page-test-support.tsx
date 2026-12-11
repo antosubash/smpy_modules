@@ -13,8 +13,29 @@ export const router = {
   get: vi.fn(),
   reload: vi.fn((options?: { onFinish?: () => void }) => options?.onFinish?.()),
   visit: vi.fn(),
+  on: vi.fn((_event: string, _handler: (...args: never[]) => void) => vi.fn()),
 };
 export const page = { props: {} as Record<string, unknown> };
+
+const remembered = new Map<string, unknown>();
+
+/** Clear Inertia `useRemember` state between tests. */
+export function clearRemembered(): void {
+  remembered.clear();
+}
+
+function useRemember<T>(
+  initialState: T,
+  key = 'default',
+): [T, React.Dispatch<React.SetStateAction<T>>] {
+  const [state, setState] = React.useState<T>(() =>
+    remembered.has(key) ? (remembered.get(key) as T) : initialState,
+  );
+  React.useEffect(() => {
+    remembered.set(key, state);
+  }, [key, state]);
+  return [state, setState];
+}
 
 function Head() {
   return null;
@@ -29,7 +50,13 @@ function Link({ href, children, ...rest }: { href: string; children: React.React
 }
 
 export function inertiaMock() {
-  return { Head, Link, router, usePage: () => ({ url: '/notifications', props: page.props }) };
+  return {
+    Head,
+    Link,
+    router,
+    usePage: () => ({ url: '/notifications', props: page.props }),
+    useRemember,
+  };
 }
 
 export interface Call {

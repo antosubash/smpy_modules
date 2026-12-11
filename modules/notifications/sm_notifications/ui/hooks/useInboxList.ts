@@ -1,5 +1,6 @@
 /** The inbox list state: the page's first page, the tab, and further pages by cursor. */
 
+import { useRemember } from '@inertiajs/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { listNotifications } from '../utils/api';
@@ -14,17 +15,20 @@ export interface InboxList {
   choose: (unreadOnly: boolean) => void;
   more: () => void;
   patch: (change: (item: NotificationItem) => NotificationItem) => void;
+  markAllRead: (stamp: string) => void;
 }
 
+const EMPTY_PAGE: NotificationsPage = { items: [], next_cursor: null };
+
 export function useInboxList(initial: NotificationsPage): InboxList {
-  const [page, setPage] = useState(initial);
-  const [unreadOnly, setUnreadOnly] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [unreadOnly, setUnreadOnly] = useRemember(false, 'notifications:inbox:unread');
+  const [page, setPage] = useState<NotificationsPage>(() => (unreadOnly ? EMPTY_PAGE : initial));
+  const [loading, setLoading] = useState(unreadOnly);
   const [error, setError] = useState(false);
   // The latest request wins: a slow answer for a tab the user has left is dropped.
   const latest = useRef(0);
 
-  const onUnread = useRef(false);
+  const onUnread = useRef(unreadOnly);
   onUnread.current = unreadOnly;
 
   const fetchPage = useCallback(async (only: boolean, cursor: string | null) => {
@@ -60,7 +64,7 @@ export function useInboxList(initial: NotificationsPage): InboxList {
       const data = await fetchPage(only, null);
       if (data) setPage(data);
     },
-    [fetchPage],
+    [fetchPage, setUnreadOnly],
   );
 
   const more = useCallback(async () => {
@@ -75,6 +79,19 @@ export function useInboxList(initial: NotificationsPage): InboxList {
     [],
   );
 
+  const markAllRead = useCallback((stamp: string) => {
+    if (onUnread.current) {
+      latest.current += 1;
+      setLoading(false);
+      setPage(EMPTY_PAGE);
+      return;
+    }
+    setPage((prev) => ({
+      ...prev,
+      items: prev.items.map((row) => (row.read_at === null ? { ...row, read_at: stamp } : row)),
+    }));
+  }, []);
+
   return {
     items: page.items,
     cursor: page.next_cursor,
@@ -84,5 +101,6 @@ export function useInboxList(initial: NotificationsPage): InboxList {
     choose: (only) => void choose(only),
     more: () => void more(),
     patch,
+    markAllRead,
   };
 }

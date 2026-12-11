@@ -94,4 +94,19 @@ def test_the_host_serves_the_ui_namespace_in_german():
     assert registry.messages("en").get("ui.sidebar.open") == "Open sidebar"
     assert registry.messages("de").get("ui.sidebar.open") == "Seitenleiste öffnen"
     assert registry.messages("de").get("ui.nav_groups.content") == "Inhalte"
+    assert (
+        registry.messages("en").get("host.notifications.demo_approval_requested")
+        == "Demo approval requests"
+    )
+    assert (
+        registry.messages("de").get("host.notifications.demo_approval_requested")
+        == "Demo-Freigabeanfragen"
+    )
     assert registry.unknown_override_keys == {}
+
+
+def test_host_locales_match_in_english_and_german():
+    host_en = _flatten(json.loads((ROOT / "host" / "locales" / "en.json").read_text()))
+    host_de = _flatten(json.loads((ROOT / "host" / "locales" / "de.json").read_text()))
+    assert sorted(host_en.keys()) == sorted(host_de.keys())
+    assert all(text.strip() for text in host_de.values())

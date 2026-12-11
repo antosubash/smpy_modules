@@ -12,7 +12,9 @@ vi.mock('@simple-module-py/ui/layouts/AuthenticatedLayout', () => ({
 vi.mock('@simple-module-py/realtime', () => ({ useRealtime: vi.fn() }));
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
 
-const { button, click, flush, mount, router, stubFetch } = await import('./page-test-support');
+const { button, clearRemembered, click, flush, mount, router, stubFetch } = await import(
+  './page-test-support'
+);
 const { useRealtime } = await import('@simple-module-py/realtime');
 const { default: Inbox } = await import('../pages/Inbox');
 
@@ -55,6 +57,7 @@ function Harness() {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  clearRemembered();
   updateI18n({ locale: 'en', messages: {} });
   document.body.innerHTML = '';
 });

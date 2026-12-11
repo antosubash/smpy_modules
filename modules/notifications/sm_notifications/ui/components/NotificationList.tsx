@@ -1,6 +1,7 @@
 /** The inbox list with its tabs, bulk action and "Load more". */
 
 import { Button } from '@simple-module-py/ui/components/ui/button';
+import { type KeyboardEvent, useRef } from 'react';
 
 import type { InboxList } from '../hooks/useInboxList';
 import { keys, useT } from '../utils/i18n';
@@ -18,27 +19,50 @@ interface Props {
 export function NotificationList({ list, onOpen, onMarkAll, unread, markingAll }: Props) {
   const { t } = useT();
   const copy = keys.notifications.inbox;
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const tabs = [
     { unread: false, label: t(copy.tab_all) },
     { unread: true, label: t(copy.tab_unread) },
   ];
+
+  function onTabKeyDown(index: number, event: KeyboardEvent<HTMLButtonElement>) {
+    let next: number | null = null;
+    if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+    else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = tabs.length - 1;
+    if (next === null) return;
+    event.preventDefault();
+    tabRefs.current[next]?.focus();
+    const target = tabs[next];
+    if (target) list.choose(target.unread);
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex gap-1" role="tablist">
-          {tabs.map((tab) => (
-            <Button
-              key={tab.label}
-              type="button"
-              role="tab"
-              aria-selected={list.unreadOnly === tab.unread}
-              variant={list.unreadOnly === tab.unread ? 'secondary' : 'ghost'}
-              size="sm"
-              onClick={() => list.choose(tab.unread)}
-            >
-              {tab.label}
-            </Button>
-          ))}
+          {tabs.map((tab, index) => {
+            const selected = list.unreadOnly === tab.unread;
+            return (
+              <Button
+                key={tab.label}
+                ref={(node) => {
+                  tabRefs.current[index] = node;
+                }}
+                type="button"
+                role="tab"
+                tabIndex={selected ? 0 : -1}
+                aria-selected={selected}
+                variant={selected ? 'secondary' : 'ghost'}
+                size="sm"
+                onClick={() => list.choose(tab.unread)}
+                onKeyDown={(event) => onTabKeyDown(index, event)}
+              >
+                {tab.label}
+              </Button>
+            );
+          })}
         </div>
         <Button
           type="button"

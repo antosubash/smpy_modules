@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { updateI18n } from '@simple-module-py/i18n';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@inertiajs/react', async () => (await import('./page-test-support')).inertiaMock());
@@ -8,7 +9,7 @@ vi.mock('@simple-module-py/ui/layouts/AuthenticatedLayout', () => ({
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
 
-const { button, click, flush, mount, stubFetch } = await import('./page-test-support');
+const { button, click, flush, mount, router, stubFetch } = await import('./page-test-support');
 const { default: Preferences } = await import('../pages/Preferences');
 
 const data = (extra: Record<string, unknown> = {}) => ({
@@ -29,6 +30,7 @@ const data = (extra: Record<string, unknown> = {}) => ({
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  updateI18n({ locale: 'en', messages: {} });
   document.body.innerHTML = '';
 });
 
@@ -146,6 +148,125 @@ describe('Preferences', () => {
     await flush();
     expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1);
     expect(toast.success).toHaveBeenCalledTimes(1);
+    view.unmount();
+  });
+
+  it('restores the previous email setting when In the app is turned off and back on', async () => {
+    stubFetch({ 'GET /api/notifications/preferences': [200, data()] });
+    const view = await mount(<Preferences />);
+    await flush();
+    const inApp = () =>
+      view.host.querySelector<HTMLInputElement>(
+        'input[data-kind="other.kind"][data-channel="in_app"]',
+      );
+    const email = () =>
+      view.host.querySelector<HTMLInputElement>(
+        'input[data-kind="other.kind"][data-channel="email"]',
+      );
+    expect(email()?.checked).toBe(true);
+    await click(inApp());
+    expect(email()?.checked).toBe(false);
+    expect(email()?.disabled).toBe(true);
+    await click(inApp());
+    expect(email()?.disabled).toBe(false);
+    expect(email()?.checked).toBe(true);
+    view.unmount();
+  });
+
+  it('guards navigation when dirty and clears the guard after saving', async () => {
+    const savedData = data({ email_mode: 'daily' });
+    stubFetch({
+      'GET /api/notifications/preferences': [200, data()],
+      'PUT /api/notifications/preferences': [200, savedData],
+    });
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+    const view = await mount(<Preferences />);
+    await flush();
+    const beforeCall = vi
+      .mocked(router.on)
+      .mock.calls.find(([eventName]) => eventName === 'before');
+    const onBefore = beforeCall?.[1] as
+      | ((event: { detail: { visit: { only: string[] } }; preventDefault: () => void }) => void)
+      | undefined;
+    expect(onBefore).toBeDefined();
+
+    // Clean: navigation is allowed without prompting.
+    const cleanPrevent = vi.fn();
+    onBefore?.({ detail: { visit: { only: [] } }, preventDefault: cleanPrevent });
+    expect(confirm).not.toHaveBeenCalled();
+    expect(cleanPrevent).not.toHaveBeenCalled();
+
+    // Make dirty: Inertia visit is blocked when user cancels confirm, partial reload is allowed.
+    await click(view.host.querySelector('input[type="radio"][value="daily"]'));
+    const partialPrevent = vi.fn();
+    onBefore?.({ detail: { visit: { only: ['unread'] } }, preventDefault: partialPrevent });
+    expect(confirm).not.toHaveBeenCalled();
+    expect(partialPrevent).not.toHaveBeenCalled();
+
+    const dirtyPrevent = vi.fn();
+    onBefore?.({ detail: { visit: { only: [] } }, preventDefault: dirtyPrevent });
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(dirtyPrevent).toHaveBeenCalledTimes(1);
+
+    const unload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+
+    // Save clears dirty state.
+    await click(button('Save', view.host));
+    await flush();
+    confirm.mockClear();
+    const afterSavePrevent = vi.fn();
+    onBefore?.({ detail: { visit: { only: [] } }, preventDefault: afterSavePrevent });
+    expect(confirm).not.toHaveBeenCalled();
+    expect(afterSavePrevent).not.toHaveBeenCalled();
+
+    const afterUnload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(afterUnload);
+    expect(afterUnload.defaultPrevented).toBe(false);
+    view.unmount();
+  });
+
+  it('localises kind labels and falls back to label or key instead of leaking raw dotted keys', async () => {
+    const prefs = data({
+      kinds: [
+        {
+          key: 'demo.approval_requested',
+          label_key: 'host.notifications.demo_approval_requested',
+          label: 'Demo approval requests',
+          module: 'demo',
+          channels: { in_app: true, email: true },
+        },
+        {
+          key: 'untranslated.kind',
+          label_key: 'missing.namespace.label',
+          label: 'Readable fallback',
+          module: 'untranslated',
+          channels: { in_app: true, email: false },
+        },
+        {
+          key: 'bare.kind',
+          label_key: 'missing.bare.label',
+          label: '',
+          module: 'bare',
+          channels: { in_app: true, email: false },
+        },
+      ],
+    });
+    updateI18n({
+      locale: 'de',
+      messages: { 'host.notifications.demo_approval_requested': 'Demo-Freigabeanfragen' },
+    });
+    stubFetch({ 'GET /api/notifications/preferences': [200, prefs] });
+    const view = await mount(<Preferences />);
+    await flush();
+    const text = view.host.textContent ?? '';
+    expect(text).toContain('Demo-Freigabeanfragen');
+    expect(text).toContain('Readable fallback');
+    expect(text).toContain('bare.kind');
+    expect(text).not.toContain('missing.namespace.label');
+    expect(text).not.toContain('missing.bare.label');
     view.unmount();
   });
 });
