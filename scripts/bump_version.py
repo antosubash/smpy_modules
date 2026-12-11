@@ -28,51 +28,44 @@ import sys
 from pathlib import Path
 
 import tomlkit
+from packaging.version import Version
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-VERSION_RE = re.compile(
-    r"^(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)"
-    r"(?:[-.]?(?P<pre>a|b|rc|alpha|beta)(?P<pre_num>\d*))?$"
-)
+VERSION_RE = re.compile(r"^\d+\.\d+\.\d+([-.]?(a|b|rc|alpha|beta)\d*)?$")
 CHANGELOG_HEADING_RE = re.compile(
     r"^## (?P<version>\d+\.\d+\.\d+(?:[-.]?(?:a|b|rc|alpha|beta)\d*)?)"
     r"(?P<unreleased>\s+\(unreleased\))?\s*$"
 )
-_PRE_RANK = {"a": 0, "alpha": 0, "b": 1, "beta": 1, "rc": 2, None: 3}
+_FENCE_OPEN_RE = re.compile(r"^ {0,3}(?P<fence>`{3,}|~{3,})")
 
 
-def _root_pyproject() -> Path:
-    return REPO_ROOT / "pyproject.toml"
-
-
-def _package_lock() -> Path:
-    return REPO_ROOT / "package-lock.json"
-
-
-def _changelog() -> Path:
-    return REPO_ROOT / "CHANGELOG.md"
-
-
-def _version_key(version: str) -> tuple[int, int, int, int, int]:
-    match = VERSION_RE.match(version)
-    if not match:
-        raise ValueError(f"invalid version: {version!r}")
-    pre = match.group("pre")
-    pre_num = int(match.group("pre_num") or 0) if pre is not None else 0
-    return (
-        int(match.group("major")),
-        int(match.group("minor")),
-        int(match.group("patch")),
-        _PRE_RANK[pre],
-        pre_num,
-    )
+def _iter_changelog_headings(lines: list[str]) -> list[tuple[int, str, bool]]:
+    """Return ``(line_index, version, is_unreleased)`` outside fenced code blocks."""
+    headings: list[tuple[int, str, bool]] = []
+    fence: tuple[str, int] | None = None
+    for idx, line in enumerate(lines):
+        if fence is not None:
+            ch, length = fence
+            if re.match(rf"^ {{0,3}}{re.escape(ch)}{{{length},}}\s*$", line):
+                fence = None
+            continue
+        open_match = _FENCE_OPEN_RE.match(line)
+        if open_match:
+            token = open_match.group("fence")
+            if token[0] == "~" or "`" not in line[open_match.end() :]:
+                fence = (token[0], len(token))
+                continue
+        match = CHANGELOG_HEADING_RE.match(line)
+        if match:
+            headings.append((idx, match.group("version"), bool(match.group("unreleased"))))
+    return headings
 
 
 def targets() -> list[Path]:
     """Every manifest carrying this repo's lockstep version."""
     modules = REPO_ROOT / "modules"
     return [
-        _root_pyproject(),
+        REPO_ROOT / "pyproject.toml",
         *sorted(modules.glob("*/pyproject.toml")),
         *sorted(modules.glob("*/package.json")),
     ]
@@ -81,8 +74,7 @@ def targets() -> list[Path]:
 def _workspace_keys() -> list[str]:
     modules = REPO_ROOT / "modules"
     return [
-        p.parent.relative_to(REPO_ROOT).as_posix()
-        for p in sorted(modules.glob("*/package.json"))
+        p.parent.relative_to(REPO_ROOT).as_posix() for p in sorted(modules.glob("*/package.json"))
     ]
 
 
@@ -104,62 +96,53 @@ def write_version(path: Path, version: str) -> None:
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
-def sync_package_lock(expected: str, *, checking: bool, dry_run: bool) -> list[str]:
-    """Check or update workspace package versions in ``package-lock.json``."""
-    lock_path = _package_lock()
+def _plan_package_lock(
+    expected: str,
+) -> tuple[list[str], tuple[Path, dict[str, object], list[tuple[str, str]]] | None]:
+    """Validate ``package-lock.json`` and collect workspace version updates."""
+    ws_keys = _workspace_keys()
+    if not ws_keys:
+        return [], None
+    lock_path = REPO_ROOT / "package-lock.json"
     if not lock_path.exists():
-        return []
-    data = json.loads(lock_path.read_text(encoding="utf-8"))
-    packages = data.get("packages")
+        return ["package-lock.json: file not found"], None
+    try:
+        data = json.loads(lock_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return [f"package-lock.json: invalid JSON ({exc.msg})"], None
+    packages = data.get("packages") if isinstance(data, dict) else None
     if not isinstance(packages, dict):
-        return ["package-lock.json: missing 'packages' object"] if checking else []
+        return ["package-lock.json: missing 'packages' object"], None
 
-    drift: list[str] = []
-    changed = False
-    for key in _workspace_keys():
+    errors: list[str] = []
+    updates: list[tuple[str, str]] = []
+    for key in ws_keys:
         entry = packages.get(key)
         if not isinstance(entry, dict):
-            if checking:
-                drift.append(f"package-lock.json ({key}): missing (expected {expected})")
+            errors.append(f"package-lock.json ({key}): missing (expected {expected})")
             continue
         current = str(entry.get("version", ""))
-        if current == expected:
-            continue
-        if checking:
-            drift.append(f"package-lock.json ({key}): {current} (expected {expected})")
-        else:
-            print(f"package-lock.json ({key}): {current} -> {expected}")
-            if not dry_run:
-                entry["version"] = expected
-                changed = True
-
-    if changed:
-        lock_path.write_text(
-            json.dumps(data, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
-    return drift
+        if current != expected:
+            updates.append((key, current))
+    return errors, (lock_path, data, updates)
 
 
 def check_changelog(expected: str) -> list[str]:
     """Verify ``CHANGELOG.md`` has no stale or misplaced ``(unreleased)`` headings."""
-    path = _changelog()
+    path = REPO_ROOT / "CHANGELOG.md"
     if not path.exists():
         return []
 
-    headings: list[tuple[int, str, bool]] = []
-    for idx, line in enumerate(path.read_text(encoding="utf-8").splitlines()):
-        match = CHANGELOG_HEADING_RE.match(line)
-        if match:
-            headings.append((idx, match.group("version"), bool(match.group("unreleased"))))
-
+    headings = _iter_changelog_headings(path.read_text(encoding="utf-8").splitlines())
     drift: list[str] = []
-    seen: set[str] = set()
+    seen: dict[Version, str] = {}
     unreleased: list[tuple[int, str]] = []
     for pos, (_, ver, is_unreleased) in enumerate(headings):
-        if ver in seen:
-            drift.append(f"CHANGELOG.md: duplicate heading for {ver}")
-        seen.add(ver)
+        parsed = Version(ver)
+        if parsed in seen:
+            drift.append(f"CHANGELOG.md: duplicate heading for {ver} (matches {seen[parsed]})")
+        else:
+            seen[parsed] = ver
         if is_unreleased:
             unreleased.append((pos, ver))
 
@@ -167,11 +150,11 @@ def check_changelog(expected: str) -> list[str]:
         names = ", ".join(ver for _, ver in unreleased)
         drift.append(f"CHANGELOG.md: multiple (unreleased) headings ({names})")
 
-    expected_key = _version_key(expected)
+    expected_ver = Version(expected)
     for pos, ver in unreleased:
         if pos != 0:
             drift.append(f"CHANGELOG.md: '## {ver} (unreleased)' must be the top section")
-        if _version_key(ver) <= expected_key:
+        if Version(ver) <= expected_ver:
             drift.append(
                 f"CHANGELOG.md: '## {ver} (unreleased)' must be newer than"
                 f" current version {expected}"
@@ -179,38 +162,38 @@ def check_changelog(expected: str) -> list[str]:
     return drift
 
 
-def bump_changelog(expected: str, *, dry_run: bool) -> None:
-    """Promote the top ``## <ver> (unreleased)`` heading to ``## <expected>``."""
-    path = _changelog()
+def _plan_changelog_bump(
+    expected: str,
+) -> tuple[list[str], tuple[Path, str, list[str], int, str] | None]:
+    """Validate and plan promoting the top ``## <ver> (unreleased)`` heading."""
+    path = REPO_ROOT / "CHANGELOG.md"
     if not path.exists():
-        return
+        return [], None
 
     raw = path.read_text(encoding="utf-8")
     lines = raw.splitlines()
-    first_match: tuple[int, str, bool] | None = None
-    existing_versions: set[str] = set()
-    for idx, line in enumerate(lines):
-        match = CHANGELOG_HEADING_RE.match(line)
-        if not match:
-            continue
-        ver = match.group("version")
-        is_unreleased = bool(match.group("unreleased"))
-        if first_match is None:
-            first_match = (idx, ver, is_unreleased)
-        else:
-            existing_versions.add(ver)
+    headings = _iter_changelog_headings(lines)
+    if not headings:
+        return [], None
 
-    if first_match is None or not first_match[2] or expected in existing_versions:
-        return
+    first_idx, first_ver, is_unreleased = headings[0]
+    target_ver = Version(expected)
+    # Leave newer unreleased sections (e.g. a moved main or prerelease bump) untouched.
+    if not is_unreleased or Version(first_ver) > target_ver:
+        return [], None
 
-    idx = first_match[0]
-    old_line = lines[idx]
-    new_line = f"## {expected}"
-    print(f"CHANGELOG.md: {old_line} -> {new_line}")
-    if not dry_run:
-        lines[idx] = new_line
-        trailing = "\n" if raw.endswith("\n") else ""
-        path.write_text("\n".join(lines) + trailing, encoding="utf-8")
+    existing = {Version(ver) for _, ver, _ in headings[1:]}
+    if target_ver in existing:
+        return [f"CHANGELOG.md: heading for {expected} already exists"], None
+
+    return [], (path, raw, lines, first_idx, lines[first_idx])
+
+
+def _fail(header: str, lines: list[str]) -> int:
+    print(header, file=sys.stderr)
+    for line in lines:
+        print(f"  {line}", file=sys.stderr)
+    return 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -225,45 +208,67 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="print changes, write nothing")
     args = parser.parse_args(argv)
 
-    expected = read_version(_root_pyproject()) if args.check_current else args.check or args.version
-
+    root_pyproject = REPO_ROOT / "pyproject.toml"
+    expected = read_version(root_pyproject) if args.check_current else args.check or args.version
     if not expected:
         parser.error("a version, --check VERSION, or --check-current is required")
     if not VERSION_RE.match(expected):
         print(f"error: {expected!r} is not a valid version", file=sys.stderr)
         return 2
 
-    checking = bool(args.check or args.check_current)
-    drift: list[str] = []
+    lock_errors, lock_plan = _plan_package_lock(expected)
+    if args.check or args.check_current:
+        drift = [
+            f"{p.relative_to(REPO_ROOT)}: {cur} (expected {expected})"
+            for p in targets()
+            if (cur := read_version(p)) != expected
+        ]
+        drift.extend(lock_errors)
+        if lock_plan is not None:
+            drift.extend(
+                f"package-lock.json ({k}): {c} (expected {expected})" for k, c in lock_plan[2]
+            )
+        drift.extend(check_changelog(expected))
+        if drift:
+            return _fail("version drift detected:", drift)
+        print(f"all packages at {expected}")
+        return 0
+
+    changelog_errors, changelog_plan = _plan_changelog_bump(expected)
+    if pre_errors := [*lock_errors, *changelog_errors]:
+        return _fail("version bump aborted:", pre_errors)
 
     for path in targets():
-        rel = path.relative_to(REPO_ROOT)
-        current = read_version(path)
-        if current == expected:
+        if (current := read_version(path)) == expected:
             continue
-        if checking:
-            drift.append(f"{rel}: {current} (expected {expected})")
-        elif args.dry_run:
-            print(f"{rel}: {current} -> {expected}")
-        else:
+        if not args.dry_run:
             write_version(path, expected)
-            print(f"{rel}: {current} -> {expected}")
+        print(f"{path.relative_to(REPO_ROOT)}: {current} -> {expected}")
 
-    drift.extend(sync_package_lock(expected, checking=checking, dry_run=args.dry_run))
-    if checking:
-        drift.extend(check_changelog(expected))
-    else:
-        bump_changelog(expected, dry_run=args.dry_run)
+    if lock_plan is not None:
+        lock_path, data, updates = lock_plan
+        packages = data["packages"]
+        assert isinstance(packages, dict)
+        for key, current in updates:
+            print(f"package-lock.json ({key}): {current} -> {expected}")
+            if not args.dry_run:
+                packages[key]["version"] = expected
+        if updates and not args.dry_run:
+            lock_path.write_text(
+                json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+            )
 
-    if drift:
-        print("version drift detected:", file=sys.stderr)
-        for line in drift:
-            print(f"  {line}", file=sys.stderr)
-        return 1
+    if changelog_plan is not None:
+        cl_path, raw, lines, idx, old_line = changelog_plan
+        new_line = f"## {expected}"
+        print(f"CHANGELOG.md: {old_line} -> {new_line}")
+        if not args.dry_run:
+            lines[idx] = new_line
+            cl_path.write_text(
+                "\n".join(lines) + ("\n" if raw.endswith("\n") else ""), encoding="utf-8"
+            )
 
-    if checking:
-        print(f"all packages at {expected}")
-    elif args.dry_run:
+    if args.dry_run:
         print(f"(dry run — nothing written; target {expected})")
     return 0
 
