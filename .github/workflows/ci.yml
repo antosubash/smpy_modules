@@ -801,16 +801,18 @@ jobs:
             backend smtp smtp_host 127.0.0.1 smtp_port 1025 smtp_tls false \
             smtp_from reminders@example.org
 
-      # One worker on the queues `make worker` serves (images, newsletter,
-      # events, celery) and one beat: never two schedulers. The events queue carries
+      # One worker on the queues `make worker` serves (from scripts/worker_queues.py)
+      # and one beat: never two schedulers. The events queue carries
       # events.publish_due, events.run_import, events.janitor, events.reminders and
       # events.refresh_subscriptions (covered by the Python suite: its fetch needs an https feed).
       - name: Start host, worker and beat
         run: |
+          WORKER_QUEUES="$(uv run --no-sync python scripts/worker_queues.py)"
+          test -n "$WORKER_QUEUES"
           nohup uv run --no-sync --project host uvicorn main:app --app-dir host \
             --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/host.log" 2>&1 &
           nohup uv run --no-sync --project host celery -A worker:celery worker -l info \
-            -Q images,newsletter,events,celery -c 2 > "$RUNNER_TEMP/worker.log" 2>&1 &
+            -Q "$WORKER_QUEUES" -c 2 > "$RUNNER_TEMP/worker.log" 2>&1 &
           nohup uv run --no-sync --project host celery -A worker:celery beat -l info \
             -s "$RUNNER_TEMP/celerybeat-schedule" > "$RUNNER_TEMP/beat.log" 2>&1 &
 

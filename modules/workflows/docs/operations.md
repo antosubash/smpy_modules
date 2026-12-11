@@ -7,7 +7,8 @@ Runs advance on the Celery queue `workflows`, with two tasks:
 - `workflows.advance(run_id)`: one replay pass of one run.
 - `workflows.sweep`: the watchdog below.
 
-`make worker` serves `images,newsletter,events,search,workflows,celery`. A
+`make worker` serves the canonical queue list in `scripts/worker_queues.py`
+(including `workflows`). A
 production worker must serve `workflows` and have every definition module
 installed and listed under the `simple_module_workflows.definitions`
 [entry-point group](authoring.md#entry-point-group), because workers never

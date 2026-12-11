@@ -80,8 +80,8 @@ file stays under Antigravity CLI's 24 KB rule limit (`CLAUDE.md` imports
   `devnet`; `make up` there; add the database to its `init/01-databases.sql`), no
   per-project Postgres beside it (stop an old one on 5432, don't remap). Without
   it: `docker run -d --name smpy-postgres -p 5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=smpy_modules postgres:16`.
-- **Workers**: images, newsletter and events use Redis/Celery. `make worker`
-  (the `images`, `newsletter`, `events` and `celery` queues), `worker-imports`,
+- **Workers**: modules with background tasks use Redis/Celery. `make worker`
+  (the canonical queue list in `scripts/worker_queues.py`), `worker-imports`,
   `worker-heavy`, `worker-gpu` and `beat` run `host/worker.py`
   (`build_runner_celery`), one queue set each; `make dev` starts none. Without
   one, `SM_BG_TASKS_TASK_ALWAYS_EAGER=true` (e2e adds `..._EAGER_PROPAGATES=true`).

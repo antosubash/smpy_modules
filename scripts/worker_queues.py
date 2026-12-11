@@ -1,0 +1,35 @@
+"""Canonical Celery queue list shared by `make worker` and CI's `bg-tasks` job.
+
+Stdlib-only so both `Makefile` and `.github/workflows/ci.yml` can print the
+comma-separated `-Q` argument via `scripts/worker_queues.py` without booting
+the Celery app or importing project modules.
+"""
+
+from __future__ import annotations
+
+# General-purpose worker queues (`make worker` and CI `bg-tasks`). Dedicated
+# queues live in Makefile's `worker-*` targets (`worker-imports`,
+# `worker-heavy`, `worker-gpu`).
+WORKER_QUEUES: tuple[str, ...] = (
+    "default",
+    "images",
+    "newsletter",
+    "events",
+    "search",
+    "workflows",
+    "notifications",
+    "celery",
+)
+
+
+def worker_queues_arg() -> str:
+    """Return the comma-separated queue list passed to `celery worker -Q`."""
+    return ",".join(WORKER_QUEUES)
+
+
+def main() -> None:
+    print(worker_queues_arg())
+
+
+if __name__ == "__main__":
+    main()
