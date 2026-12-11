@@ -86,9 +86,7 @@ describe('Run polish', () => {
       i === 0 ? { ...s, status: 'failed' as const, error: long } : s,
     );
     const view = await mount(<Run {...base} steps={steps} />);
-    const cell = timeline(view.host)?.querySelector(
-      'tbody tr td div.whitespace-normal.break-words',
-    );
+    const cell = timeline(view.host)?.querySelector('tbody tr td div.whitespace-normal');
     expect(cell?.textContent).toBe(long);
     expect(cell?.classList.contains('truncate')).toBe(false);
     view.unmount();

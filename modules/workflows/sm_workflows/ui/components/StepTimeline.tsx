@@ -63,58 +63,61 @@ export function StepTimeline({ runId, steps, runActive, canReplay, action }: Ste
                 </TableCell>
               </TableRow>
             ) : (
-              steps.map((step) => (
-                <TableRow key={step.seq}>
-                  <TableCell className="tabular-nums">{step.seq}</TableCell>
-                  <TableCell className="font-mono text-sm whitespace-normal break-words">
-                    {step.name}
-                  </TableCell>
-                  <TableCell>{t(KIND_LABEL[step.kind])}</TableCell>
-                  <TableCell>
-                    <Badge variant={step.status === 'failed' ? 'destructive' : 'outline'}>
-                      {t(
-                        step.status === 'waiting' && !runActive
-                          ? STEP_CLOSED_LABEL
-                          : STEP_STATUS_LABEL[step.status],
-                      )}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="tabular-nums">{step.attempts}</TableCell>
-                  <TableCell className="tabular-nums">
-                    {step.duration_ms === null ? '' : t(copy.duration_ms, { ms: step.duration_ms })}
-                  </TableCell>
-                  <TableCell className="max-w-[11rem] xl:max-w-xs">
-                    {/* An error wraps so it stays readable without a tooltip; output is clamped. */}
-                    <div
-                      className={
-                        step.error
-                          ? 'max-w-[11rem] whitespace-normal break-words xl:max-w-xs'
-                          : 'max-w-[11rem] truncate xl:max-w-xs'
-                      }
-                      title={step.error ?? jsonPreview(step.output)}
-                    >
-                      {step.error ? (
-                        <span className="text-sm text-destructive">{step.error}</span>
-                      ) : (
-                        <code className="text-xs">{jsonPreview(step.output)}</code>
-                      )}
-                    </div>
-                  </TableCell>
-                  {canReplay && (
-                    <TableCell className="whitespace-nowrap">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={action.busy}
-                        onClick={() => setReplaySeq(step.seq)}
-                      >
-                        {t(actions.replay)}
-                      </Button>
+              steps.map((step) => {
+                const preview = step.error ?? jsonPreview(step.output);
+                return (
+                  <TableRow key={step.seq}>
+                    <TableCell className="tabular-nums">{step.seq}</TableCell>
+                    <TableCell className="font-mono text-sm whitespace-normal [overflow-wrap:anywhere]">
+                      {step.name}
                     </TableCell>
-                  )}
-                </TableRow>
-              ))
+                    <TableCell>{t(KIND_LABEL[step.kind])}</TableCell>
+                    <TableCell>
+                      <Badge variant={step.status === 'failed' ? 'destructive' : 'outline'}>
+                        {t(
+                          step.status === 'waiting' && !runActive
+                            ? STEP_CLOSED_LABEL
+                            : STEP_STATUS_LABEL[step.status],
+                        )}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="tabular-nums">{step.attempts}</TableCell>
+                    <TableCell className="tabular-nums">
+                      {step.duration_ms === null
+                        ? ''
+                        : t(copy.duration_ms, { ms: step.duration_ms })}
+                    </TableCell>
+                    <TableCell className="max-w-[11rem] xl:max-w-xs">
+                      {/* An error wraps so it stays readable without a tooltip; output is clamped. */}
+                      <div
+                        className={
+                          step.error ? 'whitespace-normal [overflow-wrap:anywhere]' : 'truncate'
+                        }
+                        title={preview}
+                      >
+                        {step.error ? (
+                          <span className="text-sm text-destructive">{step.error}</span>
+                        ) : (
+                          <code className="text-xs">{preview}</code>
+                        )}
+                      </div>
+                    </TableCell>
+                    {canReplay && (
+                      <TableCell className="whitespace-nowrap">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={action.busy}
+                          onClick={() => setReplaySeq(step.seq)}
+                        >
+                          {t(actions.replay)}
+                        </Button>
+                      </TableCell>
+                    )}
+                  </TableRow>
+                );
+              })
             )}
           </TableBody>
         </Table>

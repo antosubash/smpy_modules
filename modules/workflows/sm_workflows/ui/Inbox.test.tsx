@@ -145,6 +145,32 @@ describe('Inbox', () => {
     view.unmount();
   });
 
+  it('clears stale row errors and ignores in-flight failures after a list refresh', async () => {
+    let resolveFetch!: (res: Response) => void;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveFetch = resolve;
+          }),
+      ),
+    );
+    const view = await mount(<Inbox {...props()} />);
+    await click(button('Approve', view.host));
+    // Server delivers a refreshed items snapshot while the previous POST is still in flight.
+    await view.rerender(<Inbox {...props({ items: [{ ...ITEM }] })} />);
+    resolveFetch(
+      new Response(JSON.stringify({ detail: 'too long' }), {
+        status: 422,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    await flush();
+    expect(view.host.querySelector('[role="alert"]')).toBeNull();
+    view.unmount();
+  });
+
   it('pages through the list', async () => {
     const view = await mount(<Inbox {...props({ page: 2, pages: 3, total: 60 })} />);
     expect(view.host.textContent).toContain('Page 2 of 3 (60 waiting)');

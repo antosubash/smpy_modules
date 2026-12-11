@@ -8,6 +8,7 @@ import { keys, useT } from '../utils/i18n';
 import { assignedLabel } from '../utils/labels';
 import type { InboxItem } from '../utils/types';
 import { NoteField } from './NoteField';
+import { NoticeBanner } from './NoticeBanner';
 
 interface InboxRowProps {
   item: InboxItem;
@@ -28,11 +29,11 @@ export function InboxRow({ item, canView, busy, error = null, onAnswer }: InboxR
   return (
     <TableRow>
       <TableCell className="min-w-[10rem] align-top whitespace-normal">
-        <span className="font-mono font-medium break-words">{item.workflow}</span>
+        <span className="font-mono font-medium [overflow-wrap:anywhere]">{item.workflow}</span>
         <span className="ml-1.5 text-xs text-muted-foreground">
           {t(keys.workflows.run.version_short, { version: item.version })}
         </span>
-        <div className="text-xs text-muted-foreground break-words">
+        <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
           {t(keys.workflows.inbox.started_by, {
             name: item.initiator_name ?? item.initiator_user_id ?? t(keys.workflows.runs.system),
           })}
@@ -45,7 +46,7 @@ export function InboxRow({ item, canView, busy, error = null, onAnswer }: InboxR
           </div>
         )}
       </TableCell>
-      <TableCell className="align-top font-mono text-xs whitespace-normal break-words">
+      <TableCell className="align-top font-mono text-xs whitespace-normal [overflow-wrap:anywhere]">
         {item.wait}
       </TableCell>
       <TableCell className="align-top text-sm whitespace-normal">
@@ -79,14 +80,7 @@ export function InboxRow({ item, canView, busy, error = null, onAnswer }: InboxR
               {t(waits.reject)}
             </Button>
           </div>
-          {error && (
-            <p
-              role="alert"
-              className="rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-xs text-destructive"
-            >
-              {error}
-            </p>
-          )}
+          {error && <NoticeBanner notice={{ tone: 'error', text: error }} compact />}
         </div>
       </TableCell>
     </TableRow>

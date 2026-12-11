@@ -60,8 +60,9 @@ function Request({ token, wait, run, can }: Valid) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   // Persisted in Inertia's history state so navigating away (e.g. "View run") and going Back
-  // restores the answered state instead of the old form.
-  const [answered, setAnswered] = useRemember<Notice | null>(null, 'workflows:approve');
+  // restores the answered state instead of the old form. Keyed by token so a state-preserving
+  // visit to a different approval never inherits a previous token's confirmation.
+  const [answered, setAnswered] = useRemember<Notice | null>(null, `workflows:approve:${token}`);
   const [error, setError] = useState<Notice | null>(null);
   const [notReady, setNotReady] = useState(false);
   const inFlight = useRef(false); // a second click before the re-render disables the buttons
@@ -70,11 +71,11 @@ function Request({ token, wait, run, can }: Valid) {
 
   useEffect(() => {
     const onPageShow = (event: PageTransitionEvent) => {
-      if (event.persisted && !done) router.reload();
+      if (event.persisted && !done && !notReady) router.reload();
     };
     window.addEventListener('pageshow', onPageShow);
     return () => window.removeEventListener('pageshow', onPageShow);
-  }, [done]);
+  }, [done, notReady]);
 
   async function answer(approved: boolean) {
     if (inFlight.current) return;
@@ -136,6 +137,15 @@ function Request({ token, wait, run, can }: Valid) {
 function NotReady({ onReload = () => router.reload() }: { onReload?: () => void }) {
   const { t } = useT();
   const copy = keys.workflows.approve;
+  const reloadRef = useRef(onReload);
+  reloadRef.current = onReload;
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) reloadRef.current();
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
   return (
     <PageShell title={t(copy.not_ready_title)} description={t(copy.not_ready_body)}>
       <Button type="button" variant="outline" onClick={onReload}>
@@ -161,7 +171,7 @@ function Approve(props: ApproveProps) {
         <NotReady />
       ) : (
         <PageShell title={props.run.name} titleClassName="font-mono" mono>
-          <Request {...props} />
+          <Request key={props.token} {...props} />
         </PageShell>
       )}
     </>

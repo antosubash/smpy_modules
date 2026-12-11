@@ -77,6 +77,7 @@ export function stubFetch(routes: Record<string, [number, unknown]>): Call[] {
 
 export interface Mounted {
   host: HTMLDivElement;
+  rerender: (node: React.ReactNode) => Promise<void>;
   unmount: () => void;
 }
 
@@ -87,6 +88,9 @@ export async function mount(node: React.ReactNode): Promise<Mounted> {
   await act(async () => root.render(node));
   return {
     host,
+    rerender: async (next: React.ReactNode) => {
+      await act(async () => root.render(next));
+    },
     unmount: () => {
       act(() => root.unmount());
       host.remove();

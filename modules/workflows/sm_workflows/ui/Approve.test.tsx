@@ -217,6 +217,46 @@ describe('Approve', () => {
     view.unmount();
   });
 
+  it('reloads on bfcache pageshow from not-ready states and clears local notReady', async () => {
+    const initial = await mount(<Approve valid ready={false} />);
+    await act(async () => {
+      const event = new Event('pageshow') as PageTransitionEvent;
+      Object.defineProperty(event, 'persisted', { value: true });
+      window.dispatchEvent(event);
+    });
+    expect(router.reload).toHaveBeenCalledTimes(1);
+    initial.unmount();
+
+    router.reload.mockImplementationOnce((opts?: { onSuccess?: () => void }) => {
+      opts?.onSuccess?.();
+    });
+    stubFetch({ [`POST ${URL_}`]: [200, { result: 'not_ready' }] });
+    const view = await mount(<Approve {...valid()} />);
+    await click(button('Approve', view.host));
+    await flush();
+    expect(view.host.textContent).toContain("This request isn't ready yet");
+    await act(async () => {
+      const event = new Event('pageshow') as PageTransitionEvent;
+      Object.defineProperty(event, 'persisted', { value: true });
+      window.dispatchEvent(event);
+    });
+    expect(button('Approve', view.host)).not.toBeNull();
+    view.unmount();
+  });
+
+  it('scopes remembered answer state per token across visits', async () => {
+    stubFetch({ [`POST ${URL_}`]: [200, { result: 'delivered' }] });
+    const view = await mount(<Approve {...valid({ token: 'tok-a' })} />);
+    await click(button('Approve', view.host));
+    await flush();
+    expect(view.host.textContent).toContain('Your answer was delivered.');
+
+    await view.rerender(<Approve {...valid({ token: 'tok-b' })} />);
+    expect(button('Approve', view.host)).not.toBeNull();
+    expect(view.host.textContent).not.toContain('Your answer was delivered.');
+    view.unmount();
+  });
+
   it('speaks German', async () => {
     updateI18n({ locale: 'de', messages: flat(de, 'workflows') });
     const view = await mount(<Approve {...valid()} />);

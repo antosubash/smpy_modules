@@ -46,23 +46,26 @@ def _addressed_to(actor: Actor, may_resume: bool) -> Any:
     return and_(mine, or_(user.is_not(None), role.is_not(None), may_resume))
 
 
-def _reached() -> Any:
-    """The token is bound, or its run has reached it (``run.token`` ran, or it is parked on it)."""
-    step = col(WorkflowStep.run_id) == col(WorkflowToken.run_id)
-    token_ran = exists().where(
-        step,
-        col(WorkflowStep.name) == literal(TOKEN_STEP_PREFIX).concat(col(WorkflowToken.name)),
-        col(WorkflowStep.kind) == StepKind.TOKEN.value,
-        col(WorkflowStep.status) == StepStatus.COMPLETED.value,
-    )
-    parked = exists().where(
-        step,
+def _parked() -> Any:
+    """The run is currently parked on this token's wait step."""
+    return exists().where(
+        col(WorkflowStep.run_id) == col(WorkflowToken.run_id),
         col(WorkflowStep.name) == col(WorkflowToken.name),
         col(WorkflowStep.kind) == StepKind.WAIT.value,
         col(WorkflowStep.status) == StepStatus.WAITING.value,
     )
+
+
+def _reached() -> Any:
+    """The token is bound, or its run has reached it (``run.token`` ran, or it is parked on it)."""
+    token_ran = exists().where(
+        col(WorkflowStep.run_id) == col(WorkflowToken.run_id),
+        col(WorkflowStep.name) == literal(TOKEN_STEP_PREFIX).concat(col(WorkflowToken.name)),
+        col(WorkflowStep.kind) == StepKind.TOKEN.value,
+        col(WorkflowStep.status) == StepStatus.COMPLETED.value,
+    )
     bound = or_(col(WorkflowToken.user_id).is_not(None), col(WorkflowToken.role).is_not(None))
-    return or_(bound, token_ran, parked)
+    return or_(bound, token_ran, _parked())
 
 
 _JOINED = col(WorkflowRun.id) == col(WorkflowToken.run_id)
@@ -103,7 +106,7 @@ async def inbox_props(
     pages = max(1, math.ceil(total / constants.PAGE_SIZE))
     page = min(max(page, 1), pages)
     stmt = (
-        select(WorkflowToken, WorkflowRun)
+        select(WorkflowToken, WorkflowRun, _parked())
         .join(WorkflowRun, _JOINED)
         .where(*where)
         .order_by(col(WorkflowToken.created_at).desc(), col(WorkflowToken.id).desc())
@@ -111,13 +114,13 @@ async def inbox_props(
         .limit(constants.PAGE_SIZE)
     )
     rows = [
-        (token, run)
-        for token, run in (await db.execute(stmt)).all()
+        (token, run, bool(is_parked))
+        for token, run, is_parked in (await db.execute(stmt)).all()
         if actor_allowed(token.user_id, token.role, actor)
     ]
-    names = await user_labels(request, db, (run.initiator_user_id for _, run in rows))
+    names = await user_labels(request, db, (run.initiator_user_id for _, run, _ in rows))
     return {
-        "items": [_item(token, run, names) for token, run in rows],
+        "items": [_item(token, run, names, is_parked=is_parked) for token, run, is_parked in rows],
         "page": page,
         "pages": pages,
         "total": total,
@@ -125,7 +128,14 @@ async def inbox_props(
     }
 
 
-def _item(token: WorkflowToken, run: WorkflowRun, names: Mapping[str, str]) -> dict[str, Any]:
+def _item(
+    token: WorkflowToken,
+    run: WorkflowRun,
+    names: Mapping[str, str],
+    *,
+    is_parked: bool,
+) -> dict[str, Any]:
+    wake_at = run.wake_at if is_parked else None
     return {
         "run_id": run.id,
         "workflow": run.name,
@@ -134,6 +144,6 @@ def _item(token: WorkflowToken, run: WorkflowRun, names: Mapping[str, str]) -> d
         "initiator_user_id": run.initiator_user_id,
         "initiator_name": names.get(run.initiator_user_id or ""),
         "created_at": serializers.iso(run.created_at),
-        "expires_at": serializers.effective_deadline(token.expires_at, run.wake_at),
+        "expires_at": serializers.effective_deadline(token.expires_at, wake_at),
         "binding": {"user": token.user_id is not None, "role": token.role},
     }
