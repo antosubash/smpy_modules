@@ -7,7 +7,9 @@ the Celery app or importing project modules.
 
 from __future__ import annotations
 
-# General-purpose worker queues (`make worker` and CI `bg-tasks`).
+# General-purpose worker queues (`make worker` and CI `bg-tasks`). Dedicated
+# queues live in Makefile's `worker-*` targets (`worker-imports`,
+# `worker-heavy`, `worker-gpu`).
 WORKER_QUEUES: tuple[str, ...] = (
     "default",
     "images",
@@ -17,16 +19,6 @@ WORKER_QUEUES: tuple[str, ...] = (
     "workflows",
     "notifications",
     "celery",
-)
-
-# Dedicated queues served by separate worker targets (`worker-imports`,
-# `worker-heavy`, `worker-gpu`) rather than the general `worker` target.
-DEDICATED_WORKER_QUEUES: frozenset[str] = frozenset(
-    {
-        "images_imports",
-        "images_heavy",
-        "images_gpu",
-    }
 )
 
 
