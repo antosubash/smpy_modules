@@ -10,7 +10,7 @@ import { login } from './helpers';
 // click starts a run of its own, so the spec needs nothing from another file.
 
 const RUN_URL = /\/admin\/workflows\/(?!$)[^/?#]+$/;
-const TIMELINE = ['prepare', 'pause', 'token:approval', 'approval'];
+const TIMELINE = ['prepare', 'pause', 'token:approval', 'notify', 'approval'];
 
 /** Start the demo from the runs list: a dialog keeps the approval link; open the run. */
 async function startDemoRun(page: Page) {

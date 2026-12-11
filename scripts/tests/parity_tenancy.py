@@ -32,6 +32,7 @@ EVENTS = "modules/events/sm_events"
 CHAT = "modules/chat/sm_chat"
 SEARCH = "modules/search/sm_search"
 WORKFLOWS = "modules/workflows/sm_workflows"
+NOTIFICATIONS = "modules/notifications/sm_notifications"
 
 _RECORDS_ADMIN = (
     "Records' admin rule (#112): on a multi-tenant host an anonymous request is "
@@ -61,6 +62,7 @@ TENANCY_FAMILIES: tuple[Family, ...] = (
             Copy(f"{CHAT}/core/tenancy/_mode.py", {"logger": "_log"}),
             Copy(f"{SEARCH}/core/tenancy/_mode.py", {"logger": "_log"}),
             Copy(f"{WORKFLOWS}/core/tenancy/_mode.py", {"logger": "_log"}),
+            Copy(f"{NOTIFICATIONS}/core/tenancy/_mode.py", {"logger": "_log"}),
         ),
         shared=(
             "TenancyMode",
@@ -171,6 +173,13 @@ TENANCY_FAMILIES: tuple[Family, ...] = (
                 f"{WORKFLOWS}/core/tenancy/_guard.py",
                 {"sm_workflows": "MODULE", "_sm_workflows_tenant_guard": "_MODULE_tenant_guard"},
             ),
+            Copy(
+                f"{NOTIFICATIONS}/core/tenancy/_guard.py",
+                {
+                    "sm_notifications": "MODULE",
+                    "_sm_notifications_tenant_guard": "_MODULE_tenant_guard",
+                },
+            ),
         ),
     ),
     Family(
@@ -212,6 +221,10 @@ TENANCY_FAMILIES: tuple[Family, ...] = (
                 f"{WORKFLOWS}/core/tenancy/__init__.py",
                 {"sm_workflows": "MODULE", "workflows_all_tenants": "MODULE_all_tenants"},
             ),
+            Copy(
+                f"{NOTIFICATIONS}/core/tenancy/__init__.py",
+                {"sm_notifications": "MODULE", "notifications_all_tenants": "MODULE_all_tenants"},
+            ),
         ),
         shared=("ALL_TENANTS", "TenantUnbound", "all_tenants", "install_guard"),
     ),
@@ -225,6 +238,7 @@ TENANCY_FAMILIES: tuple[Family, ...] = (
             Copy(f"{EVENTS}/core/tenancy/__init__.py", {"_resolved": "upstream_tenant"}),
             Copy(f"{SEARCH}/core/tenancy/__init__.py", {"_resolved": "upstream_tenant"}),
             Copy(f"{WORKFLOWS}/core/tenancy/__init__.py", {"_resolved": "upstream_tenant"}),
+            Copy(f"{NOTIFICATIONS}/core/tenancy/__init__.py", {"_resolved": "upstream_tenant"}),
         ),
         shared=("resolve_public",),
         differ={

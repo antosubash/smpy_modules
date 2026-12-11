@@ -27,6 +27,7 @@ from sm_workflows.core.status import RunStatus  # noqa: E402
 
 ADMIN = ("admin@example.test", "Admin-pass-12345!")
 API = "/api/workflows"
+DEMO_STEPS = ["prepare", "pause", "token:approval", "notify", "approval"]
 
 
 @pytest.fixture
@@ -105,6 +106,14 @@ async def test_demo_run_from_start_to_approval(host, clock, workflow_runner):
             assert page.json()["props"]["valid"] is True
             assert page.json()["props"]["wait"]["binding"]["role"] == "admin"
 
+            # The ``notify`` step told the initiator, with a link to the run page.
+            listed = await http.get("/api/notifications")
+            assert listed.status_code == 200, listed.text
+            items = listed.json()["items"]
+            assert [(i["kind"], i["link"]) for i in items] == [
+                (demo_workflows.NOTIFICATION_KIND, f"/admin/workflows/{run_id}")
+            ]
+
             resumed = await http.post(
                 f"{API}/runs/{run_id}/waits/approval/resume",
                 json={"approved": True, "note": "looks good"},
@@ -116,7 +125,7 @@ async def test_demo_run_from_start_to_approval(host, clock, workflow_runner):
         assert await runner.run_until_idle(run_id) is RunStatus.COMPLETED
         assert (await runner.get(run_id)).output == {"approved": True, "note": "looks good"}
         steps = await runner.steps(run_id)
-        assert [s.name for s in steps] == ["prepare", "pause", "token:approval", "approval"]
+        assert [s.name for s in steps] == DEMO_STEPS
         assert steps[0].output == {"prepared": True}
 
 
@@ -129,4 +138,4 @@ async def test_a_zero_pause_goes_straight_to_the_wait(host, clock, workflow_runn
         run_id = await runner.start(constants.DEMO_WORKFLOW)
         assert await runner.run_until_idle(run_id) is RunStatus.WAITING
         names = [s.name for s in await runner.steps(run_id)]
-        assert names == ["prepare", "pause", "token:approval", "approval"]
+        assert names == DEMO_STEPS

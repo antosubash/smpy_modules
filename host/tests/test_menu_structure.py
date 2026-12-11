@@ -37,6 +37,7 @@ async def test_admin_target_layout(registry):
     sidebar = menus["sidebar"]
     assert [i["label"] for i in sidebar if not i["groupKey"]] == [
         "Dashboard",
+        "Notifications",
         "Assistant",
         "My approvals",
         "My registrations",

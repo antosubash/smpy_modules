@@ -85,8 +85,8 @@ async def test_every_entry_has_a_label_key(app):
     items = await _ours(app)
     # 19 (news retired legacy /admin/search) + records' "My registrations"
     # + newsletter's 6 + chat's 1 + search's 1 + workflows' 2 (runs, My approvals)
-    # + realtime's 1.
-    assert len(items) == 31
+    # + realtime's 1 + notifications' 1.
+    assert len(items) == 32
     missing = [i.label for i in items if not i.label_key.startswith(_OUR_NAMESPACES)]
     assert not missing, f"menu items without a module label_key: {missing}"
     registry = MenuRegistry()

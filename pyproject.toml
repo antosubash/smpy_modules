@@ -77,6 +77,7 @@ include = [
     "modules/records/sm_records/web/schemas",
     "modules/search/sm_search/contracts",
     "modules/workflows/sm_workflows/contracts",
+    "modules/notifications/sm_notifications/contracts",
     # Their callers in other modules.
     "modules/ai/sm_ai/core/constants.py",
     "modules/ai/sm_ai/metering/requests.py",
@@ -173,6 +174,7 @@ testpaths = [
     "modules/records/tests",
     "modules/search/tests",
     "modules/workflows/tests",
+    "modules/notifications/tests",
     "scripts/tests",
 ]
 addopts = "--durations=20 -m 'not perf'"
