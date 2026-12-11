@@ -36,9 +36,7 @@ from typing import Any, Final
 from urllib.parse import quote
 
 from pydantic import BaseModel
-from sm_notifications.contracts import NotificationKind, notify, register_kind
-from sm_notifications.core.tenancy import tenant_scope
-from sm_notifications.core.worker import worker_session_factory
+from sm_notifications.contracts import NotificationKind, notify_in_worker, register_kind
 from sm_workflows.contracts import Run, workflow
 from sm_workflows.core.constants import ADMIN_VIEW_PREFIX
 
@@ -82,20 +80,15 @@ async def _notify_initiator(run: Run) -> dict[str, bool]:
     user_id = run.initiator_user_id
     if user_id is None:
         return {"notified": False}
-    # A step has no request session: open one on the worker's database, in the
-    # run's tenant, and commit it here (``notify`` never does).
-    with tenant_scope(run.tenant_id):
-        async with worker_session_factory()() as db:
-            created = await notify(
-                db,
-                recipients=[user_id],
-                kind=NOTIFICATION_KIND,
-                title="Demo approval requested",
-                body="The demo run is waiting for an approval.",
-                link=f"{ADMIN_VIEW_PREFIX}/{quote(run.id, safe='')}",
-                dedupe_key=f"{DEMO_WORKFLOW}:{run.id}",
-            )
-            await db.commit()
+    created = await notify_in_worker(
+        tenant_id=run.tenant_id,
+        recipients=[user_id],
+        kind=NOTIFICATION_KIND,
+        title="Demo approval requested",
+        body="The demo run is waiting for an approval.",
+        link=f"{ADMIN_VIEW_PREFIX}/{quote(run.id, safe='')}",
+        dedupe_key=f"{DEMO_WORKFLOW}:{run.id}",
+    )
     return {"notified": bool(created)}
 
 

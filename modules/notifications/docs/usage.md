@@ -51,6 +51,37 @@ await notify(
   refuses anything else with `ValueError`.
 - It returns the ids created.
 
+## Notify from a worker or workflow step
+
+Outside a request (a Celery task or a workflow step), there is no request session
+and no installed web app. Use `notify_in_worker()` instead of `notify()`:
+
+```python
+from sm_notifications.contracts import notify_in_worker
+
+await notify_in_worker(
+    tenant_id=run.tenant_id,
+    recipients=[user_id],
+    kind="orders.shipped",
+    title="Order 1042 shipped",
+    body="It left the warehouse today.",
+    link="/orders/1042",
+    dedupe_key=f"order-1042-shipped:{run.id}",
+)
+```
+
+- **Opens and commits its own session** on the worker database, kicking email
+  delivery and live inbox updates on commit.
+- **`tenant_id`** is required on a multi-tenant host unless a tenant is already
+  bound in the task context (refused fail-closed with `TenantUnbound` when
+  missing, or `ValueError` when invalid). On a single-tenant host it defaults to
+  `"default"`.
+- **Origin and settings** are resolved from the live app when running in the web
+  process (e.g. eager mode), or from the hydrated worker runtime in a Celery
+  worker, so same-origin absolute links work whenever the host has
+  `public_base_url` configured and `email_enabled` is respected. Relative paths
+  work even when no public origin is set.
+
 ## Link rules
 
 A link is a relative path (`/orders/1042`) or an absolute URL on the same
@@ -59,8 +90,9 @@ with `ValueError`, as is a query string or a fragment (`#token=...`) that
 carries one of the keys `token`, `t`, `code`, `otp`, `key`, `sig` or
 `signature`: the link ends up in an email.
 
-A Celery worker process or a workflow step runs without a live app, so no public
-origin is installed there and an absolute link is refused: pass a relative path.
+When calling `notify()` directly outside a web process, no public origin is
+installed and absolute links are refused: either pass a relative path or call
+`notify_in_worker()`, which resolves the configured origin from settings.
 
 ## Testing
 

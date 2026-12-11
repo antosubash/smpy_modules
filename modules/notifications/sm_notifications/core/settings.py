@@ -103,6 +103,16 @@ def origin_of(app: Any) -> str:
     return public_origin(getattr(getattr(app.state, "sm", None), "settings", None))
 
 
+def has_installed_services() -> bool:
+    """Whether a host has installed a :class:`NotificationsServices` container."""
+    return _current is not None
+
+
+def installed_tenancy() -> Any:
+    """The tenancy mode recorded on the installed container, or ``None``."""
+    return _current.tenancy if _current is not None else None
+
+
 def current_origin() -> str:
     """The installed host's public origin, or ``""``."""
     return _current.public_origin if _current is not None else ""
