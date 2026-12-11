@@ -1,11 +1,16 @@
 /** The email mode and a row per notification kind with a checkbox per channel. */
 
-import { keys, useT } from '../utils/i18n';
-import type { Channel, EmailMode, Preferences } from '../utils/types';
+import { keys, type Translate, useT } from '../utils/i18n';
+import type { Channel, EmailMode, KindPreference, Preferences } from '../utils/types';
 
 const CHANNELS: Channel[] = ['in_app', 'email'];
 const MODES: EmailMode[] = ['immediate', 'daily', 'off'];
 const HINT_ID = 'notifications-email-needs-in-app';
+
+function kindLabel(t: Translate, kind: KindPreference): string {
+  const fallback = kind.label || kind.key;
+  return kind.label_key ? t(kind.label_key, { defaultValue: fallback }) : fallback;
+}
 
 interface Props {
   value: Preferences;
@@ -61,7 +66,7 @@ export function PreferencesGrid({ value, onMode, onToggle }: Props) {
         </thead>
         <tbody>
           {value.kinds.map((kind) => {
-            const label = kind.label_key ? t(kind.label_key) : kind.key;
+            const label = kindLabel(t, kind);
             return (
               <tr key={kind.key} className="border-b">
                 <td className="py-2">{label}</td>

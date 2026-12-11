@@ -23,6 +23,7 @@ async def test_get_defaults(client):
     assert kinds["demo.alpha"] == {
         "key": "demo.alpha",
         "label_key": "demo.alpha.label",
+        "label": "",
         "module": "demo",
         "channels": {"in_app": True, "email": True},
     }

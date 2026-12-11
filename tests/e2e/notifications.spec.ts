@@ -40,7 +40,7 @@ test.describe('Notifications', () => {
 
     await page.goto('/notifications');
     await expect(page.getByRole('heading', { name: 'Notifications (1 unread)' })).toBeVisible();
-    const item = page.locator('button[data-item]', { hasText: TITLE });
+    const item = page.locator('a[data-item]', { hasText: TITLE });
     await expect(item).toHaveAttribute('data-unread', 'true');
 
     await item.click();
@@ -49,7 +49,7 @@ test.describe('Notifications', () => {
 
     await page.goto('/notifications');
     await expect(page.getByRole('heading', { name: 'Notifications', exact: true })).toBeVisible();
-    await expect(page.locator('button[data-item]', { hasText: TITLE })).toHaveAttribute(
+    await expect(page.locator('a[data-item]', { hasText: TITLE })).toHaveAttribute(
       'data-unread',
       'false',
     );

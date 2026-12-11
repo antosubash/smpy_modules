@@ -16,7 +16,14 @@ def test_register_and_get():
     assert get_kind("a.b") is k
     assert k.default_channels == frozenset({"in_app", "email"})
     assert k.digestible is True
+    assert k.label == ""
     assert all_kinds() == [k]
+
+
+def test_register_with_fallback_label():
+    k = NotificationKind("a.c", "a.c.label", label="Fallback label")
+    register_kind(k)
+    assert get_kind("a.c").label == "Fallback label"
 
 
 def test_equal_reregister_is_noop_and_differing_raises():

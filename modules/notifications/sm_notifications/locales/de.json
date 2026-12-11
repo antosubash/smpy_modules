@@ -26,6 +26,7 @@
     "empty": "Sie haben keine Benachrichtigungen.",
     "empty_unread": "Nichts Ungelesenes.",
     "load_failed": "Die Benachrichtigungen konnten nicht geladen werden.",
+    "retry": "Erneut versuchen",
     "unread_dot": "Ungelesen",
     "settings": "Einstellungen"
   },
@@ -48,6 +49,7 @@
     "saved": "Einstellungen gespeichert.",
     "save_failed": "Die Einstellungen konnten nicht gespeichert werden.",
     "load_failed": "Die Einstellungen konnten nicht geladen werden.",
-    "back": "Zurück zu den Benachrichtigungen"
+    "back": "Zurück zu den Benachrichtigungen",
+    "unsaved_changes": "Sie haben nicht gespeicherte Änderungen. Seite verlassen und die Änderungen verwerfen?"
   }
 }

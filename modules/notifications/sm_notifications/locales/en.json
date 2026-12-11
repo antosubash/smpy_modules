@@ -26,6 +26,7 @@
     "empty": "You have no notifications.",
     "empty_unread": "Nothing unread.",
     "load_failed": "The notifications could not be loaded.",
+    "retry": "Retry",
     "unread_dot": "Unread",
     "settings": "Settings"
   },
@@ -48,6 +49,7 @@
     "saved": "Settings saved.",
     "save_failed": "The settings could not be saved.",
     "load_failed": "The settings could not be loaded.",
-    "back": "Back to notifications"
+    "back": "Back to notifications",
+    "unsaved_changes": "You have unsaved changes. Leave this page and lose them?"
   }
 }

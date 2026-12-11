@@ -43,8 +43,11 @@ name the module they affect.
 
 ### Added
 
-- **notifications: new `simple_module_notifications` module** (#401, #574). In-app
-  inbox (`/notifications`) with live updates, per-kind channel preferences, a
+- **notifications: new `simple_module_notifications` module** (#401, #574, #575, #579). In-app
+  inbox (`/notifications`) with live updates, anchor rows, remembered active tab,
+  accessible tabs, immediate unread reconciliation on mark-all-read, per-kind
+  channel preferences with unsaved-changes guard, restored email toggles, and
+  localised kind labels (with optional `NotificationKind.label` fallback), a
   `notify()` contract other modules call (never commits; recipients are user
   ids; relative or same-origin links) and `notify_in_worker()` (with
   `TenantUnbound`) for Celery tasks and workflow steps (opens and commits its
