@@ -25,6 +25,7 @@ NEWS = "modules/news/news"
 AI = "modules/ai/sm_ai"
 RECORDS = "modules/records/sm_records"
 EVENTS = "modules/events/sm_events"
+NOTIFICATIONS = "modules/notifications/sm_notifications"
 
 _AS_MODULE = {"pagebuilder": "MODULE", "news": "MODULE", "sm_ai": "MODULE", "sm_records": "MODULE"}
 
@@ -254,6 +255,15 @@ FAMILIES: tuple[Family, ...] = (
             Copy(f"{PB}/ui/components/localizeConfig.ts"),
             Copy(f"{NEWS}/ui/components/body/localizeConfig.ts"),
         ),
+    ),
+    Family(
+        "server-side locale catalogue reader",
+        (
+            Copy(f"{RECORDS}/public_submissions/strings.py", {"sm_records": "MODULE"}),
+            Copy(f"{EVENTS}/reminders/strings.py", {"sm_events": "MODULE"}),
+            Copy(f"{NOTIFICATIONS}/delivery/strings.py", {"sm_notifications": "MODULE"}),
+        ),
+        shared=("FALLBACK", "_flatten", "_catalogue", "_available", "catalogue_locale"),
     ),
     *SSRF_FAMILIES,
     *CRYPTO_FAMILIES,
