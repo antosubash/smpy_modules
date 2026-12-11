@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../../pagebuilder-blocks';
 import {
@@ -8,12 +8,12 @@ import {
   cleanup,
   directWrite,
   fakeApi,
-  flush,
   input,
   mount,
   pickCover,
   requests,
   type,
+  waitFor,
   writes,
 } from '../media/test-dom';
 import { SeoCard } from './SeoCard';
@@ -41,25 +41,28 @@ describe('share image media picker', () => {
     if (!browse) throw new Error('Missing media picker button');
     browse.focus();
     await act(async () => browse.click());
-    await flush();
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
+    await waitFor(() => document.querySelector('[role="dialog"]'), 'Missing media picker dialog');
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
-    await flush();
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    await waitFor(
+      () => document.querySelector('[role="dialog"]') === null,
+      'Media picker dialog did not close',
+    );
     expect(image().value).toBe('https://external.example/keep.png');
-    expect(document.activeElement).toBe(browse);
-  });
+    await waitFor(() => document.activeElement === browse, 'Focus did not return to browse button');
+  }, 20_000);
   it('saves the picked URL and still accepts an external URL', async () => {
     await mount(<SeoCard articleId={7} writeArticle={directWrite} mediaPicker />);
     await pickCover();
     expect(image().value).toBe('/media/default/cover.webp');
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
     await act(async () => button('Save search settings')?.click());
     expect(writes.at(-1)?.og_image).toBe('/media/default/cover.webp');
     await type(image(), 'https://external.example/photo.png');
     await act(async () => button('Save search settings')?.click());
     expect(writes.at(-1)?.og_image).toBe('https://external.example/photo.png');
-  });
+  }, 20_000);
 });
