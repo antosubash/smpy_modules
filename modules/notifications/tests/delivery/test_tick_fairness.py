@@ -23,6 +23,11 @@ def _runtime_for(runtime):
     return _get
 
 
+async def _seed_users(sf, tenant, users, now):
+    for user in users:
+        await seed_due(sf, tenant, user, now)
+
+
 def _install_timed_clock(monkeypatch, now, cost_for):
     clock = {"s": 0.0}
     monkeypatch.setattr(send, "_clock", lambda: clock["s"])
@@ -44,8 +49,7 @@ async def test_time_backlog_in_one_tenant_does_not_starve_later_tenant(sf, monke
     sweep, and the leftover time (110 s) is redistributed back to t1 in round 2."""
     now = _anchored_now()
     t1_users = [f"a{i}" for i in range(10)]
-    for u in t1_users:
-        await seed_due(sf, "t1", u, now)
+    await _seed_users(sf, "t1", t1_users, now)
     await seed_due(sf, "t2", "b0", now)
     runtime = FakeRuntime({u: f"{u}@example.com" for u in [*t1_users, "b0"]})
     _install_timed_clock(monkeypatch, now, lambda _to: 100.0)
@@ -69,8 +73,7 @@ async def test_row_backlog_in_one_tenant_does_not_starve_later_tenant(sf, captur
     and t1 receives the leftover budget in round 2 so no throughput is wasted."""
     now = _anchored_now()
     t1_users = [f"a{i}" for i in range(10)]
-    for u in t1_users:
-        await seed_due(sf, "t1", u, now)
+    await _seed_users(sf, "t1", t1_users, now)
     await seed_due(sf, "t2", "b0", now)
     runtime = FakeRuntime({u: f"{u}@example.com" for u in [*t1_users, "b0"]})
     stats = await deliver_due(sf, runtime_for=_runtime_for(runtime), now=now, budget=6)
@@ -85,8 +88,7 @@ async def test_single_active_tenant_uses_full_time_budget(sf, monkeypatch):
     """When only one tenant has due rows it receives the full BATCH_SECONDS budget."""
     now = _anchored_now()
     users = [f"a{i}" for i in range(7)]
-    for u in users:
-        await seed_due(sf, "t1", u, now)
+    await _seed_users(sf, "t1", users, now)
     runtime = FakeRuntime({u: f"{u}@example.com" for u in users})
     _install_timed_clock(monkeypatch, now, lambda _to: 100.0)
     try:
@@ -104,8 +106,7 @@ async def test_unused_time_from_fast_tenant_is_redistributed(sf, monkeypatch):
     now = _anchored_now()
     await seed_due(sf, "t1", "a0", now)
     t2_users = [f"b{i}" for i in range(6)]
-    for u in t2_users:
-        await seed_due(sf, "t2", u, now)
+    await _seed_users(sf, "t2", t2_users, now)
     runtime = FakeRuntime({u: f"{u}@example.com" for u in ["a0", *t2_users]})
     _install_timed_clock(monkeypatch, now, lambda to: 1.0 if to == "a0@example.com" else 100.0)
     try:
@@ -198,48 +199,79 @@ async def test_rotation_serves_all_tenants_under_tight_time_budget(sf, monkeypat
 
 
 @pytest.mark.unbound_tenant
-async def test_zero_progress_release_does_not_spin_reclaim(sf, monkeypatch):
-    """If triage consumes a tenant's entire time slice before any send starts, its rows
-    are released with attempts refunded and it is not spin-reclaimed in the same sweep."""
-    now = _anchored_now()
-    for i in range(3):
-        await seed_due(sf, "t1", f"a{i}", now)
-    await seed_due(sf, "t2", "b0", now)
-    runtime = FakeRuntime(
-        {**{f"a{i}": f"a{i}@example.com" for i in range(3)}, "b0": "b0@example.com"}
-    )
+async def test_slow_preparation_exceeding_slice_makes_progress_within_sweep_deadline(
+    sf, monkeypatch
+):
+    """When every tenant's lookup exceeds its per-tenant slice (12 s > 10 s), the first
+    send still runs while the sweep deadline permits it, no send starts at/after the
+    sweep deadline, and rotated sweeps serve every tenant."""
+    base = _anchored_now()
+    users: dict[str, str] = {}
+    for tenant in ("t1", "t2", "t3"):
+        for i in range(2):
+            user = f"{tenant}_{i}"
+            users[user] = f"{user}@example.com"
+            await seed_due(sf, tenant, user, base)
+    runtime = FakeRuntime(users)
     orig_lookup = runtime.lookup
-    clock = {"s": 0.0}
-    monkeypatch.setattr(send, "_clock", lambda: clock["s"])
-    monkeypatch.setattr(send, "_wall", lambda: now + timedelta(seconds=clock["s"]))
-    t1_lookups = 0
+    send_starts: list[float] = []
 
-    async def slow_lookup(db, *, tenant_id, user_ids):
-        nonlocal t1_lookups
-        if tenant_id == "t1":
-            t1_lookups += 1
-            clock["s"] += 20.0  # exceeds t1's 15 s slice before any send starts
-        return await orig_lookup(db, tenant_id=tenant_id, user_ids=user_ids)
+    for step in range(2):
+        tick_now = base + timedelta(seconds=60 * step)
+        clock = {"s": 0.0}
+        monkeypatch.setattr(send, "_clock", lambda c=clock: c["s"])
+        monkeypatch.setattr(
+            send, "_wall", lambda c=clock, n=tick_now: n + timedelta(seconds=c["s"])
+        )
 
-    runtime.lookup = slow_lookup
+        async def slow_lookup(db, *, tenant_id, user_ids, c=clock):
+            c["s"] += 12.0
+            return await orig_lookup(db, tenant_id=tenant_id, user_ids=user_ids)
 
-    class InstantSender:
-        delivers_email = True
+        runtime.lookup = slow_lookup
 
-        async def send(self, message):
-            clock["s"] += 1.0
+        class RecordingSender:
+            delivers_email = True
 
-    install_mail_sender(InstantSender())
+            async def send(self, message, c=clock):
+                send_starts.append(c["s"])
+                c["s"] += 1.0
+
+        install_mail_sender(RecordingSender())
+        try:
+            await deliver_due(sf, runtime_for=_runtime_for(runtime), now=tick_now, time_budget=30.0)
+        finally:
+            install_mail_sender(None)
+
+    statuses = await delivery_statuses(sf)
+    assert all(start < 30.0 for start in send_starts)
+    for tenant in ("t1", "t2", "t3"):
+        sent = sum(1 for (t, _), (st, _) in statuses.items() if t == tenant and st == "sent")
+        assert sent >= 1, tenant
+    for status, attempts in statuses.values():
+        if status == "pending":
+            assert attempts == 0
+
+
+@pytest.mark.unbound_tenant
+async def test_exact_slice_cutoff_releases_next_row(sf, monkeypatch):
+    """When elapsed time lands exactly on the tenant slice (50.0 == 50.0), the next row
+    is released with its attempt refunded rather than sent."""
+    now = _anchored_now()
+    await _seed_users(sf, "t1", ("a0", "a1", "a2"), now)
+    await _seed_users(sf, "t2", ("b0", "b1"), now)
+    runtime = FakeRuntime({u: f"{u}@example.com" for u in ("a0", "a1", "a2", "b0", "b1")})
+    _install_timed_clock(monkeypatch, now, lambda _to: 25.0)
     try:
-        stats = await deliver_due(sf, runtime_for=_runtime_for(runtime), now=now, time_budget=30.0)
+        stats = await deliver_due(sf, runtime_for=_runtime_for(runtime), now=now, time_budget=100.0)
     finally:
         install_mail_sender(None)
 
     statuses = await delivery_statuses(sf)
-    assert t1_lookups == 1
-    assert stats.sent == 1 and stats.released == 3
-    assert statuses[("t2", "b0")] == ("sent", 1)
-    assert all(statuses[("t1", f"a{i}")] == ("pending", 0) for i in range(3))
+    t1_sent = sum(1 for i in range(3) if statuses[("t1", f"a{i}")] == ("sent", 1))
+    t1_pending = sum(1 for i in range(3) if statuses[("t1", f"a{i}")] == ("pending", 0))
+    assert t1_sent == 2 and t1_pending == 1
+    assert stats.sent == 4 and stats.released == 1
 
 
 @pytest.mark.unbound_tenant

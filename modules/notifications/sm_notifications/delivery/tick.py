@@ -74,6 +74,7 @@ async def _deliver_tenant(
                     now=claimed_at,
                     started=started,
                     time_budget=min(time_limit, remaining),
+                    sweep_budget=remaining,
                 )
                 return stats, len(rows), False
             except Exception as exc:
