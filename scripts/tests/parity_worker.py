@@ -19,26 +19,33 @@ WORKER_FAMILIES: tuple[Family, ...] = (
         "worker runtime",
         (
             Copy(
-                "modules/events/sm_events/core/worker.py",
-                {"sm_events": "MODULE"},
+                "modules/notifications/sm_notifications/core/worker.py",
+                {"sm_notifications": "MODULE"},
                 messages=(
-                    "events task bodies start their own event loop and cannot run on a running "
-                    "one; from async code await the coroutine (e.g. publish_due_async) directly",
+                    "notifications: eager task failed",
+                    "notifications-eager-task",
+                ),
+            ),
+            Copy(
+                "modules/search/sm_search/core/worker.py",
+                {"sm_search": "MODULE"},
+                messages=(
+                    "search: eager task failed",
+                    "search-eager-task",
                 ),
             ),
             Copy(
                 "modules/newsletter/sm_newsletter/core/worker.py",
                 {"sm_newsletter": "MODULE"},
                 messages=(
-                    "newsletter task bodies start their own event loop and cannot run on a "
-                    "running one; from async code await the coroutine (e.g. reconcile_async) "
-                    "directly",
+                    "newsletter: eager task failed",
+                    "newsletter-eager-task",
                 ),
             ),
         ),
         differ={
-            "worker_session_factory": "events binds live account principals for imports and "
-            "reminders (#430); newsletter workers do not resolve account access",
+            "worker_session_factory": "notifications and search bind live account principals "
+            "(#430); newsletter workers do not resolve account access",
         },
     ),
     Family(

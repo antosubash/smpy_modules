@@ -73,9 +73,55 @@ def test_the_task_unbinds_the_callers_tenant(worker_db):
     assert tasks.reconcile_suppressions()["lists"] == 1
 
 
-async def test_a_task_body_refuses_a_running_loop():
-    with pytest.raises(RuntimeError, match="event loop"):
-        tasks.reconcile_suppressions()
+async def test_eager_task_runs_in_background_from_running_loop(worker_db):
+    """Eager mode: calling a task inside a running event loop runs it on an
+    unjoined background thread with the worker's NullPool engine and returns
+    ``None`` at once without blocking the caller's loop."""
+    assert tasks.reconcile_suppressions() is None
+    worker.join_eager_tasks(5)
+    assert await _sources(worker_db) == ["reconcile"]
+
+
+async def test_eager_task_does_not_block_running_loop_and_copies_context(monkeypatch):
+    import threading
+
+    from simple_module_core.runtime.correlation import correlation_id
+
+    factory = object()
+    seen: list[tuple[object, int, str]] = []
+    release = threading.Event()
+
+    async def fake_reconcile(session_factory, *, now):
+        release.wait(5)
+        seen.append((session_factory, threading.get_ident(), correlation_id.get()))
+        return {"lists": 0, "suppressed": 0, "failed": 0}
+
+    monkeypatch.setattr(worker, "worker_session_factory", lambda: factory)
+    monkeypatch.setattr("sm_newsletter.core.suppression.reconcile.reconcile_async", fake_reconcile)
+    token = correlation_id.set("req-nl-7")
+    try:
+        assert tasks.reconcile_suppressions() is None
+    finally:
+        correlation_id.reset(token)
+    await asyncio.sleep(0)  # loop stays free while worker thread waits
+    assert seen == []
+    release.set()
+    worker.join_eager_tasks(5)
+    ((used, thread_id, corr),) = seen
+    assert (used, corr) == (factory, "req-nl-7")
+    assert thread_id != threading.get_ident()
+
+
+async def test_eager_background_task_errors_are_logged(monkeypatch, caplog):
+    async def boom(session_factory, *, now):
+        raise LookupError("nope")
+
+    monkeypatch.setattr(worker, "worker_session_factory", lambda: object())
+    monkeypatch.setattr("sm_newsletter.core.suppression.reconcile.reconcile_async", boom)
+    with caplog.at_level("ERROR", logger="sm_newsletter.core.worker"):
+        assert tasks.reconcile_suppressions() is None
+        worker.join_eager_tasks(5)
+    assert "eager task failed" in caplog.text
 
 
 def test_worker_engine_is_guarded_and_rebuilt_in_a_forked_child(worker_db, monkeypatch):

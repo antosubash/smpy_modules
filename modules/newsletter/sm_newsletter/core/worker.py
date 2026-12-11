@@ -11,20 +11,25 @@ bound inside a task body would scope nothing. Rebuilt when that configuration
 changes and in a forked child (the parent's sockets are forgotten, never closed
 from the child).
 
-:func:`run_platform` is how a platform body (one that enumerates tenants
-itself) enters: refuse a running loop (an eager ``.delay()`` from async code
-would otherwise deadlock), unbind any tenant, run the coroutine to completion.
+:func:`run_platform` runs a platform body (one that enumerates tenants itself)
+with no tenant bound. From inside a running loop (eager mode) the body runs on
+a thread of its own and this returns ``None`` at once, so the request's loop is
+never blocked.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextvars
+import logging
 import os
 import threading
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-__all__ = ["reset_worker_runtime", "run_platform", "worker_session_factory"]
+__all__ = ["join_eager_tasks", "reset_worker_runtime", "run_platform", "worker_session_factory"]
+
+logger = logging.getLogger(__name__)
 
 _lock = threading.Lock()
 _engine: tuple[int, tuple[Any, ...], Any] | None = None  # (pid, config key, DatabaseState)
@@ -82,27 +87,59 @@ def reset_worker_runtime() -> None:
         _forget()
 
 
-def _no_running_loop() -> None:
+def _loop_running() -> bool:
     try:
         asyncio.get_running_loop()
     except RuntimeError:
-        return
-    raise RuntimeError(
-        "newsletter task bodies start their own event loop and cannot run on a running one; "
-        "from async code await the coroutine (e.g. reconcile_async) directly"
-    )
+        return False
+    return True
 
 
-def run_platform[T](body: Callable[[Any], Awaitable[T]]) -> T:
-    """Run a platform body (it enumerates tenants itself) with no tenant bound;
-    ``body`` gets this process's session factory."""
+_eager: set[threading.Thread] = set()
+
+
+def _run_in_thread(main: Callable[[], Awaitable[Any]]) -> None:
+    """``asyncio.run`` on a thread of its own, in a copy of this context; not joined (the
+    request's loop must not block on it). A failure is logged; the beat sweep retries."""
+    context = contextvars.copy_context()
+
+    def target() -> None:
+        try:
+            context.run(asyncio.run, main())  # type: ignore[arg-type]
+        except Exception:
+            logger.exception("newsletter: eager task failed")
+        finally:
+            _eager.discard(thread)
+
+    thread = threading.Thread(target=target, name="newsletter-eager-task")
+    _eager.add(thread)
+    thread.start()
+
+
+def join_eager_tasks(timeout: float | None = None) -> None:
+    """Wait for eager tasks started from a running loop (tests, shutdown)."""
+    while threads := list(_eager):
+        for thread in threads:
+            thread.join(timeout)
+            if thread.is_alive():
+                return
+
+
+def run_platform[T](body: Callable[[Any], Awaitable[T]]) -> T | None:
+    """Run a platform body with no tenant bound; ``body`` gets the session factory.
+
+    From inside a running loop (eager mode) the body runs in the background and
+    this returns ``None`` at once.
+    """
     from simple_module_db import no_tenant
 
-    _no_running_loop()
     factory = worker_session_factory()
 
     async def main() -> T:
         with no_tenant():
             return await body(factory)
 
+    if _loop_running():
+        _run_in_thread(main)
+        return None
     return asyncio.run(main())

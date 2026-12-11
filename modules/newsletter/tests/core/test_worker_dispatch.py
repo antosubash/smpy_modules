@@ -253,3 +253,12 @@ def test_unreadable_settings_log_the_causes_class(monkeypatch, caplog):
     [line] = [r.getMessage() for r in caplog.records if "refused" in r.getMessage()]
     assert "SettingsUnreadable" in line and "ConnectionRefusedError" in line
     assert "hunter2" not in line
+
+
+async def test_dispatch_eager_mode_runs_in_background_with_lock(world):
+    """Eager mode inside a running loop runs dispatch (including dispatch_lock) on
+    the worker thread's NullPool engine without blocking or cross-loop errors."""
+    world.put("host.secret_key", SECRET)
+    assert tasks.dispatch() is None
+    worker.join_eager_tasks(5)
+    assert await _state_of(world.db_file, world.cid) == ("sent", ["sent", "sent"], 2)
