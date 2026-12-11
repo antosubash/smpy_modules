@@ -52,7 +52,13 @@ it('headers_include_stream_id_after_hello', () => {
   act(() => source.emit('hello', { stream: 'stream-id' }));
   expect(report).toHaveBeenLastCalledWith('open');
   expect(realtimeHeaders()).toEqual({ 'X-SM-Realtime-Stream': 'stream-id' });
-  expect(on.mock.calls.map(([name]) => name)).toEqual(['before', 'finish', 'success', 'navigate']);
+  expect(on.mock.calls.map(([name]) => name)).toEqual([
+    'before',
+    'finish',
+    'success',
+    'error',
+    'navigate',
+  ]);
   const visit = { headers: { Existing: 'value' } };
   on.mock.calls[0]?.[1]({ detail: { visit } });
   expect(visit.headers).toEqual({ Existing: 'value', 'X-SM-Realtime-Stream': 'stream-id' });
@@ -184,4 +190,17 @@ it('resumes after a 204 pause on a same-URL Inertia success event (replacement v
   act(() => vi.advanceTimersByTime(250));
   expect(FakeEventSource.instances).toHaveLength(2);
   expect(FakeEventSource.latest()).not.toBe(first);
+
+  // Also resumes on validation-error replacement visits (Inertia emits 'error' instead of 'success').
+  const second = FakeEventSource.latest();
+  await act(async () => {
+    second.close();
+    second.onerror?.();
+    await Promise.resolve();
+  });
+  const errorHandler = on.mock.calls.find(([name]) => name === 'error')?.[1];
+  expect(errorHandler).toBeTypeOf('function');
+  act(() => errorHandler?.({ detail: { errors: { name: 'Required' } } }));
+  act(() => vi.advanceTimersByTime(250));
+  expect(FakeEventSource.instances).toHaveLength(3);
 });

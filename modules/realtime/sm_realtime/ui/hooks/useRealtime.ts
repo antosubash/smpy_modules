@@ -83,6 +83,7 @@ function getRealtimeManager(url: string, throttleMs: number): RealtimeManager {
     });
     router.on('finish', (event) => serialReload.visitFinished(event.detail.visit));
     router.on('success', () => singleton?.manager.resume());
+    router.on('error', () => singleton?.manager.resume());
     router.on('navigate', (event) => {
       if (event.detail.type === 'history') {
         restoredPage = event.detail.page ?? null;
