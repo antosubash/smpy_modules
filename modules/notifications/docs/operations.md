@@ -10,7 +10,8 @@ Everything runs on the Celery queue `notifications`:
 | `notifications.digest` | At the top of every hour (`crontab(minute=0)`) |
 | `notifications.prune` | Daily at 03:00 UTC |
 
-`make worker` serves `images,newsletter,events,search,workflows,notifications,celery`.
+`make worker` serves the canonical queue list in `scripts/worker_queues.py`
+(including `notifications`).
 A production worker must serve `notifications`, and a **beat** process must run
 with a queue subset that includes `notifications`: the digest and prune entries
 live in `tasks.BEAT_SCHEDULE`, so a beat whose queue subset excludes it loses

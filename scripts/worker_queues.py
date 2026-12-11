@@ -1,8 +1,8 @@
 """Canonical Celery queue list shared by `make worker` and CI's `bg-tasks` job.
 
-Stdlib-only so both `Makefile` and `.github/workflows/ci.yml` can read the
-comma-separated `-Q` argument via `python3 scripts/worker_queues.py` without
-booting the Celery app or requiring the project virtualenv.
+Stdlib-only so both `Makefile` and `.github/workflows/ci.yml` can print the
+comma-separated `-Q` argument via `scripts/worker_queues.py` without booting
+the Celery app or importing project modules.
 """
 
 from __future__ import annotations

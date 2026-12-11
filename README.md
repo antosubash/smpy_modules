@@ -130,8 +130,8 @@ make dev         # API on :8000, Vite on :5050
   ([newsletter operations](modules/newsletter/docs/operations.md),
   [events tasks](modules/events/docs/rules.md#worker-and-beat)). To run them the way production does,
   point `SM_REDIS_URL` at a Redis, drop the eager line, and start the workers
-  beside `make dev`: `make worker` (the `images`, `newsletter`, `events` and `celery`
-  queues), `make worker-imports`, `make worker-heavy`, `make worker-gpu`, and
+  beside `make dev`: `make worker` (the canonical queue list in
+  `scripts/worker_queues.py`), `make worker-imports`, `make worker-heavy`, `make worker-gpu`, and
   one `make beat`.
 
 Local dev defaults to SQLite at `host/app.db`. For Postgres, set

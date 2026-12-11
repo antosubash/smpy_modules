@@ -6,7 +6,7 @@ path production uses - task arguments serialised onto Redis, queue routing, a
 worker that never builds the app and reads its settings from the database,
 beat's schedule - is otherwise covered by unit tests only. This drives it over
 HTTP against a host started **non-eager**, with one worker serving the
-``images``, ``newsletter`` and ``celery`` queues and one beat:
+canonical queue list from ``scripts/worker_queues.py`` and one beat:
 
 1. upload an image and wait until its pipeline (``exif``, ``renditions``)
    settles, every step ``completed`` or ``skipped`` and a thumbnail published;

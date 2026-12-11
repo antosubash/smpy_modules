@@ -807,7 +807,7 @@ jobs:
       # events.refresh_subscriptions (covered by the Python suite: its fetch needs an https feed).
       - name: Start host, worker and beat
         run: |
-          WORKER_QUEUES="$(python3 scripts/worker_queues.py)"
+          WORKER_QUEUES="$(uv run --no-sync python scripts/worker_queues.py)"
           test -n "$WORKER_QUEUES"
           nohup uv run --no-sync --project host uvicorn main:app --app-dir host \
             --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/host.log" 2>&1 &
