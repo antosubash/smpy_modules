@@ -50,8 +50,8 @@ for the model and the editor flow.
 
 ```
 ├── modules/              # published packages, one per directory
-│   ├── ai/  analytics/  billing/  events/  images/
-│   └── news/  newsletter/  pagebuilder/  records/
+│   ├── ai/  analytics/  billing/  chat/  events/  images/
+│   └── news/  newsletter/  pagebuilder/  records/  search/  workflows/
 ├── host/                 # demo host — never published
 │   ├── main.py
 │   ├── worker.py         # Celery app for `make worker` / `beat`

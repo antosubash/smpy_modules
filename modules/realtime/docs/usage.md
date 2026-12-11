@@ -48,8 +48,9 @@ def register_note_channel(app: FastAPI) -> None:
 ```
 
 Pass each topic as a separate `c` query parameter to `GET /realtime/stream`,
-for example `?c=notes.note:42&c=notes.list`. The stream considers the first
-32 distinct, syntactically valid topics for authorization. Channel
+for example `?c=notes.note:3f2b8c1e-5d4a-4e7b-9c61-2a8d0f4b7e95&c=notes.list`,
+where the key is the ID of a note the user may view. The stream considers the
+first 32 distinct, syntactically valid topics for authorization. Channel
 names start with a lowercase ASCII letter and contain up to 64 characters
 from `a-z`, `0-9`, `_`, `.` and `-`. Keys contain 1–128 characters from
 `A-Z`, `a-z`, `0-9`, `_`, `.`, `:` and `-`.
@@ -196,7 +197,7 @@ async def test_note_invalidation(db, note, tenant_id):
   with a SIGTERM handler, Realtime schedules stream closure and calls the
   server's handler.
 - Default concurrent stream caps are **5 per user, 500 per tenant and 20 per
-  IP**, enforced independently in each web process. The `/realtime` admin
+  IP**, enforced independently in each web process. The `/admin/realtime/` admin
   diagnostics page reports the current tenant's counts in that process and
   the configured caps. Its test event counter is in memory per tenant and
   process, so compare counters using tabs routed to the same web process.

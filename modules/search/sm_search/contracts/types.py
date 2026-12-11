@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Literal
 
+from simple_module_core.runtime.datetimes import aware
 from sqlalchemy.ext.asyncio import AsyncSession
 
 Visibility = Literal["public", "internal", "private"]
@@ -34,6 +35,11 @@ class SearchDocument:
     facets: Mapping[str, str | list[str]] = field(default_factory=dict)
     sort_date: datetime | None = None
     embeddable: bool = True
+
+    def __post_init__(self) -> None:
+        if self.sort_date is not None:
+            # SQLite drops timezone information from UTC source timestamps.
+            object.__setattr__(self, "sort_date", aware(self.sort_date).astimezone(UTC))
 
 
 @dataclass(frozen=True, slots=True)

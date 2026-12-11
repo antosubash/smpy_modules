@@ -48,6 +48,14 @@ export class RemountCarry {
     }
   }
 
+  /** The stream recovered or resynced: every ended subscription owes its props. */
+  oweAll(): void {
+    this.prune();
+    for (const { sub, props } of this.orphans.values()) {
+      for (const prop of sub.only) props.add(prop);
+    }
+  }
+
   clear(): void {
     this.orphans.clear();
   }

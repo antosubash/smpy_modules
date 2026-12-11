@@ -3,10 +3,13 @@
 One version covers every package in this repo (releases are lockstep). Entries
 name the module they affect.
 
-## 0.0.19 (unreleased)
+## 0.0.21 (unreleased)
 
 ### Changed
 
+- **search: behaviour change** (#583). The admin index page and admin JSON
+  search now require `search.view`, matching the menu item; source read
+  permissions alone return 403. Management permissions and public search are unchanged.
 - **workflows: console polish** (#553, part of #564). Users show by name
   (full name, else email; unknown ids stay raw) on the runs list, run page,
   approval page and inbox; dates follow the console language; a bad `?page=`
@@ -25,6 +28,14 @@ name the module they affect.
 - **AI view URL:** settings move from `/ai/` to `/admin/ai/`. Old `/ai` and
   `/ai/...` links permanently redirect with HTTP 308, preserving the path,
   query and method. JSON APIs remain under `/api/ai/...`.
+- **host: framework pins bumped to 0.0.53** (Python and npm packages).
+  `runtime.context` (`sm_context`) and `runtime.schedule` (`ScheduledJob`)
+  first shipped in 0.0.52; `simple_module_workflows` requires
+  `simple_module_core>=0.0.53` (menu keys and groups) and
+  `simple_module_background_tasks>=0.0.52`.
+- **chat: requires `simple_module_ai>=0.0.20`** (#542). The chat UI renames
+  threads through `PATCH /api/ai/threads/{id}`, which first shipped in ai
+  0.0.20; chat 0.0.20 declared `>=0.0.18`.
 
 ### Added
 
@@ -59,6 +70,10 @@ name the module they affect.
   workspace's run counts per status, stuck runs and the last failure, links to
   the runs filtered by name, and shows names that have runs but no registered
   definition under "Not registered".
+- **realtime: new `simple_module_realtime` module** (#514). Tenant-scoped
+  SSE invalidations with a `useRealtime` hook for Inertia partial reloads;
+  admin diagnostics at `/admin/realtime/` under System.
+
 - **search: new `simple_module_search` module** (#399). Unified full-text
   search index (`TSVector` + GIN on Postgres, escaped `ILIKE` fallback on
   SQLite) with optional `sm_ai` hybrid semantic RRF ranking, durable
@@ -72,15 +87,6 @@ name the module they affect.
   updates without hard-depending on `simple_module_search`. Enforces SQL-level
   visibility policies (`ImagesCollectionPolicy`, `CalendarPolicy`), zero-PII
   indexing, and public-only/non-embeddable indexing for `records`.
-- **chat: generic cross-module workspace assistant** (`simple_module_chat` /
-  `@simple-module-py/chat`, #536). Adds the `ChatProvider` contract, the
-  `/chat/` console workspace, `<ChatDrawerHost />` slide-over drawer, HITL
-  draft approvals, thread rename/filter/Markdown export, and the extension
-  guide (`modules/chat/docs/extending.md`).
-- **pagebuilder, news, images, analytics, newsletter, events: workspace chat
-  providers** (#537, #538). Registers editorial and aggregate-only read tools,
-  HITL draft-creation actions where applicable, and active-screen
-  `context_resolver`s with zero user/subscriber/attendee PII.
 - **workflows: new `simple_module_workflows` module** (#515). Durable,
   replayable async workflows on the database and Celery, with no new
   infrastructure: `@workflow` definitions, persisted `run.step`, `run.sleep`
@@ -96,23 +102,41 @@ name the module they affect.
   `hideOn(page)` and `triggerClassName` props, plus a `chatTrigger: false` page
   prop, let apps move or hide the floating trigger per page. Defaults unchanged.
 
-### Changed
-
-- **host: Python framework pins bumped to 0.0.52** (the npm packages stay at
-  0.0.51 until simple_module_python#1381 is fixed), which first ships
-  `runtime.context` (`sm_context`) and `runtime.schedule` (`ScheduledJob`);
-  `simple_module_workflows` floors `simple_module_core` and
-  `simple_module_background_tasks` at `>=0.0.52`.
-
 ### Removed
 
 - **news: retired legacy `/admin/search` screen and sidebar item** (#399).
   Replaced by the unified `/admin/search/` console in `simple_module_search`.
+
+## 0.0.20
+
+### Added
+
+- **chat: generic cross-module workspace assistant** (`simple_module_chat` /
+  `@simple-module-py/chat`, #536). Adds the `ChatProvider` contract, the
+  `/chat/` console workspace, `<ChatDrawerHost />` slide-over drawer, HITL
+  draft approvals, thread rename/filter/Markdown export, and the extension
+  guide (`modules/chat/docs/extending.md`).
+- **pagebuilder, news, images, analytics, newsletter, events: workspace chat
+  providers** (#537, #538). Registers editorial and aggregate-only read tools,
+  HITL draft-creation actions where applicable, and active-screen
+  `context_resolver`s. Tools return editorial metadata and aggregate metrics,
+  never individual user, subscriber or attendee records.
+
+## 0.0.19
+
+### Removed
+
 - **pagebuilder_remote: dropped before its first release.** The
   `smpy_pagebuilder_remote` CLI provider (#478) is removed. PageBuilder's admin
   API accepts API tokens, so `simple_module_remote` already generates a command
   for each token-capable operation; the curated
   pull/push/diff commands are dropped with it.
+
+### Fixed
+
+- **search: SQLite indexing timestamps** (#584). Normalize document sort dates
+  to UTC-aware values for every provider, treating naive timestamps as UTC, so
+  news and records indexing no longer fails on SQLite timezone loss.
 
 ## 0.0.18
 

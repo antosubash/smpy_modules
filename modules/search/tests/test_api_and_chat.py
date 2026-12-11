@@ -4,11 +4,15 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
 from fastapi import FastAPI, Request
+from fastapi.templating import Jinja2Templates
 from fastapi.testclient import TestClient
+from httpx import ASGITransport, AsyncClient
 from simple_module_core.web.public_routes import PublicRouteRegistry
 from simple_module_db import get_db
 from simple_module_db.queries.stored_settings import get_overrides
+from simple_module_inertia import InertiaConfig, inertia_dependency_factory
 from sm_ai.contracts import AiRequestContext
 from sm_search.contracts import register_search_source
 from sm_search.core import constants
@@ -17,8 +21,11 @@ from sm_search.indexing.service import upsert_documents
 from sm_search.integrations.chat_provider import build_chat_provider
 from sm_search.module import SearchModule
 from sm_search.web.endpoints.api import router as api_router
+from sm_search.web.endpoints.views import admin_router, public_router
 
 from tests.conftest import make_doc, make_memory_source
+
+SOURCE_VIEW = "articles.view"
 
 
 def _build_api_app(
@@ -42,6 +49,55 @@ def _build_api_app(
     app.dependency_overrides[get_db] = _override_db
     app.include_router(api_router, prefix=constants.ROUTE_PREFIX_API)
     return app
+
+
+@pytest.mark.parametrize(
+    "perms, expected_status, status_status",
+    [
+        (set(), 403, 403),
+        ({SOURCE_VIEW}, 403, 403),
+        ({constants.PERM_MANAGE}, 403, 200),
+        ({constants.PERM_VIEW}, 200, 403),
+        ({constants.PERM_VIEW, SOURCE_VIEW}, 200, 403),
+        ({"*"}, 200, 200),
+    ],
+)
+async def test_admin_json_reads_require_search_view(
+    db_session, perms, expected_status, status_status
+) -> None:
+    app = _build_api_app(db_session, user=SimpleNamespace(id="reader"), perms=perms)
+    register_search_source(app, make_memory_source("articles", {}, read_permissions=(SOURCE_VIEW,)))
+    with TestClient(app) as client:
+        assert client.get("/api/search/admin").status_code == expected_status
+        assert client.get("/api/search/status").status_code == status_status
+
+
+@pytest.mark.parametrize(
+    "perms, expected_status",
+    [
+        (set(), 403),
+        ({SOURCE_VIEW}, 403),
+        ({constants.PERM_MANAGE}, 403),
+        ({constants.PERM_VIEW}, 200),
+    ],
+)
+async def test_admin_view_requires_search_view(perms, expected_status) -> None:
+    app = _build_api_app(None, user=SimpleNamespace(id="reader"), perms=perms)
+    register_search_source(app, make_memory_source("articles", {}, read_permissions=(SOURCE_VIEW,)))
+    app.state.inertia_dependency = inertia_dependency_factory(
+        InertiaConfig(templates=Jinja2Templates(directory="."), version="test")
+    )
+    app.include_router(admin_router, prefix=constants.ADMIN_VIEW_PREFIX)
+    app.include_router(public_router, prefix=constants.PUBLIC_VIEW_PREFIX)
+    headers = {"X-Inertia": "true", "X-Inertia-Version": "test"}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        view = await client.get(constants.ADMIN_VIEW_URL, headers=headers)
+        assert view.status_code == expected_status
+        if expected_status == 200:
+            assert view.json()["component"] == "Search/AdminIndex"
+        else:
+            assert (await client.get("/api/search/admin")).status_code == 403
+        assert (await client.get("/search/", headers=headers)).status_code == 200
 
 
 async def test_public_and_admin_api_endpoints(db_session) -> None:

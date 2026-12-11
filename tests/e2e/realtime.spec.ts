@@ -4,9 +4,9 @@ import { login } from './helpers';
 
 test('a diagnostics ping updates both open pages', async ({ context, page }) => {
   await login(page);
-  await page.goto('/realtime');
+  await page.goto('/admin/realtime/');
   const second = await context.newPage();
-  await second.goto('/realtime');
+  await second.goto('/admin/realtime/');
 
   for (const tab of [page, second]) {
     const status = tab.getByTestId('realtime-status');

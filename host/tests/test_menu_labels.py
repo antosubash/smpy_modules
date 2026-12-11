@@ -112,7 +112,7 @@ async def test_german_sidebar(app):
     assert ("/analytics/", "Analysen") in labels
     assert ("/admin/images/", "Bildersammlungen") in labels
     assert ("/admin/newsletter/", "Kampagnen") in labels
-    assert ("/realtime", "Echtzeitdiagnose") in labels
+    assert ("/admin/realtime/", "Echtzeitdiagnose") in labels
     assert {"Inhalte", "Engagement", "Daten", "Zugriff", "System"} <= {e["group"] for e in menu}
 
 

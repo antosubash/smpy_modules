@@ -42,6 +42,8 @@ export class RealtimeManager {
   private attempt = 0;
   private openedAt?: number;
   private hasHello = false;
+  // Reload subscribed props on the first hello if a connection attempt failed.
+  private failedBeforeHello = false;
   private currentStatus: RealtimeStatus = 'idle';
   private currentStreamId: string | null = null;
 
@@ -160,12 +162,13 @@ export class RealtimeManager {
       if (source !== this.source) return;
       const data = readData(event);
       if (typeof data?.stream !== 'string') return;
-      const shouldReload = this.hasHello || data.reconnected === true;
+      const shouldReload = this.hasHello || this.failedBeforeHello || data.reconnected === true;
       this.hasHello = true;
+      this.failedBeforeHello = false;
       this.openedAt = performance.now();
       this.currentStreamId = data.stream;
       this.setStatus('open');
-      if (shouldReload) this.reloadSubscriptions();
+      if (shouldReload) this.reloadAll();
     });
     source.addEventListener('invalidate', (event) => {
       if (source !== this.source) return;
@@ -173,7 +176,7 @@ export class RealtimeManager {
       if (invalidation) this.invalidate(invalidation);
     });
     source.addEventListener('resync', () => {
-      if (source === this.source) this.reloadSubscriptions();
+      if (source === this.source) this.reloadAll();
     });
     source.addEventListener('bye', () => {
       if (source === this.source) this.scheduleRetry();
@@ -183,11 +186,18 @@ export class RealtimeManager {
       this.currentStreamId = null;
       if (source.readyState === Source.CLOSED) this.scheduleRetry();
       else {
+        this.failedBeforeHello ||= !this.hasHello;
         this.resetBackoffIfStable();
         this.openedAt = undefined;
         this.setStatus('connecting');
       }
     };
+  }
+
+  private reloadAll() {
+    this.reloadSubscriptions();
+    // A page mid-remount owes the same catch-up to its next subscription.
+    this.carry.oweAll();
   }
 
   private invalidate(event: InvalidateEvent) {
@@ -223,6 +233,7 @@ export class RealtimeManager {
   }
 
   private scheduleRetry() {
+    this.failedBeforeHello ||= !this.hasHello;
     this.resetBackoffIfStable();
     this.closeSource();
     this.cancelDebounce();
@@ -258,6 +269,7 @@ export class RealtimeManager {
     this.pendingProps.clear();
     this.attempt = 0;
     this.hasHello = false;
+    this.failedBeforeHello = false;
     this.setStatus('closed');
   }
 

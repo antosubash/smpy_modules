@@ -13,10 +13,11 @@ the demo host resolves it as a workspace dependency.
 
 ## Usage
 
-Open **Realtime diagnostics** in the admin sidebar to inspect stream counts
-and send a test event. The `admin` role receives the
-`realtime.view_diagnostics` permission. The host's Settings screen controls
-heartbeat and stream lifetimes, connection limits and client reload throttling.
+Open **Realtime diagnostics** (`/admin/realtime/`, under System in the admin
+sidebar) to inspect stream counts and send a test event. The `admin` role
+receives the `realtime.view_diagnostics` permission. The host's Settings screen
+controls heartbeat and stream lifetimes, connection limits and client reload
+throttling.
 
 The session-only stream is `GET /realtime/stream`. Diagnostics exposes
 `GET /api/realtime/stats` and `POST /api/realtime/test` under the same

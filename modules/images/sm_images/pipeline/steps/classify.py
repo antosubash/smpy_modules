@@ -61,7 +61,10 @@ def _output_type(vocabulary: tuple[str, ...]) -> type[BaseModel]:
     free = Annotated[str, StringConstraints(min_length=1, max_length=LABEL_MAX)]
     label: Any = Literal[vocabulary] if vocabulary else free
     item = create_model("Label", label=(label, ...), confidence=(float, Field(..., ge=0, le=1)))
-    return create_model("Labels", labels=(list[item], Field(default_factory=list)))
+    return create_model(
+        "Labels",
+        labels=(list[item], Field(default_factory=list)),  # pyright: ignore[reportInvalidTypeForm] - dynamic create_model type
+    )
 
 
 def _instruction(params: ClassifyParams) -> str:

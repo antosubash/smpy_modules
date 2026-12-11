@@ -8,7 +8,7 @@ from sm_realtime.contracts.testing import capture_broadcasts
 from sm_realtime.core.constants import CHANNEL_DIAGNOSTICS, PERM_VIEW_DIAGNOSTICS
 from tests.support.web import HOST, session_user, web_app
 
-VIEW = "/realtime"
+VIEW = "/admin/realtime/"
 TEST = "/api/realtime/test"
 STATS = "/api/realtime/stats"
 INERTIA = {"X-Inertia": "true", "X-Inertia-Version": "1.0"}

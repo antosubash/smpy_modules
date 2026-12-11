@@ -31,10 +31,7 @@ async def admin_search_view(
         raise HTTPException(status_code=401, detail="Not authenticated")
     perms = set(getattr(request.state, "resolved_permissions", None) or ())
     sources = list_search_sources(request.app)
-    has_access = grants(perms, constants.PERM_VIEW) or any(
-        any(grants(perms, rp) for rp in src.read_permissions) for src in sources
-    )
-    if not has_access:
+    if not grants(perms, constants.PERM_VIEW):
         raise HTTPException(status_code=403, detail="Forbidden")
 
     settings = current_settings(request.app)
