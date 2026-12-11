@@ -84,7 +84,8 @@ def _copy_of_the_tree(tmp_path: Path) -> Path:
     it, or a concurrent manifest check could read it.
     """
     root = tmp_path / "repo"
-    for path in [SCRIPT, *bump_version.targets()]:
+    extras = [REPO / "package-lock.json", REPO / "CHANGELOG.md"]
+    for path in [SCRIPT, *bump_version.targets(), *extras]:
         target = root / path.relative_to(REPO)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")

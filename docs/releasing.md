@@ -21,7 +21,7 @@ the commit it would ship, and waits for CI if it is still running.
 | Job | Does |
 |---|---|
 | `resolve` | Computes the version (from `bump` or `version`) and validates its format, and lists the module packages to publish from `modules/*/pyproject.toml`. Then the gates: the run must be on `main`; `v<version>` must not already be tagged and `release/v<version>` must not exist; and every ci.yml `push` (or manual) run on the dispatched commit must, as its latest attempt, have concluded `success` — not only the newest, so a failed re-run of an older run is never outvoted by a green one (`scripts/release_ci_gate.py`). A run still in progress is waited for, up to 70 minutes; a failed or cancelled one (a pending run is cancelled when a newer one queues behind it) is cleared by re-running it to green. Every later job reads this job's outputs, so the version is decided exactly once. |
-| `build` | Commits the bump (versions + `uv lock`) on top of the dispatched commit, builds the module frontends and `uv build --all-packages` from that commit with no dependency cache, records the sha256 of every artifact as a job output, uploads them, and only then pushes the commit to the staging branch **`release/v<version>`**. |
+| `build` | Commits the bump (versions + `package-lock.json` workspace versions + `CHANGELOG.md` top `(unreleased)` heading when `<= <version>` + `uv lock`) on top of the dispatched commit, builds the module frontends and `uv build --all-packages` from that commit with no dependency cache, records the sha256 of every artifact as a job output, uploads them, and only then pushes the commit to the staging branch **`release/v<version>`**. |
 | `publish-pypi` | One matrix job per module. Downloads this run's artifact and verifies it against `build`'s sha256 manifest (same files, same hashes, nothing extra), selects that module's artifacts, checks that any of them PyPI already has for this version are byte-identical (sha256, `scripts/release_pypi_check.py`), and publishes via OIDC trusted publishing with `skip-existing`, so a retry skips files that already landed. `fail-fast: false`, so one failure doesn't cancel the others. |
 | `finalize` | Tags the staged commit `v<version>`, lands the bump on `main`, creates the GitHub release, and deletes the staging branch. |
 
@@ -123,14 +123,19 @@ No API token exists anywhere — publishing authenticates over OIDC.
 
 `scripts/bump_version.py` rewrites `project.version` in the root
 `pyproject.toml` and in every `modules/*/pyproject.toml` and
-`modules/*/package.json`.
+`modules/*/package.json`, updates the matching workspace entries in
+`package-lock.json`, and renames the top `## <ver> (unreleased)` heading in
+`CHANGELOG.md` to `## <version>` when `<ver> <= <version>` (leaving newer
+unreleased sections untouched, e.g. on prerelease bumps or when `finalize`
+re-applies the bump onto a moved `main`).
 
 It deliberately does **not** touch dependency specifiers. The framework repo's
 version of this script rewrites every `simple_module_*` requirement to
 `==<version>`; run here, that would turn `simple_module_core>=0.0.36,<0.1`
 into a pin on a *this-repo* version number that no framework release has.
 `scripts/tests/test_bump_version.py` guards it, and CI runs
-`--check-current` so drift between manifests fails the build.
+`--check-current` so drift between manifests, `package-lock.json` workspace
+versions, or stale `CHANGELOG.md` `(unreleased)` headings fails the build.
 
 ```bash
 uv run python scripts/bump_version.py 0.2.0 --dry-run   # preview
