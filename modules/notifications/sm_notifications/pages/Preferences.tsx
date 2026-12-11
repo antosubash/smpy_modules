@@ -34,11 +34,13 @@ function Preferences() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
+  // Preferences saves via JSON fetch (not an Inertia visit), so keep the leave guard active until it settles.
+  const neverNavSaving = useRef(false);
   // Remember each kind's email state when "In the app" is toggled off, so toggling it back on restores it.
   const rememberedEmail = useRef<Record<string, boolean>>({});
 
   const allowPartialReload = useCallback((visit: { only: string[] }) => visit.only.length > 0, []);
-  useLeaveGuard(isDirty(value, saved), t(copy.unsaved_changes), inFlight, allowPartialReload);
+  useLeaveGuard(isDirty(value, saved), t(copy.unsaved_changes), neverNavSaving, allowPartialReload);
 
   useEffect(() => {
     let live = true;

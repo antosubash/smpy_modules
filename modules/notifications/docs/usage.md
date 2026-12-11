@@ -20,9 +20,10 @@ the kinds its imports registered. A kind the worker does not know is treated as
 digestible and is capped to the digest past 20 emails an hour.
 
 `label_key` is a locale key the preferences page resolves; `label` is an
-optional fallback string shown when `label_key` has no translation in the active
-catalogue. The preferences grid resolves the label in order: translated
-`label_key`, then `label`, then `key`. `default_channels`
+optional fallback string shown when `label_key` has no translation in the
+active or host default locale catalogue. The preferences grid resolves the label
+in order: active locale translation of `label_key`, host default-locale
+translation of `label_key`, then `label`, then `key`. `default_channels`
 (both channels by default) is the starting preference. `digestible=False` marks
 a kind that is always sent immediately and bypasses the hourly cap; it still
 respects a user's "no email".

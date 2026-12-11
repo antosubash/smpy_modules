@@ -84,7 +84,6 @@ export function useInboxList(initial: NotificationsPage): InboxList {
   const markAllRead = useCallback(
     (stamp: string) => {
       if (onUnread.current) {
-        setError(false);
         setPage(EMPTY_PAGE);
         void fetchPage(true, null).then((data) => {
           if (data) setPage(data);

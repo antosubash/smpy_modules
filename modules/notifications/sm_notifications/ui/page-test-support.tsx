@@ -65,9 +65,13 @@ export interface Call {
   body: unknown;
 }
 
-/** Answer `fetch` from `routes` (`"GET /path"` → [status, body]); record each call. */
-export function stubFetch(routes: Record<string, [number, unknown]>): Call[] {
+export type StubReply = [number, unknown];
+export type StubRoute = StubReply | StubReply[];
+
+/** Answer `fetch` from `routes` (`"GET /path"` → [status, body] or sequence); record each call. */
+export function stubFetch(routes: Record<string, StubRoute>): Call[] {
   const calls: Call[] = [];
+  const counts = new Map<string, number>();
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: Request) => {
@@ -75,7 +79,20 @@ export function stubFetch(routes: Record<string, [number, unknown]>): Call[] {
       const full = url.pathname + url.search;
       const text = await input.text();
       calls.push({ url: full, method: input.method, body: text ? JSON.parse(text) : null });
-      const [status, body] = routes[`${input.method} ${full}`] ?? [500, { detail: 'unexpected' }];
+      const key = `${input.method} ${full}`;
+      const route = routes[key];
+      let reply: StubReply;
+      if (!route) {
+        reply = [500, { detail: 'unexpected' }];
+      } else if (Array.isArray(route[0])) {
+        const seq = route as StubReply[];
+        const idx = counts.get(key) ?? 0;
+        counts.set(key, idx + 1);
+        reply = seq[Math.min(idx, seq.length - 1)] ?? [500, { detail: 'unexpected' }];
+      } else {
+        reply = route as StubReply;
+      }
+      const [status, body] = reply;
       return status === 204 ? new Response(null, { status }) : Response.json(body, { status });
     }),
   );

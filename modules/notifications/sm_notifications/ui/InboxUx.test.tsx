@@ -15,33 +15,14 @@ const { default: Inbox } = await import('../pages/Inbox');
 
 afterEach(resetInboxTest);
 
-function stubSequence(routes: Record<string, Array<[number, unknown]>>) {
-  const counts = new Map<string, number>();
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (input: Request) => {
-      const url = new URL(input.url);
-      const key = `${input.method.toUpperCase()} ${url.pathname}${url.search}`;
-      const list = routes[key];
-      const idx = counts.get(key) ?? 0;
-      counts.set(key, idx + 1);
-      const [status, body] = list?.[Math.min(idx, list.length - 1)] ?? [
-        500,
-        { detail: 'unexpected' },
-      ];
-      return status === 204 ? new Response(null, { status }) : Response.json(body, { status });
-    }),
-  );
-}
-
 describe('Inbox UX', () => {
   it('immediately clears the Unread tab when Mark all read succeeds', async () => {
-    stubSequence({
+    stubFetch({
       'GET /api/notifications?unread=true': [
         [200, { items: [note('c')], next_cursor: 'cur-1' }],
         [200, { items: [], next_cursor: null }],
       ],
-      'POST /api/notifications/read-all': [[200, { updated: 1 }]],
+      'POST /api/notifications/read-all': [200, { updated: 1 }],
     });
     const view = await mount(<Inbox {...props()} />);
     await click(button('Unread', view.host));
@@ -58,12 +39,12 @@ describe('Inbox UX', () => {
   });
 
   it('reconciles Unread after Mark all read so newly arrived notifications stay visible', async () => {
-    stubSequence({
+    stubFetch({
       'GET /api/notifications?unread=true': [
         [200, { items: [note('c')], next_cursor: null }],
         [200, { items: [note('fresh')], next_cursor: null }],
       ],
-      'POST /api/notifications/read-all': [[200, { updated: 1 }]],
+      'POST /api/notifications/read-all': [200, { updated: 1 }],
     });
     const view = await mount(<Inbox {...props()} />);
     await click(button('Unread', view.host));
@@ -79,12 +60,12 @@ describe('Inbox UX', () => {
   });
 
   it('clears a stale load error when Mark all read succeeds on the Unread tab', async () => {
-    stubSequence({
+    stubFetch({
       'GET /api/notifications?unread=true': [
         [500, { detail: 'boom' }],
         [200, { items: [], next_cursor: null }],
       ],
-      'POST /api/notifications/read-all': [[200, { updated: 1 }]],
+      'POST /api/notifications/read-all': [200, { updated: 1 }],
     });
     const view = await mount(<Inbox {...props()} />);
     await click(button('Unread', view.host));
@@ -95,6 +76,26 @@ describe('Inbox UX', () => {
     await flush();
     expect(view.host.querySelector('[role="alert"]')).toBeNull();
     expect(view.host.textContent).toContain('Nothing unread.');
+    view.unmount();
+  });
+
+  it('hides the empty message when the reconciliation fetch after Mark all read fails', async () => {
+    stubFetch({
+      'GET /api/notifications?unread=true': [
+        [200, { items: [note('c')], next_cursor: null }],
+        [500, { detail: 'boom' }],
+      ],
+      'POST /api/notifications/read-all': [200, { updated: 1 }],
+    });
+    const view = await mount(<Inbox {...props()} />);
+    await click(button('Unread', view.host));
+    await flush();
+    expect(view.host.textContent).toContain('Title c');
+
+    await click(button('Mark all read', view.host));
+    await flush();
+    expect(view.host.querySelector('[role="alert"]')).not.toBeNull();
+    expect(view.host.textContent).not.toContain('Nothing unread.');
     view.unmount();
   });
 

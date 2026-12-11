@@ -8,11 +8,8 @@ const MODES: EmailMode[] = ['immediate', 'daily', 'off'];
 const HINT_ID = 'notifications-email-needs-in-app';
 
 function kindLabel(t: Translate, kind: KindPreference): string {
-  if (kind.label_key) {
-    const translated = t(kind.label_key);
-    if (translated && translated !== kind.label_key) return translated;
-  }
-  return kind.label || kind.key;
+  const fallback = kind.label || kind.key;
+  return kind.label_key ? t(kind.label_key, { defaultValue: fallback }) : fallback;
 }
 
 interface Props {

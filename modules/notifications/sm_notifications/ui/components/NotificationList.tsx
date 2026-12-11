@@ -30,7 +30,7 @@ export function NotificationList({ list, onOpen, onMarkAll, unread, markingAll }
           {t(copy.load_failed)}
         </p>
       )}
-      {list.items.length === 0 && !list.loading ? (
+      {list.items.length === 0 && !list.loading && !list.error ? (
         <p className="py-8 text-center text-sm text-muted-foreground">
           {t(list.unreadOnly ? copy.empty_unread : copy.empty)}
         </p>
