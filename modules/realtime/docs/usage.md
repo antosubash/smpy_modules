@@ -133,7 +133,10 @@ URL carries a digest of the current tenant, so switching tenants reconnects. Whe
 enabled for the signed-in session, it requests the specified topic and
 coalesces received invalidations into Inertia partial reloads. A notice with
 a nonempty `only` list supplies the props for that reload. Otherwise the hook
-uses its own `only` list. Supply the `note` prop
+uses its own `only` list. Restoring a page from browser history (Inertia Back/Forward
+navigation or a bfcache `pageshow` event with `persisted: true`) also queues a
+throttled partial reload of active subscriptions' `only` props so cached history
+entries do not stay stale. Supply the `note` prop
 as a callable on the server if you want to skip its computation when a
 partial reload requests other props.
 

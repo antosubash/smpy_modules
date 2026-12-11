@@ -27,30 +27,24 @@ const serialReload = createSerialReload(
 );
 let singleton: { url: string; throttleMs: number; manager: RealtimeManager } | undefined;
 let listening = false;
-let stopHistoryListeners: (() => void) | undefined;
+let historyRestoreActive = false;
+let stopPageShowListener: (() => void) | undefined;
 
-function attachHistoryListeners() {
-  if (stopHistoryListeners || typeof window === 'undefined') return;
+function attachPageShowListener() {
+  if (stopPageShowListener || typeof window === 'undefined') return;
   const onPageShow = (event: PageTransitionEvent) => {
     if (event.persisted) singleton?.manager.resync();
   };
-  const stopNavigate =
-    typeof document !== 'undefined'
-      ? router.on('navigate', (event) => {
-          if (event.detail.type === 'history') singleton?.manager.resync();
-        })
-      : undefined;
   window.addEventListener('pageshow', onPageShow);
-  stopHistoryListeners = () => {
+  stopPageShowListener = () => {
     window.removeEventListener('pageshow', onPageShow);
-    stopNavigate?.();
-    stopHistoryListeners = undefined;
+    stopPageShowListener = undefined;
   };
 }
 
-function detachHistoryListenersIfIdle() {
+function detachPageShowListenerIfIdle() {
   if (!singleton?.manager.hasSubscribers) {
-    stopHistoryListeners?.();
+    stopPageShowListener?.();
   }
 }
 
@@ -80,11 +74,21 @@ function getRealtimeManager(url: string, throttleMs: number): RealtimeManager {
     router.on('before', (event) => {
       const { visit } = event.detail;
       visit.headers = { ...visit.headers, ...realtimeHeaders() };
+      // A full (non-partial) visit fetches fresh props and leaves any prior history restore.
+      if (!visit.only?.length) historyRestoreActive = false;
       // A filter or page change on the same component would otherwise race
       // a slower realtime reload, which Inertia would apply last.
       serialReload.visitStarting(visit);
     });
     router.on('finish', (event) => serialReload.visitFinished(event.detail.visit));
+    router.on('navigate', (event) => {
+      if (event.detail.type === 'history') {
+        historyRestoreActive = true;
+        singleton?.manager.resync();
+      } else if (event.detail.type === 'initial') {
+        historyRestoreActive = false;
+      }
+    });
     listening = true;
   }
   return singleton.manager;
@@ -117,22 +121,25 @@ export function useRealtime({
       return;
     }
     const manager = getRealtimeManager(url, delay);
-    const unsubscribe = manager.subscribe({
-      channel,
-      key,
-      get only() {
-        return current.current.only;
+    const unsubscribe = manager.subscribe(
+      {
+        channel,
+        key,
+        get only() {
+          return current.current.only;
+        },
+        onEvent: (event) => current.current.onEvent?.(event),
       },
-      onEvent: (event) => current.current.onEvent?.(event),
-    });
-    attachHistoryListeners();
+      { resync: historyRestoreActive },
+    );
+    attachPageShowListener();
     cleanup.current?.();
     setStatus(manager.status);
     const stopListening = manager.onStatus(setStatus);
     cleanup.current = () => {
       stopListening();
       unsubscribe();
-      detachHistoryListenersIfIdle();
+      detachPageShowListenerIfIdle();
     };
   }, [url, delay, channel, key]);
 
