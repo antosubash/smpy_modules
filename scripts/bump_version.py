@@ -31,32 +31,38 @@ import tomlkit
 from packaging.version import Version
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-VERSION_RE = re.compile(r"^\d+\.\d+\.\d+([-.]?(a|b|rc|alpha|beta)\d*)?$")
+_VERSION_PATTERN = r"[0-9]+\.[0-9]+\.[0-9]+(?:[-.]?(?:a|b|rc|alpha|beta)[0-9]*)?"
+VERSION_RE = re.compile(_VERSION_PATTERN, re.ASCII)
 CHANGELOG_HEADING_RE = re.compile(
-    r"^## (?P<version>\d+\.\d+\.\d+(?:[-.]?(?:a|b|rc|alpha|beta)\d*)?)"
-    r"(?P<unreleased>\s+\(unreleased\))?\s*$"
+    rf"^## (?P<version>{_VERSION_PATTERN})(?P<unreleased>\s+\(unreleased\))?\s*$",
+    re.ASCII,
 )
 _FENCE_OPEN_RE = re.compile(r"^ {0,3}(?P<fence>`{3,}|~{3,})")
 
 
 def _iter_changelog_headings(lines: list[str]) -> list[tuple[int, str, bool]]:
-    """Return ``(line_index, version, is_unreleased)`` outside fenced code blocks."""
+    """Return ``(line_index, version, is_unreleased)`` outside code fences and HTML comments."""
     headings: list[tuple[int, str, bool]] = []
     fence: tuple[str, int] | None = None
-    for idx, line in enumerate(lines):
+    in_comment = False
+    for idx, raw_line in enumerate(lines):
+        line = raw_line.rstrip("\r\n")
         if fence is not None:
-            ch, length = fence
-            if re.match(rf"^ {{0,3}}{re.escape(ch)}{{{length},}}\s*$", line):
+            if re.match(rf"^ {{0,3}}{re.escape(fence[0])}{{{fence[1]},}}\s*$", line):
                 fence = None
             continue
-        open_match = _FENCE_OPEN_RE.match(line)
-        if open_match:
+        if in_comment:
+            in_comment = "-->" not in line
+            continue
+        if open_match := _FENCE_OPEN_RE.match(line):
             token = open_match.group("fence")
             if token[0] == "~" or "`" not in line[open_match.end() :]:
                 fence = (token[0], len(token))
                 continue
-        match = CHANGELOG_HEADING_RE.match(line)
-        if match:
+        if line.lstrip().startswith("<!--"):
+            in_comment = "-->" not in line
+            continue
+        if match := CHANGELOG_HEADING_RE.match(line):
             headings.append((idx, match.group("version"), bool(match.group("unreleased"))))
     return headings
 
@@ -68,13 +74,6 @@ def targets() -> list[Path]:
         REPO_ROOT / "pyproject.toml",
         *sorted(modules.glob("*/pyproject.toml")),
         *sorted(modules.glob("*/package.json")),
-    ]
-
-
-def _workspace_keys() -> list[str]:
-    modules = REPO_ROOT / "modules"
-    return [
-        p.parent.relative_to(REPO_ROOT).as_posix() for p in sorted(modules.glob("*/package.json"))
     ]
 
 
@@ -98,9 +97,14 @@ def write_version(path: Path, version: str) -> None:
 
 def _plan_package_lock(
     expected: str,
+    manifest_paths: list[Path],
 ) -> tuple[list[str], tuple[Path, dict[str, object], list[tuple[str, str]]] | None]:
     """Validate ``package-lock.json`` and collect workspace version updates."""
-    ws_keys = _workspace_keys()
+    ws_keys = [
+        p.parent.relative_to(REPO_ROOT).as_posix()
+        for p in manifest_paths
+        if p.name == "package.json"
+    ]
     if not ws_keys:
         return [], None
     lock_path = REPO_ROOT / "package-lock.json"
@@ -127,13 +131,9 @@ def _plan_package_lock(
     return errors, (lock_path, data, updates)
 
 
-def check_changelog(expected: str) -> list[str]:
-    """Verify ``CHANGELOG.md`` has no stale or misplaced ``(unreleased)`` headings."""
-    path = REPO_ROOT / "CHANGELOG.md"
-    if not path.exists():
-        return []
-
-    headings = _iter_changelog_headings(path.read_text(encoding="utf-8").splitlines())
+def _check_changelog_lines(lines: list[str], expected: str) -> list[str]:
+    """Validate parsed ``CHANGELOG.md`` lines against ``expected``."""
+    headings = _iter_changelog_headings(lines)
     drift: list[str] = []
     seen: dict[Version, str] = {}
     unreleased: list[tuple[int, str]] = []
@@ -149,7 +149,6 @@ def check_changelog(expected: str) -> list[str]:
     if len(unreleased) > 1:
         names = ", ".join(ver for _, ver in unreleased)
         drift.append(f"CHANGELOG.md: multiple (unreleased) headings ({names})")
-
     expected_ver = Version(expected)
     for pos, ver in unreleased:
         if pos != 0:
@@ -162,31 +161,34 @@ def check_changelog(expected: str) -> list[str]:
     return drift
 
 
-def _plan_changelog_bump(
-    expected: str,
-) -> tuple[list[str], tuple[Path, str, list[str], int, str] | None]:
+def check_changelog(expected: str) -> list[str]:
+    """Verify ``CHANGELOG.md`` has no stale or misplaced ``(unreleased)`` headings."""
+    path = REPO_ROOT / "CHANGELOG.md"
+    if not path.exists():
+        return []
+    lines = path.read_bytes().decode("utf-8").splitlines(keepends=True)
+    return _check_changelog_lines(lines, expected)
+
+
+def _plan_changelog_bump(expected: str) -> tuple[list[str], tuple[Path, list[str], str] | None]:
     """Validate and plan promoting the top ``## <ver> (unreleased)`` heading."""
     path = REPO_ROOT / "CHANGELOG.md"
     if not path.exists():
         return [], None
-
-    raw = path.read_text(encoding="utf-8")
-    lines = raw.splitlines()
+    lines = path.read_bytes().decode("utf-8").splitlines(keepends=True)
     headings = _iter_changelog_headings(lines)
-    if not headings:
-        return [], None
-
-    first_idx, first_ver, is_unreleased = headings[0]
-    target_ver = Version(expected)
-    # Leave newer unreleased sections (e.g. a moved main or prerelease bump) untouched.
-    if not is_unreleased or Version(first_ver) > target_ver:
-        return [], None
-
-    existing = {Version(ver) for _, ver, _ in headings[1:]}
-    if target_ver in existing:
-        return [f"CHANGELOG.md: heading for {expected} already exists"], None
-
-    return [], (path, raw, lines, first_idx, lines[first_idx])
+    plan: tuple[Path, list[str], str] | None = None
+    target_lines = lines
+    if headings and headings[0][2] and Version(headings[0][1]) <= Version(expected):
+        first_idx = headings[0][0]
+        old_text = lines[first_idx].rstrip("\r\n")
+        eol = lines[first_idx][len(old_text) :]
+        target_lines = list(lines)
+        target_lines[first_idx] = f"## {expected}{eol}"
+        plan = (path, target_lines, old_text)
+    if errors := _check_changelog_lines(target_lines, expected):
+        return errors, None
+    return [], plan
 
 
 def _fail(header: str, lines: list[str]) -> int:
@@ -212,15 +214,16 @@ def main(argv: list[str] | None = None) -> int:
     expected = read_version(root_pyproject) if args.check_current else args.check or args.version
     if not expected:
         parser.error("a version, --check VERSION, or --check-current is required")
-    if not VERSION_RE.match(expected):
+    if not VERSION_RE.fullmatch(expected):
         print(f"error: {expected!r} is not a valid version", file=sys.stderr)
         return 2
 
-    lock_errors, lock_plan = _plan_package_lock(expected)
+    manifest_paths = targets()
+    lock_errors, lock_plan = _plan_package_lock(expected, manifest_paths)
     if args.check or args.check_current:
         drift = [
             f"{p.relative_to(REPO_ROOT)}: {cur} (expected {expected})"
-            for p in targets()
+            for p in manifest_paths
             if (cur := read_version(p)) != expected
         ]
         drift.extend(lock_errors)
@@ -238,7 +241,7 @@ def main(argv: list[str] | None = None) -> int:
     if pre_errors := [*lock_errors, *changelog_errors]:
         return _fail("version bump aborted:", pre_errors)
 
-    for path in targets():
+    for path in manifest_paths:
         if (current := read_version(path)) == expected:
             continue
         if not args.dry_run:
@@ -259,14 +262,10 @@ def main(argv: list[str] | None = None) -> int:
             )
 
     if changelog_plan is not None:
-        cl_path, raw, lines, idx, old_line = changelog_plan
-        new_line = f"## {expected}"
-        print(f"CHANGELOG.md: {old_line} -> {new_line}")
+        cl_path, new_lines, old_line = changelog_plan
+        print(f"CHANGELOG.md: {old_line} -> ## {expected}")
         if not args.dry_run:
-            lines[idx] = new_line
-            cl_path.write_text(
-                "\n".join(lines) + ("\n" if raw.endswith("\n") else ""), encoding="utf-8"
-            )
+            cl_path.write_bytes("".join(new_lines).encode("utf-8"))
 
     if args.dry_run:
         print(f"(dry run — nothing written; target {expected})")
