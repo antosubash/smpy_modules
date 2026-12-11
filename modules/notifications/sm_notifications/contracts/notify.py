@@ -11,18 +11,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import col
 
 from sm_notifications.contracts import _observers
+from sm_notifications.contracts._worker import notify_in_worker
 from sm_notifications.contracts.kinds import get_kind
 from sm_notifications.contracts.types import NotificationKind
 from sm_notifications.core import constants, live
 from sm_notifications.core import settings as st
 from sm_notifications.core.links import check_link
-from sm_notifications.core.tenancy import (
-    DEFAULT_TENANT,
-    TenantUnbound,
-    bound_tenant,
-    tenant_scope,
-    valid_tenant,
-)
+from sm_notifications.core.tenancy import bound_tenant
 from sm_notifications.delivery.kick import kick_after_commit
 from sm_notifications.models import Delivery, Notification
 from sm_notifications.preferences.resolve import channels_for, email_modes
@@ -143,91 +138,6 @@ async def notify(
         public_origin=st.current_origin(),
         email_enabled=st.current_settings().email_enabled,
     )
-
-
-def _is_multi_tenant() -> bool:
-    from background_tasks.core import sync_db
-
-    from sm_notifications.core.tenancy import TenancyMode, mode_of
-
-    app = st.live_app()
-    if app is not None and mode_of(app) is TenancyMode.MULTI:
-        return True
-    if st.installed_tenancy() is TenancyMode.MULTI:
-        return True
-    return bool(sync_db.engine_tenancy().tenant_strict)
-
-
-def _resolve_worker_tenant(tenant_id: str | None) -> str:
-    from simple_module_db.models.listeners import current_tenant_id
-
-    chosen = tenant_id if tenant_id is not None else current_tenant_id.get()
-    if chosen is not None:
-        if not valid_tenant(chosen):
-            raise ValueError(f"not a valid tenant id: {chosen!r}")
-        return chosen
-    if _is_multi_tenant():
-        raise TenantUnbound(
-            "tenant_id is required when notifying from a worker on a multi-tenant host"
-        )
-    return DEFAULT_TENANT
-
-
-async def _resolve_worker_context(db: Any) -> tuple[str, bool]:
-    """Resolve ``(public_origin, email_enabled)`` from the live app, installed
-    services, or the worker's headless app hydrated from the database."""
-    from sm_notifications.delivery.worker_app import delivery_runtime
-
-    app = st.live_app()
-    if app is not None:
-        return (
-            st.origin_of(app) or st.current_origin(),
-            st.current_settings(app).email_enabled,
-        )
-    if st.has_installed_services():
-        return st.current_origin(), st.current_settings().email_enabled
-    runtime = await delivery_runtime(db)
-    if runtime is not None:
-        return runtime.public_base_url, runtime.settings.email_enabled
-    return "", st.current_settings().email_enabled
-
-
-async def notify_in_worker(
-    *,
-    tenant_id: str | None = None,
-    recipients: Sequence[str],
-    kind: str,
-    title: str,
-    body: str | None = None,
-    link: str | None = None,
-    dedupe_key: str | None = None,
-) -> list[uuid.UUID]:
-    """Notify ``recipients`` from a Celery worker or workflow step (outside a request).
-
-    Opens its own async session on the worker database under ``tenant_id`` (required
-    on a multi-tenant host unless a tenant is already bound; defaults to ``"default"``
-    on a single-tenant host), resolves the host's public origin and notification
-    settings, writes the rows, and commits so delivery and live updates are kicked.
-    """
-    from sm_notifications.core.worker import worker_session_factory
-
-    tenant = _resolve_worker_tenant(tenant_id)
-    with tenant_scope(tenant):
-        async with worker_session_factory()() as db:
-            public_origin, email_enabled = await _resolve_worker_context(db)
-            created = await _notify(
-                db,
-                recipients=recipients,
-                kind=kind,
-                title=title,
-                body=body,
-                link=link,
-                dedupe_key=dedupe_key,
-                public_origin=public_origin,
-                email_enabled=email_enabled,
-            )
-            await db.commit()
-    return created
 
 
 async def _insert(

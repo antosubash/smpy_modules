@@ -7,11 +7,11 @@ from types import SimpleNamespace
 import pytest
 from background_tasks.core import sync_db
 from simple_module_db.models.listeners import TenantIsolationError
-from sm_notifications.contracts import kinds, notify_in_worker
+from sm_notifications.contracts import TenantUnbound, kinds, notify_in_worker
 from sm_notifications.contracts.kinds import NotificationKind, register_kind
 from sm_notifications.core import constants, worker
 from sm_notifications.core import settings as st
-from sm_notifications.core.tenancy import TenancyMode, TenantUnbound, all_tenants, tenant_scope
+from sm_notifications.core.tenancy import TenancyMode, all_tenants, tenant_scope
 from sm_notifications.delivery import worker_app
 from sm_notifications.models import Delivery, Notification
 from sqlalchemy import select
@@ -135,11 +135,19 @@ async def test_multi_tenant_live_app_missing_tenant_id_fails_closed(sf):
 
 
 @pytest.mark.unbound_tenant
-@pytest.mark.parametrize("bad", ["", "platform", "bad/tenant", "has space"])
+@pytest.mark.parametrize("bad", ["", "platform", "bad/tenant", "has space", "a" * 51])
 async def test_invalid_tenant_id_rejected(sf, bad):
     with pytest.raises(ValueError, match="not a valid tenant id"):
         await notify_in_worker(tenant_id=bad, recipients=["u1"], kind=KIND, title="Bad tenant")
     assert await _all_notifications(sf) == []
+
+
+@pytest.mark.unbound_tenant
+async def test_max_length_tenant_id_accepted(sf):
+    tenant = "a" * 50
+    ids = await notify_in_worker(tenant_id=tenant, recipients=["u1"], kind=KIND, title="Max tenant")
+    assert len(ids) == 1
+    assert await _all_notifications(sf) == [(tenant, "u1", None)]
 
 
 @pytest.mark.unbound_tenant

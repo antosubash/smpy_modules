@@ -53,8 +53,9 @@ await notify(
 
 ## Notify from a worker or workflow step
 
-Outside a request (a Celery task or a workflow step), there is no request session
-and no installed web app. Use `notify_in_worker()` instead of `notify()`:
+Outside an HTTP request (a Celery task or a workflow step), there is no request
+session, and in a separate worker process there is no live web app. Use
+`notify_in_worker()` instead of `notify()`:
 
 ```python
 from sm_notifications.contracts import notify_in_worker
@@ -90,9 +91,10 @@ with `ValueError`, as is a query string or a fragment (`#token=...`) that
 carries one of the keys `token`, `t`, `code`, `otp`, `key`, `sig` or
 `signature`: the link ends up in an email.
 
-When calling `notify()` directly outside a web process, no public origin is
-installed and absolute links are refused: either pass a relative path or call
-`notify_in_worker()`, which resolves the configured origin from settings.
+When calling `notify()` directly, same-origin validation uses whatever origin is
+installed in the current process (in a separate worker process none is installed,
+so absolute links are refused). Pass a relative path, or call `notify_in_worker()`,
+which resolves the configured origin from the live app or hydrated worker runtime.
 
 ## Testing
 
