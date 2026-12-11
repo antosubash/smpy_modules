@@ -67,11 +67,15 @@ describe('ChatPanel', () => {
     });
   }
 
-  it('renders empty state with providers and clickable suggested prompts', async () => {
+  it('renders generic empty state with providers and clickable suggested prompts', async () => {
     const onSendMessage = vi.fn();
     await mount(<ChatPanel {...makeProps({ onSendMessage })} />);
 
-    expect(host?.textContent).toContain('How can I help?');
+    const emptyState = host?.querySelector('[data-testid="chat-empty-state"]');
+    expect(emptyState?.textContent).toContain('How can I help?');
+    expect(emptyState?.textContent).toContain(
+      'Ask questions or request help with the current page.',
+    );
     expect(host?.textContent).toContain('PageBuilder');
     expect(host?.textContent).toContain('News');
 
@@ -83,6 +87,29 @@ describe('ChatPanel', () => {
       promptBtn?.click();
     });
     expect(onSendMessage).toHaveBeenCalledWith('Summarize the last 5 news articles.', undefined);
+  });
+
+  it('supports custom emptyTitle and emptyDescription overrides', async () => {
+    await mount(
+      <ChatPanel
+        {...makeProps({
+          emptyTitle: 'Satellite Assistant',
+          emptyDescription: (
+            <span data-testid="custom-empty-desc">Ask about imagery classification tasks.</span>
+          ),
+        })}
+      />,
+    );
+
+    const emptyState = host?.querySelector('[data-testid="chat-empty-state"]');
+    expect(emptyState?.textContent).toContain('Satellite Assistant');
+    expect(emptyState?.textContent).not.toContain('How can I help?');
+    expect(emptyState?.querySelector('[data-testid="custom-empty-desc"]')?.textContent).toBe(
+      'Ask about imagery classification tasks.',
+    );
+    expect(emptyState?.textContent).not.toContain(
+      'Ask questions or request help with the current page.',
+    );
   });
 
   it('shows streaming messages, tool call pills, and stop button', async () => {

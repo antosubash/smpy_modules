@@ -14,6 +14,7 @@ import { router } from '@inertiajs/react';
 import { Button } from '@simple-module-py/ui/components/ui/button';
 import { cn } from '@simple-module-py/ui/lib/utils';
 import { ExternalLink, MessageSquare, Plus, X } from 'lucide-react';
+import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { useChatContext } from '../hooks/useChatContext';
@@ -34,6 +35,10 @@ export type ChatDrawerHostProps = {
   hideOn?: (page: InertiaPageLike) => boolean;
   /** Extra classes merged over the default `fixed right-5 bottom-5 z-40` placement. */
   triggerClassName?: string;
+  /** Optional empty-state heading forwarded to `<ChatPanel />`. */
+  emptyTitle?: React.ReactNode;
+  /** Optional empty-state description forwarded to `<ChatPanel />`. */
+  emptyDescription?: React.ReactNode;
 };
 
 type PageState = {
@@ -90,7 +95,13 @@ function isChatRoute(url: string): boolean {
   return path === '/chat' || path.startsWith('/chat/');
 }
 
-export function ChatDrawerHost({ initialPage, hideOn, triggerClassName }: ChatDrawerHostProps) {
+export function ChatDrawerHost({
+  initialPage,
+  hideOn,
+  triggerClassName,
+  emptyTitle,
+  emptyDescription,
+}: ChatDrawerHostProps) {
   const [page, setPage] = useState<PageState>(() => extractPageState(initialPage));
 
   useEffect(() => {
@@ -113,6 +124,8 @@ export function ChatDrawerHost({ initialPage, hideOn, triggerClassName }: ChatDr
       page={page}
       hideOn={hideOn}
       triggerClassName={triggerClassName}
+      emptyTitle={emptyTitle}
+      emptyDescription={emptyDescription}
     />
   );
 }
@@ -121,10 +134,14 @@ function ChatDrawerSession({
   page,
   hideOn,
   triggerClassName,
+  emptyTitle,
+  emptyDescription,
 }: {
   page: PageState;
   hideOn?: (page: InertiaPageLike) => boolean;
   triggerClassName?: string;
+  emptyTitle?: React.ReactNode;
+  emptyDescription?: React.ReactNode;
 }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
@@ -261,6 +278,8 @@ function ChatDrawerSession({
               pendingApprovals={thread.pendingApprovals}
               streaming={thread.streaming}
               error={thread.error}
+              emptyTitle={emptyTitle}
+              emptyDescription={emptyDescription}
               requestMetadata={requestMetadata}
               onSendMessage={thread.sendMessage}
               onDecideApproval={thread.resumeApproval}

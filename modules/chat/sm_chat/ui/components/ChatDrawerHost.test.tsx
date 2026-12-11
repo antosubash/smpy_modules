@@ -32,22 +32,13 @@ function emitEvent(eventName: 'success' | 'navigate', page: InertiaPageLike) {
   for (const fn of listeners.get(eventName) ?? []) fn({ detail: { page } });
 }
 
-function emitSuccess(page: InertiaPageLike) {
-  emitEvent('success', page);
-}
-
-function pressShortcut(mod: 'ctrlKey' | 'metaKey') {
-  return act(async () => {
+const emitSuccess = (page: InertiaPageLike) => emitEvent('success', page);
+const pressShortcut = (mod: 'ctrlKey' | 'metaKey') =>
+  act(async () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'K', shiftKey: true, [mod]: true }));
   });
-}
-
-function makeJsonResponse(data: unknown, status = 200): Response {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
-}
+const makeJsonResponse = (data: unknown, status = 200): Response =>
+  new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 
 describe('ChatDrawerHost', () => {
   let root: Root | undefined;
@@ -75,9 +66,7 @@ describe('ChatDrawerHost', () => {
           ],
         });
       }
-      if (url.startsWith('/api/ai/threads?')) {
-        return makeJsonResponse({ threads: [] });
-      }
+      if (url.startsWith('/api/ai/threads?')) return makeJsonResponse({ threads: [] });
       if (url === '/api/ai/threads') {
         return makeJsonResponse(
           {
@@ -214,6 +203,8 @@ describe('ChatDrawerHost', () => {
             csrfToken: 'tok-1',
           },
         }}
+        emptyTitle="Custom Drawer Title"
+        emptyDescription="Custom drawer helper text."
       />,
     );
 
@@ -222,7 +213,10 @@ describe('ChatDrawerHost', () => {
 
     // Open with Ctrl+Shift+K
     await pressShortcut('ctrlKey');
-    expect(host?.querySelector('[data-testid="chat-drawer"]')).not.toBeNull();
+    const drawer = host?.querySelector('[data-testid="chat-drawer"]');
+    expect(drawer).not.toBeNull();
+    expect(drawer?.textContent).toContain('Custom Drawer Title');
+    expect(drawer?.textContent).toContain('Custom drawer helper text.');
 
     // Navigate to another admin page — drawer stays open and updates path
     await act(async () => {

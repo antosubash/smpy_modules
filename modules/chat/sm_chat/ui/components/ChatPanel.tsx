@@ -29,6 +29,10 @@ export type ChatPanelProps = {
   error: ParsedAiError | null;
   compact?: boolean;
   threadTitle?: string;
+  /** Optional heading shown when the thread has no messages; falls back to `chat.empty.title`. */
+  emptyTitle?: React.ReactNode;
+  /** Optional description shown when the thread has no messages; falls back to `chat.empty.description`. */
+  emptyDescription?: React.ReactNode;
   requestMetadata?: ChatRequestMetadata;
   onSendMessage: (text: string, requestMetadata?: ChatRequestMetadata) => void | Promise<void>;
   onDecideApproval: (
@@ -50,6 +54,8 @@ export function ChatPanel({
   error,
   compact = false,
   threadTitle,
+  emptyTitle,
+  emptyDescription,
   requestMetadata,
   onSendMessage,
   onDecideApproval,
@@ -169,8 +175,12 @@ export function ChatPanel({
             <Bot className="size-5 text-primary" aria-hidden="true" />
           </div>
           <div className="max-w-md space-y-1.5">
-            <h2 className="text-base font-semibold text-foreground">{t(keys.chat.empty.title)}</h2>
-            <p className="text-xs text-muted-foreground">{t(keys.chat.empty.description)}</p>
+            <h2 className="text-base font-semibold text-foreground">
+              {emptyTitle ?? t(keys.chat.empty.title)}
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              {emptyDescription ?? t(keys.chat.empty.description)}
+            </p>
           </div>
           {context && (
             <div className="w-full max-w-lg">
