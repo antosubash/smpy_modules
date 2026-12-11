@@ -98,6 +98,7 @@ include = [
     "modules/news/news/integrations/media_usage.py",
     "modules/pagebuilder/pagebuilder/content/ai_seo.py",
     "modules/pagebuilder/pagebuilder/content/chat_provider.py",
+    "modules/records/sm_records/core/live.py",
     "modules/events/sm_events/integrations/pagebuilder.py",
     "modules/records/sm_records/events_extensions.py",
     "modules/records/sm_records/integrations/events",

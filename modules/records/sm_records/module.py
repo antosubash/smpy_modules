@@ -37,6 +37,7 @@ class RecordsModule(SubmissionHooks, ModuleBase):
         route_prefix=constants.ROUTE_PREFIX_API,
         view_prefix=constants.VIEW_PREFIX,
         depends_on=[constants._MODULE_SETTINGS],
+        optional_depends_on=[constants._MODULE_REALTIME],
         version=_VERSION,
         # The framework API version (1.0.0) is decoupled from the framework
         # package version (0.0.x) — this range is correct as written.
