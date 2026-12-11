@@ -29,7 +29,7 @@ export type ChatPanelProps = {
   error: ParsedAiError | null;
   compact?: boolean;
   threadTitle?: string;
-  /** Optional heading shown when the thread has no messages; falls back to `chat.empty.title`. */
+  /** Optional inline heading content shown inside `<h2>` when the thread has no messages; falls back to `chat.empty.title`. */
   emptyTitle?: React.ReactNode;
   /** Optional description shown when the thread has no messages; falls back to `chat.empty.description`. */
   emptyDescription?: React.ReactNode;
@@ -178,9 +178,9 @@ export function ChatPanel({
             <h2 className="text-base font-semibold text-foreground">
               {emptyTitle ?? t(keys.chat.empty.title)}
             </h2>
-            <p className="text-xs text-muted-foreground">
+            <div className="text-xs text-muted-foreground" data-testid="chat-empty-description">
               {emptyDescription ?? t(keys.chat.empty.description)}
-            </p>
+            </div>
           </div>
           {context && (
             <div className="w-full max-w-lg">

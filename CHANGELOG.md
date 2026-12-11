@@ -36,6 +36,10 @@ name the module they affect.
 - **chat: requires `simple_module_ai>=0.0.20`** (#542). The chat UI renames
   threads through `PATCH /api/ai/threads/{id}`, which first shipped in ai
   0.0.20; chat 0.0.20 declared `>=0.0.18`.
+- **chat: generic and customizable empty-state copy** (#599). Default
+  `chat.empty.description` copy in English and German is now module-agnostic,
+  and `<ChatPanel />` / `<ChatDrawerHost />` accept optional `emptyTitle` and
+  `emptyDescription` overrides.
 
 ### Added
 

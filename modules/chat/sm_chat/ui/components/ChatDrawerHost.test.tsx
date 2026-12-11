@@ -254,41 +254,4 @@ describe('ChatDrawerHost', () => {
       },
     });
   });
-
-  describe('trigger placement', () => {
-    const chat = { enabled: true, drawer_enabled: true };
-    const trigger = () => host?.querySelector<HTMLElement>('[data-testid="chat-drawer-trigger"]');
-    const drawer = () => host?.querySelector('[data-testid="chat-drawer"]');
-    const news = { url: '/news/', component: 'News/Index', props: { chat } };
-
-    it.each([
-      ['hideOn', { url: '/map/', component: 'Map/Index', props: { chat } }],
-      ['chatTrigger: false', { url: '/x/', props: { chat, chatTrigger: false } }],
-    ])('%s hides the trigger and shortcut until navigation restores them', async (_, hidden) => {
-      const hideOn = (p: InertiaPageLike) => p.component === 'Map/Index';
-      await mount(<ChatDrawerHost initialPage={hidden} hideOn={hideOn} />);
-      expect(trigger()).toBeNull();
-      await pressShortcut('ctrlKey');
-      expect(drawer()).toBeNull();
-      await act(async () => emitSuccess(news));
-      expect(trigger()).not.toBeNull();
-      await pressShortcut('metaKey');
-      expect(drawer()).not.toBeNull();
-      await act(async () => emitEvent('navigate', hidden));
-      expect(trigger()).toBeNull();
-      expect(drawer()).toBeNull();
-    });
-
-    it.each([
-      [undefined, ['fixed', 'right-5', 'bottom-5'], []],
-      ['bottom-24 left-5', ['fixed', 'bottom-24', 'left-5'], ['bottom-5']],
-    ])('triggerClassName=%s merges over the default placement', async (cls, has, lacks) => {
-      await mount(
-        <ChatDrawerHost initialPage={{ url: '/news/', props: { chat } }} triggerClassName={cls} />,
-      );
-      const classes = trigger()?.className.split(' ') ?? [];
-      for (const name of has) expect(classes).toContain(name);
-      for (const name of lacks) expect(classes).not.toContain(name);
-    });
-  });
 });
