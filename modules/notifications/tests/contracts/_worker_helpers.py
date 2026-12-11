@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 
 from background_tasks.core import sync_db
@@ -28,7 +29,11 @@ def reset_worker_env(monkeypatch, sf, kind: str) -> None:
     )
     monkeypatch.delenv("SM_MULTI_TENANT", raising=False)
     monkeypatch.delenv("SM_PUBLIC_BASE_URL", raising=False)
-    monkeypatch.setattr("simple_module_hosting.config.host_settings.find_env_file", lambda: None)
+    missing_env = Path("/nonexistent/.env")
+    monkeypatch.setattr("simple_module_core.settings.dotenv.find_env_file", lambda: missing_env)
+    monkeypatch.setattr(
+        "simple_module_hosting.config.host_settings.find_env_file", lambda: missing_env
+    )
     st.reset()
 
 

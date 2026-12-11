@@ -7,6 +7,8 @@ import uuid
 from collections.abc import Sequence
 from typing import Any
 
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
 from sm_notifications.core import constants
 from sm_notifications.core import settings as st
 from sm_notifications.core.tenancy import (
@@ -25,27 +27,34 @@ _HOST_PACKAGE = "host"
 _UNSET: Any = object()
 
 
+class _TenancyEnv(BaseSettings):
+    """Read only ``SM_MULTI_TENANT`` without failing on unrelated host env vars."""
+
+    model_config = SettingsConfigDict(env_prefix="SM_", extra="ignore")
+    multi_tenant: bool = False
+
+
 def _known_tenancy() -> TenancyMode | None:
     """Return the host's tenancy mode if known without querying the DB, else ``None``."""
     from background_tasks.core import sync_db
-    from simple_module_hosting.config.host_settings import HostSettings
+    from simple_module_core.settings.dotenv import find_env_file
 
     app = st.live_app()
     if app is not None:
         return mode_of(app)
-    tenancy = st.installed_tenancy()
-    if tenancy is not None:
-        return tenancy
     wt = sync_db.worker_tenancy()
     if wt is not None:
         return TenancyMode.MULTI if wt.multi_tenant else TenancyMode.SINGLE
     if sync_db.engine_tenancy().tenant_strict:
         return TenancyMode.MULTI
     try:
-        if HostSettings().multi_tenant:
-            return TenancyMode.MULTI
+        env_tenancy = _TenancyEnv(_env_file=find_env_file())  # pyright: ignore[reportCallIssue] - pydantic-settings runtime kwarg
     except Exception:
         return TenancyMode.MULTI
+    if env_tenancy.multi_tenant:
+        return TenancyMode.MULTI
+    if "multi_tenant" in env_tenancy.model_fields_set:
+        return TenancyMode.SINGLE
     return None
 
 
@@ -61,8 +70,10 @@ async def _override_source(db: Any) -> Any | None:
     return SessionOverrideSource(db)
 
 
-async def _hydrate_strict_field(store: Any, cls: type[Any], package: str, strict_field: str) -> Any:
-    """Hydrate ``cls`` leniently, but fail closed if ``strict_field`` is malformed in DB."""
+async def _hydrate_strict_bool_field(
+    store: Any, cls: type[Any], package: str, strict_field: str
+) -> Any:
+    """Hydrate ``cls`` leniently, but fail closed if ``strict_field`` is not a valid bool in DB."""
     from simple_module_core.settings.settings_hydrate import (
         build_settings,
         env_supplied_fields,
@@ -72,7 +83,9 @@ async def _hydrate_strict_field(store: Any, cls: type[Any], package: str, strict
     raw_overrides = await store.get_overrides(package)
     if strict_field in raw_overrides and strict_field not in env_supplied_fields(cls):
         raw, vtype = raw_overrides[strict_field]
-        parse_stored_value(raw, vtype)
+        parsed = parse_stored_value(raw, vtype)
+        if not isinstance(parsed, bool):
+            raise ValueError(f"{package}.{strict_field} must be a boolean")
     return build_settings(cls, raw_overrides, lenient=True)
 
 
@@ -82,7 +95,7 @@ async def _hydrate_host_settings(store: Any | None) -> Any | None:
 
     if store is None:
         return None
-    return await _hydrate_strict_field(store, HostSettings, _HOST_PACKAGE, "multi_tenant")
+    return await _hydrate_strict_bool_field(store, HostSettings, _HOST_PACKAGE, "multi_tenant")
 
 
 async def _hydrate_notifications_settings(
@@ -91,7 +104,7 @@ async def _hydrate_notifications_settings(
     """Hydrate ``NotificationsSettings`` from ``store`` (strict on ``email_enabled``)."""
     if store is None:
         return None
-    return await _hydrate_strict_field(
+    return await _hydrate_strict_bool_field(
         store, st.NotificationsSettings, constants.PACKAGE, "email_enabled"
     )
 
@@ -110,6 +123,7 @@ async def _resolve_worker_context(
     every call sees fresh values without building a headless app; read or
     validation errors fail closed (relative links only, email suppressed).
     """
+    from simple_module_core.settings.settings_hydrate import env_supplied_fields
     from simple_module_hosting.config.host_settings import HostSettings
     from simple_module_hosting.pipeline.public_urls import public_origin
 
@@ -132,9 +146,10 @@ async def _resolve_worker_context(
         host = host_settings if host_settings is not _UNSET else await _hydrate_host_settings(store)
         if host is not None:
             origin = public_origin(host)
+        elif "public_base_url" in env_supplied_fields(HostSettings):
+            origin = public_origin(HostSettings())
         else:
-            env_origin = public_origin(HostSettings())
-            origin = env_origin or (st.current_origin() if st.has_installed_services() else "")
+            origin = st.current_origin() if st.has_installed_services() else ""
     except Exception as exc:
         logger.warning(
             "notifications: could not read host settings in worker (%s)", type(exc).__name__

@@ -155,22 +155,15 @@ async def _insert(
         done = await _already_notified(db, tenant, users, key)
         users = [u for u in users if u not in done]
     channels = await channels_for(db, users, spec)
+    in_app_users = [u for u in users if constants.CHANNEL_IN_APP in channels[u]]
     email_users = (
-        [
-            u
-            for u in users
-            if constants.CHANNEL_IN_APP in channels[u] and constants.CHANNEL_EMAIL in channels[u]
-        ]
-        if email_enabled
-        else []
+        [u for u in in_app_users if constants.CHANNEL_EMAIL in channels[u]] if email_enabled else []
     )
-    modes = await email_modes(db, email_users) if email_users else {}
+    modes = await email_modes(db, email_users)
     created: list[uuid.UUID] = []
     notified: list[str] = []
     deliveries: list[Delivery] = []
-    for user in users:
-        if constants.CHANNEL_IN_APP not in channels[user]:
-            continue
+    for user in in_app_users:
         note = Notification(user_id=user, **content)
         db.add(note)
         created.append(note.id)

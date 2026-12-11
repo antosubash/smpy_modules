@@ -21,6 +21,10 @@ from ._worker_helpers import all_deliveries, all_notifications, reset_worker_env
 KIND = "demo.worker_runtime"
 
 
+async def _no_table(_db):
+    return None
+
+
 @pytest.fixture(autouse=True)
 def _setup(monkeypatch, sf):
     reset_worker_env(monkeypatch, sf, KIND)
@@ -31,17 +35,13 @@ def _setup(monkeypatch, sf):
 @pytest.mark.unbound_tenant
 async def test_unconfigured_multi_tenant_env_fails_closed_before_session(monkeypatch):
     monkeypatch.setenv("SM_MULTI_TENANT", "true")
-    opened = False
-
-    def fail_if_opened():
-        nonlocal opened
-        opened = True
-        raise AssertionError("session factory must not be called")
-
-    monkeypatch.setattr(worker, "worker_session_factory", fail_if_opened)
+    monkeypatch.setattr(
+        worker,
+        "worker_session_factory",
+        lambda: (_ for _ in ()).throw(AssertionError("session factory must not be called")),
+    )
     with pytest.raises(TenantUnbound):
         await notify_in_worker(recipients=["u1"], kind=KIND, title="No tenant")
-    assert opened is False
 
 
 @pytest.mark.unbound_tenant
@@ -129,10 +129,7 @@ async def test_live_app_origin_follows_reloaded_host_settings_and_clear(sf):
 
 @pytest.mark.unbound_tenant
 async def test_env_public_base_url_works_without_settings_table(sf, monkeypatch):
-    async def no_table(_db):
-        return None
-
-    monkeypatch.setattr(_worker, "_override_source", no_table)
+    monkeypatch.setattr(_worker, "_override_source", _no_table)
     monkeypatch.setenv("SM_PUBLIC_BASE_URL", "https://env.example")
     ids = await notify_in_worker(
         recipients=["u1"], kind=KIND, title="Env origin", link="https://env.example/orders/3"
@@ -146,24 +143,46 @@ async def test_env_public_base_url_works_without_settings_table(sf, monkeypatch)
 
 @pytest.mark.unbound_tenant
 async def test_invalid_env_public_base_url_still_allows_relative_link(sf, monkeypatch):
-    async def no_table(_db):
-        return None
-
-    monkeypatch.setattr(_worker, "_override_source", no_table)
+    monkeypatch.setattr(_worker, "_override_source", _no_table)
+    monkeypatch.setenv("SM_MULTI_TENANT", "false")
     monkeypatch.setenv("SM_PUBLIC_BASE_URL", "not-a-valid-url")
-    ids = await notify_in_worker(
-        tenant_id="acme", recipients=["u1"], kind=KIND, title="Relative", link="/orders/11"
-    )
+    ids = await notify_in_worker(recipients=["u1"], kind=KIND, title="Relative", link="/orders/11")
     assert len(ids) == 1
-    assert await all_notifications(sf) == [("acme", "u1", "/orders/11")]
+    assert await all_notifications(sf) == [("default", "u1", "/orders/11")]
 
 
 @pytest.mark.unbound_tenant
-async def test_malformed_stored_multi_tenant_and_email_enabled_fail_closed(sf, captured_tasks):
+async def test_cleared_env_public_base_url_does_not_revive_installed_origin(sf, monkeypatch):
+    monkeypatch.setattr(_worker, "_override_source", _no_table)
+    st.install(
+        st.NotificationsServices(
+            settings=st.NotificationsSettings(), public_origin="https://stale.example"
+        )
+    )
+    monkeypatch.setenv("SM_PUBLIC_BASE_URL", "")
+    with pytest.raises(ValueError, match="link must be a path or an absolute URL on this site"):
+        await notify_in_worker(
+            recipients=["u1"], kind=KIND, title="Cleared", link="https://stale.example/orders/14"
+        )
+    ids = await notify_in_worker(recipients=["u1"], kind=KIND, title="Rel", link="/orders/14")
+    assert len(ids) == 1
+
+
+@pytest.mark.unbound_tenant
+@pytest.mark.parametrize(
+    ("tenancy_val", "tenancy_type", "email_val", "email_type"),
+    [
+        ("maybe", "bool", "maybe", "bool"),
+        ("null", "json", "2", "int"),
+    ],
+)
+async def test_malformed_stored_multi_tenant_and_email_enabled_fail_closed(
+    sf, captured_tasks, tenancy_val, tenancy_type, email_val, email_type
+):
     await seed_settings(
         sf,
-        Setting(key="host.multi_tenant", value="maybe", value_type="bool"),
-        Setting(key=f"{constants.PACKAGE}.email_enabled", value="maybe", value_type="bool"),
+        Setting(key="host.multi_tenant", value=tenancy_val, value_type=tenancy_type),
+        Setting(key=f"{constants.PACKAGE}.email_enabled", value=email_val, value_type=email_type),
     )
     with pytest.raises(TenantUnbound):
         await notify_in_worker(recipients=["u1"], kind=KIND, title="Bad tenancy")
