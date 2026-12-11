@@ -9,7 +9,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import sqlite3
 from datetime import UTC, datetime
 
 import pytest
@@ -143,27 +142,56 @@ def test_worker_factory_binds_and_refreshes_the_framework_principal_registry(
 def test_worker_db_handles_eager_tracking_audit_log_and_ambient_env(worker_db, monkeypatch, caplog):
     """Regression for #531 and #541: eager ``.apply()`` with ``audit_log`` installed and
     ambient host env vars set must not fail or log missing-table errors."""
+    from background_tasks.models import TaskExecution, TaskStatus
+    from sqlalchemy import select
+
     try:
-        import audit_log.models  # noqa: F401 - ensure audit sink listener is loaded
-    except ImportError:
-        has_audit_log = False
-    else:
-        has_audit_log = True
+        from audit_log import models as audit_models
+    except ImportError:  # pragma: no cover - exercised only without `audit_log`
+        audit_models = None
 
     monkeypatch.setenv("SM_DATABASE_URL", "postgresql+asyncpg://invalid:invalid@127.0.0.1:1/nope")
     monkeypatch.setenv("SM_MULTI_TENANT", "true")
-    monkeypatch.setenv("SM_BG_TASKS_TASK_ALWAYS_EAGER", "true")
 
-    with caplog.at_level(logging.ERROR, logger="background_tasks.worker._signal_support"):
+    signal_logger = "background_tasks.worker._signal_support"
+    with caplog.at_level(logging.ERROR, logger=signal_logger):
         result = tasks.publish_due.apply()
         assert result.get() == {"tenants": 1, "published": 1, "failed": 0}
 
-    assert caplog.records == []
-    with sqlite3.connect(worker_db) as conn:
-        exec_count = conn.execute(
-            "SELECT COUNT(*) FROM background_tasks_task_execution"
-        ).fetchone()[0]
-        assert exec_count >= 1
-        if has_audit_log:
-            audit_count = conn.execute("SELECT COUNT(*) FROM audit_log_audit_entry").fetchone()[0]
-            assert audit_count >= 1
+    signal_errors = [
+        r for r in caplog.records if r.name == signal_logger and r.levelno >= logging.ERROR
+    ]
+    assert signal_errors == []
+
+    async def inspect_records() -> tuple[TaskStatus | None, list[str]]:
+        state = await make_db_state(file=worker_db)
+        try:
+            with tenant_scope("default"):
+                async with state.session_factory() as s:
+                    event_id = (await s.execute(select(Event.id))).scalar_one()
+                    execution = (
+                        await s.execute(
+                            select(TaskExecution).where(TaskExecution.celery_task_id == result.id)
+                        )
+                    ).scalar_one_or_none()
+                    actions: list[str] = []
+                    if audit_models is not None:
+                        audit_entry = audit_models.AuditEntry
+                        actions = list(
+                            (
+                                await s.execute(
+                                    select(audit_entry.action).where(
+                                        audit_entry.entity_type == Event.__name__,
+                                        audit_entry.entity_id == str(event_id),
+                                    )
+                                )
+                            ).scalars()
+                        )
+                    return (execution.status if execution is not None else None, actions)
+        finally:
+            await state.engine.dispose()
+
+    status, event_audit_actions = asyncio.run(inspect_records())
+    assert status == TaskStatus.SUCCESS
+    if audit_models is not None:
+        assert "updated" in event_audit_actions
