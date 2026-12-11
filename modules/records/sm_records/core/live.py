@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import re
 from collections.abc import Mapping
 from functools import partial
@@ -26,7 +25,6 @@ from sm_records.records.services._access import (
     type_grants,
 )
 
-logger = logging.getLogger(__name__)
 _TYPE_KEY_RE = re.compile(constants.TYPE_KEY_PATTERN)
 
 

@@ -81,6 +81,16 @@ def _is_locked(exc: OperationalError) -> bool:
     return any(message in text for message in _LOCKED_MESSAGES)
 
 
+def _broadcast_reindexed(type_key: str, tenant_id: str) -> None:
+    live.broadcast_type_invalidation(
+        type_key,
+        event=constants.REALTIME_EVENT_REINDEXED,
+        only=constants.REALTIME_REINDEX_ONLY,
+        tenant_id=tenant_id,
+        to_others=False,
+    )
+
+
 async def run_pending(db_state, type_id: int, *, settings: RecordsSettings) -> int:
     """:func:`_run_pending_once`, retried while the database is merely busy.
 
@@ -199,13 +209,7 @@ async def _rebuild_locked(
         if await rebuild_type(session, rtype, batch_size=settings.reindex_batch_size):
             mark_written(session)
             await session.commit()
-            live.broadcast_type_invalidation(
-                type_key,
-                event=constants.REALTIME_EVENT_REINDEXED,
-                only=constants.REALTIME_REINDEX_ONLY,
-                tenant_id=tenant_id,
-                to_others=False,
-            )
+            _broadcast_reindexed(type_key, tenant_id)
         return 0
     started_at_schema = rtype.schema_version
 
@@ -237,13 +241,7 @@ async def _rebuild_locked(
     # it either way, so say so explicitly.
     mark_written(session)
     await session.commit()
-    live.broadcast_type_invalidation(
-        type_key,
-        event=constants.REALTIME_EVENT_REINDEXED,
-        only=constants.REALTIME_REINDEX_ONLY,
-        tenant_id=tenant_id,
-        to_others=False,
-    )
+    _broadcast_reindexed(type_key, tenant_id)
 
     # After the commit, not inside it: ``ANALYZE`` takes the write lock,
     # and the rebuild has no reason to keep holding one while it runs. The
