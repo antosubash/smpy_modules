@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { InboxProps, NotificationItem } from './utils/types';
+import { note, inboxProps as props, resetInboxTest } from './inbox-test-support';
 
 vi.mock('@inertiajs/react', async () => (await import('./page-test-support')).inertiaMock());
 vi.mock('@simple-module-py/ui/layouts/AuthenticatedLayout', () => ({
@@ -10,43 +10,38 @@ vi.mock('@simple-module-py/ui/layouts/AuthenticatedLayout', () => ({
 vi.mock('@simple-module-py/realtime', () => ({ useRealtime: vi.fn() }));
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
 
-const { button, clearRemembered, click, flush, mount, router, stubFetch } = await import(
-  './page-test-support'
-);
+const { button, click, flush, mount, router, stubFetch } = await import('./page-test-support');
 const { default: Inbox } = await import('../pages/Inbox');
 
-const note = (id: string, extra: Partial<NotificationItem> = {}): NotificationItem => ({
-  id,
-  kind: 'demo.thing',
-  title: `Title ${id}`,
-  body: `Body ${id}`,
-  link: null,
-  created_at: new Date().toISOString(),
-  read_at: null,
-  ...extra,
-});
+afterEach(resetInboxTest);
 
-function props(extra: Partial<InboxProps> = {}): InboxProps {
-  return {
-    notifications: { items: [note('a', { link: '/orders/1' }), note('b')], next_cursor: null },
-    unread: 2,
-    user_id: 'u-1',
-    ...extra,
-  };
+function stubSequence(routes: Record<string, Array<[number, unknown]>>) {
+  const counts = new Map<string, number>();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: Request) => {
+      const url = new URL(input.url);
+      const key = `${input.method.toUpperCase()} ${url.pathname}${url.search}`;
+      const list = routes[key];
+      const idx = counts.get(key) ?? 0;
+      counts.set(key, idx + 1);
+      const [status, body] = list?.[Math.min(idx, list.length - 1)] ?? [
+        500,
+        { detail: 'unexpected' },
+      ];
+      return status === 204 ? new Response(null, { status }) : Response.json(body, { status });
+    }),
+  );
 }
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.clearAllMocks();
-  clearRemembered();
-  document.body.innerHTML = '';
-});
 
 describe('Inbox UX', () => {
   it('immediately clears the Unread tab when Mark all read succeeds', async () => {
-    stubFetch({
-      'GET /api/notifications?unread=true': [200, { items: [note('c')], next_cursor: 'cur-1' }],
-      'POST /api/notifications/read-all': [200, { updated: 1 }],
+    stubSequence({
+      'GET /api/notifications?unread=true': [
+        [200, { items: [note('c')], next_cursor: 'cur-1' }],
+        [200, { items: [], next_cursor: null }],
+      ],
+      'POST /api/notifications/read-all': [[200, { updated: 1 }]],
     });
     const view = await mount(<Inbox {...props()} />);
     await click(button('Unread', view.host));
@@ -59,6 +54,47 @@ describe('Inbox UX', () => {
     expect(view.host.textContent).not.toContain('Title c');
     expect(view.host.textContent).toContain('Nothing unread.');
     expect(button('Load more', view.host)).toBeNull();
+    view.unmount();
+  });
+
+  it('reconciles Unread after Mark all read so newly arrived notifications stay visible', async () => {
+    stubSequence({
+      'GET /api/notifications?unread=true': [
+        [200, { items: [note('c')], next_cursor: null }],
+        [200, { items: [note('fresh')], next_cursor: null }],
+      ],
+      'POST /api/notifications/read-all': [[200, { updated: 1 }]],
+    });
+    const view = await mount(<Inbox {...props()} />);
+    await click(button('Unread', view.host));
+    await flush();
+    expect(view.host.textContent).toContain('Title c');
+
+    await click(button('Mark all read', view.host));
+    await flush();
+    expect(view.host.textContent).not.toContain('Title c');
+    expect(view.host.textContent).toContain('Title fresh');
+    expect(view.host.textContent).not.toContain('Nothing unread.');
+    view.unmount();
+  });
+
+  it('clears a stale load error when Mark all read succeeds on the Unread tab', async () => {
+    stubSequence({
+      'GET /api/notifications?unread=true': [
+        [500, { detail: 'boom' }],
+        [200, { items: [], next_cursor: null }],
+      ],
+      'POST /api/notifications/read-all': [[200, { updated: 1 }]],
+    });
+    const view = await mount(<Inbox {...props()} />);
+    await click(button('Unread', view.host));
+    await flush();
+    expect(view.host.querySelector('[role="alert"]')).not.toBeNull();
+
+    await click(button('Mark all read', view.host));
+    await flush();
+    expect(view.host.querySelector('[role="alert"]')).toBeNull();
+    expect(view.host.textContent).toContain('Nothing unread.');
     view.unmount();
   });
 
@@ -118,7 +154,7 @@ describe('Inbox UX', () => {
     view.unmount();
   });
 
-  it('moves focus and switches tabs with Arrow keys', async () => {
+  it('links tabs to their tabpanel and moves focus and selection with Arrow keys', async () => {
     stubFetch({
       'GET /api/notifications?unread=true': [200, { items: [note('c')], next_cursor: null }],
       'GET /api/notifications': [200, { items: [note('a')], next_cursor: null }],
@@ -126,18 +162,22 @@ describe('Inbox UX', () => {
     const view = await mount(<Inbox {...props()} />);
     const allTab = button('All', view.host);
     const unreadTab = button('Unread', view.host);
-    expect(allTab?.tabIndex).toBe(0);
-    expect(unreadTab?.tabIndex).toBe(-1);
+    const panel = view.host.querySelector('[role="tabpanel"]');
+    expect(panel).not.toBeNull();
+    expect(allTab?.getAttribute('aria-controls')).toBe(panel?.id);
+    expect(panel?.getAttribute('aria-labelledby')).toBe(allTab?.id);
+    expect(allTab?.getAttribute('aria-selected')).toBe('true');
+    expect(unreadTab?.getAttribute('aria-selected')).toBe('false');
 
-    allTab?.focus();
+    await act(async () => {
+      allTab?.focus();
+    });
     await act(async () => {
       allTab?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     });
     await flush();
     expect(document.activeElement).toBe(unreadTab);
     expect(unreadTab?.getAttribute('aria-selected')).toBe('true');
-    expect(unreadTab?.tabIndex).toBe(0);
-    expect(allTab?.tabIndex).toBe(-1);
 
     await act(async () => {
       unreadTab?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));

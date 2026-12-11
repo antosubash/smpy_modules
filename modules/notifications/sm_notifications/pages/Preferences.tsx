@@ -3,12 +3,12 @@
 import { Head, Link } from '@inertiajs/react';
 import { PageShell } from '@simple-module-py/ui/components/PageShell';
 import { Button } from '@simple-module-py/ui/components/ui/button';
+import { useLeaveGuard } from '@simple-module-py/ui/hooks/useLeaveGuard';
 import { AuthenticatedLayout } from '@simple-module-py/ui/layouts/AuthenticatedLayout';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { PreferencesGrid } from '../ui/components/PreferencesGrid';
-import { useUnsavedGuard } from '../ui/hooks/useUnsavedGuard';
 import { getPreferences, INBOX_URL, savePreferences } from '../ui/utils/api';
 import { keys, useT } from '../ui/utils/i18n';
 import type { Channel, EmailMode, Preferences as Prefs } from '../ui/utils/types';
@@ -37,7 +37,8 @@ function Preferences() {
   // Remember each kind's email state when "In the app" is toggled off, so toggling it back on restores it.
   const rememberedEmail = useRef<Record<string, boolean>>({});
 
-  useUnsavedGuard(isDirty(value, saved));
+  const allowPartialReload = useCallback((visit: { only: string[] }) => visit.only.length > 0, []);
+  useLeaveGuard(isDirty(value, saved), t(copy.unsaved_changes), inFlight, allowPartialReload);
 
   useEffect(() => {
     let live = true;

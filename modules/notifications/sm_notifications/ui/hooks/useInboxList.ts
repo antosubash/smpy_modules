@@ -60,6 +60,8 @@ export function useInboxList(initial: NotificationsPage): InboxList {
 
   const choose = useCallback(
     async (only: boolean) => {
+      if (only === onUnread.current) return;
+      onUnread.current = only;
       setUnreadOnly(only);
       const data = await fetchPage(only, null);
       if (data) setPage(data);
@@ -79,18 +81,23 @@ export function useInboxList(initial: NotificationsPage): InboxList {
     [],
   );
 
-  const markAllRead = useCallback((stamp: string) => {
-    if (onUnread.current) {
-      latest.current += 1;
-      setLoading(false);
-      setPage(EMPTY_PAGE);
-      return;
-    }
-    setPage((prev) => ({
-      ...prev,
-      items: prev.items.map((row) => (row.read_at === null ? { ...row, read_at: stamp } : row)),
-    }));
-  }, []);
+  const markAllRead = useCallback(
+    (stamp: string) => {
+      if (onUnread.current) {
+        setError(false);
+        setPage(EMPTY_PAGE);
+        void fetchPage(true, null).then((data) => {
+          if (data) setPage(data);
+        });
+        return;
+      }
+      setPage((prev) => ({
+        ...prev,
+        items: prev.items.map((row) => (row.read_at === null ? { ...row, read_at: stamp } : row)),
+      }));
+    },
+    [fetchPage],
+  );
 
   return {
     items: page.items,

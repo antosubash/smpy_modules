@@ -103,7 +103,14 @@ export async function mount(node: React.ReactNode): Promise<Mounted> {
 
 export async function click(element: Element | null | undefined): Promise<void> {
   if (!element) throw new Error('nothing to click');
-  await act(async () => (element as HTMLElement).click());
+  await act(async () => {
+    element.dispatchEvent(
+      new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }),
+    );
+  });
+  await act(async () => {
+    (element as HTMLElement).click();
+  });
 }
 
 export async function flush(): Promise<void> {

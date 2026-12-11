@@ -173,54 +173,82 @@ describe('Preferences', () => {
     view.unmount();
   });
 
-  it('guards navigation when dirty and clears the guard after saving', async () => {
+  it('guards navigation and browser Back when dirty and clears the guard after saving', async () => {
     const savedData = data({ email_mode: 'daily' });
     stubFetch({
       'GET /api/notifications/preferences': [200, data()],
       'PUT /api/notifications/preferences': [200, savedData],
     });
+    const navListeners = new Set<(event: Event) => void>();
+    vi.stubGlobal('navigation', {
+      addEventListener: (_type: string, fn: (event: Event) => void) => navListeners.add(fn),
+      removeEventListener: (_type: string, fn: (event: Event) => void) => navListeners.delete(fn),
+    });
+    const stopListening = vi.fn();
+    vi.mocked(router.on).mockReturnValue(stopListening);
     const confirm = vi.fn(() => false);
     vi.stubGlobal('confirm', confirm);
     const view = await mount(<Preferences />);
     await flush();
+
+    // Clean: no Inertia `before` listener is active and browser Back is allowed without prompting.
+    expect(vi.mocked(router.on)).not.toHaveBeenCalled();
+    const cleanBack = Object.assign(new Event('navigate', { cancelable: true }), {
+      navigationType: 'traverse',
+      canIntercept: true,
+      destination: { url: 'http://localhost/notifications' },
+    });
+    for (const fn of navListeners) fn(cleanBack);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(cleanBack.defaultPrevented).toBe(false);
+
+    // Make dirty: Inertia visit is blocked when user cancels confirm, partial reload is allowed.
+    await click(view.host.querySelector('input[type="radio"][value="daily"]'));
     const beforeCall = vi
       .mocked(router.on)
       .mock.calls.find(([eventName]) => eventName === 'before');
     const onBefore = beforeCall?.[1] as
-      | ((event: { detail: { visit: { only: string[] } }; preventDefault: () => void }) => void)
+      | ((event: {
+          detail: { visit: { only: string[]; prefetch?: boolean; url: URL } };
+        }) => boolean)
       | undefined;
     expect(onBefore).toBeDefined();
 
-    // Clean: navigation is allowed without prompting.
-    const cleanPrevent = vi.fn();
-    onBefore?.({ detail: { visit: { only: [] } }, preventDefault: cleanPrevent });
+    const url = new URL('http://localhost/notifications');
+    expect(onBefore?.({ detail: { visit: { only: ['unread'], url } } })).toBe(true);
     expect(confirm).not.toHaveBeenCalled();
-    expect(cleanPrevent).not.toHaveBeenCalled();
 
-    // Make dirty: Inertia visit is blocked when user cancels confirm, partial reload is allowed.
-    await click(view.host.querySelector('input[type="radio"][value="daily"]'));
-    const partialPrevent = vi.fn();
-    onBefore?.({ detail: { visit: { only: ['unread'] } }, preventDefault: partialPrevent });
-    expect(confirm).not.toHaveBeenCalled();
-    expect(partialPrevent).not.toHaveBeenCalled();
-
-    const dirtyPrevent = vi.fn();
-    onBefore?.({ detail: { visit: { only: [] } }, preventDefault: dirtyPrevent });
+    expect(onBefore?.({ detail: { visit: { only: [], url } } })).toBe(false);
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect(dirtyPrevent).toHaveBeenCalledTimes(1);
+
+    // Browser Back/Forward traversal is guarded via the Navigation API.
+    const dirtyBack = Object.assign(new Event('navigate', { cancelable: true }), {
+      navigationType: 'traverse',
+      canIntercept: true,
+      destination: { url: 'http://localhost/notifications' },
+    });
+    for (const fn of navListeners) fn(dirtyBack);
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(dirtyBack.defaultPrevented).toBe(true);
 
     const unload = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(unload);
     expect(unload.defaultPrevented).toBe(true);
 
-    // Save clears dirty state.
+    // Save clears dirty state and detaches the Inertia guard.
     await click(button('Save', view.host));
     await flush();
+    expect(stopListening).toHaveBeenCalledTimes(1);
     confirm.mockClear();
-    const afterSavePrevent = vi.fn();
-    onBefore?.({ detail: { visit: { only: [] } }, preventDefault: afterSavePrevent });
+
+    const afterBack = Object.assign(new Event('navigate', { cancelable: true }), {
+      navigationType: 'traverse',
+      canIntercept: true,
+      destination: { url: 'http://localhost/notifications' },
+    });
+    for (const fn of navListeners) fn(afterBack);
     expect(confirm).not.toHaveBeenCalled();
-    expect(afterSavePrevent).not.toHaveBeenCalled();
+    expect(afterBack.defaultPrevented).toBe(false);
 
     const afterUnload = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(afterUnload);

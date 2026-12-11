@@ -3,7 +3,8 @@ import { updateI18n } from '@simple-module-py/i18n';
 import { act, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import de from '../locales/de.json';
-import type { InboxProps, NotificationItem } from './utils/types';
+import { note, inboxProps as props, resetInboxTest } from './inbox-test-support';
+import type { InboxProps } from './utils/types';
 
 vi.mock('@inertiajs/react', async () => (await import('./page-test-support')).inertiaMock());
 vi.mock('@simple-module-py/ui/layouts/AuthenticatedLayout', () => ({
@@ -12,31 +13,9 @@ vi.mock('@simple-module-py/ui/layouts/AuthenticatedLayout', () => ({
 vi.mock('@simple-module-py/realtime', () => ({ useRealtime: vi.fn() }));
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
 
-const { button, clearRemembered, click, flush, mount, router, stubFetch } = await import(
-  './page-test-support'
-);
+const { button, click, flush, mount, router, stubFetch } = await import('./page-test-support');
 const { useRealtime } = await import('@simple-module-py/realtime');
 const { default: Inbox } = await import('../pages/Inbox');
-
-const note = (id: string, extra: Partial<NotificationItem> = {}): NotificationItem => ({
-  id,
-  kind: 'demo.thing',
-  title: `Title ${id}`,
-  body: `Body ${id}`,
-  link: null,
-  created_at: new Date().toISOString(),
-  read_at: null,
-  ...extra,
-});
-
-function props(extra: Partial<InboxProps> = {}): InboxProps {
-  return {
-    notifications: { items: [note('a', { link: '/orders/1' }), note('b')], next_cursor: null },
-    unread: 2,
-    user_id: 'u-1',
-    ...extra,
-  };
-}
 
 function flat(node: Record<string, unknown>, prefix: string, out: Record<string, string> = {}) {
   for (const [name, value] of Object.entries(node)) {
@@ -54,13 +33,7 @@ function Harness() {
   return <Inbox {...current} />;
 }
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.clearAllMocks();
-  clearRemembered();
-  updateI18n({ locale: 'en', messages: {} });
-  document.body.innerHTML = '';
-});
+afterEach(resetInboxTest);
 
 describe('Inbox', () => {
   it('renders an item without a body as its title alone', async () => {
