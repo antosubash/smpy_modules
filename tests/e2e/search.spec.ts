@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { login } from './helpers';
+import { login, uniqueSlug } from './helpers';
 
 test.describe('Search module (Admin & Public)', () => {
   test('admin search index page renders heading, search input, and index status panel', async ({
@@ -29,8 +29,18 @@ test.describe('Search module (Admin & Public)', () => {
     await expect(page.getByTestId('public-search-empty')).toBeVisible();
     await expect(page.getByTestId('search-index-status-panel')).toHaveCount(0);
 
-    await page.getByTestId('public-search-input').fill('zzznomatchexpected');
-    await page.getByTestId('public-search-submit').click();
+    const unmatchable = uniqueSlug('zzznomatch').replaceAll('-', '');
+    await page.getByTestId('public-search-input').fill(unmatchable);
+    const [searchResponse] = await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          new URL(r.url()).pathname === '/api/search/public' &&
+          new URL(r.url()).searchParams.get('q') === unmatchable &&
+          r.request().method() === 'GET',
+      ),
+      page.getByTestId('public-search-submit').click(),
+    ]);
+    expect(searchResponse.status()).toBe(200);
 
     await expect(page.getByTestId('public-search-no-results')).toBeVisible();
   });

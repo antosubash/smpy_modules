@@ -86,6 +86,9 @@ export function guard(page: Page, problems: string[]) {
 
 export const chip = (page: Page, title: string) =>
   page.getByRole('button', { name: new RegExp(title) }).first();
+/** A calendar's row by its slug: the name is plain (screenshots), so retries share it. */
+export const calendarRow = (page: Page, slug: string) =>
+  page.getByRole('row').filter({ has: page.getByRole('cell', { name: slug, exact: true }) });
 export const monthYear = (date: string) =>
   new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
     new Date(`${date}T12:00:00Z`),
