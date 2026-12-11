@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.metadata
 import importlib.resources
+import logging
 from pathlib import Path
 
 from fastapi import APIRouter, FastAPI
@@ -15,6 +16,7 @@ from simple_module_core.web.menu import MenuItem, MenuRegistry, MenuSection
 from sm_notifications.core import constants
 
 _VERSION = importlib.metadata.version(constants.DISTRIBUTION)
+logger = logging.getLogger(__name__)
 
 
 class NotificationsModule(ModuleBase):
@@ -107,10 +109,15 @@ class NotificationsModule(ModuleBase):
         from sm_realtime.contracts import ChannelSpec, register_channel
 
         from sm_notifications.core import live, tenancy
-        from sm_notifications.core.settings import get_app_services, register_live_app
+        from sm_notifications.core.settings import get_app_services, origin_of, register_live_app
         from sm_notifications.web.shared_props import notifications_shared_props
 
-        get_app_services(app)
+        services = get_app_services(app)
+        services.public_origin = origin_of(app)
+        if not services.public_origin:
+            logger.warning(
+                "notifications: no public_base_url is configured; email links will be relative"
+            )
         register_live_app(app)
         tenancy.configure(app)
         db = getattr(getattr(app.state, "sm", None), "db", None)

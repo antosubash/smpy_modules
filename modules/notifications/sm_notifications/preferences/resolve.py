@@ -35,6 +35,25 @@ async def channels_for(
     return result
 
 
+async def channels_for_user(
+    db: Any, user_id: str, kinds: Collection[NotificationKind]
+) -> dict[str, set[Channel]]:
+    """Per registered kind, the channels ``user_id`` receives, in a single query."""
+    result: dict[str, set[Channel]] = {kind.key: set(kind.default_channels) for kind in kinds}
+    if not result:
+        return result
+    rows = await db.execute(
+        select(col(Preference.kind), col(Preference.channel), col(Preference.enabled)).where(
+            col(Preference.user_id) == user_id, col(Preference.kind).in_(list(result))
+        )
+    )
+    for kind_key, channel, enabled in rows.all():
+        if channel not in constants.CHANNELS or kind_key not in result:
+            continue
+        (result[kind_key].add if enabled else result[kind_key].discard)(cast("Channel", channel))
+    return result
+
+
 async def email_modes(db: Any, user_ids: Collection[str]) -> dict[str, str]:
     """Per user, ``immediate`` / ``daily`` / ``off`` (``immediate`` without a row)."""
     modes = dict.fromkeys(user_ids, constants.EMAIL_MODE_IMMEDIATE)

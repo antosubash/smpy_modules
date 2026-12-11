@@ -53,3 +53,29 @@ async def test_notify_kicks_once_per_commit(db, captured_tasks, monkeypatch):
     await notify(db, recipients=["d"], kind="demo.inbox", title="t")  # no email row
     await db.commit()
     assert len(captured_tasks.calls) == 1
+
+
+async def test_nested_savepoints_kick_once_on_outer_commit(db, captured_tasks):
+    async with db.begin_nested():
+        await _write(db)
+        kick_after_commit(db)
+    async with db.begin_nested():
+        await _write(db)
+        kick_after_commit(db)
+    assert captured_tasks.calls == []
+    await db.commit()
+    assert [c.name for c in captured_tasks.calls] == [TASK_DELIVER]
+
+
+async def test_rolled_back_savepoint_does_not_suppress_later_kick(db, captured_tasks):
+    try:
+        async with db.begin_nested():
+            await _write(db)
+            kick_after_commit(db)
+            raise RuntimeError("abort savepoint")
+    except RuntimeError:
+        pass
+    await _write(db)
+    kick_after_commit(db)
+    await db.commit()
+    assert [c.name for c in captured_tasks.calls] == [TASK_DELIVER]

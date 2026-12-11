@@ -103,3 +103,57 @@ async def test_users_are_isolated(client):
     a = (await client.get(URL, headers=A)).json()
     assert a["email_mode"] == "immediate"
     assert _by_key(a)["demo.alpha"]["channels"]["in_app"] is True
+
+
+async def test_read_preferences_has_no_n_plus_one(sf, monkeypatch):
+    from sm_notifications.contracts import kinds
+    from sm_notifications.contracts.kinds import NotificationKind, register_kind
+    from sm_notifications.core.tenancy import tenant_scope
+    from sm_notifications.preferences import service
+    from sqlalchemy import event
+
+    monkeypatch.setattr(kinds, "_REGISTRY", {})
+    for i in range(10):
+        register_kind(NotificationKind(f"demo.k{i}", f"demo.k{i}"))
+    selects = 0
+    with tenant_scope("default"):
+        async with sf() as db:
+            sync_engine = db.bind.sync_engine
+
+            def count_selects(_conn, _cursor, statement, *_args):
+                nonlocal selects
+                if statement.lstrip().upper().startswith("SELECT"):
+                    selects += 1
+
+            event.listen(sync_engine, "before_cursor_execute", count_selects)
+            try:
+                data = await service.read(db, "u1")
+            finally:
+                event.remove(sync_engine, "before_cursor_execute", count_selects)
+    assert len(data["kinds"]) == 10
+    assert selects == 2  # one for UserSettings, one for all Preferences
+
+
+async def test_write_preferences_upsert_preserves_last_digest_at(sf):
+    from simple_module_core.runtime.datetimes import utcnow
+    from sm_notifications.core.tenancy import tenant_scope
+    from sm_notifications.models import UserSettings
+    from sm_notifications.preferences import service
+    from sqlalchemy import select
+    from sqlmodel import col
+
+    stamp = utcnow()
+    with tenant_scope("default"):
+        async with sf() as db:
+            db.add(UserSettings(user_id="u1", email_mode="immediate", last_digest_at=stamp))
+            await db.commit()
+        async with sf() as db:
+            await service.write(db, "u1", "daily", {"demo.alpha": {"in_app": True, "email": False}})
+            await service.write(db, "u1", "off", {"demo.alpha": {"in_app": True, "email": True}})
+            await db.commit()
+        async with sf() as db:
+            row = (
+                await db.execute(select(UserSettings).where(col(UserSettings.user_id) == "u1"))
+            ).scalar_one()
+            assert row.email_mode == "off"
+            assert row.last_digest_at == stamp

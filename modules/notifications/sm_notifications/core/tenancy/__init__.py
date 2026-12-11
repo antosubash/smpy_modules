@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
 from typing import Any, Final
 
 from fastapi import HTTPException, Request
+from simple_module_db import TENANT_ID_PATTERN as TENANT_RE
 from simple_module_db import is_valid_tenant_id, tenant_context
 from simple_module_db.models.listeners import TenantIsolationError, current_tenant_id
 
@@ -45,7 +45,6 @@ __all__ = [
 ]
 
 ALL_TENANTS: Final = "notifications_all_tenants"
-TENANT_RE: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,49}$")
 
 
 class TenantUnbound(RuntimeError):  # noqa: N818 - matches cross-module tenancy parity

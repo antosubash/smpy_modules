@@ -161,3 +161,21 @@ async def test_exact_sweep_cutoff_during_lookup_releases_first_send(sf, monkeypa
     assert stats.sent == 0 and stats.released == 1
     assert await delivery_statuses(sf) == {("t1", "a"): ("pending", 0)}
     assert captured_mail.messages == []
+
+
+@pytest.mark.unbound_tenant
+async def test_hydrates_runtime_once_per_tick_across_tenants(sf, captured_mail):
+    now = utcnow()
+    await seed_due(sf, "t1", "a", now)
+    await seed_due(sf, "t2", "b", now)
+    calls = 0
+    runtime = FakeRuntime({"a": "a@example.com", "b": "b@example.com"})
+
+    async def runtime_for(db):
+        nonlocal calls
+        calls += 1
+        return runtime
+
+    stats = await deliver_due(sf, runtime_for=runtime_for, now=now)
+    assert stats.sent == 2
+    assert calls == 1

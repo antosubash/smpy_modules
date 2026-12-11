@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
-from sqlalchemy import select
-from sqlmodel import col
+from simple_module_db import mark_written
+from sqlalchemy.dialects import postgresql, sqlite
 
 from sm_notifications.contracts.kinds import all_kinds
 from sm_notifications.contracts.types import NotificationKind
 from sm_notifications.core import constants
 from sm_notifications.core.settings import current_settings
+from sm_notifications.core.tenancy import bound_tenant
 from sm_notifications.models import Preference, UserSettings
-from sm_notifications.preferences.resolve import channels_for, email_modes
+from sm_notifications.preferences.resolve import channels_for_user, email_modes
 
 
 def _module_of(kind: NotificationKind) -> str:
@@ -26,9 +28,11 @@ async def read(db: Any, user_id: str) -> dict[str, Any]:
     nothing for such a kind, so no email can go out for it either.
     """
     modes = await email_modes(db, [user_id])
+    registered = all_kinds()
+    by_kind = await channels_for_user(db, user_id, registered)
     kinds: list[dict[str, Any]] = []
-    for kind in all_kinds():
-        on = (await channels_for(db, [user_id], kind))[user_id]
+    for kind in registered:
+        on = by_kind[kind.key]
         if constants.CHANNEL_IN_APP not in on:
             on.discard(constants.CHANNEL_EMAIL)
         kinds.append(
@@ -47,34 +51,57 @@ async def read(db: Any, user_id: str) -> dict[str, Any]:
     }
 
 
+def _dialect(db: Any) -> Any:
+    return postgresql if db.sync_session.get_bind().dialect.name == "postgresql" else sqlite
+
+
 async def write(
     db: Any, user_id: str, email_mode: str, choices: dict[str, dict[str, bool]]
 ) -> None:
-    """Store ``email_mode`` and every (kind, channel) choice for ``user_id``.
+    """Store ``email_mode`` and every (kind, channel) choice for ``user_id`` via upserts.
 
     ``choices`` has been checked against the registry by the caller. A kind with
     ``in_app`` off is stored with ``email`` off too (see :func:`read`).
     """
-    settings_row = (
-        await db.execute(select(UserSettings).where(col(UserSettings.user_id) == user_id))
-    ).scalar_one_or_none()
-    if settings_row is None:
-        db.add(UserSettings(user_id=user_id, email_mode=email_mode))
-    else:
-        settings_row.email_mode = email_mode
-    existing = {
-        (p.kind, p.channel): p
-        for p in (await db.execute(select(Preference).where(col(Preference.user_id) == user_id)))
-        .scalars()
-        .all()
-    }
+    tenant = bound_tenant()
+    dialect = _dialect(db)
+    us_table = UserSettings.__table__
+    await db.execute(
+        dialect.insert(us_table)
+        .values(id=uuid.uuid4(), tenant_id=tenant, user_id=user_id, email_mode=email_mode)
+        .on_conflict_do_update(
+            index_elements=[us_table.c.tenant_id, us_table.c.user_id],
+            set_={"email_mode": email_mode},
+        )
+    )
+    rows: list[dict[str, Any]] = []
     for kind, channels in choices.items():
         if not channels.get(constants.CHANNEL_IN_APP, True):
             channels = {**channels, constants.CHANNEL_EMAIL: False}
         for channel, enabled in channels.items():
-            row = existing.get((kind, channel))
-            if row is None:
-                db.add(Preference(user_id=user_id, kind=kind, channel=channel, enabled=enabled))
-            else:
-                row.enabled = enabled
+            rows.append(
+                {
+                    "id": uuid.uuid4(),
+                    "tenant_id": tenant,
+                    "user_id": user_id,
+                    "kind": kind,
+                    "channel": channel,
+                    "enabled": enabled,
+                }
+            )
+    if rows:
+        pref_table = Preference.__table__
+        stmt = dialect.insert(pref_table).values(rows)
+        await db.execute(
+            stmt.on_conflict_do_update(
+                index_elements=[
+                    pref_table.c.tenant_id,
+                    pref_table.c.user_id,
+                    pref_table.c.kind,
+                    pref_table.c.channel,
+                ],
+                set_={"enabled": stmt.excluded.enabled},
+            )
+        )
+    mark_written(db)  # Core DML: the ORM never sees it
     await db.flush()

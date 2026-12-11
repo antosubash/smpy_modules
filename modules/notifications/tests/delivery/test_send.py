@@ -199,6 +199,8 @@ async def test_an_unknown_kind_counts_as_digestible(db, captured_mail):
 async def test_a_vanished_notification_is_no_notification(db, captured_mail, monkeypatch):
     """The FK cascade normally removes the row with its notification; a read racing that
     delete can still miss the notification."""
+    from sm_notifications.delivery import _triage
+
     now = utcnow()
     await add_pending(db, "u1", at=now)
     await db.commit()
@@ -206,18 +208,25 @@ async def test_a_vanished_notification_is_no_notification(db, captured_mail, mon
     async def none_found(db, claims):
         return {}
 
-    monkeypatch.setattr(send, "_notes", none_found)
+    monkeypatch.setattr(_triage, "_notes", none_found)
     stats = await _run(db, FakeRuntime({"u1": "u1@example.com"}), now)
     assert stats.skipped == 1 and captured_mail.messages == []
     row = (await _rows(db))["u1"]
     assert (row.status, row.error_code) == ("skipped", "no_notification")
 
 
-async def test_email_disabled_skips_the_batch(db, captured_mail):
-    """``email_enabled`` off is the admin kill switch, checked at send time."""
+async def test_email_disabled_skips_the_batch_without_resolving_sender(
+    db, captured_mail, monkeypatch
+):
+    """``email_enabled`` off is the admin kill switch, checked before resolving mail sender."""
     now = utcnow()
     await add_pending(db, "u1", at=now)
     await db.commit()
+
+    async def boom(_db):
+        raise AssertionError("resolve_mail_sender should not be called when email_enabled is off")
+
+    monkeypatch.setattr(send, "resolve_mail_sender", boom)
     runtime = FakeRuntime({"u1": "u1@example.com"})
     runtime.settings = runtime.settings.model_copy(update={"email_enabled": False})
     stats = await _run(db, runtime, now)
@@ -225,3 +234,28 @@ async def test_email_disabled_skips_the_batch(db, captured_mail):
     assert captured_mail.messages == []
     row = (await _rows(db))["u1"]
     assert (row.status, row.error_code) == ("skipped", "email_disabled")
+
+
+async def test_per_tenant_immediate_per_hour_override(db, captured_mail):
+    """A tenant-scoped ``sm_notifications.immediate_per_hour`` overrides the system default."""
+    from simple_module_db.queries.stored_settings import SCOPE_TENANT, Setting
+
+    async with db.bind.begin() as conn:
+        await conn.run_sync(Setting.metadata.create_all)
+    db.add(
+        Setting(
+            scope=SCOPE_TENANT,
+            scope_id="default",
+            key="sm_notifications.immediate_per_hour",
+            value="1",
+            value_type="int",
+        )
+    )
+    now = utcnow()
+    await add_pending(db, "u1", at=now)
+    await add_pending(db, "u1", at=now)
+    await db.commit()
+    runtime = FakeRuntime({"u1": "u1@example.com"})
+    assert runtime.settings.immediate_per_hour == 20
+    stats = await _run(db, runtime, now)
+    assert (stats.sent, stats.demoted) == (1, 1)
