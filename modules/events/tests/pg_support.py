@@ -52,15 +52,19 @@ def _extra_metadata() -> list[Any]:
     """Table sets that are not ``sm_events``'s but that the harness needs.
 
     ``sharing`` always: the access policy's ``EXISTS`` names its table.
+    ``background_tasks`` always: Celery's eager task execution (``.apply()``)
+    fires the framework's task-tracking signals against ``sync_db``, which
+    upsert into ``background_tasks_task_execution``.
     ``permissions`` when installed, so framework permission lookups can run
     even though this module's ``Base`` never declares those tables.
     ``audit_log`` when installed: since framework 0.0.52 a worker engine's
     policy carries the installed audit sink (``sync_db.engine_tenancy``), so a
     task body's writes insert audit rows into its table.
     """
+    from background_tasks.models import Base as BackgroundTasksBase
     from sharing.models import Base as SharingBase
 
-    extra = [SharingBase.metadata]
+    extra = [SharingBase.metadata, BackgroundTasksBase.metadata]
     try:
         from permissions.models import Base as PermissionsBase
     except ImportError:  # pragma: no cover - exercised only without `permissions`
