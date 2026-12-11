@@ -132,3 +132,32 @@ async def test_a_lookup_failure_refunds_the_claimed_attempts(sf, captured_mail, 
             row = (await db.execute(tagged(select(Delivery)))).scalars().one()
     assert row.next_attempt_at <= utcnow()  # due again, not leased
     assert "RuntimeError" in caplog.text and "a@example.com" not in caplog.text
+
+
+@pytest.mark.unbound_tenant
+async def test_exact_sweep_cutoff_during_lookup_releases_first_send(sf, monkeypatch, captured_mail):
+    """When lookup finishes exactly at the sweep deadline (==), even the first send
+    is skipped and its attempt is refunded."""
+    from sm_notifications.delivery import send
+
+    now = utcnow().replace(minute=0, second=0, microsecond=0)
+    await seed_due(sf, "t1", "a", now)
+    runtime = FakeRuntime({"a": "a@example.com"})
+    orig_lookup = runtime.lookup
+    clock = {"s": 0.0}
+    monkeypatch.setattr(send, "_clock", lambda: clock["s"])
+    monkeypatch.setattr(send, "_wall", lambda: now + timedelta(seconds=clock["s"]))
+
+    async def lookup_hits_deadline(db, *, tenant_id, user_ids):
+        clock["s"] = 10.0
+        return await orig_lookup(db, tenant_id=tenant_id, user_ids=user_ids)
+
+    runtime.lookup = lookup_hits_deadline
+
+    async def runtime_for(db):
+        return runtime
+
+    stats = await deliver_due(sf, runtime_for=runtime_for, now=now, time_budget=10.0)
+    assert stats.sent == 0 and stats.released == 1
+    assert await delivery_statuses(sf) == {("t1", "a"): ("pending", 0)}
+    assert captured_mail.messages == []

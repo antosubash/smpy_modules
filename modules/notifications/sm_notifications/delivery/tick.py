@@ -42,7 +42,7 @@ async def _deliver_tenant(
     tenant: str,
     runtime_for: RuntimeFor,
     row_limit: int,
-    time_limit: float,
+    tenants_left: int,
     sweep_deadline: float,
 ) -> tuple[DeliveryStats | None, int, bool]:
     """Claim and deliver one tenant's slice.
@@ -73,7 +73,7 @@ async def _deliver_tenant(
                     rows,
                     now=claimed_at,
                     started=started,
-                    time_budget=min(time_limit, remaining),
+                    time_budget=remaining / tenants_left,
                     sweep_budget=remaining,
                 )
                 return stats, len(rows), False
@@ -124,9 +124,8 @@ async def deliver_due(
                     break
                 left = len(active) - idx
                 row_share = (remaining_rows + left - 1) // left
-                time_share = remaining_time / left
                 stats, claimed_count, failed = await _deliver_tenant(
-                    factory, tenant, runtime_for, row_share, time_share, sweep_deadline
+                    factory, tenant, runtime_for, row_share, left, sweep_deadline
                 )
                 if stats is None:
                     return total
