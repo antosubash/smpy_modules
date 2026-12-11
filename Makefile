@@ -73,9 +73,11 @@ sync-module-deps:
 # `worker`, and the root .env stays the single source of settings. One queue
 # set per target, so the heavy and GPU work can run on other machines.
 CELERY = PYTHONPATH=host uv run --project host celery -A worker:celery
+_no_worker_queues = $(error python3 is required to resolve worker queues (scripts/worker_queues.py))
+WORKER_QUEUES = $(or $(shell python3 scripts/worker_queues.py),$(call _no_worker_queues))
 
 worker:
-	$(CELERY) worker -l info -Q default,images,newsletter,events,search,workflows,notifications,celery -c 4
+	$(CELERY) worker -l info -Q $(WORKER_QUEUES) -c 4
 
 worker-imports:
 	$(CELERY) worker -l info -Q images_imports -c 1 -n imports@%h
