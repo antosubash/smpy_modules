@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from background_tasks.core import sync_db
+from simple_module_core.settings.settings_hydrate import env_supplied_fields
 from simple_module_db.queries.stored_settings import Setting
 from sm_notifications.contracts import kinds
 from sm_notifications.contracts.kinds import NotificationKind, register_kind
@@ -16,8 +17,13 @@ from sm_notifications.models import Delivery, Notification
 from sqlalchemy import select
 
 
+async def no_table(_db) -> None:
+    """Stub ``_override_source`` to simulate a DB without ``settings_setting``."""
+    return
+
+
 def reset_worker_env(monkeypatch, sf, kind: str) -> None:
-    """Isolate process-global worker tenancy, env overrides, kinds, and settings."""
+    """Isolate process-global worker tenancy, env overrides, caches, kinds, and settings."""
     monkeypatch.setattr(kinds, "_REGISTRY", {})
     register_kind(NotificationKind(kind, kind))
     monkeypatch.setattr(worker, "worker_session_factory", lambda: sf)
@@ -34,6 +40,13 @@ def reset_worker_env(monkeypatch, sf, kind: str) -> None:
     monkeypatch.setattr(
         "simple_module_hosting.config.host_settings.find_env_file", lambda: missing_env
     )
+    env_supplied_fields.cache_clear()
+    st.reset()
+
+
+def cleanup_worker_env() -> None:
+    """Clear process-global caches and installed services after each test."""
+    env_supplied_fields.cache_clear()
     st.reset()
 
 

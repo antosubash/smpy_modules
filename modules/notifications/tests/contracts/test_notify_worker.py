@@ -13,7 +13,14 @@ from sm_notifications.core import constants
 from sm_notifications.core import settings as st
 from sm_notifications.core.tenancy import TenancyMode, tenant_scope
 
-from ._worker_helpers import all_deliveries, all_notifications, reset_worker_env, seed_settings
+from ._worker_helpers import (
+    all_deliveries,
+    all_notifications,
+    cleanup_worker_env,
+    no_table,
+    reset_worker_env,
+    seed_settings,
+)
 
 KIND = "demo.worker"
 
@@ -22,7 +29,7 @@ KIND = "demo.worker"
 def _setup(monkeypatch, sf):
     reset_worker_env(monkeypatch, sf, KIND)
     yield
-    st.reset()
+    cleanup_worker_env()
 
 
 @pytest.mark.unbound_tenant
@@ -128,9 +135,6 @@ async def test_max_length_tenant_id_accepted(sf):
 async def test_installed_origin_allows_same_origin_and_refuses_cross_origin(
     sf, captured_tasks, monkeypatch
 ):
-    async def no_table(_db):
-        return None
-
     monkeypatch.setattr("sm_notifications.contracts._worker._override_source", no_table)
     st.install(
         st.NotificationsServices(
