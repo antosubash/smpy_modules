@@ -27,7 +27,8 @@ const serialReload = createSerialReload(
 );
 let singleton: { url: string; throttleMs: number; manager: RealtimeManager } | undefined;
 let listening = false;
-let historyRestoreActive = false;
+let restoredUrl: string | null = null;
+const inFlightFullVisits = new Set<object>();
 let stopPageShowListener: (() => void) | undefined;
 
 function attachPageShowListener() {
@@ -74,19 +75,25 @@ function getRealtimeManager(url: string, throttleMs: number): RealtimeManager {
     router.on('before', (event) => {
       const { visit } = event.detail;
       visit.headers = { ...visit.headers, ...realtimeHeaders() };
-      // A full (non-partial) visit fetches fresh props and leaves any prior history restore.
-      if (!visit.only?.length) historyRestoreActive = false;
+      // Track only non-prefetch full visits so prefetches and partial reloads
+      // cannot clear restore state for a still-pending Suspense subscriber.
+      if (!visit.prefetch && !visit.only?.length) inFlightFullVisits.add(visit);
       // A filter or page change on the same component would otherwise race
       // a slower realtime reload, which Inertia would apply last.
       serialReload.visitStarting(visit);
     });
-    router.on('finish', (event) => serialReload.visitFinished(event.detail.visit));
+    router.on('finish', (event) => {
+      inFlightFullVisits.delete(event.detail.visit);
+      serialReload.visitFinished(event.detail.visit);
+    });
     router.on('navigate', (event) => {
       if (event.detail.type === 'history') {
-        historyRestoreActive = true;
+        restoredUrl = event.detail.page?.url ?? null;
         singleton?.manager.resync();
       } else if (event.detail.type === 'initial') {
-        historyRestoreActive = false;
+        restoredUrl = null;
+      } else if (event.detail.type === 'visit' && inFlightFullVisits.size > 0) {
+        restoredUrl = null;
       }
     });
     listening = true;
@@ -100,11 +107,14 @@ export function useRealtime({
   only,
   onEvent,
 }: UseRealtimeOptions): UseRealtimeResult {
-  const props = usePage<{ realtime?: RealtimeProps }>().props.realtime;
+  const page = usePage<{ realtime?: RealtimeProps }>();
+  const props = page.props.realtime;
   const url = props?.enabled ? props.url : undefined;
   const delay = props?.throttleMs ?? DEFAULT_THROTTLE_MS;
   const [status, setStatus] = useState<RealtimeStatus>('idle');
   const current = useRef({ only, onEvent });
+  const pageUrlRef = useRef(page.url);
+  pageUrlRef.current = page.url;
   const cleanup = useRef<() => void>(undefined);
 
   useEffect(() => {
@@ -130,7 +140,7 @@ export function useRealtime({
         },
         onEvent: (event) => current.current.onEvent?.(event),
       },
-      { resync: historyRestoreActive },
+      { resync: restoredUrl !== null && pageUrlRef.current === restoredUrl },
     );
     attachPageShowListener();
     cleanup.current?.();

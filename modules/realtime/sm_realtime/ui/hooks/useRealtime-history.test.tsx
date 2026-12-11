@@ -36,6 +36,11 @@ function ReadyPage() {
   return null;
 }
 
+function SecondReadyPage() {
+  useRealtimeFn({ channel: 'records.second', only: ['secondItems'] });
+  return null;
+}
+
 function DelayedSubscriber() {
   use(suspenseGate);
   useRealtimeFn({ channel: 'records.lazy', only: ['lazyItems'] });
@@ -53,6 +58,7 @@ function SuspendedPage() {
 const PAGES: Record<string, ComponentType> = {
   PlainPage,
   ReadyPage,
+  SecondReadyPage,
   SuspendedPage,
 };
 
@@ -120,7 +126,7 @@ it('reloads subscribed props via the real Inertia adapter for both ready and Sus
   });
   expect(reloadSpy).not.toHaveBeenCalled();
 
-  // Navigate to a non-realtime page, then Back to ReadyPage.
+  // Navigate to a non-realtime page, then Back to ReadyPage, then immediately Back to SecondReadyPage.
   await popTo('PlainPage', '/plain');
   reloadSpy.mockClear();
 
@@ -130,12 +136,28 @@ it('reloads subscribed props via the real Inertia adapter for both ready and Sus
     expect.objectContaining({ only: ['readyItems'], preserveErrors: true }),
   );
 
+  // Consecutive history restore must reload SecondReadyPage exactly once (even after throttle cooldown).
+  reloadSpy.mockClear();
+  await popTo('SecondReadyPage', '/second', REALTIME_PROPS);
+  await new Promise((r) => setTimeout(r, 150));
+  expect(reloadSpy).toHaveBeenCalledTimes(1);
+  expect(reloadSpy).toHaveBeenCalledWith(
+    expect.objectContaining({ only: ['secondItems'], preserveErrors: true }),
+  );
+
   // Navigate to a non-realtime page, then Back to SuspendedPage whose subscriber resolves after navigate.
   await popTo('PlainPage', '/plain');
   reloadSpy.mockClear();
 
   await popTo('SuspendedPage', '/suspended', REALTIME_PROPS);
   expect(reloadSpy).not.toHaveBeenCalled();
+
+  // A background prefetch on the restored page must not clear restore state for the delayed subscriber.
+  document.dispatchEvent(
+    new CustomEvent('inertia:before', {
+      detail: { visit: { prefetch: true, only: [], headers: {} } },
+    }),
+  );
 
   // Reveal the Suspense boundary after navigate(history) has already fired.
   await act(async () => {

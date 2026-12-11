@@ -76,8 +76,14 @@ export class RealtimeManager {
       () => globalThis.document?.hidden ?? false,
     );
     const carried = this.carry.take(subscription);
-    if (carried.length) this.reloadSubscriptions([[id, subscription]], carried);
-    if (options?.resync) this.reloadSubscriptions([[id, subscription]]);
+    if (options?.resync) {
+      const merged = carried.length
+        ? [...new Set([...carried, ...subscription.only])]
+        : subscription.only;
+      this.reloadSubscriptions([[id, subscription]], merged);
+    } else if (carried.length) {
+      this.reloadSubscriptions([[id, subscription]], carried);
+    }
     this.updateTopics();
     return () => {
       if (!this.subscribers.delete(id)) return;
