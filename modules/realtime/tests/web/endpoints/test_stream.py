@@ -237,6 +237,12 @@ async def test_full_framework_stack_rejects_revocation_during_session_resolution
             frame = await asyncio.wait_for(frames.get(), 1)
             assert frame["body"] == b'{"detail":"authorization_changed"}'
             assert (await asyncio.wait_for(response, 1))[0] == 403
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url=HOST
+        ) as client:
+            head_resp = await client.head(f"{URL}?c=records")
+            assert head_resp.status_code == 403
+            assert head_resp.content == b""
     finally:
         await module.on_shutdown(app)
 

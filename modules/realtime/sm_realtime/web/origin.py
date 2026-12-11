@@ -21,7 +21,7 @@ class OriginStreamMiddleware:
             await self.app(scope, receive, send)
             return
 
-        if scope.get("method") == "GET":
+        if scope.get("method") in {"GET", "HEAD"}:
             app = scope.get("app")
             services = getattr(getattr(app, "state", None), PACKAGE, None)
             hub = services.hub if services is not None else None

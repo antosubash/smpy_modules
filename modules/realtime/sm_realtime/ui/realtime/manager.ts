@@ -74,9 +74,9 @@ export class RealtimeManager {
 
   /** Resume reconnecting after an auth or empty-topic pause (e.g. on next page visit). */
   resume(): void {
-    const wasPaused = this.paused !== null;
+    const shouldResume = this.paused !== null || this.retryWaitingForProbe;
     this.clearPause();
-    if (!wasPaused) return;
+    if (!shouldResume) return;
     this.retry.reset();
     this.updateTopics();
   }

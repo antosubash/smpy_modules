@@ -227,6 +227,30 @@ it('connects immediately when a slow retry probe resolves after the retry timer 
   expect(FakeEventSource.latest()).not.toBe(first);
 });
 
+it('reconnects when resume() interrupts a retry waiting on an in-flight probe', async () => {
+  let probeSignal!: AbortSignal;
+  probe.mockImplementation(
+    (_url, signal) =>
+      new Promise<ClosedProbeResult>(() => {
+        probeSignal = signal;
+      }),
+  );
+  manager.subscribe({ channel: 'a', only: ['list'] });
+  const first = advance(250);
+  first.close();
+  first.onerror?.();
+
+  vi.advanceTimersByTime(1500);
+  expect(FakeEventSource.instances).toHaveLength(1);
+  expect(probeSignal.aborted).toBe(false);
+
+  manager.resume();
+  expect(probeSignal.aborted).toBe(true);
+  const resumed = advance(250);
+  expect(resumed).not.toBe(first);
+  expect(FakeEventSource.instances).toHaveLength(2);
+});
+
 it('caps retry backoff base at 30s with low and high jitter bounds', async () => {
   const { RetryBackoff } = await import('./retry');
   const low = new RetryBackoff(() => 0);

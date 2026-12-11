@@ -64,7 +64,7 @@ returns a bodyless `204 No Content` with `Cache-Control: no-store` without
 allocating a stream or consuming a cap slot; if no topic is approved because
 an authorizer raised an exception, it returns a retryable `503`. The stream
 endpoint also supports `HEAD` with the same authentication and topic
-authorization checks (`401`, `204`, `503`, or `200`, without opening a stream)
+authorization checks (`401`, `403`, `204`, `503`, or `200`, without opening a stream)
 so clients can classify closed connections without re-consuming cap slots;
 `ChannelSpec.authorize` callbacks run for both `GET` and `HEAD` and should
 not depend on `request.method == "GET"` or SSE-only headers.
