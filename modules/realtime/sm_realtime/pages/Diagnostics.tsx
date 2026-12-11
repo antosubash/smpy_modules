@@ -30,12 +30,22 @@ function Diagnostics({ pings, stats }: DiagnosticsProps) {
   const sendDisabled = status !== 'open' || sending || !csrfToken;
 
   useEffect(() => {
-    if (sending || sendDisabled || !restoreFocusRef.current) return;
-    restoreFocusRef.current = false;
-    const active = document.activeElement;
-    if (!active || active === document.body) {
-      sendButtonRef.current?.focus();
+    if (!restoreFocusRef.current) return;
+    if (!sending && !sendDisabled) {
+      restoreFocusRef.current = false;
+      const active = document.activeElement;
+      if (!active || active === document.body) {
+        sendButtonRef.current?.focus();
+      }
+      return;
     }
+    const clearOnOtherFocus = (event: FocusEvent) => {
+      if (event.target !== sendButtonRef.current && event.target !== document.body) {
+        restoreFocusRef.current = false;
+      }
+    };
+    document.addEventListener('focusin', clearOnOtherFocus);
+    return () => document.removeEventListener('focusin', clearOnOtherFocus);
   }, [sending, sendDisabled]);
 
   async function sendTestEvent() {

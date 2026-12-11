@@ -52,7 +52,7 @@ it('headers_include_stream_id_after_hello', () => {
   act(() => source.emit('hello', { stream: 'stream-id' }));
   expect(report).toHaveBeenLastCalledWith('open');
   expect(realtimeHeaders()).toEqual({ 'X-SM-Realtime-Stream': 'stream-id' });
-  expect(on.mock.calls.map(([name]) => name)).toEqual(['before', 'finish', 'navigate']);
+  expect(on.mock.calls.map(([name]) => name)).toEqual(['before', 'finish', 'success', 'navigate']);
   const visit = { headers: { Existing: 'value' } };
   on.mock.calls[0]?.[1]({ detail: { visit } });
   expect(visit.headers).toEqual({ Existing: 'value', 'X-SM-Realtime-Stream': 'stream-id' });
@@ -156,6 +156,31 @@ it('stops retrying on 401 and resumes on the next Inertia navigate event', async
   const navigateHandler = on.mock.calls.find(([name]) => name === 'navigate')?.[1];
   expect(navigateHandler).toBeTypeOf('function');
   act(() => navigateHandler?.({ detail: { type: 'visit' } }));
+  act(() => vi.advanceTimersByTime(250));
+  expect(FakeEventSource.instances).toHaveLength(2);
+  expect(FakeEventSource.latest()).not.toBe(first);
+});
+
+it('resumes after a 204 pause on a same-URL Inertia success event (replacement visit)', async () => {
+  const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', fetchMock);
+  usePage.mockReturnValue({ props: { realtime: { enabled: true, url: '/realtime/stream' } } });
+  const report = vi.fn();
+  act(() => root.render(<Harness report={report} />));
+  act(() => vi.advanceTimersByTime(250));
+  const first = FakeEventSource.latest();
+  await act(async () => {
+    first.close();
+    first.onerror?.();
+    await Promise.resolve();
+  });
+  expect(report).toHaveBeenLastCalledWith('closed');
+  act(() => vi.advanceTimersByTime(60_000));
+  expect(FakeEventSource.instances).toHaveLength(1);
+
+  const successHandler = on.mock.calls.find(([name]) => name === 'success')?.[1];
+  expect(successHandler).toBeTypeOf('function');
+  act(() => successHandler?.({ detail: { page: {} } }));
   act(() => vi.advanceTimersByTime(250));
   expect(FakeEventSource.instances).toHaveLength(2);
   expect(FakeEventSource.latest()).not.toBe(first);

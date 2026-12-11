@@ -170,3 +170,34 @@ it('does not steal focus if the user focused another control while sending', asy
     }
   });
 });
+
+it('does not reclaim focus if the user tabbed to another control and blurred before reconnect', async () => {
+  const { fetch, resolve } = deferredFetch();
+  await withDiagnosticsDom(fetch, async ({ render, sendButton }) => {
+    const other = document.createElement('button');
+    document.body.appendChild(other);
+    try {
+      render(1);
+      const send = sendButton();
+      send.focus();
+      act(() => send.click());
+
+      realtimeStatus = 'connecting';
+      render(1);
+      other.focus();
+      expect(document.activeElement).toBe(other);
+      document.body.focus();
+      expect(document.activeElement).toBe(document.body);
+
+      await act(async () => {
+        resolve({ ok: true });
+        await Promise.resolve();
+      });
+      realtimeStatus = 'open';
+      render(1);
+      expect(document.activeElement).toBe(document.body);
+    } finally {
+      other.remove();
+    }
+  });
+});
