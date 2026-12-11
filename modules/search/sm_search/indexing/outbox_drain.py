@@ -161,6 +161,8 @@ def _is_celery_eager() -> bool:
         return False
 
 
+# One lock per running event loop serializes inline eager drains (e.g. SQLite write contention).
+# Weak values let idle locks be GC'd even after contention binds an asyncio.Lock to its loop.
 _eager_drain_locks: WeakValueDictionary[asyncio.AbstractEventLoop, asyncio.Lock] = (
     WeakValueDictionary()
 )

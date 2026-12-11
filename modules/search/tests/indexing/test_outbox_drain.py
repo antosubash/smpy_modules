@@ -52,18 +52,28 @@ async def test_drain_outbox_if_eager_serializes_concurrent_drains_through_commit
         task1 = asyncio.create_task(
             outbox_drain.drain_outbox_if_eager(first_db, sources, tenant_id="default", settings=cfg)
         )
-        await first_in_drain.wait()
-        task2 = asyncio.create_task(
-            outbox_drain.drain_outbox_if_eager(
-                second_db, sources, tenant_id="default", settings=cfg
+        task2: asyncio.Task[None] | None = None
+        try:
+            await asyncio.wait_for(first_in_drain.wait(), timeout=1.0)
+            task2 = asyncio.create_task(
+                outbox_drain.drain_outbox_if_eager(
+                    second_db, sources, tenant_id="default", settings=cfg
+                )
             )
-        )
-        # Let task2 reach the lock and block before releasing task1's commit.
-        await asyncio.sleep(0)
-        assert events == ["drain:first", "commit_start:first"]
+            # Let task2 reach the lock and block before releasing task1's commit.
+            await asyncio.sleep(0)
+            assert events == ["drain:first", "commit_start:first"]
 
-        release_first_commit.set()
-        await asyncio.gather(task1, task2)
+            release_first_commit.set()
+            await asyncio.wait_for(asyncio.gather(task1, task2), timeout=1.0)
+        finally:
+            release_first_commit.set()
+            for task in (task1, task2):
+                if task is not None and not task.done():
+                    task.cancel()
+            await asyncio.gather(
+                *(t for t in (task1, task2) if t is not None), return_exceptions=True
+            )
 
     assert events == [
         "drain:first",
@@ -177,19 +187,29 @@ async def test_drain_outbox_if_eager_rolls_back_inside_lock_before_next_drain() 
         task1 = asyncio.create_task(
             outbox_drain.drain_outbox_if_eager(first_db, sources, tenant_id="default", settings=cfg)
         )
-        await rollback_started.wait()
-        task2 = asyncio.create_task(
-            outbox_drain.drain_outbox_if_eager(
-                second_db, sources, tenant_id="default", settings=cfg
+        task2: asyncio.Task[None] | None = None
+        try:
+            await asyncio.wait_for(rollback_started.wait(), timeout=1.0)
+            task2 = asyncio.create_task(
+                outbox_drain.drain_outbox_if_eager(
+                    second_db, sources, tenant_id="default", settings=cfg
+                )
             )
-        )
-        await asyncio.sleep(0)
-        assert events == ["drain:first", "rollback_start:first"]
+            await asyncio.sleep(0)
+            assert events == ["drain:first", "rollback_start:first"]
 
-        release_rollback.set()
-        with pytest.raises(RuntimeError, match="commit failed"):
-            await task1
-        await task2
+            release_rollback.set()
+            with pytest.raises(RuntimeError, match="commit failed"):
+                await asyncio.wait_for(task1, timeout=1.0)
+            await asyncio.wait_for(task2, timeout=1.0)
+        finally:
+            release_rollback.set()
+            for task in (task1, task2):
+                if task is not None and not task.done():
+                    task.cancel()
+            await asyncio.gather(
+                *(t for t in (task1, task2) if t is not None), return_exceptions=True
+            )
 
     assert events == [
         "drain:first",

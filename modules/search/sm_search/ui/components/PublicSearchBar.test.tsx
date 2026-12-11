@@ -215,7 +215,8 @@ describe('PublicSearchBar', () => {
       return Promise.resolve(suggestionRes(q, 'Climate', 'e1'));
     });
     vi.stubGlobal('fetch', fetchMock);
-    const { input } = await mount('Climate', vi.fn());
+    const onSubmit = vi.fn();
+    const { input } = await mount('Climate', onSubmit);
 
     await act(async () => {
       input.focus();
@@ -223,14 +224,17 @@ describe('PublicSearchBar', () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const btn = list()?.querySelector<HTMLButtonElement>('button');
+    expect(btn).not.toBeNull();
     await act(async () => {
       btn?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     });
+    expect(onSubmit).toHaveBeenCalledWith('Climate');
     await act(async () => {
       setInputValue(input, 'Climate ');
       await vi.advanceTimersByTimeAsync(250);
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(list()?.textContent).toContain('Climate');
 
     await act(async () => {
       setInputValue(input, 'C');
