@@ -1,8 +1,8 @@
-import { type InvalidateEvent, readData, readInvalidation } from './events';
-import { type PauseReason, StreamErrorProbe } from './probe';
-import { matches, REMOUNT_GRACE_MS, RemountCarry } from './remount';
+import { readData, readInvalidation } from './events';
+import { type ClosedProbeResult, type PauseReason, StreamErrorProbe } from './probe';
+import { ReloadQueue } from './reloadQueue';
+import { REMOUNT_GRACE_MS } from './remount';
 import { RetryBackoff } from './retry';
-import { createThrottle } from './throttle';
 import { buildStreamUrl } from './topics';
 import type { RealtimeManagerOptions, RealtimeStatus, RealtimeSubscription } from './types';
 
@@ -11,9 +11,8 @@ export type { RealtimeManagerOptions, RealtimeStatus, RealtimeSubscription } fro
 
 export class RealtimeManager {
   private readonly subscribers = new Map<symbol, RealtimeSubscription>();
-  private readonly pendingProps = new Map<symbol, Set<string>>();
   private readonly listeners = new Set<(status: RealtimeStatus) => void>();
-  private readonly carry = new RemountCarry();
+  private readonly reloads: ReloadQueue;
   private readonly retry: RetryBackoff;
   private readonly errorProbe: StreamErrorProbe;
   private idle?: ReturnType<typeof setTimeout>;
@@ -21,16 +20,17 @@ export class RealtimeManager {
   private connectedUrl?: string;
   private pendingUrl?: string;
   private debounce?: ReturnType<typeof setTimeout>;
-  private throttle?: ReturnType<typeof createThrottle<symbol>>;
   private openedAt?: number;
   private hasHello = false;
   // Reload subscribed props on the first hello if a connection attempt failed.
   private failedBeforeHello = false;
   private currentStatus: RealtimeStatus = 'idle';
   private currentStreamId: string | null = null;
-  private paused: PauseReason | null = null;
+  private paused: { reason: PauseReason; url: string } | null = null;
+  private retryWaitingForProbe = false;
 
   constructor(private readonly options: RealtimeManagerOptions) {
+    this.reloads = new ReloadQueue(options.throttleMs, options.reload);
     this.retry = new RetryBackoff(options.random);
     this.errorProbe = new StreamErrorProbe(options.probe);
   }
@@ -50,37 +50,14 @@ export class RealtimeManager {
   subscribe(subscription: RealtimeSubscription, options?: { resync?: boolean }): () => void {
     clearTimeout(this.idle);
     this.idle = undefined;
-    this.errorProbe.cancel();
-    this.paused = null;
+    this.clearPause();
     const id = Symbol();
     this.subscribers.set(id, subscription);
-    this.throttle ??= createThrottle<symbol>(
-      this.options.throttleMs,
-      (ids) => {
-        const only = new Set<string>();
-        for (const id of ids) {
-          for (const prop of this.pendingProps.get(id) ?? []) only.add(prop);
-          this.pendingProps.delete(id);
-        }
-        if (only.size) this.options.reload([...only]);
-      },
-      () => globalThis.document?.hidden ?? false,
-    );
-    const carried = this.carry.take(subscription);
-    if (options?.resync) {
-      this.reloadSubscriptions(
-        [[id, subscription]],
-        carried.length ? [...carried, ...subscription.only] : subscription.only,
-      );
-    } else if (carried.length) {
-      this.reloadSubscriptions([[id, subscription]], carried);
-    }
+    this.reloads.onSubscribe(id, subscription, options?.resync);
     this.updateTopics();
     return () => {
       if (!this.subscribers.delete(id)) return;
-      this.carry.end(subscription, this.pendingProps.get(id) ?? []);
-      this.pendingProps.delete(id);
-      this.throttle?.discard(id);
+      this.reloads.onUnsubscribe(id, subscription);
       this.updateTopics();
     };
   }
@@ -92,14 +69,14 @@ export class RealtimeManager {
 
   /** Reload all active subscriptions through the throttle (e.g. after history restore). */
   resync(): void {
-    this.reloadSubscriptions();
+    this.reloads.resync(this.subscribers);
   }
 
   /** Resume reconnecting after an auth or empty-topic pause (e.g. on next page visit). */
   resume(): void {
-    this.errorProbe.cancel();
-    if (this.paused === null) return;
-    this.paused = null;
+    const wasPaused = this.paused !== null;
+    this.clearPause();
+    if (!wasPaused) return;
     this.retry.reset();
     this.updateTopics();
   }
@@ -129,8 +106,19 @@ export class RealtimeManager {
       }, REMOUNT_GRACE_MS);
       return;
     }
-    if (this.retry.pending) return;
     const url = this.streamUrl();
+    if (this.errorProbe.pending && this.errorProbe.url !== url) {
+      this.errorProbe.cancel();
+      if (this.retryWaitingForProbe) {
+        this.retryWaitingForProbe = false;
+        this.connect();
+        return;
+      }
+    }
+    if (this.paused?.reason === 'empty' && this.paused.url !== url) {
+      this.paused = null;
+    }
+    if (this.retry.pending || this.retryWaitingForProbe) return;
     if (url === null) {
       this.cancelDebounce();
       this.closeSource();
@@ -151,6 +139,7 @@ export class RealtimeManager {
 
   private connect() {
     this.errorProbe.cancel();
+    this.retryWaitingForProbe = false;
     this.retry.resetIfStable(this.openedAt);
     this.closeSource();
     const Source = this.options.EventSourceImpl ?? globalThis.EventSource;
@@ -174,15 +163,15 @@ export class RealtimeManager {
       this.openedAt = performance.now();
       this.currentStreamId = data.stream;
       this.setStatus('open');
-      if (shouldReload) this.reloadAll();
+      if (shouldReload) this.reloads.reloadAll(this.subscribers);
     });
     source.addEventListener('invalidate', (event) => {
       if (source !== this.source) return;
       const invalidation = readInvalidation(event);
-      if (invalidation) this.invalidate(invalidation);
+      if (invalidation) this.reloads.invalidate(this.subscribers, invalidation);
     });
     source.addEventListener('resync', () => {
-      if (source === this.source) this.reloadAll();
+      if (source === this.source) this.reloads.reloadAll(this.subscribers);
     });
     source.addEventListener('bye', () => {
       if (source === this.source) this.scheduleRetry();
@@ -192,11 +181,7 @@ export class RealtimeManager {
       this.currentStreamId = null;
       if (source.readyState === Source.CLOSED) {
         this.scheduleRetry();
-        this.errorProbe.run(url, (reason) => {
-          this.retry.reset();
-          this.paused = reason;
-          this.setStatus('closed');
-        });
+        this.errorProbe.run(url, (result) => this.handleProbeResult(url, result));
       } else {
         this.failedBeforeHello ||= !this.hasHello;
         this.retry.resetIfStable(this.openedAt);
@@ -206,36 +191,16 @@ export class RealtimeManager {
     };
   }
 
-  private reloadAll() {
-    this.reloadSubscriptions();
-    // A page mid-remount owes the same catch-up to its next subscription.
-    this.carry.oweAll();
-  }
-
-  private invalidate(event: InvalidateEvent) {
-    const matching = [...this.subscribers].filter(([, sub]) => matches(sub, event));
-    this.reloadSubscriptions(matching, event.only);
-    // A page mid-remount still owes this reload to its next subscription.
-    this.carry.owe(event);
-    for (const [id, sub] of matching) {
-      if (this.subscribers.has(id)) sub.onEvent?.(event);
+  private handleProbeResult(url: string, result: ClosedProbeResult) {
+    const shouldRetry = this.retryWaitingForProbe;
+    this.retryWaitingForProbe = false;
+    if (result === 'retry' || (result === 'empty' && url !== this.streamUrl())) {
+      if (shouldRetry && this.hasSubscribers) this.connect();
+      return;
     }
-  }
-
-  private reloadSubscriptions(
-    subscriptions: Iterable<[symbol, RealtimeSubscription]> = this.subscribers,
-    eventOnly: string[] = [],
-  ) {
-    const ids: symbol[] = [];
-    for (const [id, sub] of subscriptions) {
-      const only = eventOnly.length ? eventOnly : sub.only;
-      if (!only.length) continue;
-      const pending = this.pendingProps.get(id) ?? new Set<string>();
-      for (const prop of only) pending.add(prop);
-      this.pendingProps.set(id, pending);
-      ids.push(id);
-    }
-    this.throttle?.queue(ids);
+    this.retry.reset();
+    this.paused = { reason: result, url };
+    this.setStatus('closed');
   }
 
   private scheduleRetry() {
@@ -243,8 +208,14 @@ export class RealtimeManager {
     this.retry.resetIfStable(this.openedAt);
     this.closeSource();
     this.cancelDebounce();
+    this.retryWaitingForProbe = false;
     this.retry.schedule(() => {
-      if (this.hasSubscribers) this.connect();
+      if (!this.hasSubscribers) return;
+      if (this.errorProbe.pending) {
+        this.retryWaitingForProbe = true;
+        return;
+      }
+      this.connect();
     });
     this.setStatus('closed');
   }
@@ -258,18 +229,20 @@ export class RealtimeManager {
     source?.close();
   }
 
-  private stop() {
+  private clearPause() {
     this.errorProbe.cancel();
+    this.retryWaitingForProbe = false;
     this.paused = null;
+  }
+
+  private stop() {
+    this.clearPause();
     clearTimeout(this.idle);
     this.idle = undefined;
-    this.carry.clear();
     this.cancelDebounce();
     this.retry.reset();
     this.closeSource();
-    this.throttle?.dispose();
-    this.throttle = undefined;
-    this.pendingProps.clear();
+    this.reloads.dispose();
     this.hasHello = false;
     this.failedBeforeHello = false;
     this.setStatus('closed');

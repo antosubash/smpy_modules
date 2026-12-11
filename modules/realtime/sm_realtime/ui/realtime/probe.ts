@@ -1,7 +1,12 @@
 export type PauseReason = 'auth' | 'empty';
 export type ClosedProbeResult = PauseReason | 'retry';
 
-export type StreamProbe = (url: string, signal: AbortSignal) => Promise<ClosedProbeResult>;
+export type StreamProbe = (
+  url: string,
+  signal: AbortSignal,
+) => ClosedProbeResult | Promise<ClosedProbeResult>;
+
+const PROBE_TIMEOUT_MS = 5_000;
 
 export async function probeStreamStatus(
   url: string,
@@ -25,25 +30,57 @@ export async function probeStreamStatus(
 
 export class StreamErrorProbe {
   private controller?: AbortController;
-  private token = 0;
+  private timeout?: ReturnType<typeof setTimeout>;
+  private activeUrl?: string;
 
   constructor(private readonly probe: StreamProbe = probeStreamStatus) {}
 
-  run(url: string, onPause: (reason: PauseReason) => void): void {
+  get pending(): boolean {
+    return this.controller !== undefined;
+  }
+
+  get url(): string | undefined {
+    return this.activeUrl;
+  }
+
+  run(url: string, onSettled: (result: ClosedProbeResult) => void): void {
     this.cancel();
-    const token = this.token;
     const controller = new AbortController();
     this.controller = controller;
-    void this.probe(url, controller.signal).then((result) => {
-      if (token !== this.token || result === 'retry') return;
+    this.activeUrl = url;
+    const finish = (result: ClosedProbeResult) => {
+      if (this.controller !== controller) return;
+      clearTimeout(this.timeout);
+      this.timeout = undefined;
       this.controller = undefined;
-      onPause(result);
-    });
+      this.activeUrl = undefined;
+      onSettled(result);
+    };
+    const pending = this.probe(url, controller.signal);
+    if (typeof pending === 'string') {
+      finish(pending);
+      return;
+    }
+    this.timeout = setTimeout(() => {
+      controller.abort();
+      finish('retry');
+    }, PROBE_TIMEOUT_MS);
+    void pending.then(
+      (result) => {
+        if (!controller.signal.aborted) finish(result);
+      },
+      () => {
+        if (!controller.signal.aborted) finish('retry');
+      },
+    );
   }
 
   cancel(): void {
-    this.token += 1;
-    this.controller?.abort();
+    clearTimeout(this.timeout);
+    this.timeout = undefined;
+    const controller = this.controller;
     this.controller = undefined;
+    this.activeUrl = undefined;
+    controller?.abort();
   }
 }

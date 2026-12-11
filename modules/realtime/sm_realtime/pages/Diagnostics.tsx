@@ -30,9 +30,8 @@ function Diagnostics({ pings, stats }: DiagnosticsProps) {
   const sendDisabled = status !== 'open' || sending || !csrfToken;
 
   useEffect(() => {
-    if (sending || !restoreFocusRef.current) return;
+    if (sending || sendDisabled || !restoreFocusRef.current) return;
     restoreFocusRef.current = false;
-    if (sendDisabled) return;
     const active = document.activeElement;
     if (!active || active === document.body) {
       sendButtonRef.current?.focus();

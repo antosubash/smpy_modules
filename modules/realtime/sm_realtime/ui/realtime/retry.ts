@@ -1,4 +1,5 @@
-const MAX_RETRY_MS = 30_000;
+const MAX_RETRY_BASE_MS = 30_000;
+const STABLE_CONNECTION_MS = 30_000;
 
 export class RetryBackoff {
   private timer?: ReturnType<typeof setTimeout>;
@@ -11,14 +12,14 @@ export class RetryBackoff {
   }
 
   resetIfStable(openedAt: number | undefined): void {
-    if (openedAt !== undefined && performance.now() - openedAt >= MAX_RETRY_MS) {
+    if (openedAt !== undefined && performance.now() - openedAt >= STABLE_CONNECTION_MS) {
       this.attempt = 0;
     }
   }
 
   schedule(callback: () => void): void {
     this.cancel();
-    const base = Math.min(MAX_RETRY_MS, 1000 * 2 ** this.attempt);
+    const base = Math.min(MAX_RETRY_BASE_MS, 1000 * 2 ** this.attempt);
     this.attempt += 1;
     const delay = base * (0.5 + this.random());
     this.timer = setTimeout(() => {

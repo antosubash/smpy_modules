@@ -3,6 +3,7 @@
 import logging
 import re
 from collections.abc import Mapping
+from typing import Literal, NamedTuple
 
 from fastapi import Request
 from simple_module_core.access.permissions import grants
@@ -15,6 +16,13 @@ logger = logging.getLogger(__name__)
 _CHANNEL = re.compile(r"[a-z][a-z0-9_.-]{0,63}")
 _KEY = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
 _MAX_TOPICS = 32
+
+
+class TopicAuthorization(NamedTuple):
+    granted: list[str]
+    denied: list[str]
+    approved: list[tuple[str, str | None]]
+    errored: bool = False
 
 
 def parse_topics(values: list[str]) -> list[tuple[str, str | None]]:
@@ -33,30 +41,40 @@ async def authorize_topics(
     request: Request,
     specs: Mapping[str, ChannelSpec],
     parsed: list[tuple[str, str | None]],
-) -> tuple[list[str], list[str], list[tuple[str, str | None]]]:
+) -> TopicAuthorization:
     granted: list[str] = []
     denied: list[str] = []
     approved: list[tuple[str, str | None]] = []
+    errored = False
     for channel, key in parsed:
         raw = channel if key is None else f"{channel}:{key}"
         spec = specs.get(channel)
-        if spec is not None and await _authorized(request, spec, key):
+        outcome = "deny" if spec is None else await _authorized(request, spec, key)
+        if outcome == "allow":
             granted.append(raw)
             approved.append((channel, key))
         else:
+            if outcome == "error":
+                errored = True
             denied.append(raw)
-    return granted, denied, approved
+    return TopicAuthorization(granted, denied, approved, errored)
 
 
-async def _authorized(request: Request, spec: ChannelSpec, key: str | None) -> bool:
+async def _authorized(
+    request: Request, spec: ChannelSpec, key: str | None
+) -> Literal["allow", "deny", "error"]:
     if spec.permission is not None and not grants(
         await ensure_resolved_permissions(request), spec.permission
     ):
-        return False
+        return "deny"
     if spec.authorize is None:
-        return True
+        return "allow"
     try:
-        return await spec.authorize(request, await resource_principal(request), key)
+        return (
+            "allow"
+            if await spec.authorize(request, await resource_principal(request), key)
+            else "deny"
+        )
     except Exception:
         logger.exception("Realtime authorization failed for channel %s", spec.name)
-        return False
+        return "error"

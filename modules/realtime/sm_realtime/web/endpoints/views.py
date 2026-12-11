@@ -54,13 +54,22 @@ class _StreamResponse(StreamingResponse):
             self._cleanup()
 
 
+def _no_store_response(status_code: int) -> Response:
+    return Response(status_code=status_code, headers={"Cache-Control": "no-store"})
+
+
 def _error_response(request: Request, detail: str, status_code: int) -> Response:
     if request.method == "HEAD":
-        return Response(status_code=status_code, headers={"Cache-Control": "no-store"})
+        return _no_store_response(status_code)
     return JSONResponse({"detail": detail}, status_code=status_code)
 
 
-@router.api_route(STREAM_PATH, methods=["GET", "HEAD"], response_class=StreamingResponse)
+@router.head(STREAM_PATH, include_in_schema=False)
+async def realtime_stream_head(request: Request) -> Response:
+    return await realtime_stream(request)
+
+
+@router.get(STREAM_PATH, response_class=StreamingResponse)
 async def realtime_stream(request: Request) -> Response:
     services = get_app_services(request.app)
     hub = services.hub
@@ -75,14 +84,16 @@ async def realtime_stream(request: Request) -> Response:
 
     generation = getattr(request.state, "realtime_revocation_generation", hub.revocation_generation)
     parsed = parse_topics(request.query_params.getlist("c"))
-    granted, denied, approved = await authorize_topics(request, services.channels, parsed)
+    granted, denied, approved, errored = await authorize_topics(request, services.channels, parsed)
     if generation != hub.revocation_generation:
         return _error_response(request, "authorization_changed", 403)
-    topics = {topic(tenant, channel, key) for channel, key in approved}
-    if not topics:
-        return Response(status_code=204, headers={"Cache-Control": "no-store"})
+    if not approved:
+        if errored:
+            return _error_response(request, "authorization_unavailable", 503)
+        return _no_store_response(204)
     if request.method == "HEAD":
-        return Response(status_code=200, headers={"Cache-Control": "no-store"})
+        return _no_store_response(200)
+    topics = {topic(tenant, channel, key) for channel, key in approved}
     user = str(request.state.user.id)
     ip = request.client.host if request.client else ""
     settings = services.settings

@@ -99,6 +99,34 @@ async def test_head_probe_reports_status_without_consuming_cap_slot():
             ]
 
 
+async def test_authorizer_exception_returns_retryable_503_until_recovery():
+    failing = True
+
+    async def authorize(_request, _principal, _key):
+        if failing:
+            raise RuntimeError("database unavailable")
+        return True
+
+    async with (
+        web_app(user=session_user()) as app,
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=HOST) as client,
+    ):
+        register_channel(app, ChannelSpec("records", authorize=authorize))
+        get_err = await client.get(f"{URL}?c=records")
+        assert get_err.status_code == 503
+        assert get_err.json() == {"detail": "authorization_unavailable"}
+        head_err = await client.head(f"{URL}?c=records")
+        assert head_err.status_code == 503
+        assert head_err.content == b""
+
+        failing = False
+        assert (await client.head(f"{URL}?c=records")).status_code == 200
+        async with streaming_request(app, url=f"{URL}?c=records") as (frames, _):
+            assert hello((await asyncio.wait_for(frames.get(), 3))["body"])["granted"] == [
+                "records"
+            ]
+
+
 async def test_reconnected_flag_from_last_event_id():
     async with web_app(user=session_user()) as app:
         register_channel(app, ChannelSpec("records"))
