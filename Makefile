@@ -75,7 +75,7 @@ sync-module-deps:
 CELERY = PYTHONPATH=host uv run --project host celery -A worker:celery
 
 worker:
-	PYTHONPATH=host uv run --project host sh -c 'queues=$$(python scripts/worker_queues.py) && test -n "$$queues" && exec celery -A worker:celery worker -l info -Q "$$queues" -c 4'
+	queues="$$(uv run --no-sync --project host python scripts/worker_queues.py)" && test -n "$$queues" && $(CELERY) worker -l info -Q "$$queues" -c 4
 
 worker-imports:
 	$(CELERY) worker -l info -Q images_imports -c 1 -n imports@%h

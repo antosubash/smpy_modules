@@ -92,7 +92,7 @@ def _make_stub_env(tmp_path: Path, python_body: str) -> tuple[Path, dict[str, st
         f'printf "%s\\n" "$*" >> "{uv_log}"\n'
         f'while [ "$#" -gt 0 ]; do\n'
         f'  case "$1" in\n'
-        f"    run) shift ;;\n"
+        f"    run|--no-sync) shift ;;\n"
         f"    --project) shift 2 ;;\n"
         f"    *) break ;;\n"
         f"  esac\n"
@@ -195,7 +195,7 @@ def test_makefile_worker_uses_canonical_queue_script(tmp_path: Path) -> None:
     assert "scripts/worker_queues.py" in dry_run.stdout
     assert not uv_log.exists(), "make -n worker must not invoke uv"
 
-    # Real run invokes `uv` once and passes the canonical `-Q` list to Celery.
+    # Real run passes the canonical `-Q` list to Celery and uses `--no-sync` for resolution.
     subprocess.run(
         [str(make_bin), "worker"],
         cwd=REPO,
@@ -204,8 +204,24 @@ def test_makefile_worker_uses_canonical_queue_script(tmp_path: Path) -> None:
         text=True,
         check=True,
     )
-    assert len(uv_log.read_text().splitlines()) == 1
+    uv_calls = uv_log.read_text().splitlines()
+    assert uv_calls[0].startswith("run --no-sync --project host python scripts/worker_queues.py")
     assert f"-Q {worker_queues.worker_queues_arg()}" in celery_log.read_text()
+
+    # Documented `CELERY=...` override (e.g. extra PYTHONPATH for plugins) is honored.
+    override_log = tmp_path / "override.log"
+    override_bin = tmp_path / "custom-celery"
+    override_bin.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" > "{override_log}"\n')
+    override_bin.chmod(override_bin.stat().st_mode | stat.S_IXUSR)
+    subprocess.run(
+        [str(make_bin), "worker", f"CELERY={override_bin}"],
+        cwd=REPO,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert f"-Q {worker_queues.worker_queues_arg()}" in override_log.read_text()
 
 
 @pytest.mark.parametrize(
