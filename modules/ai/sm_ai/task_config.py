@@ -3,8 +3,8 @@
 ``ai.purge_expired_threads`` runs once a day when a host operates Celery beat,
 hard-deleting idle threads older than ``AiSettings.thread_retention_days``.
 Hosts without Celery workers remain unaffected. Queue routing is omitted so
-the host's configured ``task_default_queue`` applies. Keep this file free of
-heavy imports (and of celery).
+the host's configured ``task_default_queue`` applies unless overridden by host
+task routes. Keep this file free of heavy imports (and of celery).
 """
 
 from __future__ import annotations

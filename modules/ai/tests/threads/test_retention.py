@@ -144,14 +144,19 @@ def test_retention_celery_task_uses_host_default_queue():
     assert beat_entry["options"]["expires"] == task_config.PURGE_EXPIRES_SECONDS
 
 
-def test_retention_celery_task_routes_to_custom_default_queue():
+def test_retention_celery_task_routes_to_custom_default_queue(monkeypatch):
     from background_tasks.core.config_guards import WorkerScope
     from background_tasks.core.settings import BackgroundTasksSettings
     from background_tasks.worker.celery_app import build_celery
     from background_tasks.worker.task_routing import load_task_configs, select_packages
     from sm_ai import task_config
 
-    settings = BackgroundTasksSettings(task_default_queue="custom_default")
+    monkeypatch.delenv("SM_BG_TASKS_CELERY_OVERRIDES", raising=False)
+    monkeypatch.delenv("SM_BG_TASKS_TASK_ROUTES_OVERRIDE", raising=False)
+    settings = BackgroundTasksSettings(
+        task_default_queue="custom_default",
+        task_routes_override={},
+    )
     configs = load_task_configs(["sm_ai"])
 
     assert configs["sm_ai"].queues is None
