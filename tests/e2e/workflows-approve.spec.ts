@@ -43,6 +43,13 @@ test.describe('Workflows: approval link', () => {
     await expect(page.getByText('Your answer was delivered.')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
 
+    // Navigating away via Inertia ("View run") and going Back preserves the answered state.
+    await page.getByRole('link', { name: 'View run' }).click();
+    await expect(page).toHaveURL(new RegExp(`/admin/workflows/${runId}$`));
+    await page.goBack();
+    await expect(page.getByText('Your answer was delivered.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+
     // A second visit (another tab, a forwarded mail): the token is spent.
     await page.goto(approvalPath);
     await expect(page.getByRole('heading', { name: 'This link is no longer valid' })).toBeVisible();

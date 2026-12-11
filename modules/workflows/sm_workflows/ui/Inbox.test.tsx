@@ -171,6 +171,23 @@ describe('Inbox', () => {
     view.unmount();
   });
 
+  it('clears an already-visible row error when the list refreshes with the same row', async () => {
+    stubFetch({
+      [`POST /api/workflows/inbox/${ITEM.run_id}/${ITEM.wait}/resume`]: [
+        422,
+        { detail: 'too long' },
+      ],
+    });
+    const view = await mount(<Inbox {...props()} />);
+    await click(button('Approve', view.host));
+    await flush();
+    expect(view.host.querySelector('[role="alert"]')?.textContent).toContain('2000 characters');
+
+    await view.rerender(<Inbox {...props({ items: [{ ...ITEM }] })} />);
+    expect(view.host.querySelector('[role="alert"]')).toBeNull();
+    view.unmount();
+  });
+
   it('pages through the list', async () => {
     const view = await mount(<Inbox {...props({ page: 2, pages: 3, total: 60 })} />);
     expect(view.host.textContent).toContain('Page 2 of 3 (60 waiting)');

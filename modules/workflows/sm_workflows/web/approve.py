@@ -18,7 +18,7 @@ from typing import Any
 from fastapi import Request
 from simple_module_core.access.resources import ResourcePrincipal
 from simple_module_core.runtime.datetimes import utcnow
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
@@ -26,25 +26,38 @@ from sm_workflows.api.resume import actor_allowed
 from sm_workflows.core import constants
 from sm_workflows.core.status import ACTIVE, RunStatus, StepKind, StepStatus
 from sm_workflows.engine import tokens
-from sm_workflows.models import WorkflowStep
+from sm_workflows.models import WorkflowRun, WorkflowStep
 from sm_workflows.web import serializers
 from sm_workflows.web.names import user_labels
-from sm_workflows.web.queries import Actor, load_run
+from sm_workflows.web.queries import Actor
 
 __all__ = ["approve_props", "is_not_ready"]
 
 
-async def _is_open_wait(db: AsyncSession, run_id: str, status: str, name: str) -> bool:
-    """Is the run parked (``waiting``) on the wait step ``name``?"""
-    if status != RunStatus.WAITING:
-        return False
-    stmt = select(col(WorkflowStep.id)).where(
-        col(WorkflowStep.run_id) == run_id,
+def _waiting_step(run_id_col: Any, name: str) -> Any:
+    return exists().where(
+        col(WorkflowStep.run_id) == run_id_col,
         col(WorkflowStep.name) == name,
         col(WorkflowStep.kind) == StepKind.WAIT.value,
         col(WorkflowStep.status) == StepStatus.WAITING.value,
     )
-    return (await db.execute(stmt.limit(1))).first() is not None
+
+
+async def _load_run_and_ready(
+    db: AsyncSession, tenant: str, run_id: str, wait_name: str
+) -> tuple[WorkflowRun | None, bool]:
+    """Read the run and whether it is parked on ``wait_name`` in one SQL snapshot."""
+    is_parked = (col(WorkflowRun.status) == RunStatus.WAITING.value) & _waiting_step(
+        col(WorkflowRun.id), wait_name
+    )
+    stmt = select(WorkflowRun, is_parked).where(
+        col(WorkflowRun.tenant_id) == tenant,
+        col(WorkflowRun.id) == run_id,
+    )
+    found = (await db.execute(stmt)).first()
+    if found is None:
+        return None, False
+    return found[0], bool(found[1])
 
 
 async def is_not_ready(db: AsyncSession, tenant: str, raw: str, actor: Any) -> bool:
@@ -60,10 +73,10 @@ async def is_not_ready(db: AsyncSession, tenant: str, raw: str, actor: Any) -> b
         return False
     if not actor_allowed(row.user_id, row.role, actor):
         return False
-    run = await load_run(db, tenant, row.run_id)
+    run, ready = await _load_run_and_ready(db, tenant, row.run_id, row.name)
     if run is None or run.status not in ACTIVE:
         return False
-    return not await _is_open_wait(db, run.id, run.status, row.name)
+    return not ready
 
 
 async def approve_props(
@@ -80,10 +93,10 @@ async def approve_props(
         return {"valid": False}
     if not actor_allowed(row.user_id, row.role, Actor.of(principal)):
         return {"valid": False}
-    run = await load_run(db, tenant, row.run_id)
+    run, ready = await _load_run_and_ready(db, tenant, row.run_id, row.name)
     if run is None or run.status not in ACTIVE:
         return {"valid": False}
-    if not await _is_open_wait(db, run.id, run.status, row.name):
+    if not ready:
         return {"valid": True, "ready": False}
     names = await user_labels(request, db, [run.initiator_user_id])
     return {
