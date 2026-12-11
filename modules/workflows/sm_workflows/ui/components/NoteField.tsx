@@ -19,10 +19,11 @@ export function NoteField({ value, onChange, showLabel = true, rows = 2 }: NoteF
   const id = useId();
   const copy = keys.workflows.waits;
   return (
-    <div>
+    <div className="min-w-0">
       {showLabel && <Label htmlFor={id}>{t(copy.note)}</Label>}
       <Textarea
         id={id}
+        className="min-w-0"
         aria-label={showLabel ? undefined : t(copy.note)}
         value={value}
         maxLength={MAX_NOTE_LENGTH}

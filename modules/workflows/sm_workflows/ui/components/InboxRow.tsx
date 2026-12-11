@@ -8,29 +8,32 @@ import { keys, useT } from '../utils/i18n';
 import { assignedLabel } from '../utils/labels';
 import type { InboxItem } from '../utils/types';
 import { NoteField } from './NoteField';
+import { NoticeBanner } from './NoticeBanner';
 
 interface InboxRowProps {
   item: InboxItem;
   canView: boolean;
   busy: boolean;
+  /** Inline error for this row when submitting its answer failed. */
+  error?: string | null;
   /** Send the answer; the page owns the in-flight guard and the notice. */
   onAnswer: (item: InboxItem, approved: boolean, note: string) => void;
 }
 
 /** One open wait: its details, a compact note box and Approve / Reject. */
-export function InboxRow({ item, canView, busy, onAnswer }: InboxRowProps) {
+export function InboxRow({ item, canView, busy, error = null, onAnswer }: InboxRowProps) {
   const { t } = useT();
   const formatTime = useFormatTime();
   const waits = keys.workflows.waits;
   const [note, setNote] = useState('');
   return (
     <TableRow>
-      <TableCell className="align-top">
-        <span className="font-mono font-medium">{item.workflow}</span>
+      <TableCell className="min-w-[10rem] align-top whitespace-normal">
+        <span className="font-mono font-medium [overflow-wrap:anywhere]">{item.workflow}</span>
         <span className="ml-1.5 text-xs text-muted-foreground">
           {t(keys.workflows.run.version_short, { version: item.version })}
         </span>
-        <div className="text-xs text-muted-foreground">
+        <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
           {t(keys.workflows.inbox.started_by, {
             name: item.initiator_name ?? item.initiator_user_id ?? t(keys.workflows.runs.system),
           })}
@@ -43,16 +46,22 @@ export function InboxRow({ item, canView, busy, onAnswer }: InboxRowProps) {
           </div>
         )}
       </TableCell>
-      <TableCell className="align-top font-mono text-xs">{item.wait}</TableCell>
-      <TableCell className="align-top text-sm">{formatTime(item.created_at)}</TableCell>
-      <TableCell className="align-top text-sm">
+      <TableCell className="align-top font-mono text-xs whitespace-normal [overflow-wrap:anywhere]">
+        {item.wait}
+      </TableCell>
+      <TableCell className="align-top text-sm whitespace-normal">
+        {formatTime(item.created_at)}
+      </TableCell>
+      <TableCell className="align-top text-sm whitespace-normal">
         {item.expires_at ? formatTime(item.expires_at) : t(waits.no_deadline)}
       </TableCell>
-      <TableCell className="align-top text-sm">{assignedLabel(t, item.binding)}</TableCell>
-      <TableCell className="align-top">
-        <div className="space-y-2">
+      <TableCell className="align-top text-sm whitespace-normal">
+        {assignedLabel(t, item.binding)}
+      </TableCell>
+      <TableCell className="w-64 min-w-[14rem] align-top whitespace-normal">
+        <div className="min-w-0 space-y-2">
           <NoteField value={note} onChange={setNote} showLabel={false} />
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               size="sm"
@@ -71,6 +80,7 @@ export function InboxRow({ item, canView, busy, onAnswer }: InboxRowProps) {
               {t(waits.reject)}
             </Button>
           </div>
+          {error && <NoticeBanner notice={{ tone: 'error', text: error }} compact />}
         </div>
       </TableCell>
     </TableRow>

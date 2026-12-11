@@ -129,6 +129,65 @@ describe('Inbox', () => {
     view.unmount();
   });
 
+  it('shows a refused answer error inline in the failing row', async () => {
+    const second: InboxItem = { ...ITEM, run_id: 'r2', wait: 'second' };
+    stubFetch({
+      'POST /api/workflows/inbox/r2/second/resume': [422, { detail: 'too long' }],
+    });
+    const view = await mount(<Inbox {...props({ items: [ITEM, second], total: 2 })} />);
+    const rows = view.host.querySelectorAll('tbody tr');
+    expect(rows).toHaveLength(2);
+    await click(button('Approve', rows[1]));
+    await flush();
+    expect(rows[0]?.querySelector('[role="alert"]')).toBeNull();
+    expect(rows[1]?.querySelector('[role="alert"]')?.textContent).toContain('2000 characters');
+    expect(view.host.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    view.unmount();
+  });
+
+  it('clears stale row errors and ignores in-flight failures after a list refresh', async () => {
+    let resolveFetch!: (res: Response) => void;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveFetch = resolve;
+          }),
+      ),
+    );
+    const view = await mount(<Inbox {...props()} />);
+    await click(button('Approve', view.host));
+    // Server delivers a refreshed items snapshot while the previous POST is still in flight.
+    await view.rerender(<Inbox {...props({ items: [{ ...ITEM }] })} />);
+    resolveFetch(
+      new Response(JSON.stringify({ detail: 'too long' }), {
+        status: 422,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    await flush();
+    expect(view.host.querySelector('[role="alert"]')).toBeNull();
+    view.unmount();
+  });
+
+  it('clears an already-visible row error when the list refreshes with the same row', async () => {
+    stubFetch({
+      [`POST /api/workflows/inbox/${ITEM.run_id}/${ITEM.wait}/resume`]: [
+        422,
+        { detail: 'too long' },
+      ],
+    });
+    const view = await mount(<Inbox {...props()} />);
+    await click(button('Approve', view.host));
+    await flush();
+    expect(view.host.querySelector('[role="alert"]')?.textContent).toContain('2000 characters');
+
+    await view.rerender(<Inbox {...props({ items: [{ ...ITEM }] })} />);
+    expect(view.host.querySelector('[role="alert"]')).toBeNull();
+    view.unmount();
+  });
+
   it('pages through the list', async () => {
     const view = await mount(<Inbox {...props({ page: 2, pages: 3, total: 60 })} />);
     expect(view.host.textContent).toContain('Page 2 of 3 (60 waiting)');

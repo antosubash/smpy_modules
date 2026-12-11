@@ -243,3 +243,16 @@ async def test_before_the_wait_the_page_is_not_ready_and_post_does_not_consume(c
     assert (await client.post(API, headers=APPROVER, json=body)).json() == {"result": "delivered"}
     assert await advance_run(sf, started.run_id) is AdvanceOutcome.COMPLETED
     assert (await load(sf, started.run_id)).output == {"approved": True}
+
+
+async def test_repeated_t_query_param_is_invalid(client, waiting_run, sf):
+    raw = await raw_token(sf, waiting_run)
+    cases = (
+        [("t", "bad"), ("t", raw)],
+        [("t", raw), ("t", "bad")],
+        [("t", raw), ("t", raw)],
+    )
+    for params in cases:
+        response = await client.get(APPROVE, headers=APPROVER | INERTIA, params=params)
+        assert response.status_code == 200
+        assert response.json()["props"]["valid"] is False

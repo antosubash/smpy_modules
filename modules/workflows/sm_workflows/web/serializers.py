@@ -13,7 +13,7 @@ from typing import Any
 from sm_workflows.core.constants import NO_DEADLINE
 from sm_workflows.models import WorkflowRun, WorkflowStep, WorkflowToken
 
-__all__ = ["deadline", "iso", "run_detail", "run_row", "step_row", "wait_row"]
+__all__ = ["deadline", "effective_deadline", "iso", "run_detail", "run_row", "step_row", "wait_row"]
 
 
 def iso(value: datetime | None) -> str | None:
@@ -23,6 +23,12 @@ def iso(value: datetime | None) -> str | None:
 def deadline(value: datetime) -> str | None:
     """A wait with no timeout never expires; say so (``None``) instead of "9999-01-01"."""
     return None if value >= NO_DEADLINE else value.isoformat()
+
+
+def effective_deadline(expires_at: datetime, wake_at: datetime | None) -> str | None:
+    """The earlier of a token's expiry and its wait's deadline (``run.wake_at``)."""
+    limit = min(expires_at, wake_at) if wake_at is not None else expires_at
+    return deadline(limit)
 
 
 def run_row(
