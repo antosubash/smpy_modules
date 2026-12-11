@@ -2,8 +2,9 @@
 
 Eager (tests, e2e, a dev host without a broker) awaits the slices on the request's own
 loop, as images' ``ingest/imports/launch.py`` does - never ``.delay()``, whose eager mode
-would start ``asyncio.run`` inside a running loop. Each slice has already committed its
-lease release before it answers ``more`` (D2), so the next one claims at once.
+from a running loop detaches to a background thread and returns ``None`` before the import
+finishes. Each slice has already committed its lease release before it answers ``more``
+(D2), so the next one claims at once.
 """
 
 from __future__ import annotations

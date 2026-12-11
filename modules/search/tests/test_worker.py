@@ -96,8 +96,8 @@ async def test_eager_tasks_run_in_background_from_running_loop(worker_db, monkey
 async def test_eager_task_does_not_block_running_loop_and_copies_context(monkeypatch):
     from simple_module_core.runtime.correlation import correlation_id
 
-    factory = object()
     seen: list[tuple[Any, int, str]] = []
+    committed: list[bool] = []
     release = threading.Event()
 
     async def fake_drain(db: Any, sources: Any, **kw: Any) -> dict[str, int]:
@@ -106,16 +106,17 @@ async def test_eager_task_does_not_block_running_loop_and_copies_context(monkeyp
         return {"paused": 0, "processed": 0, "failed": 0, "coalesced": 0}
 
     class FakeSession:
-        async def __aenter__(self) -> object:
-            return factory
+        async def __aenter__(self) -> FakeSession:
+            return self
 
         async def __aexit__(self, *args: object) -> None:
             return None
 
         async def commit(self) -> None:
-            return None
+            committed.append(True)
 
-    monkeypatch.setattr(worker, "worker_session_factory", lambda: FakeSession)
+    session = FakeSession()
+    monkeypatch.setattr(worker, "worker_session_factory", lambda: lambda: session)
     monkeypatch.setattr(tasks, "_worker_sources", dict)
     monkeypatch.setattr("sm_search.indexing.service.drain_outbox", fake_drain)
 
@@ -129,7 +130,8 @@ async def test_eager_task_does_not_block_running_loop_and_copies_context(monkeyp
     release.set()
     worker.join_eager_tasks(5)
     ((used, thread_id, corr),) = seen
-    assert (used, corr) == (factory, "req-search-9")
+    assert (used, corr) == (session, "req-search-9")
+    assert committed == [True]
     assert thread_id != threading.get_ident()
 
 
@@ -172,16 +174,19 @@ async def test_join_eager_tasks_handles_start_failure_and_concurrent_join(monkey
     worker.join_eager_tasks(1)
 
     entered = threading.Event()
+    joining = threading.Event()
     proceed = threading.Event()
     join_errors: list[BaseException] = []
 
     def gated_start(self: threading.Thread) -> None:
         entered.set()
+        joining.wait(5)
         proceed.wait(5)
         orig_start(self)
 
     def waiter() -> None:
         entered.wait(5)
+        joining.set()
         try:
             worker.join_eager_tasks(5)
         except BaseException as exc:
@@ -191,13 +196,20 @@ async def test_join_eager_tasks_handles_start_failure_and_concurrent_join(monkey
     joiner = threading.Thread(target=waiter)
     orig_start(joiner)
     try:
-        # Release gated_start shortly after waiter has started blocking on _eager_lock.
-        timer = threading.Timer(0.05, proceed.set)
-        orig_start(timer)
+
+        def release_once_joining() -> None:
+            joining.wait(5)
+            proceed.set()
+
+        releaser = threading.Thread(target=release_once_joining)
+        orig_start(releaser)
         worker.run_platform(noop)
+        releaser.join(5)
         joiner.join(5)
     finally:
+        joining.set()
         proceed.set()
         joiner.join(5)
+    assert not joiner.is_alive()
     assert join_errors == []
     worker.join_eager_tasks(5)
