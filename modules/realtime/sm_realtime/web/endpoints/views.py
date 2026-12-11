@@ -54,25 +54,35 @@ class _StreamResponse(StreamingResponse):
             self._cleanup()
 
 
-@router.get(STREAM_PATH, response_class=StreamingResponse)
+def _error_response(request: Request, detail: str, status_code: int) -> Response:
+    if request.method == "HEAD":
+        return Response(status_code=status_code, headers={"Cache-Control": "no-store"})
+    return JSONResponse({"detail": detail}, status_code=status_code)
+
+
+@router.api_route(STREAM_PATH, methods=["GET", "HEAD"], response_class=StreamingResponse)
 async def realtime_stream(request: Request) -> Response:
     services = get_app_services(request.app)
     hub = services.hub
     if hub is None:
-        return JSONResponse({"detail": "not_found"}, status_code=404)
+        return _error_response(request, "not_found", 404)
     if not is_session_request(request):
-        return JSONResponse({"detail": "authentication_required"}, status_code=401)
+        return _error_response(request, "authentication_required", 401)
 
     tenant = resolve_request_tenant(request)
     if tenant is None:
-        return JSONResponse({"detail": "tenant_required"}, status_code=403)
+        return _error_response(request, "tenant_required", 403)
 
     generation = getattr(request.state, "realtime_revocation_generation", hub.revocation_generation)
     parsed = parse_topics(request.query_params.getlist("c"))
     granted, denied, approved = await authorize_topics(request, services.channels, parsed)
     if generation != hub.revocation_generation:
-        return JSONResponse({"detail": "authorization_changed"}, status_code=403)
+        return _error_response(request, "authorization_changed", 403)
     topics = {topic(tenant, channel, key) for channel, key in approved}
+    if not topics:
+        return Response(status_code=204, headers={"Cache-Control": "no-store"})
+    if request.method == "HEAD":
+        return Response(status_code=200, headers={"Cache-Control": "no-store"})
     user = str(request.state.user.id)
     ip = request.client.host if request.client else ""
     settings = services.settings

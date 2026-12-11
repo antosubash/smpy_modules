@@ -42,12 +42,16 @@ async def test_revocation_during_authorization_prevents_opening_stream():
 )
 async def test_revoked_bye_via_invalidation_bus(channel, key, revoke_all):
     async with web_app(user=session_user()) as app:
+        register_channel(app, ChannelSpec("records"))
         bus = InvalidationBus()
         RealtimeModule().register_invalidations(bus, app)
         hub = get_app_services(app).hub
         other = hub.open_stream("u2", "t1", set())
         try:
-            async with streaming_request(app) as (frames, response):
+            async with streaming_request(app, url="/realtime/stream?c=records") as (
+                frames,
+                response,
+            ):
                 hello((await asyncio.wait_for(frames.get(), 3))["body"])
                 await bus.publish(channel, key)
                 assert (await asyncio.wait_for(response, 3))[2].endswith(

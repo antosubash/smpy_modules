@@ -9,12 +9,13 @@ const KEY = /^[A-Za-z0-9_.:-]{1,128}$/;
 export function buildStreamUrl(
   baseUrl: string,
   subscriptions: Iterable<RealtimeSubscription>,
-): string {
+): string | null {
   const topics = new Set<string>();
   for (const sub of subscriptions) {
     if (!CHANNEL.test(sub.channel) || (sub.key !== undefined && !KEY.test(sub.key))) continue;
     topics.add(topicOf(sub));
   }
+  if (topics.size === 0) return null;
   const query = [...topics]
     .sort()
     .slice(0, MAX_TOPICS)

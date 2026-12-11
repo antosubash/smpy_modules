@@ -131,3 +131,32 @@ it('replaces the stream when the tenant URL changes with the same topic', () => 
   act(() => vi.advanceTimersByTime(250));
   expect(FakeEventSource.latest().url).toBe('/realtime/stream?t=second&c=records.type');
 });
+
+it('stops retrying on 401 and resumes on the next Inertia navigate event', async () => {
+  const fetchMock = vi.fn(async () => new Response(null, { status: 401 }));
+  vi.stubGlobal('fetch', fetchMock);
+  usePage.mockReturnValue({ props: { realtime: { enabled: true, url: '/realtime/stream' } } });
+  const report = vi.fn();
+  act(() => root.render(<Harness report={report} />));
+  act(() => vi.advanceTimersByTime(250));
+  const first = FakeEventSource.latest();
+  await act(async () => {
+    first.close();
+    first.onerror?.();
+    await Promise.resolve();
+  });
+  expect(fetchMock).toHaveBeenCalledWith(
+    '/realtime/stream?c=records.type',
+    expect.objectContaining({ method: 'HEAD', credentials: 'same-origin' }),
+  );
+  expect(report).toHaveBeenLastCalledWith('closed');
+  act(() => vi.advanceTimersByTime(60_000));
+  expect(FakeEventSource.instances).toHaveLength(1);
+
+  const navigateHandler = on.mock.calls.find(([name]) => name === 'navigate')?.[1];
+  expect(navigateHandler).toBeTypeOf('function');
+  act(() => navigateHandler?.({ detail: { type: 'visit' } }));
+  act(() => vi.advanceTimersByTime(250));
+  expect(FakeEventSource.instances).toHaveLength(2);
+  expect(FakeEventSource.latest()).not.toBe(first);
+});

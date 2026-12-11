@@ -1,6 +1,7 @@
 import asyncio
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from fastapi import Request
 from fastapi.routing import iter_route_contexts
@@ -10,7 +11,7 @@ from simple_module_hosting.pipeline._route_access import check_unguarded_api_rou
 from sm_realtime.contracts import ChannelSpec, register_channel
 from sm_realtime.core.settings import get_app_services
 from sm_realtime.module import RealtimeModule
-from tests.support.web import URL, get, hello, session_user, streaming_request, web_app
+from tests.support.web import HOST, URL, get, hello, session_user, streaming_request, web_app
 
 
 async def test_anonymous_401():
@@ -55,22 +56,56 @@ async def test_hello_lists_granted_and_denied():
             assert data["reconnected"] is False
 
 
-async def test_unknown_channel_denied_not_error():
+@pytest.mark.parametrize("query", ["", "?c=INVALID!", "?c=unknown:1", "?c=private"])
+async def test_empty_or_rejected_topics_return_204_without_using_cap_slot(query):
+    async with web_app(user=session_user(), max_streams_per_user=1) as app:
+        register_channel(app, ChannelSpec("records"))
+        register_channel(app, ChannelSpec("private", permission="private.view"))
+        for _ in range(3):
+            response = await get(app, url=f"{URL}{query}")
+            assert response.status_code == 204
+            assert response.headers["cache-control"] == "no-store"
+        assert get_app_services(app).hub.count() == 0
+        async with streaming_request(app, url=f"{URL}?c=records") as (frames, _):
+            assert hello((await asyncio.wait_for(frames.get(), 3))["body"])["granted"] == [
+                "records"
+            ]
+
+
+async def test_head_probe_reports_status_without_consuming_cap_slot():
     async with (
-        web_app(user=session_user()) as app,
-        streaming_request(app, url=f"{URL}?c=unknown:1") as (frames, _),
+        web_app() as anon_app,
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=anon_app), base_url=HOST) as client,
     ):
-        data = hello((await asyncio.wait_for(frames.get(), 3))["body"])
-        assert data["granted"] == []
-        assert data["denied"] == ["unknown:1"]
+        response = await client.head(f"{URL}?c=records")
+        assert response.status_code == 401
+        assert response.content == b""
+
+    async with (
+        web_app(user=session_user(), max_streams_per_user=1) as app,
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=HOST) as client,
+    ):
+        register_channel(app, ChannelSpec("records"))
+        empty = await client.head(f"{URL}?c=unknown")
+        assert empty.status_code == 204
+        assert empty.content == b""
+        ok = await client.head(f"{URL}?c=records")
+        assert ok.status_code == 200
+        assert ok.content == b""
+        assert get_app_services(app).hub.count() == 0
+        async with streaming_request(app, url=f"{URL}?c=records") as (frames, _):
+            assert hello((await asyncio.wait_for(frames.get(), 3))["body"])["granted"] == [
+                "records"
+            ]
 
 
 async def test_reconnected_flag_from_last_event_id():
-    async with (
-        web_app(user=session_user()) as app,
-        streaming_request(app, headers={"Last-Event-ID": ""}) as (frames, _),
-    ):
-        assert hello((await asyncio.wait_for(frames.get(), 3))["body"])["reconnected"] is True
+    async with web_app(user=session_user()) as app:
+        register_channel(app, ChannelSpec("records"))
+        async with streaming_request(
+            app, url=f"{URL}?c=records", headers={"Last-Event-ID": ""}
+        ) as (frames, _):
+            assert hello((await asyncio.wait_for(frames.get(), 3))["body"])["reconnected"] is True
 
 
 @pytest.mark.parametrize(
@@ -118,17 +153,24 @@ async def test_full_framework_stack_streams_hello_incrementally(tmp_path):
     module = RealtimeModule()
     await module.on_startup(app)
     try:
+        register_channel(app, ChannelSpec("records"))
         assert not check_unguarded_api_routes(app)
         anonymous = await get(app)
         assert anonymous.status_code == 401
         assert anonymous.json() == {"detail": "authentication_required"}
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url=HOST
+        ) as client:
+            assert (await client.head(f"{URL}?c=records")).status_code == 401
 
         async with streaming_request(
-            app, headers={"X-Test-Session": "yes", "Accept-Encoding": "gzip"}
+            app,
+            url=f"{URL}?c=records",
+            headers={"X-Test-Session": "yes", "Accept-Encoding": "gzip"},
         ) as (frames, response):
             frame = await asyncio.wait_for(frames.get(), 3)
             assert frame["more_body"]
-            assert hello(frame["body"])["granted"] == []
+            assert hello(frame["body"])["granted"] == ["records"]
             assert get_app_services(app).hub.count() == 1
             assert not response.done()
             await get_app_services(app).hub.shutdown()
@@ -173,14 +215,14 @@ async def test_full_framework_stack_rejects_revocation_during_session_resolution
 
 @pytest.mark.parametrize("limit", ["user", "tenant", "ip"])
 async def test_caps_429_per_user_tenant_ip(limit):
-    async with (
-        web_app(user=session_user(), **{f"max_streams_per_{limit}": 1}) as app,
-        streaming_request(app) as (frames, _),
-    ):
-        hello((await asyncio.wait_for(frames.get(), 3))["body"])
-        response = await get(app)
-        assert response.status_code == 429
-        assert response.headers["retry-after"] == "30"
+    async with web_app(user=session_user(), **{f"max_streams_per_{limit}": 1}) as app:
+        register_channel(app, ChannelSpec("records"))
+        url = f"{URL}?c=records"
+        async with streaming_request(app, url=url) as (frames, _):
+            hello((await asyncio.wait_for(frames.get(), 3))["body"])
+            response = await get(app, url=url)
+            assert response.status_code == 429
+            assert response.headers["retry-after"] == "30"
 
 
 async def test_disconnect_releases_slot():

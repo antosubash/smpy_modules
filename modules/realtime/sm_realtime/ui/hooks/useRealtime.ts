@@ -33,7 +33,10 @@ let stopPageShowListener: (() => void) | undefined;
 function attachPageShowListener() {
   if (stopPageShowListener || typeof window === 'undefined') return;
   const onPageShow = (event: PageTransitionEvent) => {
-    if (event.persisted) singleton?.manager.resync();
+    if (event.persisted) {
+      singleton?.manager.resume();
+      singleton?.manager.resync();
+    }
   };
   window.addEventListener('pageshow', onPageShow);
   stopPageShowListener = () => {
@@ -86,6 +89,7 @@ function getRealtimeManager(url: string, throttleMs: number): RealtimeManager {
       } else {
         restoredPage = null;
       }
+      singleton?.manager.resume();
     });
     listening = true;
   }

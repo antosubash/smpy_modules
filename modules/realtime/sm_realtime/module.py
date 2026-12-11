@@ -92,8 +92,8 @@ class RealtimeModule(ModuleBase):
         view_router.include_router(stream_router)
 
     def register_public_routes(self, registry: PublicRouteRegistry) -> None:
-        # Let the endpoint answer anonymous EventSource requests with JSON 401.
-        registry.add_exact(constants.STREAM_URL, methods={"GET"})
+        # Let the endpoint answer anonymous EventSource requests (and error probes) with 401.
+        registry.add_exact(constants.STREAM_URL, methods={"GET", "HEAD"})
 
     def register_middleware(self, app: FastAPI) -> None:
         app.add_middleware(OriginStreamMiddleware)
