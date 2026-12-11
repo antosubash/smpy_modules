@@ -29,7 +29,11 @@ function isDirty(current: Prefs | null, saved: Prefs | null): boolean {
 function Preferences() {
   const { t } = useT();
   const copy = keys.notifications.preferences;
-  const [value, setValue] = useState<Prefs | null>(null);
+  const [draft, setDraft] = useState<{
+    value: Prefs | null;
+    rememberedEmail: Record<string, boolean>;
+  }>({ value: null, rememberedEmail: {} });
+  const { value } = draft;
   const [saved, setSaved] = useState<Prefs | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -37,8 +41,6 @@ function Preferences() {
   const inFlight = useRef(false);
   // Preferences saves via JSON fetch (not an Inertia visit), so keep the leave guard active until it settles.
   const neverNavSaving = useRef(false);
-  // Remember each kind's email state when "In the app" is toggled off, so toggling it back on restores it.
-  const rememberedEmail = useRef<Record<string, boolean>>({});
 
   const allowPartialReload = useCallback(
     (visit: { method: string; only: string[]; preserveState: unknown; url: URL }) =>
@@ -55,10 +57,9 @@ function Preferences() {
     void getPreferences().then((result) => {
       if (!live) return;
       if (result.ok) {
-        setValue(result.data);
+        setDraft({ value: result.data, rememberedEmail: {} });
         setSaved(result.data);
         setLoadFailed(false);
-        rememberedEmail.current = {};
       } else {
         setLoadFailed(true);
       }
@@ -69,27 +70,26 @@ function Preferences() {
   }, []);
 
   function toggle(kind: string, channel: Channel, on: boolean) {
-    setValue(
-      (prev) =>
-        prev && {
-          ...prev,
-          kinds: prev.kinds.map((k) => {
-            if (k.key !== kind) return k;
-            const channels = { ...k.channels, [channel]: on };
-            if (channel === 'in_app') {
-              if (!on) {
-                rememberedEmail.current[kind] = k.channels.email;
-                channels.email = false;
-              } else if (kind in rememberedEmail.current) {
-                channels.email = rememberedEmail.current[kind] ?? false;
-              }
-            } else {
-              delete rememberedEmail.current[kind];
-            }
-            return { ...k, channels };
-          }),
-        },
-    );
+    setDraft((prev) => {
+      if (!prev.value) return prev;
+      const nextRemembered = { ...prev.rememberedEmail };
+      const kinds = prev.value.kinds.map((k) => {
+        if (k.key !== kind) return k;
+        const channels = { ...k.channels, [channel]: on };
+        if (channel === 'in_app') {
+          if (!on) {
+            nextRemembered[kind] = k.channels.email;
+            channels.email = false;
+          } else if (kind in nextRemembered) {
+            channels.email = nextRemembered[kind] ?? false;
+          }
+        } else {
+          delete nextRemembered[kind];
+        }
+        return { ...k, channels };
+      });
+      return { value: { ...prev.value, kinds }, rememberedEmail: nextRemembered };
+    });
   }
 
   async function save() {
@@ -108,9 +108,8 @@ function Preferences() {
       setSaving(false);
     }
     if (result.ok) {
-      setValue(result.data);
+      setDraft({ value: result.data, rememberedEmail: {} });
       setSaved(result.data);
-      rememberedEmail.current = {};
       toast.success(t(copy.saved));
     } else {
       setError(result.detail ?? t(copy.save_failed));
@@ -139,7 +138,11 @@ function Preferences() {
             <>
               <PreferencesGrid
                 value={value}
-                onMode={(mode: EmailMode) => setValue({ ...value, email_mode: mode })}
+                onMode={(mode: EmailMode) =>
+                  setDraft((prev) =>
+                    prev.value ? { ...prev, value: { ...prev.value, email_mode: mode } } : prev,
+                  )
+                }
                 onToggle={toggle}
               />
               <Button

@@ -28,18 +28,21 @@ export function useInboxList(initial: NotificationsPage): InboxList {
   const [error, setError] = useState(false);
   // The latest request wins: a slow answer for a tab the user has left is dropped.
   const latest = useRef(0);
+  const failedRequest = useRef<{ only: boolean; cursor: string | null } | null>(null);
 
   const onUnread = useRef(unreadOnly);
   onUnread.current = unreadOnly;
 
   const fetchPage = useCallback(async (only: boolean, cursor: string | null) => {
     const ticket = ++latest.current;
+    failedRequest.current = null;
     setLoading(true);
     setError(false);
     const result = await listNotifications(only, cursor);
     if (ticket !== latest.current) return null;
     setLoading(false);
     if (!result.ok) {
+      failedRequest.current = { only, cursor };
       setError(true);
       return null;
     }
@@ -71,8 +74,14 @@ export function useInboxList(initial: NotificationsPage): InboxList {
   );
 
   const retry = useCallback(async () => {
-    const data = await fetchPage(onUnread.current, null);
-    if (data) setPage(data);
+    const target = failedRequest.current ?? { only: onUnread.current, cursor: null };
+    const data = await fetchPage(target.only, target.cursor);
+    if (!data) return;
+    if (target.cursor) {
+      setPage((prev) => ({ items: [...prev.items, ...data.items], next_cursor: data.next_cursor }));
+    } else {
+      setPage(data);
+    }
   }, [fetchPage]);
 
   const more = useCallback(async () => {

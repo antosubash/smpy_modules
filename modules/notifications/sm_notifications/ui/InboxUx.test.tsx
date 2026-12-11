@@ -125,6 +125,38 @@ describe('Inbox UX', () => {
     view.unmount();
   });
 
+  it('retries a failed Load more cursor request without discarding already loaded pages', async () => {
+    const calls = stubFetch({
+      'GET /api/notifications?cursor=c1': [200, { items: [note('p2')], next_cursor: 'c2' }],
+      'GET /api/notifications?cursor=c2': [
+        [500, { detail: 'boom' }],
+        [200, { items: [note('p3')], next_cursor: null }],
+      ],
+    });
+    const view = await mount(
+      <Inbox
+        {...props({ notifications: { items: [note('p1')], next_cursor: 'c1' }, unread: 3 })}
+      />,
+    );
+    await click(button('Load more', view.host));
+    await flush();
+    expect(view.host.textContent).toContain('Title p1');
+    expect(view.host.textContent).toContain('Title p2');
+
+    await click(button('Load more', view.host));
+    await flush();
+    expect(view.host.querySelector('[role="alert"]')).not.toBeNull();
+
+    await click(button('Retry', view.host));
+    await flush();
+    expect(view.host.querySelector('[role="alert"]')).toBeNull();
+    expect(view.host.textContent).toContain('Title p1');
+    expect(view.host.textContent).toContain('Title p2');
+    expect(view.host.textContent).toContain('Title p3');
+    expect(calls.filter((c) => c.url === '/api/notifications?cursor=c2')).toHaveLength(2);
+    view.unmount();
+  });
+
   it('remembers the active Unread tab across unmount and remount (Back)', async () => {
     const calls = stubFetch({
       'GET /api/notifications?unread=true': [200, { items: [note('c')], next_cursor: null }],
