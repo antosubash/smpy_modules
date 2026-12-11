@@ -14,8 +14,8 @@ from sm_notifications.contracts import _observers
 from sm_notifications.contracts.kinds import get_kind
 from sm_notifications.contracts.types import NotificationKind
 from sm_notifications.core import constants, live
+from sm_notifications.core import settings as st
 from sm_notifications.core.links import check_link
-from sm_notifications.core.settings import current_origin, current_settings
 from sm_notifications.core.tenancy import (
     DEFAULT_TENANT,
     TenantUnbound,
@@ -140,15 +140,14 @@ async def notify(
         body=body,
         link=link,
         dedupe_key=dedupe_key,
-        public_origin=current_origin(),
-        email_enabled=current_settings().email_enabled,
+        public_origin=st.current_origin(),
+        email_enabled=st.current_settings().email_enabled,
     )
 
 
 def _is_multi_tenant() -> bool:
     from background_tasks.core import sync_db
 
-    from sm_notifications.core import settings as st
     from sm_notifications.core.tenancy import TenancyMode, mode_of
 
     app = st.live_app()
@@ -162,15 +161,11 @@ def _is_multi_tenant() -> bool:
 def _resolve_worker_tenant(tenant_id: str | None) -> str:
     from simple_module_db.models.listeners import current_tenant_id
 
-    if tenant_id is not None:
-        if not valid_tenant(tenant_id):
-            raise ValueError(f"not a valid tenant id: {tenant_id!r}")
-        return tenant_id
-    bound = current_tenant_id.get()
-    if bound is not None:
-        if not valid_tenant(bound):
-            raise ValueError(f"not a valid tenant id: {bound!r}")
-        return bound
+    chosen = tenant_id if tenant_id is not None else current_tenant_id.get()
+    if chosen is not None:
+        if not valid_tenant(chosen):
+            raise ValueError(f"not a valid tenant id: {chosen!r}")
+        return chosen
     if _is_multi_tenant():
         raise TenantUnbound(
             "tenant_id is required when notifying from a worker on a multi-tenant host"
@@ -181,7 +176,6 @@ def _resolve_worker_tenant(tenant_id: str | None) -> str:
 async def _resolve_worker_context(db: Any) -> tuple[str, bool]:
     """Resolve ``(public_origin, email_enabled)`` from the live app, installed
     services, or the worker's headless app hydrated from the database."""
-    from sm_notifications.core import settings as st
     from sm_notifications.delivery.worker_app import delivery_runtime
 
     app = st.live_app()
