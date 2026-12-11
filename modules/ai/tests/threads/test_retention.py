@@ -133,11 +133,41 @@ async def test_purge_atomic_when_expired_thread_claimed_before_delete(thread_db)
             assert await store.list_messages(purge_session, idle_thread.id) == []
 
 
-def test_retention_celery_task_uses_consumed_celery_queue():
+def test_retention_celery_task_uses_host_default_queue():
     from sm_ai import task_config
 
-    assert task_config.QUEUE_DEFAULT == "celery"
-    assert task_config.TASK_ROUTES[task_config.PURGE_EXPIRED_THREADS]["queue"] == "celery"
+    assert getattr(task_config, "QUEUES", None) is None
+    assert task_config.PURGE_EXPIRED_THREADS not in task_config.TASK_ROUTES
     beat_entry = task_config.BEAT_SCHEDULE["ai-purge-expired-threads"]
     assert beat_entry["task"] == task_config.PURGE_EXPIRED_THREADS
-    assert beat_entry["options"]["queue"] == "celery"
+    assert "queue" not in beat_entry.get("options", {})
+    assert beat_entry["options"]["expires"] == task_config.PURGE_EXPIRES_SECONDS
+
+
+def test_retention_celery_task_routes_to_custom_default_queue():
+    from background_tasks.core.config_guards import WorkerScope
+    from background_tasks.core.settings import BackgroundTasksSettings
+    from background_tasks.worker.celery_app import build_celery
+    from background_tasks.worker.task_routing import load_task_configs, select_packages
+    from sm_ai import task_config
+
+    settings = BackgroundTasksSettings(task_default_queue="custom_default")
+    configs = load_task_configs(["sm_ai"])
+
+    assert configs["sm_ai"].queues is None
+    assert select_packages(
+        ["sm_ai"], configs, settings, scope=WorkerScope(queues=frozenset({"custom_default"}))
+    ) == ["sm_ai"]
+    assert (
+        select_packages(
+            ["sm_ai"], configs, settings, scope=WorkerScope(queues=frozenset({"celery"}))
+        )
+        == []
+    )
+
+    celery = build_celery(settings)
+    beat_entry = celery.conf.beat_schedule["ai-purge-expired-threads"]
+    assert beat_entry["task"] == task_config.PURGE_EXPIRED_THREADS
+    assert "queue" not in beat_entry.get("options", {})
+    routed = celery.amqp.router.route(dict(beat_entry["options"]), beat_entry["task"])
+    assert routed["queue"].name == "custom_default"
