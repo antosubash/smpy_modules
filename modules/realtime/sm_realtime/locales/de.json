@@ -1,0 +1,39 @@
+{
+  "permission_group": "Echtzeit",
+  "diagnostics": {
+    "title": "Echtzeitdiagnose",
+    "send": "Testereignis senden",
+    "send_failed": "Das Testereignis konnte nicht gesendet werden.",
+    "pings": "Testereignisse",
+    "status": {
+      "idle": "Inaktiv",
+      "connecting": "Verbindungsaufbau",
+      "open": "Verbunden",
+      "closed": "Getrennt"
+    },
+    "stats": {
+      "title": "Statistik dieser Replik",
+      "streams": "Verbindungen gesamt",
+      "mine": "Meine Verbindungen",
+      "transport": "Transport",
+      "channels": "Verbindungen nach Kanal",
+      "no_channels": "Keine aktiven Kanäle."
+    },
+    "transport": {
+      "in-process": "Im Prozess",
+      "redis": "Redis"
+    },
+    "caps": {
+      "title": "Verbindungslimits",
+      "per_user": "Pro Benutzer",
+      "per_tenant": "Pro Mandant",
+      "per_ip": "Pro IP-Adresse"
+    },
+    "redis": {
+      "check": "Redis-Erreichbarkeit prüfen",
+      "healthy": "Redis ist erreichbar.",
+      "degraded": "Redis hat nicht geantwortet.",
+      "check_failed": "Die Redis-Erreichbarkeit konnte nicht geprüft werden."
+    }
+  }
+}

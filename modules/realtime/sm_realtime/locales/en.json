@@ -1,0 +1,39 @@
+{
+  "permission_group": "Realtime",
+  "diagnostics": {
+    "title": "Realtime diagnostics",
+    "send": "Send test event",
+    "send_failed": "Could not send the test event.",
+    "pings": "Test events",
+    "status": {
+      "idle": "Inactive",
+      "connecting": "Connecting",
+      "open": "Open",
+      "closed": "Closed"
+    },
+    "stats": {
+      "title": "Replica statistics",
+      "streams": "Total streams",
+      "mine": "My streams",
+      "transport": "Transport",
+      "channels": "Streams by channel",
+      "no_channels": "No active channels."
+    },
+    "transport": {
+      "in-process": "In-process",
+      "redis": "Redis"
+    },
+    "caps": {
+      "title": "Connection limits",
+      "per_user": "Per user",
+      "per_tenant": "Per tenant",
+      "per_ip": "Per IP address"
+    },
+    "redis": {
+      "check": "Check Redis health",
+      "healthy": "Redis is reachable.",
+      "degraded": "Redis did not respond.",
+      "check_failed": "Could not check Redis health."
+    }
+  }
+}

@@ -111,6 +111,19 @@ def test_chat_routes_mounted(app):
     assert "/chat/" in _route_paths(app)
 
 
+def test_realtime_routes_mounted(app):
+    paths = _route_paths(app)
+    assert "/realtime/stream" in paths
+    assert "/api/realtime/test" in paths
+
+
+def test_realtime_origin_middleware_wraps_auth(app):
+    # The stream's handshake revocation check snapshots the hub's generation
+    # before auth resolves the principal, so it must sit outside AuthMiddleware.
+    names = [m.cls.__name__ for m in app.user_middleware]  # outermost first
+    assert names.index("OriginStreamMiddleware") < names.index("AuthMiddleware")
+
+
 def test_search_registered(app):
     assert "Search" in _module_names(app)
 
@@ -278,4 +291,3 @@ def test_no_module_imports_the_deprecated_settings_shim():
         check=False,
     )
     assert result.returncode == 0, result.stderr[-2000:]
-
