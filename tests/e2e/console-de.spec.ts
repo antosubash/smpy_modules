@@ -88,6 +88,7 @@ test.describe('Console in German', () => {
     ]);
     await page.goto('/pagebuilder/');
     await expect(page.getByRole('heading', { name: 'Pages', exact: true })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 
     await page.getByRole('button', { name: 'Change language' }).first().click();
     await page.getByRole('menuitem', { name: /Deutsch/ }).click();
@@ -95,7 +96,9 @@ test.describe('Console in German', () => {
     // Back on the same screen, now in German — and it stays German.
     await expect(page).toHaveURL(/\/pagebuilder\/$/);
     await expect(page.getByRole('heading', { name: 'Seiten', exact: true })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'de');
     await page.goto('/admin/ai/');
     await expect(page.getByRole('heading', { name: 'KI', exact: true })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   });
 });
