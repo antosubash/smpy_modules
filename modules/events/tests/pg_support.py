@@ -57,6 +57,9 @@ def _extra_metadata() -> list[Any]:
     ``audit_log`` when installed: since framework 0.0.52 a worker engine's
     policy carries the installed audit sink (``sync_db.engine_tenancy``), so a
     task body's writes insert audit rows into its table.
+    ``background_tasks`` when installed: Celery's eager task execution
+    (``.apply()``) fires the framework's task-tracking signals against
+    ``sync_db``, which upsert into ``background_tasks_task_execution``.
     """
     from sharing.models import Base as SharingBase
 
@@ -73,6 +76,12 @@ def _extra_metadata() -> list[Any]:
         pass
     else:
         extra.append(AuditLogBase.metadata)
+    try:
+        from background_tasks.models import Base as BackgroundTasksBase
+    except ImportError:  # pragma: no cover - exercised only without `background_tasks`
+        pass
+    else:
+        extra.append(BackgroundTasksBase.metadata)
     return extra
 
 

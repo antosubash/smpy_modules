@@ -7,7 +7,9 @@ the task body starts its own (``asyncio.run``).
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
+import sqlite3
 from datetime import UTC, datetime
 
 import pytest
@@ -136,3 +138,32 @@ def test_worker_factory_binds_and_refreshes_the_framework_principal_registry(
     second = worker.worker_session_factory()
     assert second is not first
     assert second.kw["info"][PRINCIPALS_KEY] is principals.worker_principal_registry()
+
+
+def test_worker_db_handles_eager_tracking_audit_log_and_ambient_env(worker_db, monkeypatch, caplog):
+    """Regression for #531 and #541: eager ``.apply()`` with ``audit_log`` installed and
+    ambient host env vars set must not fail or log missing-table errors."""
+    try:
+        import audit_log.models  # noqa: F401 - ensure audit sink listener is loaded
+    except ImportError:
+        has_audit_log = False
+    else:
+        has_audit_log = True
+
+    monkeypatch.setenv("SM_DATABASE_URL", "postgresql+asyncpg://invalid:invalid@127.0.0.1:1/nope")
+    monkeypatch.setenv("SM_MULTI_TENANT", "true")
+    monkeypatch.setenv("SM_BG_TASKS_TASK_ALWAYS_EAGER", "true")
+
+    with caplog.at_level(logging.ERROR, logger="background_tasks.worker._signal_support"):
+        result = tasks.publish_due.apply()
+        assert result.get() == {"tenants": 1, "published": 1, "failed": 0}
+
+    assert caplog.records == []
+    with sqlite3.connect(worker_db) as conn:
+        exec_count = conn.execute(
+            "SELECT COUNT(*) FROM background_tasks_task_execution"
+        ).fetchone()[0]
+        assert exec_count >= 1
+        if has_audit_log:
+            audit_count = conn.execute("SELECT COUNT(*) FROM audit_log_audit_entry").fetchone()[0]
+            assert audit_count >= 1
