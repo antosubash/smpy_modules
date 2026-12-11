@@ -151,3 +151,53 @@ async def test_eager_background_task_errors_are_logged(monkeypatch, caplog):
         assert tasks.drain_outbox_task() is None
         worker.join_eager_tasks(5)
     assert "eager task failed" in caplog.text
+
+
+async def test_join_eager_tasks_handles_start_failure_and_concurrent_join(monkeypatch):
+    """A failed Thread.start() is removed from _eager, and concurrent join_eager_tasks()
+    never observes an unstarted thread."""
+
+    async def noop(factory: Any) -> None:
+        return None
+
+    orig_start = threading.Thread.start
+    monkeypatch.setattr(worker, "worker_session_factory", object)
+
+    def fail_start(self: threading.Thread) -> None:
+        raise RuntimeError("start failed")
+
+    monkeypatch.setattr(threading.Thread, "start", fail_start)
+    with pytest.raises(RuntimeError, match="start failed"):
+        worker.run_platform(noop)
+    worker.join_eager_tasks(1)
+
+    entered = threading.Event()
+    proceed = threading.Event()
+    join_errors: list[BaseException] = []
+
+    def gated_start(self: threading.Thread) -> None:
+        entered.set()
+        proceed.wait(5)
+        orig_start(self)
+
+    def waiter() -> None:
+        entered.wait(5)
+        try:
+            worker.join_eager_tasks(5)
+        except BaseException as exc:
+            join_errors.append(exc)
+
+    monkeypatch.setattr(threading.Thread, "start", gated_start)
+    joiner = threading.Thread(target=waiter)
+    orig_start(joiner)
+    try:
+        # Release gated_start shortly after waiter has started blocking on _eager_lock.
+        timer = threading.Timer(0.05, proceed.set)
+        orig_start(timer)
+        worker.run_platform(noop)
+        joiner.join(5)
+    finally:
+        proceed.set()
+        joiner.join(5)
+    assert join_errors == []
+    worker.join_eager_tasks(5)

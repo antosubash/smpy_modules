@@ -97,6 +97,7 @@ def _loop_running() -> bool:
     return True
 
 
+_eager_lock = threading.Lock()
 _eager: set[threading.Thread] = set()
 
 
@@ -111,16 +112,26 @@ def _run_in_thread(main: Callable[[], Awaitable[Any]]) -> None:
         except Exception:
             logger.exception("notifications: eager task failed")
         finally:
-            _eager.discard(thread)
+            with _eager_lock:
+                _eager.discard(thread)
 
     thread = threading.Thread(target=target, name="notifications-eager-task")
-    _eager.add(thread)
-    thread.start()
+    with _eager_lock:
+        _eager.add(thread)
+        try:
+            thread.start()
+        except BaseException:
+            _eager.discard(thread)
+            raise
 
 
 def join_eager_tasks(timeout: float | None = None) -> None:
     """Wait for eager tasks started from a running loop (tests, shutdown)."""
-    while threads := list(_eager):
+    while True:
+        with _eager_lock:
+            threads = list(_eager)
+        if not threads:
+            return
         for thread in threads:
             thread.join(timeout)
             if thread.is_alive():

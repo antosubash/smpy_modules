@@ -86,12 +86,14 @@ def _loop_running() -> bool:
     return True
 
 
+_eager_lock = threading.Lock()
 _eager: set[threading.Thread] = set()
 
 
 def _run_in_thread(main: Callable[[], Awaitable[Any]]) -> None:
     """``asyncio.run`` on a thread of its own, in a copy of this context; not joined (the
-    request's loop must not block on it). A failure is logged; the beat sweep retries."""
+    request's loop must not block on it). A failure is logged; the beat sweep retries
+    persisted outbox rows."""
     context = contextvars.copy_context()
 
     def target() -> None:
@@ -100,16 +102,26 @@ def _run_in_thread(main: Callable[[], Awaitable[Any]]) -> None:
         except Exception:
             logger.exception("search: eager task failed")
         finally:
-            _eager.discard(thread)
+            with _eager_lock:
+                _eager.discard(thread)
 
     thread = threading.Thread(target=target, name="search-eager-task")
-    _eager.add(thread)
-    thread.start()
+    with _eager_lock:
+        _eager.add(thread)
+        try:
+            thread.start()
+        except BaseException:
+            _eager.discard(thread)
+            raise
 
 
 def join_eager_tasks(timeout: float | None = None) -> None:
     """Wait for eager tasks started from a running loop (tests, shutdown)."""
-    while threads := list(_eager):
+    while True:
+        with _eager_lock:
+            threads = list(_eager)
+        if not threads:
+            return
         for thread in threads:
             thread.join(timeout)
             if thread.is_alive():

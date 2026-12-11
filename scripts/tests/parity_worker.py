@@ -3,11 +3,13 @@
 Split out of ``parity_families.py``, which appends these to ``FAMILIES``; the rules there apply
 here: an allowance is a decision, and says why.
 
-A worker never builds the web app: events and newsletter keep the same per-process engine
-(``core/worker.py``), and events' reminders and notifications' delivery the same cached
-headless app for the user directory (``worker_app.py``). Notifications' ``runtime.py`` is not
-a copy of events': events resolves principals for access checks, notifications only
-addresses and skip reasons, so the two share a role, not code.
+A worker never builds the web app: notifications, search and newsletter share the full
+eager-capable worker runtime (``core/worker.py``), and all four including events share the
+same per-process engine lifecycle (``_config``, ``worker_session_factory``, ``_forget``,
+``reset_worker_runtime``). Events' reminders and notifications' delivery also share the
+same cached headless app for the user directory (``worker_app.py``). Notifications'
+``runtime.py`` is not a copy of events': events resolves principals for access checks,
+notifications only addresses and skip reasons, so the two share a role, not code.
 """
 
 from __future__ import annotations
@@ -46,6 +48,23 @@ WORKER_FAMILIES: tuple[Family, ...] = (
         differ={
             "worker_session_factory": "notifications and search bind live account principals "
             "(#430); newsletter workers do not resolve account access",
+        },
+    ),
+    Family(
+        "worker engine lifecycle",
+        (
+            Copy("modules/events/sm_events/core/worker.py", {"sm_events": "MODULE"}),
+            Copy(
+                "modules/notifications/sm_notifications/core/worker.py",
+                {"sm_notifications": "MODULE"},
+            ),
+            Copy("modules/search/sm_search/core/worker.py", {"sm_search": "MODULE"}),
+            Copy("modules/newsletter/sm_newsletter/core/worker.py", {"sm_newsletter": "MODULE"}),
+        ),
+        shared=("_config", "worker_session_factory", "_forget", "reset_worker_runtime"),
+        differ={
+            "worker_session_factory": "events, notifications and search bind live account "
+            "principals (#430); newsletter workers do not resolve account access",
         },
     ),
     Family(

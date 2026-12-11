@@ -124,6 +124,23 @@ async def test_eager_background_task_errors_are_logged(monkeypatch, caplog):
     assert "eager task failed" in caplog.text
 
 
+async def test_join_eager_tasks_recovers_from_thread_start_failure(monkeypatch):
+    import threading
+
+    async def noop(factory: object) -> None:
+        return None
+
+    monkeypatch.setattr(worker, "worker_session_factory", object)
+
+    def fail_start(self: threading.Thread) -> None:
+        raise RuntimeError("start failed")
+
+    monkeypatch.setattr(threading.Thread, "start", fail_start)
+    with pytest.raises(RuntimeError, match="start failed"):
+        worker.run_platform(noop)
+    worker.join_eager_tasks(1)
+
+
 def test_worker_engine_is_guarded_and_rebuilt_in_a_forked_child(worker_db, monkeypatch):
     first = worker.worker_session_factory()
     assert worker.worker_session_factory() is first
