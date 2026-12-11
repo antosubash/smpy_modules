@@ -18,7 +18,7 @@ from sqlalchemy import update
 from sqlmodel import col
 
 from tests.api.support import Decision, start
-from tests.engine.support import Empty, define, insert_run, load
+from tests.engine.support import Empty, define, insert_run, load, steps
 from tests.web.support import ADMIN, INERTIA, VIEWER, as_user, raw_token
 from tests.web.support import principal as support_principal
 
@@ -243,3 +243,56 @@ async def test_before_the_wait_the_page_is_not_ready_and_post_does_not_consume(c
     assert (await client.post(API, headers=APPROVER, json=body)).json() == {"result": "delivered"}
     assert await advance_run(sf, started.run_id) is AdvanceOutcome.COMPLETED
     assert (await load(sf, started.run_id)).output == {"approved": True}
+
+
+async def test_repeated_t_query_param_is_invalid(client, waiting_run, sf):
+    raw = await raw_token(sf, waiting_run)
+    cases = (
+        [("t", "bad"), ("t", raw)],
+        [("t", raw), ("t", "bad")],
+        [("t", raw), ("t", raw)],
+    )
+    for params in cases:
+        response = await client.get(APPROVE, headers=APPROVER | INERTIA, params=params)
+        assert response.status_code == 200
+        assert response.json()["props"]["valid"] is False
+
+
+async def test_expiry_aligns_across_token_step_and_approve_page(sf, clock):
+    clock.freeze()
+
+    async def flow(run: Run, data: Empty) -> dict:
+        await run.sleep("nap", timedelta(hours=1))
+        await run.token("gate", ttl=timedelta(days=3), role="admin")
+        decision = await run.wait_for("gate", model=Decision, timeout=timedelta(days=3))
+        return {"approved": decision.approved}
+
+    define("t.aligned", flow)
+    started = await start(sf, "t.aligned", claims=["gate"])
+    await advance_run(sf, started.run_id)
+    clock.advance(hours=2)
+    await advance_run(sf, started.run_id)
+
+    token_step = next(s for s in await steps(sf, started.run_id) if s.name == "token:gate")
+    props = await _props(sf, started.tokens["gate"])
+    assert props["valid"] is True and props["ready"] is True
+    assert props["wait"]["expires_at"] == token_step.output["expires_at"]
+
+
+async def test_shorter_wait_timeout_is_shown_as_page_expiry(sf, clock):
+    clock.freeze()
+
+    async def flow(run: Run, data: Empty) -> dict:
+        await run.token("gate", ttl=timedelta(days=7), role="admin")
+        decision = await run.wait_for("gate", model=Decision, timeout=timedelta(hours=2))
+        return {"approved": decision.approved}
+
+    define("t.shorter_wait", flow)
+    started = await start(sf, "t.shorter_wait", claims=["gate"])
+    await advance_run(sf, started.run_id)
+
+    run = await load(sf, started.run_id)
+    props = await _props(sf, started.tokens["gate"])
+    assert props["valid"] is True and props["ready"] is True
+    assert run.wake_at is not None
+    assert props["wait"]["expires_at"] == run.wake_at.isoformat()

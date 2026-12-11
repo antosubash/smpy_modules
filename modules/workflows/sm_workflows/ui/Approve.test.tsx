@@ -10,9 +10,8 @@ vi.mock('@simple-module-py/ui/layouts/AuthenticatedLayout', () => ({
   AuthenticatedLayout: ({ children }: { children: unknown }) => children,
 }));
 
-const { button, click, flush, flat, mount, router, setValue, stubFetch } = await import(
-  './page-test-support'
-);
+const { button, clearRemembered, click, flush, flat, mount, router, setValue, stubFetch } =
+  await import('./page-test-support');
 const { default: Approve } = await import('../pages/Approve');
 
 const URL_ = '/api/workflows/approve';
@@ -44,6 +43,7 @@ function valid(overrides: Partial<Extract<ApproveProps, { ready: true }>> = {}):
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  clearRemembered();
   updateI18n({ locale: 'en', messages: {} });
   document.body.innerHTML = '';
 });
@@ -177,6 +177,43 @@ describe('Approve', () => {
     await flush();
     expect(view.host.textContent).not.toContain('Waiting for');
     expect(view.host.textContent).toContain('Answered');
+    view.unmount();
+  });
+
+  it('keeps the answered state when restored from history after navigating back', async () => {
+    stubFetch({ [`POST ${URL_}`]: [200, { result: 'delivered' }] });
+    const first = await mount(<Approve {...valid()} />);
+    await click(button('Approve', first.host));
+    await flush();
+    first.unmount();
+
+    // Going Back remounts Approve with the same cached props; useRemember restores the answer.
+    const back = await mount(<Approve {...valid()} />);
+    expect(back.host.textContent).toContain('Your answer was delivered.');
+    expect(back.host.textContent).toContain('Answered');
+    expect(button('Approve', back.host)).toBeNull();
+    expect(back.host.querySelector('textarea')).toBeNull();
+    back.unmount();
+  });
+
+  it('reloads on bfcache pageshow when unanswered, but not once answered', async () => {
+    stubFetch({ [`POST ${URL_}`]: [200, { result: 'delivered' }] });
+    const view = await mount(<Approve {...valid()} />);
+    await act(async () => {
+      const event = new Event('pageshow') as PageTransitionEvent;
+      Object.defineProperty(event, 'persisted', { value: true });
+      window.dispatchEvent(event);
+    });
+    expect(router.reload).toHaveBeenCalledTimes(1);
+
+    await click(button('Approve', view.host));
+    await flush();
+    await act(async () => {
+      const event = new Event('pageshow') as PageTransitionEvent;
+      Object.defineProperty(event, 'persisted', { value: true });
+      window.dispatchEvent(event);
+    });
+    expect(router.reload).toHaveBeenCalledTimes(1);
     view.unmount();
   });
 

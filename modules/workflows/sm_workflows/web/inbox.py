@@ -134,6 +134,6 @@ def _item(token: WorkflowToken, run: WorkflowRun, names: Mapping[str, str]) -> d
         "initiator_user_id": run.initiator_user_id,
         "initiator_name": names.get(run.initiator_user_id or ""),
         "created_at": serializers.iso(run.created_at),
-        "expires_at": serializers.deadline(token.expires_at),
+        "expires_at": serializers.effective_deadline(token.expires_at, run.wake_at),
         "binding": {"user": token.user_id is not None, "role": token.role},
     }

@@ -129,6 +129,22 @@ describe('Inbox', () => {
     view.unmount();
   });
 
+  it('shows a refused answer error inline in the failing row', async () => {
+    const second: InboxItem = { ...ITEM, run_id: 'r2', wait: 'second' };
+    stubFetch({
+      'POST /api/workflows/inbox/r2/second/resume': [422, { detail: 'too long' }],
+    });
+    const view = await mount(<Inbox {...props({ items: [ITEM, second], total: 2 })} />);
+    const rows = view.host.querySelectorAll('tbody tr');
+    expect(rows).toHaveLength(2);
+    await click(button('Approve', rows[1]));
+    await flush();
+    expect(rows[0]?.querySelector('[role="alert"]')).toBeNull();
+    expect(rows[1]?.querySelector('[role="alert"]')?.textContent).toContain('2000 characters');
+    expect(view.host.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    view.unmount();
+  });
+
   it('pages through the list', async () => {
     const view = await mount(<Inbox {...props({ page: 2, pages: 3, total: 60 })} />);
     expect(view.host.textContent).toContain('Page 2 of 3 (60 waiting)');

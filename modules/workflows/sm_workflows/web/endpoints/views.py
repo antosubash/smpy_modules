@@ -44,6 +44,9 @@ async def approve_page(
     t: str | None = None,
     db: AsyncSession = Depends(get_db),
 ) -> InertiaResponse:
+    # Reject a repeated ?t= parameter rather than silently taking the last value.
+    if len(request.query_params.getlist(constants.TOKEN_QUERY)) > 1:
+        t = None
     props = await approve_props(db, tenant, t, principal, request)
     response = await inertia.render(constants.PAGE_APPROVE, props)
     response.headers.update(_PRIVATE_HEADERS)

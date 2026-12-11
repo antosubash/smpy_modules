@@ -4,11 +4,11 @@
  * when the token is open and its binding allows this user.
  */
 
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, useRemember } from '@inertiajs/react';
 import { PageShell } from '@simple-module-py/ui/components/PageShell';
 import { Button } from '@simple-module-py/ui/components/ui/button';
 import { AuthenticatedLayout } from '@simple-module-py/ui/layouts/AuthenticatedLayout';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { outcomeNotice } from '../ui/components/ApproveForm';
 import { JsonBlock } from '../ui/components/JsonBlock';
@@ -59,21 +59,33 @@ function Request({ token, wait, run, can }: Valid) {
   const waits = keys.workflows.waits;
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<Notice | null>(null);
-  const [done, setDone] = useState(false);
+  // Persisted in Inertia's history state so navigating away (e.g. "View run") and going Back
+  // restores the answered state instead of the old form.
+  const [answered, setAnswered] = useRemember<Notice | null>(null, 'workflows:approve');
+  const [error, setError] = useState<Notice | null>(null);
   const [notReady, setNotReady] = useState(false);
   const inFlight = useRef(false); // a second click before the re-render disables the buttons
+  const done = answered !== null;
+  const outcome = answered ?? error;
+
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted && !done) router.reload();
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, [done]);
 
   async function answer(approved: boolean) {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
-    setOutcome(null);
+    setError(null);
     const result = await approve(token, approved, note.trim());
     inFlight.current = false;
     setBusy(false);
     if (!result.ok) {
-      setOutcome({
+      setError({
         tone: 'error',
         text: t(answerErrorKey(result.status), { max: MAX_NOTE_LENGTH }),
       });
@@ -85,8 +97,7 @@ function Request({ token, wait, run, can }: Valid) {
       setNotReady(true);
       return;
     }
-    setOutcome(outcomeNotice(result.data));
-    setDone(true);
+    setAnswered(outcomeNotice(result.data));
   }
 
   if (notReady) {

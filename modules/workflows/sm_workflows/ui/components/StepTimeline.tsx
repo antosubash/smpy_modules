@@ -66,7 +66,9 @@ export function StepTimeline({ runId, steps, runActive, canReplay, action }: Ste
               steps.map((step) => (
                 <TableRow key={step.seq}>
                   <TableCell className="tabular-nums">{step.seq}</TableCell>
-                  <TableCell className="font-mono text-sm">{step.name}</TableCell>
+                  <TableCell className="font-mono text-sm whitespace-normal break-words">
+                    {step.name}
+                  </TableCell>
                   <TableCell>{t(KIND_LABEL[step.kind])}</TableCell>
                   <TableCell>
                     <Badge variant={step.status === 'failed' ? 'destructive' : 'outline'}>
@@ -81,11 +83,13 @@ export function StepTimeline({ runId, steps, runActive, canReplay, action }: Ste
                   <TableCell className="tabular-nums">
                     {step.duration_ms === null ? '' : t(copy.duration_ms, { ms: step.duration_ms })}
                   </TableCell>
-                  <TableCell className="max-w-xs">
+                  <TableCell className="max-w-[11rem] xl:max-w-xs">
                     {/* An error wraps so it stays readable without a tooltip; output is clamped. */}
                     <div
                       className={
-                        step.error ? 'max-w-xs whitespace-normal break-words' : 'max-w-xs truncate'
+                        step.error
+                          ? 'max-w-[11rem] whitespace-normal break-words xl:max-w-xs'
+                          : 'max-w-[11rem] truncate xl:max-w-xs'
                       }
                       title={step.error ?? jsonPreview(step.output)}
                     >
@@ -97,7 +101,7 @@ export function StepTimeline({ runId, steps, runActive, canReplay, action }: Ste
                     </div>
                   </TableCell>
                   {canReplay && (
-                    <TableCell>
+                    <TableCell className="whitespace-nowrap">
                       <Button
                         type="button"
                         variant="outline"

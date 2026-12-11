@@ -63,13 +63,19 @@ async def token(
         await ctx.db.commit()  # end the read
         return tokens.mint(run_id, name, row.nonce)
     expires_at = ctx.now() + ttl
+    # A pre-created claim may already have a stricter expiry; record the effective one.
+    effective_expires_at = min(row.expires_at, expires_at) if row is not None else expires_at
     if stored is None:
         await ctx.record(
             seq,
             token_step_name(name),
             StepKind.TOKEN,
             StepStatus.COMPLETED,
-            output={"expires_at": expires_at.isoformat(), "user_id": user_id, "role": role},
+            output={
+                "expires_at": effective_expires_at.isoformat(),
+                "user_id": user_id,
+                "role": role,
+            },
         )
     elif not await store.touch(ctx.db, run_id, ctx.fence):
         await ctx.commit(False)

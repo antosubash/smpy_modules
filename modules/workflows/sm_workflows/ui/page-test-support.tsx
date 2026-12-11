@@ -11,6 +11,26 @@ import { vi } from 'vitest';
 
 export const router = { get: vi.fn(), reload: vi.fn(), visit: vi.fn() };
 
+const remembered = new Map<string, unknown>();
+
+/** Clear Inertia `useRemember` state between tests. */
+export function clearRemembered(): void {
+  remembered.clear();
+}
+
+function useRemember<T>(
+  initialState: T,
+  key = 'default',
+): [T, React.Dispatch<React.SetStateAction<T>>] {
+  const [state, setState] = React.useState<T>(() =>
+    remembered.has(key) ? (remembered.get(key) as T) : initialState,
+  );
+  React.useEffect(() => {
+    remembered.set(key, state);
+  }, [key, state]);
+  return [state, setState];
+}
+
 function Head() {
   return null;
 }
@@ -29,6 +49,7 @@ export function inertiaMock() {
     Link,
     router,
     usePage: () => ({ url: '/admin/workflows/', props: { csrfToken: 'csrf' } }),
+    useRemember,
   };
 }
 

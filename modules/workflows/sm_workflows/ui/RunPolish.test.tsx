@@ -74,7 +74,7 @@ describe('Run polish', () => {
 
   it('truncates the step output in a titled cell', async () => {
     const view = await mount(<Run {...props()} />);
-    const cell = timeline(view.host)?.querySelector('tbody tr td div.max-w-xs.truncate');
+    const cell = timeline(view.host)?.querySelector('tbody tr td div.truncate');
     expect(cell?.getAttribute('title')).toContain('prepared');
     view.unmount();
   });

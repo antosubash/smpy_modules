@@ -92,7 +92,7 @@ async def approve_props(
         "token": raw,
         "wait": {
             "name": row.name,
-            "expires_at": serializers.deadline(row.expires_at),
+            "expires_at": serializers.effective_deadline(row.expires_at, run.wake_at),
             "binding": {"user": row.user_id is not None, "role": row.role},
         },
         "run": {
