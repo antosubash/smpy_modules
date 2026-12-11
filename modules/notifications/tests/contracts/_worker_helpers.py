@@ -28,6 +28,7 @@ def reset_worker_env(monkeypatch, sf, kind: str) -> None:
     )
     monkeypatch.delenv("SM_MULTI_TENANT", raising=False)
     monkeypatch.delenv("SM_PUBLIC_BASE_URL", raising=False)
+    monkeypatch.setattr("simple_module_hosting.config.host_settings.find_env_file", lambda: None)
     st.reset()
 
 

@@ -176,11 +176,7 @@ async def _insert(
         created.append(note.id)
         notified.append(user)
         mode = modes.get(user, constants.EMAIL_MODE_OFF)
-        if (
-            email_enabled
-            and constants.CHANNEL_EMAIL in channels[user]
-            and mode != constants.EMAIL_MODE_OFF
-        ):
+        if mode != constants.EMAIL_MODE_OFF:
             digest = mode == constants.EMAIL_MODE_DAILY and spec.digestible
             deliveries.append(
                 Delivery(

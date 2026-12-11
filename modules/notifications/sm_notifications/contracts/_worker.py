@@ -22,6 +22,7 @@ __all__ = ["notify_in_worker"]
 logger = logging.getLogger(__name__)
 
 _HOST_PACKAGE = "host"
+_UNSET: Any = object()
 
 
 def _known_tenancy() -> TenancyMode | None:
@@ -48,45 +49,66 @@ def _known_tenancy() -> TenancyMode | None:
     return None
 
 
-async def _hydrate_host_settings(db: Any) -> Any | None:
-    """Hydrate ``HostSettings`` from ``db`` (env outranks DB), or ``None`` if no table."""
-    from simple_module_core.settings.settings_hydrate import hydrate_settings
+async def _override_source(db: Any) -> Any | None:
+    """Return a ``SessionOverrideSource`` when ``settings_setting`` exists, else ``None``."""
     from simple_module_db.queries.stored_settings import (
         SessionOverrideSource,
         settings_table_exists,
     )
+
+    if not await settings_table_exists(db):
+        return None
+    return SessionOverrideSource(db)
+
+
+async def _hydrate_strict_field(store: Any, cls: type[Any], package: str, strict_field: str) -> Any:
+    """Hydrate ``cls`` leniently, but fail closed if ``strict_field`` is malformed in DB."""
+    from simple_module_core.settings.settings_hydrate import (
+        build_settings,
+        env_supplied_fields,
+    )
+    from simple_module_core.settings.stored_settings import parse_stored_value
+
+    raw_overrides = await store.get_overrides(package)
+    if strict_field in raw_overrides and strict_field not in env_supplied_fields(cls):
+        raw, vtype = raw_overrides[strict_field]
+        parse_stored_value(raw, vtype)
+    return build_settings(cls, raw_overrides, lenient=True)
+
+
+async def _hydrate_host_settings(store: Any | None) -> Any | None:
+    """Hydrate ``HostSettings`` from ``store`` (strict on ``multi_tenant``), or ``None``."""
     from simple_module_hosting.config.host_settings import HostSettings
 
-    if not await settings_table_exists(db):
+    if store is None:
         return None
-    return await hydrate_settings(
-        HostSettings, SessionOverrideSource(db), _HOST_PACKAGE, lenient=True
-    )
+    return await _hydrate_strict_field(store, HostSettings, _HOST_PACKAGE, "multi_tenant")
 
 
-async def _hydrate_notifications_settings(db: Any) -> st.NotificationsSettings | None:
-    """Hydrate ``NotificationsSettings`` from ``db`` (env outranks DB), or ``None`` if no table."""
-    from simple_module_core.settings.settings_hydrate import hydrate_settings
-    from simple_module_db.queries.stored_settings import (
-        SessionOverrideSource,
-        settings_table_exists,
-    )
-
-    if not await settings_table_exists(db):
+async def _hydrate_notifications_settings(
+    store: Any | None,
+) -> st.NotificationsSettings | None:
+    """Hydrate ``NotificationsSettings`` from ``store`` (strict on ``email_enabled``)."""
+    if store is None:
         return None
-    return await hydrate_settings(
-        st.NotificationsSettings, SessionOverrideSource(db), constants.PACKAGE, lenient=True
+    return await _hydrate_strict_field(
+        store, st.NotificationsSettings, constants.PACKAGE, "email_enabled"
     )
 
 
-async def _resolve_worker_context(db: Any, *, host_settings: Any | None = None) -> tuple[str, bool]:
+async def _resolve_worker_context(
+    db: Any,
+    *,
+    store: Any = _UNSET,
+    host_settings: Any = _UNSET,
+) -> tuple[str, bool]:
     """Resolve ``(public_origin, email_enabled)`` for a worker notification.
 
     In a web process (eager execution), read the live app's current settings
     directly (an explicitly cleared live origin is authoritative). In a worker
     process, hydrate host and notification settings directly from env + DB so
-    every call sees fresh values without building a headless app; read errors
-    fail closed (relative links only, email suppressed).
+    every call sees fresh values without building a headless app; read or
+    validation errors fail closed (relative links only, email suppressed).
     """
     from simple_module_hosting.config.host_settings import HostSettings
     from simple_module_hosting.pipeline.public_urls import public_origin
@@ -95,23 +117,33 @@ async def _resolve_worker_context(db: Any, *, host_settings: Any | None = None) 
     if app is not None:
         return st.origin_of(app), st.current_settings(app).email_enabled
 
+    if store is _UNSET:
+        try:
+            store = await _override_source(db)
+        except Exception as exc:
+            logger.warning(
+                "notifications: could not inspect settings table in worker (%s)",
+                type(exc).__name__,
+            )
+            await db.rollback()
+            return "", False
+
     try:
-        host = host_settings if host_settings is not None else await _hydrate_host_settings(db)
+        host = host_settings if host_settings is not _UNSET else await _hydrate_host_settings(store)
+        if host is not None:
+            origin = public_origin(host)
+        else:
+            env_origin = public_origin(HostSettings())
+            origin = env_origin or (st.current_origin() if st.has_installed_services() else "")
     except Exception as exc:
         logger.warning(
             "notifications: could not read host settings in worker (%s)", type(exc).__name__
         )
         await db.rollback()
         origin = ""
-    else:
-        if host is not None:
-            origin = public_origin(host)
-        else:
-            env_origin = public_origin(HostSettings())
-            origin = env_origin or (st.current_origin() if st.has_installed_services() else "")
 
     try:
-        notif = await _hydrate_notifications_settings(db)
+        notif = await _hydrate_notifications_settings(store)
     except Exception as exc:
         logger.warning(
             "notifications: could not read email_enabled in worker (%s); suppressing email",
@@ -127,10 +159,11 @@ async def _resolve_worker_context(db: Any, *, host_settings: Any | None = None) 
     return origin, email_enabled
 
 
-async def _resolve_default_tenant(db: Any) -> tuple[str, Any | None]:
+async def _resolve_default_tenant(db: Any) -> tuple[str, Any | None, Any | None]:
     """Confirm single-tenant from DB when no process-level tenancy was known."""
     try:
-        host = await _hydrate_host_settings(db)
+        store = await _override_source(db)
+        host = await _hydrate_host_settings(store)
     except Exception as exc:
         logger.warning(
             "notifications: could not verify host tenancy in worker (%s)", type(exc).__name__
@@ -143,7 +176,7 @@ async def _resolve_default_tenant(db: Any) -> tuple[str, Any | None]:
         raise TenantUnbound(
             "tenant_id is required when notifying from a worker on a multi-tenant host"
         )
-    return DEFAULT_TENANT, host
+    return DEFAULT_TENANT, store, host
 
 
 async def notify_in_worker(
@@ -168,6 +201,26 @@ async def notify_in_worker(
     from sm_notifications.contracts.notify import _notify
     from sm_notifications.core.worker import worker_session_factory
 
+    async def _write(
+        db: Any, *, store: Any = _UNSET, host_settings: Any = _UNSET
+    ) -> list[uuid.UUID]:
+        public_origin, email_enabled = await _resolve_worker_context(
+            db, store=store, host_settings=host_settings
+        )
+        created = await _notify(
+            db,
+            recipients=recipients,
+            kind=kind,
+            title=title,
+            body=body,
+            link=link,
+            dedupe_key=dedupe_key,
+            public_origin=public_origin,
+            email_enabled=email_enabled,
+        )
+        await db.commit()
+        return created
+
     chosen = tenant_id if tenant_id is not None else current_tenant_id.get()
     if chosen is None:
         mode = _known_tenancy()
@@ -181,35 +234,9 @@ async def notify_in_worker(
     if chosen is not None:
         with tenant_scope(chosen):
             async with worker_session_factory()() as db:
-                public_origin, email_enabled = await _resolve_worker_context(db)
-                created = await _notify(
-                    db,
-                    recipients=recipients,
-                    kind=kind,
-                    title=title,
-                    body=body,
-                    link=link,
-                    dedupe_key=dedupe_key,
-                    public_origin=public_origin,
-                    email_enabled=email_enabled,
-                )
-                await db.commit()
-        return created
+                return await _write(db)
 
     async with worker_session_factory()() as db:
-        tenant, host = await _resolve_default_tenant(db)
+        tenant, store, host = await _resolve_default_tenant(db)
         with tenant_scope(tenant):
-            public_origin, email_enabled = await _resolve_worker_context(db, host_settings=host)
-            created = await _notify(
-                db,
-                recipients=recipients,
-                kind=kind,
-                title=title,
-                body=body,
-                link=link,
-                dedupe_key=dedupe_key,
-                public_origin=public_origin,
-                email_enabled=email_enabled,
-            )
-            await db.commit()
-    return created
+            return await _write(db, store=store, host_settings=host)

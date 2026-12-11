@@ -125,7 +125,13 @@ async def test_max_length_tenant_id_accepted(sf):
 
 
 @pytest.mark.unbound_tenant
-async def test_installed_origin_allows_same_origin_and_refuses_cross_origin(sf, captured_tasks):
+async def test_installed_origin_allows_same_origin_and_refuses_cross_origin(
+    sf, captured_tasks, monkeypatch
+):
+    async def no_table(_db):
+        return None
+
+    monkeypatch.setattr("sm_notifications.contracts._worker._override_source", no_table)
     st.install(
         st.NotificationsServices(
             settings=st.NotificationsSettings(), public_origin="https://app.example"

@@ -129,6 +129,10 @@ async def test_live_app_origin_follows_reloaded_host_settings_and_clear(sf):
 
 @pytest.mark.unbound_tenant
 async def test_env_public_base_url_works_without_settings_table(sf, monkeypatch):
+    async def no_table(_db):
+        return None
+
+    monkeypatch.setattr(_worker, "_override_source", no_table)
     monkeypatch.setenv("SM_PUBLIC_BASE_URL", "https://env.example")
     ids = await notify_in_worker(
         recipients=["u1"], kind=KIND, title="Env origin", link="https://env.example/orders/3"
@@ -141,8 +145,58 @@ async def test_env_public_base_url_works_without_settings_table(sf, monkeypatch)
 
 
 @pytest.mark.unbound_tenant
+async def test_invalid_env_public_base_url_still_allows_relative_link(sf, monkeypatch):
+    async def no_table(_db):
+        return None
+
+    monkeypatch.setattr(_worker, "_override_source", no_table)
+    monkeypatch.setenv("SM_PUBLIC_BASE_URL", "not-a-valid-url")
+    ids = await notify_in_worker(
+        tenant_id="acme", recipients=["u1"], kind=KIND, title="Relative", link="/orders/11"
+    )
+    assert len(ids) == 1
+    assert await all_notifications(sf) == [("acme", "u1", "/orders/11")]
+
+
+@pytest.mark.unbound_tenant
+async def test_malformed_stored_multi_tenant_and_email_enabled_fail_closed(sf, captured_tasks):
+    await seed_settings(
+        sf,
+        Setting(key="host.multi_tenant", value="maybe", value_type="bool"),
+        Setting(key=f"{constants.PACKAGE}.email_enabled", value="maybe", value_type="bool"),
+    )
+    with pytest.raises(TenantUnbound):
+        await notify_in_worker(recipients=["u1"], kind=KIND, title="Bad tenancy")
+    assert await all_notifications(sf) == []
+
+    ids = await notify_in_worker(
+        tenant_id="acme", recipients=["u1"], kind=KIND, title="Bad email flag", link="/orders/12"
+    )
+    assert len(ids) == 1
+    assert await all_notifications(sf) == [("acme", "u1", "/orders/12")]
+    assert await all_deliveries(sf) == []
+    assert captured_tasks.calls == []
+
+
+@pytest.mark.unbound_tenant
+async def test_empty_settings_table_does_not_trust_stale_installed_origin(sf):
+    await seed_settings(sf)
+    st.install(
+        st.NotificationsServices(
+            settings=st.NotificationsSettings(), public_origin="https://stale.example"
+        )
+    )
+    with pytest.raises(ValueError, match="link must be a path or an absolute URL on this site"):
+        await notify_in_worker(
+            recipients=["u1"], kind=KIND, title="Stale", link="https://stale.example/orders/13"
+        )
+    ids = await notify_in_worker(recipients=["u1"], kind=KIND, title="Rel", link="/orders/13")
+    assert len(ids) == 1
+
+
+@pytest.mark.unbound_tenant
 async def test_failed_notifications_settings_read_suppresses_email(sf, captured_tasks, monkeypatch):
-    async def boom(_db):
+    async def boom(_store):
         raise RuntimeError("settings read failed")
 
     monkeypatch.setattr(_worker, "_hydrate_notifications_settings", boom)

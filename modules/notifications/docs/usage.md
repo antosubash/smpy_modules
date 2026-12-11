@@ -81,8 +81,8 @@ await notify_in_worker(
   process (e.g. eager mode), or hydrated from environment and stored database
   settings in a Celery worker, so same-origin absolute links work whenever the
   host has `public_base_url` configured and `email_enabled` is respected.
-  Relative paths work even when no public origin is set (or if settings cannot
-  be read).
+  Relative paths work even when no public origin is set (or if origin settings
+  cannot be read, provided a tenant is known or explicitly passed).
 
 ## Link rules
 
@@ -93,9 +93,9 @@ carries one of the keys `token`, `t`, `code`, `otp`, `key`, `sig` or
 `signature`: the link ends up in an email.
 
 When calling `notify()` directly, same-origin validation uses whatever origin is
-installed in the current process (in a separate worker process none is installed,
-so absolute links are refused). Pass a relative path, or call `notify_in_worker()`,
-which resolves the configured origin from the live app or hydrated host settings.
+currently installed in the process (which may be empty or stale outside a web
+request). Pass a relative path, or call `notify_in_worker()`, which explicitly
+resolves the configured origin from the live app or hydrated host settings.
 
 ## Testing
 
