@@ -1,6 +1,6 @@
 import { expect, type Page, request, test } from '@playwright/test';
 
-import { guard, seedCalendar, seedEvent } from './events-calendar-helpers';
+import { calendarRow, guard, seedCalendar, seedEvent } from './events-calendar-helpers';
 import { publishEvent } from './events-seed';
 import { shoot } from './events-shots';
 import { login } from './helpers';
@@ -21,10 +21,6 @@ test.beforeEach(async ({ page }) => {
   await login(page);
 });
 test.afterEach(() => expect(problems).toEqual([]));
-
-/** A calendar's row by its slug: the name is plain (screenshots), so a retry's calendar shares it. */
-const calendarRow = (page: Page, slug: string) =>
-  page.getByRole('row').filter({ has: page.getByRole('cell', { name: slug, exact: true }) });
 
 async function openSubscribe(page: Page, cal: { name: string; slug: string }) {
   await page.goto('/admin/events/calendars');

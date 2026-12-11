@@ -29,6 +29,7 @@ export function PublicSearchBar({ value, locale, onChange, onSubmit }: PublicSea
   const suggestTimerRef = useRef<number | null>(null);
   const suggestControllerRef = useRef<AbortController | null>(null);
   const suggestCancelledRef = useRef(false);
+  const suppressedValueRef = useRef<string | null>(null);
 
   const trimmedValue = value.trim();
   const suggestionKey = `${locale}\0${trimmedValue}`;
@@ -58,8 +59,9 @@ export function PublicSearchBar({ value, locale, onChange, onSubmit }: PublicSea
   };
 
   const scheduleSuggest = useCallback(
-    (trimmed: string) => {
+    (rawValue: string) => {
       cancelPendingSuggest();
+      const trimmed = rawValue.trim();
       if (trimmed.length < 2) {
         suggestCancelledRef.current = false;
         setSuggestions({ key: '', items: [] });
@@ -90,9 +92,15 @@ export function PublicSearchBar({ value, locale, onChange, onSubmit }: PublicSea
   );
 
   useEffect(() => {
-    scheduleSuggest(trimmedValue);
+    if (suppressedValueRef.current !== null && suppressedValueRef.current === value.trim()) {
+      suppressedValueRef.current = null;
+      suggestCancelledRef.current = true;
+      return cancelPendingSuggest;
+    }
+    suppressedValueRef.current = null;
+    scheduleSuggest(value);
     return cancelPendingSuggest;
-  }, [cancelPendingSuggest, scheduleSuggest, trimmedValue]);
+  }, [cancelPendingSuggest, scheduleSuggest, value]);
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -113,7 +121,7 @@ export function PublicSearchBar({ value, locale, onChange, onSubmit }: PublicSea
               onFocus={() => {
                 setOpen(true);
                 if (suggestCancelledRef.current && trimmedValue.length >= 2) {
-                  scheduleSuggest(trimmedValue);
+                  scheduleSuggest(value);
                 }
               }}
               onKeyDown={(e) => {
@@ -165,6 +173,8 @@ export function PublicSearchBar({ value, locale, onChange, onSubmit }: PublicSea
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
+                    suppressedValueRef.current = item.title.trim();
+                    cancelPendingSuggest();
                     onChange(item.title);
                     setOpen(false);
                     onSubmit(item.title);

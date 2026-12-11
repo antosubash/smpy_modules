@@ -12,9 +12,9 @@ import { type CreatedCalendar, publishEvent } from './events-seed';
 import { login, moduleCsrfHeader } from './helpers';
 
 /** Seeds and settings for the reminders specs. Calendars get unique slugs (with realistic plain
- *  names for screenshots), so each spec file stands alone. Delivery itself (the beat, the mail) is
- *  covered by the Python suite and scripts/bg_tasks_smoke.py: this host runs tasks eagerly on the
- *  console mail transport, and the plan has no dev-only tick hook. */
+ *  names for screenshots), so each spec file stands alone. Follow scenarios configure a dummy SMTP
+ *  sink (127.0.0.1:9) so reminder availability passes; real delivery (the beat, the mail) is
+ *  covered by the Python suite and scripts/bg_tasks_smoke_events.py. */
 
 const SETTINGS = '/api/settings/modules';
 const CSRF_VIEW = '/admin/events/reminders';
@@ -105,10 +105,6 @@ export async function readerPage(browser: import('@playwright/test').Browser, ba
 
 export const followUrl = (id: string) => `/api/events/events/${id}/follow`;
 export const csrf = (page: Page) => moduleCsrfHeader(page, CSRF_VIEW);
-
-/** A calendar's row by its slug: the name is plain (screenshots), so retries share it. */
-export const calendarRow = (page: Page, slug: string) =>
-  page.getByRole('row').filter({ has: page.getByRole('cell', { name: slug, exact: true }) });
 
 /** Click a follow Save button and wait for the PUT to commit before subsequent navigations. */
 export async function saveFollow(page: Page, eventId: string, button: Locator): Promise<void> {

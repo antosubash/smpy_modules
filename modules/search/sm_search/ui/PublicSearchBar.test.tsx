@@ -9,13 +9,6 @@ import { PublicSearchBar } from './components/PublicSearchBar';
 (globalThis as unknown as { React: unknown }).React = React;
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-function jsonResponse(data: unknown, status = 200): Response {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
-}
-
 function ControlledBar({
   initialValue = '',
   onSubmit,
@@ -62,7 +55,7 @@ describe('PublicSearchBar', () => {
       const url = new URL(String(input), 'http://localhost');
       const q = url.searchParams.get('q') ?? '';
       return Promise.resolve(
-        jsonResponse({
+        Response.json({
           query: q,
           suggestions: [
             {
@@ -156,5 +149,102 @@ describe('PublicSearchBar', () => {
     });
     expect(onSubmit).toHaveBeenCalledWith('climate');
     expect(capturedSignal?.aborted).toBe(true);
+  });
+
+  it('restarts suggest when user types a trailing space after submitting', async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://localhost');
+      const q = url.searchParams.get('q') ?? '';
+      return Promise.resolve(
+        Response.json({
+          query: q,
+          suggestions: [
+            {
+              source_id: 'news',
+              doc_id: 'd1',
+              title: 'Alpha Result',
+              url: '/news/alpha',
+              locale: 'en',
+            },
+          ],
+        }),
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const onSubmit = vi.fn();
+
+    await mount('al', onSubmit);
+    const input = host?.querySelector<HTMLInputElement>('[data-testid="public-search-input"]');
+    const form = host?.querySelector<HTMLFormElement>('form');
+    expect(input).not.toBeNull();
+    expect(form).not.toBeNull();
+
+    // Submit before debounce fires.
+    await act(async () => {
+      input?.focus();
+      form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(0);
+
+    // Keep focus and type a trailing space; trimmed value is still "al" (2-char boundary).
+    await act(async () => {
+      setInputValue(input as HTMLInputElement, 'al ');
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(host?.querySelector('[data-testid="public-search-suggestions"]')?.textContent).toContain(
+      'Alpha Result',
+    );
+  });
+
+  it('does not schedule another suggest request after clicking a suggestion', async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://localhost');
+      const q = url.searchParams.get('q') ?? '';
+      return Promise.resolve(
+        Response.json({
+          query: q,
+          suggestions: [
+            {
+              source_id: 'news',
+              doc_id: 'c1',
+              title: 'Climate Policy',
+              url: '/news/climate-policy',
+              locale: 'en',
+            },
+          ],
+        }),
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const onSubmit = vi.fn();
+
+    await mount('clim', onSubmit);
+    const input = host?.querySelector<HTMLInputElement>('[data-testid="public-search-input"]');
+    await act(async () => {
+      input?.focus();
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const btn = host?.querySelector<HTMLButtonElement>(
+      '[data-testid="public-search-suggestions"] button',
+    );
+    expect(btn).not.toBeNull();
+    await act(async () => {
+      btn?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+    expect(onSubmit).toHaveBeenCalledWith('Climate Policy');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    // No second suggest call for "Climate Policy".
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

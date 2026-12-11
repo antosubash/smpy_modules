@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
+  calendarRow,
   calendarUrl,
   chip,
   guard,
@@ -8,7 +9,6 @@ import {
   wednesday,
 } from './events-calendar-helpers';
 import {
-  calendarRow,
   enableReminders,
   followUrl,
   openPopover,

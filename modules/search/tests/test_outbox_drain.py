@@ -113,19 +113,30 @@ def test_eager_drain_lock_does_not_retain_closed_event_loop_after_contention() -
     assert len(outbox_drain._eager_drain_locks) == 0
 
 
-@pytest.mark.asyncio
-async def test_drain_outbox_if_eager_skips_when_paused_or_not_eager() -> None:
-    """No lock acquisition or drain occurs when indexing is paused or Celery is not eager."""
+@pytest.mark.parametrize(
+    ("indexing_paused", "has_sources", "celery_eager"),
+    [
+        (True, True, True),
+        (False, False, True),
+        (False, True, False),
+    ],
+    ids=["paused", "empty-sources", "not-eager"],
+)
+async def test_drain_outbox_if_eager_skips_when_guarded(
+    indexing_paused: bool, has_sources: bool, celery_eager: bool
+) -> None:
+    """No lock acquisition, drain, or commit occurs when any guard short-circuits."""
     db = MagicMock()
     db.commit = AsyncMock()
-    sources = {"articles": MagicMock()}
+    sources = {"articles": MagicMock()} if has_sources else {}
+    cfg = SearchSettings(indexing_paused=indexing_paused)
 
     with (
-        patch.object(outbox_drain, "_is_celery_eager", return_value=False),
+        patch.object(outbox_drain, "_is_celery_eager", return_value=celery_eager),
+        patch.object(outbox_drain, "_eager_drain_lock") as mock_lock,
         patch.object(outbox_drain, "drain_outbox", new_callable=AsyncMock) as mock_drain,
     ):
-        await outbox_drain.drain_outbox_if_eager(
-            db, sources, tenant_id="default", settings=SearchSettings()
-        )
+        await outbox_drain.drain_outbox_if_eager(db, sources, tenant_id="default", settings=cfg)
+        mock_lock.assert_not_called()
         mock_drain.assert_not_awaited()
         db.commit.assert_not_awaited()
