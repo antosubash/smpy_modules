@@ -27,6 +27,26 @@ const serialReload = createSerialReload(
 );
 let singleton: { url: string; throttleMs: number; manager: RealtimeManager } | undefined;
 let listening = false;
+let restoredPage: object | null = null;
+let stopPageShowListener: (() => void) | undefined;
+
+function attachPageShowListener() {
+  if (stopPageShowListener || typeof window === 'undefined') return;
+  const onPageShow = (event: PageTransitionEvent) => {
+    if (event.persisted) singleton?.manager.resync();
+  };
+  window.addEventListener('pageshow', onPageShow);
+  stopPageShowListener = () => {
+    window.removeEventListener('pageshow', onPageShow);
+    stopPageShowListener = undefined;
+  };
+}
+
+function detachPageShowListenerIfIdle() {
+  if (!singleton?.manager.hasSubscribers) {
+    stopPageShowListener?.();
+  }
+}
 
 export function realtimeHeaders(): RealtimeHeaders {
   const id = singleton?.manager.streamId;
@@ -59,6 +79,14 @@ function getRealtimeManager(url: string, throttleMs: number): RealtimeManager {
       serialReload.visitStarting(visit);
     });
     router.on('finish', (event) => serialReload.visitFinished(event.detail.visit));
+    router.on('navigate', (event) => {
+      if (event.detail.type === 'history') {
+        restoredPage = event.detail.page ?? null;
+        singleton?.manager.resync();
+      } else {
+        restoredPage = null;
+      }
+    });
     listening = true;
   }
   return singleton.manager;
@@ -70,11 +98,14 @@ export function useRealtime({
   only,
   onEvent,
 }: UseRealtimeOptions): UseRealtimeResult {
-  const props = usePage<{ realtime?: RealtimeProps }>().props.realtime;
+  const page = usePage<{ realtime?: RealtimeProps }>();
+  const props = page.props.realtime;
   const url = props?.enabled ? props.url : undefined;
   const delay = props?.throttleMs ?? DEFAULT_THROTTLE_MS;
   const [status, setStatus] = useState<RealtimeStatus>('idle');
   const current = useRef({ only, onEvent });
+  const pageRef = useRef<object>(page);
+  pageRef.current = page;
   const cleanup = useRef<() => void>(undefined);
 
   useEffect(() => {
@@ -91,20 +122,25 @@ export function useRealtime({
       return;
     }
     const manager = getRealtimeManager(url, delay);
-    const unsubscribe = manager.subscribe({
-      channel,
-      key,
-      get only() {
-        return current.current.only;
+    const unsubscribe = manager.subscribe(
+      {
+        channel,
+        key,
+        get only() {
+          return current.current.only;
+        },
+        onEvent: (event) => current.current.onEvent?.(event),
       },
-      onEvent: (event) => current.current.onEvent?.(event),
-    });
+      { resync: restoredPage !== null && pageRef.current === restoredPage },
+    );
+    attachPageShowListener();
     cleanup.current?.();
     setStatus(manager.status);
     const stopListening = manager.onStatus(setStatus);
     cleanup.current = () => {
       stopListening();
       unsubscribe();
+      detachPageShowListenerIfIdle();
     };
   }, [url, delay, channel, key]);
 

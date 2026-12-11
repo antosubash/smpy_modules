@@ -77,3 +77,20 @@ it('carries a recovery reload to a page that remounts during the grace period', 
   advance(1000);
   expect(reload).toHaveBeenCalledWith(['list']);
 });
+
+it('coalesces carried invalidations and history resync into a single reload', () => {
+  const unsubscribe = manager.subscribe({ channel: 'a', only: ['list'] });
+  const source = advance(250);
+  source.emit('hello', { stream: 'first' });
+  unsubscribe();
+  source.emit('invalidate', { channel: 'a', key: null, event: 'updated', only: ['detail'] });
+  expect(reload).not.toHaveBeenCalled();
+
+  manager.subscribe({ channel: 'a', only: ['list'] }, { resync: true });
+  expect(reload).toHaveBeenCalledTimes(1);
+  expect(reload).toHaveBeenCalledWith(['detail', 'list']);
+
+  // No trailing duplicate reload once the throttle window expires.
+  advance(1000);
+  expect(reload).toHaveBeenCalledTimes(1);
+});

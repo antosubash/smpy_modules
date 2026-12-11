@@ -1,14 +1,11 @@
 import { type InvalidateEvent, readData, readInvalidation } from './events';
-import { matches, REMOUNT_GRACE_MS, RemountCarry, topicOf } from './remount';
+import { matches, REMOUNT_GRACE_MS, RemountCarry } from './remount';
 import { createThrottle } from './throttle';
+import { buildStreamUrl } from './topics';
 
 export type { InvalidateEvent } from './events';
 
 const MAX_RETRY_MS = 30_000;
-// Match the server's query parser so unusable topics cannot fill the URL.
-const MAX_TOPICS = 32;
-const CHANNEL = /^[a-z][a-z0-9_.-]{0,63}$/;
-const KEY = /^[A-Za-z0-9_.:-]{1,128}$/;
 
 export type RealtimeStatus = 'idle' | 'connecting' | 'open' | 'closed';
 
@@ -61,7 +58,7 @@ export class RealtimeManager {
     return this.subscribers.size > 0;
   }
 
-  subscribe(subscription: RealtimeSubscription): () => void {
+  subscribe(subscription: RealtimeSubscription, options?: { resync?: boolean }): () => void {
     clearTimeout(this.idle);
     this.idle = undefined;
     const id = Symbol();
@@ -79,7 +76,14 @@ export class RealtimeManager {
       () => globalThis.document?.hidden ?? false,
     );
     const carried = this.carry.take(subscription);
-    if (carried.length) this.reloadSubscriptions([[id, subscription]], carried);
+    if (options?.resync) {
+      this.reloadSubscriptions(
+        [[id, subscription]],
+        carried.length ? [...carried, ...subscription.only] : subscription.only,
+      );
+    } else if (carried.length) {
+      this.reloadSubscriptions([[id, subscription]], carried);
+    }
     this.updateTopics();
     return () => {
       if (!this.subscribers.delete(id)) return;
@@ -95,6 +99,11 @@ export class RealtimeManager {
     return () => this.listeners.delete(callback);
   }
 
+  /** Reload all active subscriptions through the throttle (e.g. after history restore). */
+  resync(): void {
+    this.reloadSubscriptions();
+  }
+
   dispose(): void {
     this.subscribers.clear();
     this.stop();
@@ -108,18 +117,7 @@ export class RealtimeManager {
   }
 
   private streamUrl() {
-    const topics = new Set<string>();
-    for (const sub of this.subscribers.values()) {
-      if (!CHANNEL.test(sub.channel) || (sub.key !== undefined && !KEY.test(sub.key))) continue;
-      topics.add(topicOf(sub));
-    }
-    const query = [...topics]
-      .sort()
-      .slice(0, MAX_TOPICS)
-      .map((topic) => `c=${encodeURIComponent(topic).replaceAll('%3A', ':')}`)
-      .join('&');
-    const url = this.options.url;
-    return `${url}${url.includes('?') ? '&' : '?'}${query}`;
+    return buildStreamUrl(this.options.url, this.subscribers.values());
   }
 
   private updateTopics() {

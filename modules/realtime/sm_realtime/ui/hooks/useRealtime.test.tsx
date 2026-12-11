@@ -1,8 +1,8 @@
-import { Window } from 'happy-dom';
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { EventSourceImpl, FakeEventSource } from '../realtime/eventSource-test-support';
+import { FakeEventSource } from '../realtime/eventSource-test-support';
+import { setupHookDom, teardownHookDom } from './hook-test-support';
 
 const { on, reload, usePage } = vi.hoisted(() => ({
   on: vi.fn(),
@@ -17,23 +17,14 @@ let useRealtime: typeof import('../../index').useRealtime;
 
 beforeEach(async () => {
   vi.resetModules();
-  on.mockClear();
+  on.mockReset();
   reload.mockReset();
   ({ realtimeHeaders, useRealtime } = await import('../../index'));
-  vi.useFakeTimers();
-  const window = new Window();
-  vi.stubGlobal('window', window);
-  vi.stubGlobal('document', window.document);
-  vi.stubGlobal('EventSource', EventSourceImpl);
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  FakeEventSource.instances = [];
-  root = createRoot(document.createElement('div'));
+  root = setupHookDom();
 });
 
 afterEach(() => {
-  act(() => root.unmount());
-  vi.unstubAllGlobals();
-  vi.useRealTimers();
+  teardownHookDom(root);
 });
 
 function Harness({ report }: { report: (status: string) => void }) {
@@ -61,7 +52,7 @@ it('headers_include_stream_id_after_hello', () => {
   act(() => source.emit('hello', { stream: 'stream-id' }));
   expect(report).toHaveBeenLastCalledWith('open');
   expect(realtimeHeaders()).toEqual({ 'X-SM-Realtime-Stream': 'stream-id' });
-  expect(on.mock.calls.map(([name]) => name)).toEqual(['before', 'finish']);
+  expect(on.mock.calls.map(([name]) => name)).toEqual(['before', 'finish', 'navigate']);
   const visit = { headers: { Existing: 'value' } };
   on.mock.calls[0]?.[1]({ detail: { visit } });
   expect(visit.headers).toEqual({ Existing: 'value', 'X-SM-Realtime-Stream': 'stream-id' });
