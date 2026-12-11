@@ -95,6 +95,11 @@ export class RealtimeManager {
     return () => this.listeners.delete(callback);
   }
 
+  /** Reload all active subscriptions through the throttle (e.g. after history restore). */
+  resync(): void {
+    this.reloadSubscriptions();
+  }
+
   dispose(): void {
     this.subscribers.clear();
     this.stop();

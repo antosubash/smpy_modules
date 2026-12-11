@@ -27,6 +27,32 @@ const serialReload = createSerialReload(
 );
 let singleton: { url: string; throttleMs: number; manager: RealtimeManager } | undefined;
 let listening = false;
+let stopHistoryListeners: (() => void) | undefined;
+
+function attachHistoryListeners() {
+  if (stopHistoryListeners || typeof window === 'undefined') return;
+  const onPageShow = (event: PageTransitionEvent) => {
+    if (event.persisted) singleton?.manager.resync();
+  };
+  const stopNavigate =
+    typeof document !== 'undefined'
+      ? router.on('navigate', (event) => {
+          if (event.detail.type === 'history') singleton?.manager.resync();
+        })
+      : undefined;
+  window.addEventListener('pageshow', onPageShow);
+  stopHistoryListeners = () => {
+    window.removeEventListener('pageshow', onPageShow);
+    stopNavigate?.();
+    stopHistoryListeners = undefined;
+  };
+}
+
+function detachHistoryListenersIfIdle() {
+  if (!singleton?.manager.hasSubscribers) {
+    stopHistoryListeners?.();
+  }
+}
 
 export function realtimeHeaders(): RealtimeHeaders {
   const id = singleton?.manager.streamId;
@@ -99,12 +125,14 @@ export function useRealtime({
       },
       onEvent: (event) => current.current.onEvent?.(event),
     });
+    attachHistoryListeners();
     cleanup.current?.();
     setStatus(manager.status);
     const stopListening = manager.onStatus(setStatus);
     cleanup.current = () => {
       stopListening();
       unsubscribe();
+      detachHistoryListenersIfIdle();
     };
   }, [url, delay, channel, key]);
 
