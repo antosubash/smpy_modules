@@ -239,7 +239,9 @@ async def test_eager_janitor_preserves_non_default_celery_app(tmp_path, monkeypa
     monkeypatch.setattr(runner, "BATCH_SIZE", 2)
     monkeypatch.setattr(runner, "SLICE_SECONDS", 0)
     monkeypatch.setattr(runner, "utcnow", lambda: NOW)
-    monkeypatch.setattr("sm_newsletter.core.clock.utcnow", lambda: NOW + LEASE + timedelta(minutes=1))
+    monkeypatch.setattr(
+        "sm_newsletter.core.clock.utcnow", lambda: NOW + LEASE + timedelta(minutes=1)
+    )
     _configure_worker_db(monkeypatch, db_file)
     jid = await export(st)
 
