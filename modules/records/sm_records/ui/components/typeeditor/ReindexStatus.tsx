@@ -1,7 +1,11 @@
 import { router } from '@inertiajs/react';
 import { Button } from '@simple-module-py/ui/components/ui/button';
-import { useState } from 'react';
-import { useFallbackPoll, useRecordsRealtime } from '../../hooks/useRecordsRealtime';
+import { useEffect, useRef, useState } from 'react';
+import {
+  RECORDS_TYPE_CHANNEL,
+  useFallbackPoll,
+  useRecordsRealtime,
+} from '../../hooks/useRecordsRealtime';
 import { reindexType } from '../../utils/api';
 import { keys, useT } from '../../utils/i18n';
 import type { TypeRead } from '../../utils/types';
@@ -40,7 +44,16 @@ function ActiveReindexStatus({
 }) {
   const { t, locale } = useT();
   const [pending, setPending] = useState(false);
-  const { isRealtimeOpen } = useRecordsRealtime(type.key, REINDEX_ONLY);
+  const isRealtimeOpen = useRecordsRealtime(RECORDS_TYPE_CHANNEL, type.key, REINDEX_ONLY);
+  const reconciledRef = useRef(false);
+
+  // Reconcile once when the stream first opens: a fast deferred rebuild can
+  // finish between the initial SSR snapshot and the SSE subscription handshake.
+  useEffect(() => {
+    if (!isRealtimeOpen || reconciledRef.current) return;
+    reconciledRef.current = true;
+    router.reload({ only: REINDEX_ONLY });
+  }, [isRealtimeOpen]);
 
   useFallbackPoll(true, isRealtimeOpen, () => {
     router.reload({ only: REINDEX_ONLY });

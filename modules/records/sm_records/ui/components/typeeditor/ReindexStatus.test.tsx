@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import type { RealtimeStatus } from '@simple-module-py/realtime';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FALLBACK_POLL_MS, RECORDS_REALTIME_CHANNEL } from '../../hooks/useRecordsRealtime';
+import { FALLBACK_POLL_MS, RECORDS_TYPE_CHANNEL } from '../../hooks/useRecordsRealtime';
 import { act, mount } from '../../page-tests/test-dom';
 import type { TypeRead } from '../../utils/types';
 
@@ -23,6 +24,18 @@ vi.mock('../../utils/api', () => ({
 }));
 
 const { ReindexStatus } = await import('./ReindexStatus');
+
+function RerenderHarness({
+  type,
+  registerBump,
+}: {
+  type: TypeRead;
+  registerBump: (fn: () => void) => void;
+}) {
+  const [, setTick] = useState(0);
+  registerBump(() => setTick((n) => n + 1));
+  return <ReindexStatus type={type} />;
+}
 
 function makeType(reindex_pending: Record<string, string> = {}): TypeRead {
   return {
@@ -72,17 +85,37 @@ describe('ReindexStatus — realtime invalidation with slow-poll fallback', () =
     await view.unmount();
   });
 
-  it('subscribes via useRealtime and skips polling when realtime is open', async () => {
-    realtimeStatus = 'open';
-    const view = await mount(<ReindexStatus type={makeType({ title: '2026-01-01T00:00:00Z' })} />);
+  it('subscribes via useRealtime, reconciles once on open, and skips polling while open', async () => {
+    realtimeStatus = 'connecting';
+    const pendingType = makeType({ title: '2026-01-01T00:00:00Z' });
+    let bump = () => {};
+    const view = await mount(
+      <RerenderHarness
+        type={pendingType}
+        registerBump={(fn) => {
+          bump = fn;
+        }}
+      />,
+    );
     expect(view.find('[data-testid="records-reindex-status"]')).not.toBeNull();
     expect(useRealtimeMock).toHaveBeenCalledWith({
-      channel: RECORDS_REALTIME_CHANNEL,
+      channel: RECORDS_TYPE_CHANNEL,
       key: 'book',
       only: ['type'],
     });
-    vi.advanceTimersByTime(FALLBACK_POLL_MS * 3);
     expect(reloadMock).not.toHaveBeenCalled();
+
+    // Stream opens after a fast rebuild may have already finished: one catch-up reload fires.
+    realtimeStatus = 'open';
+    await act(async () => {
+      bump();
+    });
+    expect(reloadMock).toHaveBeenCalledTimes(1);
+    expect(reloadMock).toHaveBeenCalledWith({ only: ['type'] });
+
+    // While open, no further polling occurs.
+    vi.advanceTimersByTime(FALLBACK_POLL_MS * 3);
+    expect(reloadMock).toHaveBeenCalledTimes(1);
     await view.unmount();
   });
 

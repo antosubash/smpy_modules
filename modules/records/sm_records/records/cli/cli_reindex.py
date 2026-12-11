@@ -78,7 +78,7 @@ async def reindex(database_url: str, type_key: str | None, tenant: str | None = 
             return 0
         total = 0
         for type_id, owner, key in targets:
-            count = await run_pending(db_state, type_id, settings=settings)
+            count = await run_pending(db_state, type_id, settings=settings, sync_broadcast=True)
             total += count
             print(f"records reindex: {owner}/{key} — {count} record(s)")
         print(f"records reindex: {total} record(s) across {len(targets)} type(s)")

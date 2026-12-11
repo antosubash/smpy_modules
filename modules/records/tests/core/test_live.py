@@ -11,17 +11,32 @@ import pytest
 from fastapi import FastAPI
 from simple_module_core.access.resources import ResourcePolicy, ResourcePrincipal
 from simple_module_db import finalize_session
-from sm_realtime.contracts.testing import capture_broadcasts
-from sm_realtime.core.settings import RealtimeServices, RealtimeSettings
 from sm_records.core import constants, events, live
 from sm_records.core.settings import RecordsSettings
 from sm_records.core.tenancy import DEFAULT_TENANT, TenancyMode, tenant_scope
 from sm_records.models import RecordType
+from sm_records.module import RecordsModule
 from sm_records.records.services import import_ as import_service
 from sm_records.records.services import reindex_runner
 from sm_records.records.services.records import create_record
 from sm_records.records.services.types import create_type
 from sm_records.web.schemas.io import ImportFormat, ImportMode, OnError
+
+sm_realtime = pytest.importorskip("sm_realtime")
+from sm_realtime.contracts.broadcast import _replace_hub  # noqa: E402
+from sm_realtime.contracts.testing import capture_broadcasts  # noqa: E402
+from sm_realtime.core.settings import RealtimeServices, RealtimeSettings  # noqa: E402
+from sm_realtime.module import RealtimeModule  # noqa: E402
+
+
+class _RecordingHub:
+    origin = "replica-a"
+
+    def __init__(self) -> None:
+        self.published: list = []
+
+    async def publish(self, msg) -> None:
+        self.published.append(msg)
 
 
 def _fake_request(
@@ -40,12 +55,17 @@ def _fake_request(
     return SimpleNamespace(app=app, state=state)
 
 
-def test_record_type_policy_conforms_to_resource_policy():
+def test_record_type_policy_conforms_to_resource_policy_and_module_dep():
     assert isinstance(live.RECORD_TYPE_POLICY, ResourcePolicy)
+    assert isinstance(live.RECORD_LIST_POLICY, ResourcePolicy)
+    assert RealtimeModule().meta.name in RecordsModule().meta.optional_depends_on
 
 
-async def test_authorize_type_rejects_missing_invalid_or_unauthenticated(db_state, db):
+async def test_authorize_type_rejects_missing_invalid_length_or_unauth(db_state, db):
+    key64 = "a" * constants.MAX_KEY_LEN
+    key65 = "a" * (constants.MAX_KEY_LEN + 1)
     await create_type(db, key="book", label="Book", settings=RecordsSettings(), fields_raw=[])
+    await create_type(db, key=key64, label="Max", settings=RecordsSettings(), fields_raw=[])
     await db.commit()
     req = _fake_request(db_state)
     viewer = ResourcePrincipal(user_id="u1", permissions=frozenset({constants.PERM_VIEW}))
@@ -54,12 +74,14 @@ async def test_authorize_type_rejects_missing_invalid_or_unauthenticated(db_stat
 
     assert await live.authorize_type(req, viewer, None) is False  # type: ignore[arg-type]
     assert await live.authorize_type(req, viewer, "BAD KEY!") is False  # type: ignore[arg-type]
+    assert await live.authorize_type(req, viewer, key64) is True  # type: ignore[arg-type]
+    assert await live.authorize_type(req, viewer, key65) is False  # type: ignore[arg-type]
     assert await live.authorize_type(req, viewer, "missing") is False  # type: ignore[arg-type]
     assert await live.authorize_type(req, anon, "book") is False  # type: ignore[arg-type]
     assert await live.authorize_type(req, no_perm, "book") is False  # type: ignore[arg-type]
 
 
-async def test_authorize_type_enforces_allowed_roles_and_per_type_grants(db_state, db):
+async def test_authorize_separates_type_manager_and_record_list_access(db_state, db):
     cfg = RecordsSettings()
     await create_type(
         db,
@@ -73,32 +95,39 @@ async def test_authorize_type_enforces_allowed_roles_and_per_type_grants(db_stat
     await db.commit()
     req = _fake_request(db_state)
 
-    viewer_only = ResourcePrincipal(
-        user_id="u1",
-        permissions=frozenset({constants.PERM_VIEW}),
-        roles=frozenset({"viewer"}),
+    viewer = ResourcePrincipal(
+        user_id="u1", permissions=frozenset({constants.PERM_VIEW}), roles=frozenset({"viewer"})
     )
     editor = ResourcePrincipal(
-        user_id="u2",
-        permissions=frozenset({constants.PERM_VIEW}),
-        roles=frozenset({"editor"}),
+        user_id="u2", permissions=frozenset({constants.PERM_VIEW}), roles=frozenset({"editor"})
     )
     type_granted = ResourcePrincipal(
         user_id="u3",
         permissions=frozenset({constants.PERM_VIEW, "records.type.secret_doc"}),
         roles=frozenset({"viewer"}),
     )
-    manager = ResourcePrincipal(
+    manage_only = ResourcePrincipal(
         user_id="u4",
         permissions=frozenset({constants.PERM_MANAGE_TYPES}),
         roles=frozenset({"manager"}),
     )
+    excluded_manager = ResourcePrincipal(
+        user_id="u5",
+        permissions=frozenset({constants.PERM_VIEW, constants.PERM_MANAGE_TYPES}),
+        roles=frozenset({"manager"}),
+    )
 
-    assert await live.authorize_type(req, viewer_only, "open_doc") is True  # type: ignore[arg-type]
-    assert await live.authorize_type(req, viewer_only, "secret_doc") is False  # type: ignore[arg-type]
-    assert await live.authorize_type(req, editor, "secret_doc") is True  # type: ignore[arg-type]
-    assert await live.authorize_type(req, type_granted, "secret_doc") is True  # type: ignore[arg-type]
-    assert await live.authorize_type(req, manager, "secret_doc") is True  # type: ignore[arg-type]
+    assert await live.authorize_type(req, viewer, "open_doc") is True  # type: ignore[arg-type]
+    assert await live.authorize_type(req, viewer, "secret_doc") is False  # type: ignore[arg-type]
+    assert await live.authorize_records(req, viewer, "secret_doc") is False  # type: ignore[arg-type]
+    assert await live.authorize_records(req, editor, "secret_doc") is True  # type: ignore[arg-type]
+    assert await live.authorize_records(req, type_granted, "secret_doc") is True  # type: ignore[arg-type]
+    # Manage-only without records.view is rejected on both channels (mirrors views_types.py).
+    assert await live.authorize_type(req, manage_only, "secret_doc") is False  # type: ignore[arg-type]
+    assert await live.authorize_records(req, manage_only, "secret_doc") is False  # type: ignore[arg-type]
+    # Excluded type manager watches reindex, not record imports.
+    assert await live.authorize_type(req, excluded_manager, "secret_doc") is True  # type: ignore[arg-type]
+    assert await live.authorize_records(req, excluded_manager, "secret_doc") is False  # type: ignore[arg-type]
 
 
 @pytest.mark.unbound_tenant
@@ -120,7 +149,7 @@ async def test_authorize_type_isolates_tenants_and_fails_closed(db_state):
     assert await live.authorize_type(no_tenant_req, viewer, "invoice") is False  # type: ignore[arg-type]
 
 
-def test_register_realtime_channel_mounted_idempotent_and_absent(monkeypatch):
+async def test_register_realtime_channel_mounted_idempotent_and_absent(monkeypatch):
     bare_app = FastAPI()
     assert live.register_realtime_channel(bare_app) is False
 
@@ -128,7 +157,7 @@ def test_register_realtime_channel_mounted_idempotent_and_absent(monkeypatch):
     mounted_app.state.sm_realtime = RealtimeServices(settings=RealtimeSettings())
     assert live.register_realtime_channel(mounted_app) is True
     assert constants.REALTIME_CHANNEL in mounted_app.state.sm_realtime.channels
-    # Calling again during an in-process lifespan restart is idempotent.
+    assert constants.REALTIME_RECORDS_CHANNEL in mounted_app.state.sm_realtime.channels
     assert live.register_realtime_channel(mounted_app) is True
 
     real_import = builtins.__import__
@@ -141,7 +170,7 @@ def test_register_realtime_channel_mounted_idempotent_and_absent(monkeypatch):
     monkeypatch.setattr(builtins, "__import__", _block_realtime)
     assert live.register_realtime_channel(mounted_app) is False
     assert (
-        live.broadcast_type_invalidation(
+        await live.broadcast_type_invalidation(
             "book",
             event=constants.REALTIME_EVENT_REINDEXED,
             only=constants.REALTIME_REINDEX_ONLY,
@@ -151,7 +180,7 @@ def test_register_realtime_channel_mounted_idempotent_and_absent(monkeypatch):
     )
 
 
-async def test_reindex_runner_broadcasts_after_commit(db_state, db):
+async def test_reindex_runner_publishes_via_async_hub_and_cli_uses_sync(db_state, db, monkeypatch):
     cfg = RecordsSettings()
     rtype = await create_type(
         db,
@@ -166,21 +195,37 @@ async def test_reindex_runner_broadcasts_after_commit(db_state, db):
     await db.commit()
     assert rtype.id is not None
 
-    with capture_broadcasts() as captured:
+    hub = _RecordingHub()
+    with _replace_hub(hub):
         rebuilt = await reindex_runner.run_pending(db_state, rtype.id, settings=RecordsSettings())
-        await asyncio.sleep(0)
 
     assert rebuilt == 1
-    messages = captured.for_channel(constants.REALTIME_CHANNEL)
-    assert len(messages) == 1
-    assert messages[0].key == "article"
-    assert messages[0].event == constants.REALTIME_EVENT_REINDEXED
-    assert messages[0].only == constants.REALTIME_REINDEX_ONLY
-    assert messages[0].tenant == DEFAULT_TENANT
-    assert messages[0].exclude is None
+    assert len(hub.published) == 1
+    assert hub.published[0].channel == constants.REALTIME_CHANNEL
+    assert hub.published[0].key == "article"
+    assert hub.published[0].event == constants.REALTIME_EVENT_REINDEXED
+    assert hub.published[0].only == constants.REALTIME_REINDEX_ONLY
+    assert hub.published[0].tenant == DEFAULT_TENANT
+    assert hub.published[0].exclude is None
+
+    # CLI mode delegates to broadcast_sync.
+    sync_calls = []
+    monkeypatch.setattr(
+        live,
+        "broadcast_type_invalidation_sync",
+        lambda *a, **kw: sync_calls.append((a, kw)) or True,
+    )
+    await db.refresh(rtype)
+    rtype.reindex_pending = {"title": "2026-01-01T00:00:00Z"}
+    db.add(rtype)
+    await db.commit()
+    await reindex_runner.run_pending(
+        db_state, rtype.id, settings=RecordsSettings(), sync_broadcast=True
+    )
+    assert len(sync_calls) == 1
 
 
-async def test_import_records_broadcasts_only_after_commit(db):
+async def test_import_records_publishes_via_async_hub_only_after_commit(db):
     cfg = RecordsSettings()
     rtype = await create_type(
         db,
@@ -206,8 +251,7 @@ async def test_import_records_broadcasts_only_after_commit(db):
             settings=cfg,
         )
         await finalize_session(db)
-        await asyncio.sleep(0)
-    assert captured.for_channel(constants.REALTIME_CHANNEL) == []
+    assert captured.for_channel(constants.REALTIME_RECORDS_CHANNEL) == []
 
     # Rollback discards the queued broadcast.
     with capture_broadcasts() as captured:
@@ -221,15 +265,15 @@ async def test_import_records_broadcasts_only_after_commit(db):
             ),
             settings=cfg,
         )
-        assert captured.for_channel(constants.REALTIME_CHANNEL) == []
+        assert captured.for_channel(constants.REALTIME_RECORDS_CHANNEL) == []
         await events.rollback(db)
-        await asyncio.sleep(0)
-    assert captured.for_channel(constants.REALTIME_CHANNEL) == []
+    assert captured.for_channel(constants.REALTIME_RECORDS_CHANNEL) == []
 
-    # Real commit broadcasts once with only=("records",).
+    # Real commit publishes through hub.publish (reaching Redis + local) on records.records.
     reloaded = await db.get(RecordType, rtype_id)
     assert reloaded is not None
-    with capture_broadcasts() as captured:
+    hub = _RecordingHub()
+    with _replace_hub(hub):
         report = await import_service.import_records(
             db,
             reloaded,
@@ -241,13 +285,13 @@ async def test_import_records_broadcasts_only_after_commit(db):
             settings=cfg,
         )
         assert report.created == 1
-        assert captured.for_channel(constants.REALTIME_CHANNEL) == []
+        assert hub.published == []
         await events.commit(db)
         await asyncio.sleep(0)
 
-    messages = captured.for_channel(constants.REALTIME_CHANNEL)
-    assert len(messages) == 1
-    assert messages[0].key == "book"
-    assert messages[0].event == constants.REALTIME_EVENT_IMPORTED
-    assert messages[0].only == constants.REALTIME_IMPORT_ONLY
-    assert messages[0].tenant == DEFAULT_TENANT
+    assert len(hub.published) == 1
+    assert hub.published[0].channel == constants.REALTIME_RECORDS_CHANNEL
+    assert hub.published[0].key == "book"
+    assert hub.published[0].event == constants.REALTIME_EVENT_IMPORTED
+    assert hub.published[0].only == constants.REALTIME_IMPORT_ONLY
+    assert hub.published[0].tenant == DEFAULT_TENANT

@@ -1,26 +1,22 @@
 /** Subscribe to a record type's realtime invalidation channel with a slow-poll fallback. */
 
-import { type RealtimeStatus, useRealtime } from '@simple-module-py/realtime';
+import { useRealtime } from '@simple-module-py/realtime';
 import { useEffect, useRef } from 'react';
 
-export const RECORDS_REALTIME_CHANNEL = 'records.type';
+export const RECORDS_TYPE_CHANNEL = 'records.type';
+export const RECORDS_LIST_CHANNEL = 'records.records';
 
 /** Slow fallback poll interval used only when realtime is absent or not open. */
 export const FALLBACK_POLL_MS = 15_000;
 
-export type RecordsRealtimeState = {
-  status: RealtimeStatus;
-  isRealtimeOpen: boolean;
-};
-
-/** Follow `records.type:<typeKey>` for Inertia prop invalidations. */
-export function useRecordsRealtime(typeKey: string, only: string[]): RecordsRealtimeState {
+/** Follow `<channel>:<typeKey>` for Inertia prop invalidations; returns whether the stream is open. */
+export function useRecordsRealtime(channel: string, typeKey: string, only: string[]): boolean {
   const { status } = useRealtime({
-    channel: RECORDS_REALTIME_CHANNEL,
+    channel,
     key: typeKey,
     only,
   });
-  return { status, isRealtimeOpen: status === 'open' };
+  return status === 'open';
 }
 
 /** Run a slow fallback poll only while `active` and realtime is not open. */
@@ -28,7 +24,6 @@ export function useFallbackPoll(
   active: boolean,
   isRealtimeOpen: boolean,
   onPoll: () => void,
-  intervalMs: number = FALLBACK_POLL_MS,
 ): void {
   const callbackRef = useRef(onPoll);
   callbackRef.current = onPoll;
@@ -37,7 +32,7 @@ export function useFallbackPoll(
     if (!active || isRealtimeOpen) return;
     const id = setInterval(() => {
       callbackRef.current();
-    }, intervalMs);
+    }, FALLBACK_POLL_MS);
     return () => clearInterval(id);
-  }, [active, isRealtimeOpen, intervalMs]);
+  }, [active, isRealtimeOpen]);
 }

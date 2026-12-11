@@ -40,7 +40,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_records.core import constants, live
+from sm_records.core import live
 from sm_records.core.constants import REINDEX_ALL
 from sm_records.core.settings import RecordsSettings
 from sm_records.core.tenancy import tenant_scope
@@ -81,17 +81,9 @@ def _is_locked(exc: OperationalError) -> bool:
     return any(message in text for message in _LOCKED_MESSAGES)
 
 
-def _broadcast_reindexed(type_key: str, tenant_id: str) -> None:
-    live.broadcast_type_invalidation(
-        type_key,
-        event=constants.REALTIME_EVENT_REINDEXED,
-        only=constants.REALTIME_REINDEX_ONLY,
-        tenant_id=tenant_id,
-        to_others=False,
-    )
-
-
-async def run_pending(db_state, type_id: int, *, settings: RecordsSettings) -> int:
+async def run_pending(
+    db_state, type_id: int, *, settings: RecordsSettings, sync_broadcast: bool = False
+) -> int:
     """:func:`_run_pending_once`, retried while the database is merely busy.
 
     SQLite takes one writer at a time, so a rebuild that overlaps any other
@@ -108,7 +100,9 @@ async def run_pending(db_state, type_id: int, *, settings: RecordsSettings) -> i
     """
     for attempt, delay in enumerate(_LOCK_RETRY_DELAYS):
         try:
-            return await _run_pending_once(db_state, type_id, settings=settings)
+            return await _run_pending_once(
+                db_state, type_id, settings=settings, sync_broadcast=sync_broadcast
+            )
         except OperationalError as exc:
             if not _is_locked(exc):
                 raise
@@ -122,7 +116,9 @@ async def run_pending(db_state, type_id: int, *, settings: RecordsSettings) -> i
             )
             await asyncio.sleep(delay)
     try:
-        return await _run_pending_once(db_state, type_id, settings=settings)
+        return await _run_pending_once(
+            db_state, type_id, settings=settings, sync_broadcast=sync_broadcast
+        )
     except OperationalError as exc:
         if not _is_locked(exc):
             raise
@@ -135,7 +131,9 @@ async def run_pending(db_state, type_id: int, *, settings: RecordsSettings) -> i
         raise
 
 
-async def _run_pending_once(db_state, type_id: int, *, settings: RecordsSettings) -> int:
+async def _run_pending_once(
+    db_state, type_id: int, *, settings: RecordsSettings, sync_broadcast: bool = False
+) -> int:
     """Finish whatever ``reindex_pending`` says is outstanding for one type.
 
     Returns the number of records rebuilt (``0`` when nothing was pending, or
@@ -168,10 +166,16 @@ async def _run_pending_once(db_state, type_id: int, *, settings: RecordsSettings
         if rtype is None:
             return 0
         with tenant_scope(rtype.tenant_id):
-            return await _rebuild(session, rtype, settings=settings)
+            return await _rebuild(session, rtype, settings=settings, sync_broadcast=sync_broadcast)
 
 
-async def _rebuild(session: AsyncSession, rtype: RecordType, *, settings: RecordsSettings) -> int:
+async def _rebuild(
+    session: AsyncSession,
+    rtype: RecordType,
+    *,
+    settings: RecordsSettings,
+    sync_broadcast: bool = False,
+) -> int:
     """The body of :func:`_run_pending_once`, inside the type's tenant.
 
     Every transaction of the run opens with the type lock (#82) — the first,
@@ -182,7 +186,9 @@ async def _rebuild(session: AsyncSession, rtype: RecordType, *, settings: Record
     """
     type_id = rtype.id  # read now: the rollback below expires the instance
     try:
-        return await _rebuild_locked(session, rtype, settings=settings)
+        return await _rebuild_locked(
+            session, rtype, settings=settings, sync_broadcast=sync_broadcast
+        )
     except Conflict:
         await session.rollback()
         if await reload(session, RecordType, type_id) is None:
@@ -191,7 +197,11 @@ async def _rebuild(session: AsyncSession, rtype: RecordType, *, settings: Record
 
 
 async def _rebuild_locked(
-    session: AsyncSession, rtype: RecordType, *, settings: RecordsSettings
+    session: AsyncSession,
+    rtype: RecordType,
+    *,
+    settings: RecordsSettings,
+    sync_broadcast: bool = False,
 ) -> int:
     await lock_type(session, rtype)
 
@@ -209,7 +219,7 @@ async def _rebuild_locked(
         if await rebuild_type(session, rtype, batch_size=settings.reindex_batch_size):
             mark_written(session)
             await session.commit()
-            _broadcast_reindexed(type_key, tenant_id)
+            await live.notify_reindexed(type_key, tenant_id, sync=sync_broadcast)
         return 0
     started_at_schema = rtype.schema_version
 
@@ -241,7 +251,7 @@ async def _rebuild_locked(
     # it either way, so say so explicitly.
     mark_written(session)
     await session.commit()
-    _broadcast_reindexed(type_key, tenant_id)
+    await live.notify_reindexed(type_key, tenant_id, sync=sync_broadcast)
 
     # After the commit, not inside it: ``ANALYZE`` takes the write lock,
     # and the rebuild has no reason to keep holding one while it runs. The

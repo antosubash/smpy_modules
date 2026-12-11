@@ -20,9 +20,6 @@
     },
     "@simple-module-py/events": {
       "optional": true
-    },
-    "@simple-module-py/realtime": {
-      "optional": true
     }
   },
   "devDependencies": {

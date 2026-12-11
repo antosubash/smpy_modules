@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { act, mount } from '../page-tests/test-dom';
 import type { ImportReport } from '../utils/io';
-import { FALLBACK_POLL_MS, RECORDS_REALTIME_CHANNEL } from './useRecordsRealtime';
+import { FALLBACK_POLL_MS, RECORDS_LIST_CHANNEL } from './useRecordsRealtime';
 
 const calls: { dryRun: boolean; mode: string }[] = [];
 let pending: ((report: ImportReport) => void)[] = [];
@@ -133,7 +133,7 @@ describe('useRecordImport — R10: overlapping dry runs are sequenced', () => {
   });
 });
 
-describe('useRecordImport — realtime invalidation with slow-poll fallback', () => {
+describe('useRecordImport — realtime invalidation', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     calls.length = 0;
@@ -147,11 +147,11 @@ describe('useRecordImport — realtime invalidation with slow-poll fallback', ()
     vi.useRealTimers();
   });
 
-  it('subscribes to records.type:<typeKey> and skips fallback polling when realtime is open', async () => {
+  it('subscribes to records.records:<typeKey> and reloads once after apply writes rows', async () => {
     realtimeStatus = 'open';
     const { view, hook } = await mountHook();
     expect(useRealtimeMock).toHaveBeenCalledWith({
-      channel: RECORDS_REALTIME_CHANNEL,
+      channel: RECORDS_LIST_CHANNEL,
       key: 'book',
       only: ['records'],
     });
@@ -167,6 +167,7 @@ describe('useRecordImport — realtime invalidation with slow-poll fallback', ()
     });
     expect(hook().phase).toBe('applying');
 
+    // No spurious in-flight polling before the import commits.
     await act(async () => {
       vi.advanceTimersByTime(FALLBACK_POLL_MS * 3);
     });
@@ -180,7 +181,7 @@ describe('useRecordImport — realtime invalidation with slow-poll fallback', ()
     await view.unmount();
   });
 
-  it('runs a slow fallback poll while applying when realtime is absent (idle)', async () => {
+  it('still reloads after apply when realtime is absent (idle)', async () => {
     realtimeStatus = 'idle';
     const { view, hook } = await mountHook();
 
@@ -193,21 +194,17 @@ describe('useRecordImport — realtime invalidation with slow-poll fallback', ()
     await act(async () => {
       void hook().apply();
     });
-    expect(hook().phase).toBe('applying');
 
-    await act(async () => {
-      vi.advanceTimersByTime(FALLBACK_POLL_MS);
-    });
-    expect(reloadMock).toHaveBeenCalledTimes(1);
-    expect(reloadMock).toHaveBeenCalledWith({ only: ['records'] });
-
-    await act(async () => {
-      pending[1]({ ...report('upsert'), dry_run: false, created: 0, updated: 0 });
-    });
     await act(async () => {
       vi.advanceTimersByTime(FALLBACK_POLL_MS * 2);
     });
+    expect(reloadMock).not.toHaveBeenCalled();
+
+    await act(async () => {
+      pending[1]({ ...report('upsert'), dry_run: false, created: 1, updated: 0 });
+    });
     expect(reloadMock).toHaveBeenCalledTimes(1);
+    expect(reloadMock).toHaveBeenCalledWith({ only: ['records'] });
     await view.unmount();
   });
 });

@@ -10,7 +10,7 @@ import {
   importFileTooLarge,
   importRecords,
 } from '../utils/io';
-import { useFallbackPoll, useRecordsRealtime } from './useRecordsRealtime';
+import { RECORDS_LIST_CHANNEL, useRecordsRealtime } from './useRecordsRealtime';
 
 const IMPORT_ONLY = ['records'];
 
@@ -46,11 +46,7 @@ export function useRecordImport(typeKey: string, maxImportBytes: number) {
   /** The run whose answer is still wanted. Incremented per request; a
    *  response carrying an older ticket is a stale one. */
   const runId = useRef(0);
-  const { isRealtimeOpen } = useRecordsRealtime(typeKey, IMPORT_ONLY);
-
-  useFallbackPoll(phase === 'applying', isRealtimeOpen, () => {
-    router.reload({ only: IMPORT_ONLY });
-  });
+  useRecordsRealtime(RECORDS_LIST_CHANNEL, typeKey, IMPORT_ONLY);
 
   /** `overrideOptions` lets a change made *while the dialog is already open*
    *  (the options trigger lives inside it, above Apply — R21) re-run the dry
