@@ -218,6 +218,7 @@ async def test_single_tenant_fallback_uses_active_enabled_admin_role_only(
         merged = dict(real_messages(lang))
         if lang == "en":
             merged["billing.notifications.payment_failed_title"] = "Custom billing alert"
+            merged["billing.notifications.subscription_ended_body"] = "Broken {unknown_key}"
         return merged
 
     monkeypatch.setattr(registry, "messages", _overridden_messages)
@@ -228,11 +229,19 @@ async def test_single_tenant_fallback_uses_active_enabled_admin_role_only(
             notif_snap(DEFAULT_TENANT_ID, sub_id="sub_st_1", status="unpaid"),
             provider="stripe",
         )
+        await apply_snapshot(
+            session,
+            app,
+            notif_snap(DEFAULT_TENANT_ID, sub_id="sub_st_1", status="canceled"),
+            provider="stripe",
+        )
         await finalize_session(session)
-    unpaid_note = captured_notifications.for_user(admin_uid)[-1]
+    notes = captured_notifications.for_user(admin_uid)
+    unpaid_note, ended_note = notes[-2], notes[-1]
     assert unpaid_note.title == "Custom billing alert"
     assert unpaid_note.link == c.ADMIN_MENU_URL
     assert "default plan" in (unpaid_note.body or "").lower()
+    assert "Team" in (ended_note.body or "") and "{unknown_key}" not in (ended_note.body or "")
 
 
 async def test_more_than_500_recipients_are_batched_cleanly(

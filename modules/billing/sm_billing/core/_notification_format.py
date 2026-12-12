@@ -80,13 +80,13 @@ def notification_locale(app: FastAPI) -> str:
     return _normalize_locale(str(app_loc) if app_loc else None)
 
 
-def _format_template(template: str, params: dict[str, Any]) -> str:
+def _format_template(template: str, params: dict[str, Any]) -> str | None:
     if not params:
         return template
     try:
         return template.format(**params)
     except (KeyError, ValueError):
-        return template
+        return None
 
 
 def localized_text(app: FastAPI, key: str, *, locale: str, **params: Any) -> str:
@@ -98,12 +98,16 @@ def localized_text(app: FastAPI, key: str, *, locale: str, **params: Any) -> str
         if registry is not None:
             template = registry.messages(candidate).get(full_key)
             if isinstance(template, str) and template:
-                return _format_template(template, params)
+                formatted = _format_template(template, params)
+                if formatted is not None:
+                    return formatted
         section = _bundled_catalogue(candidate).get("notifications")
         if isinstance(section, dict):
             template = section.get(key)
             if isinstance(template, str):
-                return _format_template(template, params)
+                formatted = _format_template(template, params)
+                if formatted is not None:
+                    return formatted
     return key
 
 

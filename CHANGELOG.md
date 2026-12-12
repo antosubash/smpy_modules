@@ -20,7 +20,7 @@ name the module they affect.
   owner IDs without local user rows in multi-tenant mode (linking to
   `/billing/`), active/enabled `Admin`-role holders as the single-tenant
   fallback when no eligible `default` owner remains (linking to
-  `/admin/billing/plans`), or the active/enabled subscribed user under the
+  `/admin/billing/subscriptions`), or the active/enabled subscribed user under the
   single-tenant scope in user mode (linking to `/billing/`). Notifications run
   in bounded 500-recipient batches inside protective savepoints with isolated
   error handling, deduplicate across webhook retries and reconcile passes, and
