@@ -59,10 +59,12 @@ def _page(loc: str, inner: str) -> str:
 
 
 def _unsubscribe_headers(unsubscribe_url: str | None) -> dict[str, str]:
-    """RFC 8058 one-click headers when ``unsubscribe_url`` is a safe absolute HTTPS URL."""
+    """RFC 8058 one-click headers when ``unsubscribe_url`` is a wire-safe HTTPS URL."""
     if (
         not unsubscribe_url
         or not unsubscribe_url.startswith("https://")
+        or len(unsubscribe_url) > constants.MAX_UNSUBSCRIBE_URL_LEN
+        or not unsubscribe_url.isascii()
         or any(ord(c) <= 0x20 or ord(c) == 0x7F or c in "<>" for c in unsubscribe_url)
     ):
         return {}

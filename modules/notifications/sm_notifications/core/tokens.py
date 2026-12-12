@@ -38,7 +38,6 @@ __all__ = [
     "parse",
     "sign",
     "unsubscribe_link",
-    "unsubscribe_url",
     "verify",
 ]
 
@@ -101,9 +100,7 @@ def _parse_previous(raw: str) -> tuple[str, ...]:
     except ValueError:
         values = None
     if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
-        raise RuntimeError(
-            f"{PREVIOUS_ENV} must be one key or a JSON list of keys (its value is not shown)"
-        )
+        raise RuntimeError(f"{PREVIOUS_ENV} must be one key or a JSON list of keys")
     return tuple(v for v in values if v.strip())
 
 
@@ -125,14 +122,25 @@ def _valid_user_id(user_id: object) -> bool:
 def _https_origin(public_base: str) -> str:
     """Normalized HTTPS origin/base URL per RFC 8058 §3.1, or ``""`` if unsuitable."""
     raw = public_base.strip()
-    if not raw or any(ord(c) <= 0x20 or ord(c) == 0x7F or c in "<>" for c in raw):
+    if (
+        not raw
+        or not raw.isascii()
+        or any(ord(c) <= 0x20 or ord(c) == 0x7F or c in "<>" for c in raw)
+    ):
         return ""
     try:
         parsed = urlsplit(raw)
+        _ = parsed.port  # validates numeric 0..65535 range
     except ValueError:
         return ""
-    bad = parsed.scheme != "https" or not parsed.netloc or parsed.username is not None
-    if bad or parsed.password is not None or parsed.query or parsed.fragment:
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+    ):
         return ""
     return f"https://{parsed.netloc}{parsed.path.rstrip('/')}"
 
@@ -269,14 +277,6 @@ def verify(
     return result
 
 
-def unsubscribe_url(public_base: str, token: str) -> str:
-    """Absolute HTTPS one-click unsubscribe URL, or ``""`` if ``public_base`` is unsuitable."""
-    base = _https_origin(public_base)
-    if not base:
-        return ""
-    return f"{base}{constants.UNSUBSCRIBE_PREFIX}{token}"
-
-
 def unsubscribe_link(
     runtime: Any,
     *,
@@ -285,12 +285,14 @@ def unsubscribe_link(
     scope: str,
     now: datetime | None = None,
 ) -> str | None:
-    """Build a signed absolute HTTPS unsubscribe URL for ``runtime``, or ``None`` if unavailable."""
+    """Signed wire-safe HTTPS unsubscribe URL for ``runtime``, or ``None`` if unavailable."""
     base = _https_origin(str(getattr(runtime, "public_base_url", "") or ""))
-    if not base:
-        return None
     secret = str(getattr(runtime, "signing_secret", "") or "")
-    if not secret:
+    if not base or not secret:
         return None
-    token = sign(secret, tenant_id=tenant_id, user_id=user_id, scope=scope, now=now)
-    return f"{base}{constants.UNSUBSCRIBE_PREFIX}{token}"
+    try:
+        token = sign(secret, tenant_id=tenant_id, user_id=user_id, scope=scope, now=now)
+    except ValueError:
+        return None
+    url = f"{base}{constants.UNSUBSCRIBE_PREFIX}{token}"
+    return url if len(url) <= constants.MAX_UNSUBSCRIBE_URL_LEN else None

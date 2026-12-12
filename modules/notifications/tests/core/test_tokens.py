@@ -180,6 +180,9 @@ def test_unsubscribe_link_requires_https_origin_and_secret():
         "/relative",
         "http://app.example.org",
         "ftp://app.example.org",
+        "https://:443",
+        "https://app.example.org:bogus",
+        "https://app.example.org:65536",
         "https://user:pass@app.example.org",
         "https://app.example.org?x=1",
         "https://app.example.org#frag",
@@ -189,7 +192,6 @@ def test_unsubscribe_link_requires_https_origin_and_secret():
         assert (
             tokens.unsubscribe_link(rt, tenant_id="default", user_id="u1", scope="demo.k") is None
         )
-        assert tokens.unsubscribe_url(bad_origin, "tok") == ""
 
     rt_no_secret = SimpleNamespace(public_base_url="https://app.example.org", signing_secret="")
     assert (

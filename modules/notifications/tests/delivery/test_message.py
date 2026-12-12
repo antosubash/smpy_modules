@@ -85,6 +85,7 @@ def test_list_unsubscribe_headers_only_for_safe_https_urls():
         "http://app.example.com/notifications/unsubscribe/tok",
         "https://app.example.com/notifications/unsubscribe/tok\r\nBcc: x@evil",
         "https://app.example.com/notifications/unsubscribe/tok>",
+        f"https://app.example.com/notifications/unsubscribe/{'a' * 960}",
     ):
         assert (
             render_one(_note(), BASE, "en", to="u@example.com", unsubscribe_url=bad_url).headers

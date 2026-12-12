@@ -149,6 +149,8 @@ UNSUBSCRIBE_SCOPE_ALL: Final = "*"
 UNSUBSCRIBE_TOKEN_TTL_SECONDS: Final = 14 * 24 * 3600
 """How long a one-click email unsubscribe token stays valid (14 days)."""
 UNSUBSCRIBE_HEADER_POST_VALUE: Final = "List-Unsubscribe=One-Click"
+MAX_UNSUBSCRIBE_URL_LEN: Final = 978
+"""Max URL length so ``List-Unsubscribe: <url>`` stays within SMTP's 998-byte line limit."""
 
 # Delivery error codes (``notifications_delivery.error_code``).
 ERR_NO_USER: Final = "no_user"

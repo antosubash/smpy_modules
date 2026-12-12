@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import email.message
+import email.policy
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from simple_module_core.runtime.datetimes import utcnow
 from sm_notifications.core import constants, tokens
 from sm_notifications.delivery.claim import claim_batch
@@ -44,58 +47,68 @@ async def test_immediate_email_carries_kind_scoped_list_unsubscribe_headers(db, 
     )
 
 
-async def test_immediate_email_omits_headers_without_public_origin_or_secret(db, captured_mail):
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"public_base_url": ""},
+        {"signing_secret": ""},
+        {"public_base_url": "http://app.example.com"},
+        {"public_base_url": "https://app.example.com:65536"},
+    ],
+)
+async def test_immediate_email_omits_headers_without_valid_https_origin_or_secret(
+    db, captured_mail, kwargs
+):
     now = utcnow()
     await add_pending(db, "u1", at=now)
     await db.commit()
     claimed = await claim_batch(db, now)
     await db.commit()
-    await deliver_batch(
-        FakeRuntime({"u1": "u1@example.com"}, public_base_url=""), db, claimed, now=now
+    stats = await deliver_batch(
+        FakeRuntime({"u1": "u1@example.com"}, **kwargs), db, claimed, now=now
     )
+    assert stats.sent == 1
     (msg,) = captured_mail.messages
     assert "List-Unsubscribe" not in msg.headers
     assert "List-Unsubscribe-Post" not in msg.headers
 
-    captured_mail.messages.clear()
-    await add_pending(db, "u2", at=now)
-    await db.commit()
-    claimed2 = await claim_batch(db, now)
-    await db.commit()
-    await deliver_batch(
-        FakeRuntime({"u2": "u2@example.com"}, signing_secret=""), db, claimed2, now=now
-    )
-    captured_mail.messages.clear()
-    await add_pending(db, "u3", at=now)
-    await db.commit()
-    claimed3 = await claim_batch(db, now)
-    await db.commit()
-    await deliver_batch(
-        FakeRuntime({"u3": "u3@example.com"}, public_base_url="http://app.example.com"),
-        db,
-        claimed3,
-        now=now,
-    )
-    (msg3,) = captured_mail.messages
-    assert "List-Unsubscribe" not in msg3.headers
-    assert "List-Unsubscribe-Post" not in msg3.headers
 
-
-async def test_immediate_email_unicode_max_user_id_has_parseable_header(db, captured_mail):
+async def test_immediate_email_oversized_unicode_user_id_still_delivers_safely(db, captured_mail):
     now = utcnow()
-    uid = "é" * constants.USER_ID_LEN
-    await add_pending(db, uid, at=now)
+    # 255-char ASCII fits well within SMTP's 998-byte header line limit (literal URL).
+    uid_ok = "u" * constants.USER_ID_LEN
+    await add_pending(db, uid_ok, at=now)
     await db.commit()
-    runtime = FakeRuntime({uid: "u@example.com"})
+    runtime = FakeRuntime({uid_ok: "u@example.com"})
     claimed = await claim_batch(db, now)
     await db.commit()
     stats = await deliver_batch(runtime, db, claimed, now=now)
     assert stats.sent == 1
     (msg,) = captured_mail.messages
-    tok = _extract_token(msg.headers["List-Unsubscribe"])
+    raw_hdr = msg.headers["List-Unsubscribe"]
+    mime = email.message.EmailMessage(policy=email.policy.SMTP.clone(max_line_length=998))
+    mime["List-Unsubscribe"] = raw_hdr
+    serialized = mime.as_string()
+    assert f"List-Unsubscribe: {raw_hdr}\r\n" in serialized
+    tok = _extract_token(raw_hdr)
     res = tokens.parse(runtime.signing_secret, tok, now=now)
-    assert res.status is tokens.TokenStatus.VALID
-    assert res.claims is not None and res.claims.user_id == uid
+    assert res.status is tokens.TokenStatus.VALID and res.claims is not None
+    assert res.claims.user_id == uid_ok
+
+    # Extreme 255-char 4-byte emoji/control-char ID exceeds 998-byte SMTP header limit:
+    # optional headers are omitted cleanly instead of failing delivery or MIME-encoding.
+    captured_mail.messages.clear()
+    for uid_long in ("🔔" * constants.USER_ID_LEN, "\x01" * constants.USER_ID_LEN):
+        await add_pending(db, uid_long, at=now)
+        await db.commit()
+        c = await claim_batch(db, now)
+        await db.commit()
+        s = await deliver_batch(FakeRuntime({uid_long: "u@example.com"}), db, c, now=now)
+        assert s.sent == 1
+        (m,) = captured_mail.messages
+        assert "List-Unsubscribe" not in m.headers
+        assert "List-Unsubscribe-Post" not in m.headers
+        captured_mail.messages.clear()
 
 
 async def test_digest_email_carries_all_kinds_list_unsubscribe_headers(db, captured_mail):
