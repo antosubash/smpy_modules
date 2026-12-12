@@ -45,3 +45,29 @@ export interface PreferencesBody {
   email_mode: EmailMode;
   kinds: { key: string; channels: Record<Channel, boolean> }[];
 }
+
+export const DELIVERY_STATUSES = ['pending', 'digest', 'sent', 'failed', 'skipped'] as const;
+export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
+
+export type DeliveryStatusCounts = Record<DeliveryStatus, number>;
+
+export interface SkippedReasonCount {
+  reason: string;
+  count: number;
+}
+
+export interface FailedDelivery {
+  id: string;
+  kind: string | null;
+  channel: string;
+  error_code: string;
+  attempts: number;
+  failed_at: string;
+}
+
+export interface DeliveriesProps {
+  counts: DeliveryStatusCounts;
+  skipped_reasons: SkippedReasonCount[];
+  recent_failures: FailedDelivery[];
+  can_retry: boolean;
+}

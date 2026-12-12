@@ -6,7 +6,7 @@ Everything runs on the Celery queue `notifications`:
 
 | Task | When |
 | --- | --- |
-| `notifications.deliver` | Kicked after a `notify()` commit, and swept every 60 s by beat (a queued sweep expires after 55 s) |
+| `notifications.deliver` | Kicked after a `notify()` commit or an admin retry, and swept every 60 s by beat (a queued sweep expires after 55 s) |
 | `notifications.digest` | At the top of every hour (`crontab(minute=0)`) |
 | `notifications.prune` | Daily at 03:00 UTC |
 
@@ -19,16 +19,18 @@ them. Workers never build the web app; they resolve addresses through a
 headless app.
 
 Without a worker, set `SM_BG_TASKS_TASK_ALWAYS_EAGER=true`: a `notify()` commit
-then runs delivery in the web process using the live app. There is no beat in
-that mode, so a failed send is retried only when a later `notify()` kicks
+or an admin retry then runs delivery in the web process using the live app. There is no beat in
+that mode, so a failed send is retried only when a later `notify()` or manual retry kicks
 delivery again, and the digest and the prune never run. Use it for development
 and demos, not production.
 
 ## Settings
 
 Edited on the framework Settings screen, under the framework's own settings
-permission. The module's `notifications.manage` permission (mapped to the admin
-role) is reserved: nothing checks it yet.
+permission. The module defines `notifications.view` (read-only access to the
+admin delivery dashboard at `/admin/notifications/deliveries`) and
+`notifications.manage` (retry failed deliveries; both are mapped to the `admin`
+role by default).
 
 | Setting | Default | Meaning |
 | --- | --- | --- |

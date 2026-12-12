@@ -23,6 +23,7 @@ class Claim(NamedTuple):
     attempts: int
     user_id: str
     notification_id: Any
+    lease: datetime
 
 
 async def write_one(db: Any, claim: Claim, **values: Any) -> bool:
@@ -31,17 +32,18 @@ async def write_one(db: Any, claim: Claim, **values: Any) -> bool:
 
 
 async def write_many(db: Any, claims: Sequence[Claim], **values: Any) -> int:
-    """Batch-update claims fenced on ``attempts`` and ``pending`` status."""
-    by_attempts: dict[int, list[Any]] = defaultdict(list)
+    """Batch-update claims fenced on ``attempts``, ``next_attempt_at`` lease, and ``pending``."""
+    by_fence: dict[tuple[int, datetime], list[Any]] = defaultdict(list)
     for claim in claims:
-        by_attempts[claim.attempts].append(claim.id)
+        by_fence[(claim.attempts, claim.lease)].append(claim.id)
     changed = 0
-    for attempts, ids in by_attempts.items():
+    for (attempts, lease), ids in by_fence.items():
         result = await db.execute(
             update(Delivery)
             .where(
                 col(Delivery.id).in_(ids),
                 col(Delivery.attempts) == attempts,
+                col(Delivery.next_attempt_at) == lease,
                 col(Delivery.status) == constants.STATUS_PENDING,
             )
             .values(**values)

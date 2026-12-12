@@ -1,6 +1,7 @@
 {
   "menu": {
-    "notifications": "Notifications"
+    "notifications": "Notifications",
+    "deliveries": "Notification deliveries"
   },
   "permission_group": "Notifications",
   "email": {
@@ -25,7 +26,9 @@
     "inbox_title": "Notifications",
     "inbox_subtitle": "What happened that concerns you.",
     "preferences_title": "Notification settings",
-    "preferences_subtitle": "Choose how you hear about things."
+    "preferences_subtitle": "Choose how you hear about things.",
+    "deliveries_title": "Notification deliveries",
+    "deliveries_subtitle": "Email delivery counts, skipped reasons, and recent failures."
   },
   "inbox": {
     "heading_unread": "Notifications ({count} unread)",
@@ -61,5 +64,33 @@
     "load_failed": "The settings could not be loaded.",
     "back": "Back to notifications",
     "unsaved_changes": "You have unsaved changes. Leave this page and lose them?"
+  },
+  "deliveries": {
+    "read_only": "Read-only",
+    "refresh": "Refresh",
+    "status": {
+      "pending": "Pending",
+      "digest": "Digest",
+      "sent": "Sent",
+      "failed": "Failed",
+      "skipped": "Skipped"
+    },
+    "skipped_title": "Skipped by reason",
+    "skipped_empty": "No skipped deliveries.",
+    "failures_title": "Recent failures",
+    "failures_empty": "No failed deliveries.",
+    "col_kind": "Kind",
+    "col_channel": "Channel",
+    "col_error": "Error",
+    "col_attempts": "Attempts",
+    "col_failed_at": "Failed at",
+    "col_actions": "Actions",
+    "unknown_kind": "Unknown",
+    "retry": "Retry",
+    "retrying": "Retrying…",
+    "retry_queued": "Delivery queued for retry.",
+    "retry_failed": "Could not queue retry.",
+    "retry_not_failed": "Only failed deliveries can be retried.",
+    "retry_not_found": "Delivery not found."
   }
 }

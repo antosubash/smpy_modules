@@ -27,6 +27,7 @@ class NotificationsModule(ModuleBase):
         name=constants.MODULE_NAME,
         route_prefix=constants.ROUTE_PREFIX_API,
         view_prefix=constants.VIEW_PREFIX,
+        admin_view_prefix=constants.ADMIN_VIEW_PREFIX,
         depends_on=list(constants.DEPENDS_ON),
         version=_VERSION,
         requires_framework=">=1.0,<2.0",
@@ -75,12 +76,27 @@ class NotificationsModule(ModuleBase):
                 requires_auth=True,
             )
         )
+        registry.add(
+            MenuItem(
+                key=constants.MENU_ADMIN_KEY,
+                label=constants.MENU_ADMIN_LABEL,
+                label_key=constants.MENU_ADMIN_LABEL_KEY,
+                url=constants.ADMIN_DELIVERIES_URL,
+                icon=constants.MENU_ADMIN_ICON,
+                group=constants.MENU_ADMIN_GROUP,
+                order=constants.MENU_ADMIN_ORDER,
+                section=MenuSection.ADMIN_SIDEBAR,
+                permissions=[constants.PERM_VIEW],
+            )
+        )
 
     def register_routes(self, api_router: APIRouter, view_router: APIRouter) -> None:
         """The JSON API; every write needs the CSRF token."""
         from fastapi import Depends
         from simple_module_hosting.auth.csrf import RequiresCsrf
 
+        from sm_notifications.web.endpoints.admin_api import read_router as admin_reads
+        from sm_notifications.web.endpoints.admin_api import write_router as admin_writes
         from sm_notifications.web.endpoints.inbox_api import list_notifications
         from sm_notifications.web.endpoints.inbox_api import router as inbox
         from sm_notifications.web.endpoints.inbox_api import write_router as inbox_writes
@@ -88,11 +104,14 @@ class NotificationsModule(ModuleBase):
         from sm_notifications.web.endpoints.unsubscribe import router as unsubscribe
         from sm_notifications.web.endpoints.views import router as views
 
-        # Static paths first: ``/preferences`` must not be read as a ``{note_id}``.
-        api_router.include_router(preferences, dependencies=[Depends(RequiresCsrf())])
+        csrf = [Depends(RequiresCsrf())]
+        # Register admin and preferences endpoints before the inbox router.
+        api_router.include_router(admin_reads)
+        api_router.include_router(admin_writes, dependencies=csrf)
+        api_router.include_router(preferences, dependencies=csrf)
         api_router.add_api_route("", list_notifications, methods=["GET"])
         api_router.include_router(inbox)
-        api_router.include_router(inbox_writes, dependencies=[Depends(RequiresCsrf())])
+        api_router.include_router(inbox_writes, dependencies=csrf)
         view_router.include_router(views)
         view_router.include_router(unsubscribe)
 
@@ -108,6 +127,11 @@ class NotificationsModule(ModuleBase):
                 constants.UNSUBSCRIBE_PREFIX,
                 RateLimitRule(rate, key="ip", methods=frozenset({method})),
             )
+
+    def register_admin_routes(self, admin_router: APIRouter) -> None:
+        from sm_notifications.web.endpoints.admin_views import router as admin_views
+
+        admin_router.include_router(admin_views)
 
     def register_event_handlers(self, bus: EventBus, app: FastAPI | None = None) -> None:
         """A deleted user's or tenant's rows go with them (web process only: the handlers

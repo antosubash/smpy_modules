@@ -7,6 +7,16 @@ name the module they affect.
 
 ### Changed
 
+- **notifications: admin delivery dashboard** (#572). Added the tenant-scoped
+  admin delivery dashboard at `/admin/notifications/deliveries`
+  (`Notifications/Deliveries`) and JSON endpoints
+  `GET /api/notifications/admin/deliveries` and
+  `POST /api/notifications/admin/deliveries/{id}/retry`. Displays delivery
+  counts by status, skipped-reason breakdown, and the 50 most recent failures
+  without exposing PII or notification content. Introduces `notifications.view`
+  for read-only dashboard access and activates `notifications.manage` (with
+  CSRF protection) for retrying failed deliveries (both mapped to `admin` by
+  default).
 - **realtime: optional cross-replica stream caps** (#552). Added the
   restart-required `cross_replica_caps` setting (off by default) to enforce
   per-user, per-tenant and per-IP SSE stream caps across replicas using shared

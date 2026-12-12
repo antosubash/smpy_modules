@@ -12,6 +12,7 @@ dependencies and the test database. Auth is stubbed:
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable
 from types import SimpleNamespace
 from typing import Any
 
@@ -32,12 +33,24 @@ from starlette.middleware.sessions import SessionMiddleware
 
 USER_HEADER = "X-Test-User"
 TOKEN_HEADER = "X-Test-Token"
+PERMS_HEADER = "X-Test-Perms"
+TENANT_HEADER = "X-Test-Tenant"
 
 
-def as_user(user_id: str, *, token: bool = False) -> dict[str, str]:
+def as_user(
+    user_id: str,
+    *,
+    token: bool = False,
+    perms: Iterable[str] = (),
+    tenant: str | None = None,
+) -> dict[str, str]:
     headers = {USER_HEADER: user_id}
     if token:
         headers[TOKEN_HEADER] = "1"
+    if perms:
+        headers[PERMS_HEADER] = ",".join(perms)
+    if tenant is not None:
+        headers[TENANT_HEADER] = tenant
     return headers
 
 
@@ -58,10 +71,14 @@ async def seed(sf: Any, user: str, count: int = 1, *, read: int = 0) -> list[uui
 
 class _Auth(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
+        if (tenant_id := request.headers.get(TENANT_HEADER)) is not None:
+            request.state.tenant_id = tenant_id
         if (user_id := request.headers.get(USER_HEADER)) is not None:
             scopes = ["read"] if request.headers.get(TOKEN_HEADER) else None
+            raw_perms = request.headers.get(PERMS_HEADER, "")
+            perms = {p for p in raw_perms.split(",") if p}
             request.state.user = SimpleNamespace(id=user_id, roles=[], scopes=scopes)
-            request.state.resolved_permissions = set()
+            request.state.resolved_permissions = perms
         return await call_next(request)
 
 
@@ -89,18 +106,25 @@ class FakeUserDirectory:
         return out
 
 
-def build_app(db_state: Any, *, session: bool = False) -> FastAPI:
+def build_app(db_state: Any, *, session: bool = False, multi_tenant: bool = False) -> FastAPI:
     app = FastAPI()
     app.state.sm = SimpleNamespace(
-        db=db_state, settings=SimpleNamespace(secret_key="notifications-test-secret")
+        db=db_state,
+        settings=SimpleNamespace(
+            secret_key="notifications-test-secret",
+            multi_tenant=multi_tenant,
+        ),
     )
     setattr(app.state, USER_DIRECTORY_STATE_ATTR, FakeUserDirectory())
     module = NotificationsModule()
     api = APIRouter(prefix=module.meta.route_prefix)
     views = APIRouter(prefix=module.meta.view_prefix)
+    admin = APIRouter(prefix=module.meta.admin_view_prefix)
     module.register_routes(api, views)
+    module.register_admin_routes(admin)
     app.include_router(api)
     app.include_router(views)
+    app.include_router(admin)
     app.dependency_overrides[get_inertia] = FakeInertia
 
     @app.get("/token")

@@ -26,10 +26,11 @@ links at `/notifications/unsubscribe/{token}` whenever the link fits SMTP's
 header line limit (headers are omitted otherwise).
 Module settings are stored in the database and edited on the
 framework Settings screen: `retention_days` (90), `immediate_per_hour` (20; overridable per tenant via `scope="tenant"` key `sm_notifications.immediate_per_hour`, integer `>= 1`),
-`digest_hour_utc` (7) and `email_enabled` (true). The permission
-`notifications.manage` (mapped to the admin role) is registered but reserved:
-nothing checks it yet, and the Settings screen uses the framework's own
-permission.
+`digest_hour_utc` (7) and `email_enabled` (true). The module defines
+`notifications.view` (read-only access to the admin delivery dashboard at
+`/admin/notifications/deliveries`) and `notifications.manage` (retry failed
+deliveries; both are mapped to the `admin` role by default). The Settings
+screen continues to use the framework's own settings permission.
 
 Other modules call `notify()` from their own code; see the
 [usage guide](docs/usage.md) for registering kinds, the link rules and the

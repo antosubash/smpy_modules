@@ -34,3 +34,10 @@ export function getPreferences(): Promise<ApiResult<Preferences>> {
 export function savePreferences(body: PreferencesBody): Promise<ApiResult<Preferences>> {
   return apiFetch<Preferences>(`${API_BASE}/preferences`, { method: 'PUT', json: body });
 }
+
+export function retryDelivery(id: string): Promise<ApiResult<{ id: string; status: string }>> {
+  return apiFetch<{ id: string; status: string }>(
+    `${API_BASE}/admin/deliveries/${encodeURIComponent(id)}/retry`,
+    { method: 'POST' },
+  );
+}

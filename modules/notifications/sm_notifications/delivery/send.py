@@ -82,7 +82,7 @@ class DeliveryStats:
 
 def _after_failure(claim: Claim, code: str, at: datetime) -> dict[str, Any]:
     if claim.attempts >= constants.MAX_ATTEMPTS:
-        return {"status": constants.STATUS_FAILED, "error_code": code}
+        return {"status": constants.STATUS_FAILED, "error_code": code, "next_attempt_at": at}
     backoff = constants.BACKOFF_MINUTES
     wait = backoff[min(claim.attempts, len(backoff)) - 1]
     return {"error_code": code, "next_attempt_at": at + timedelta(minutes=wait)}
@@ -187,7 +187,10 @@ async def deliver_batch(
     )
     slice_deadline = min(time_budget, hard_deadline)
     now = now or _wall()
-    claims = [Claim(r.id, r.attempts, r.user_id, r.notification_id) for r in deliveries]
+    claims = [
+        Claim(r.id, r.attempts, r.user_id, r.notification_id, r.next_attempt_at)
+        for r in deliveries
+    ]
     if not runtime.settings.email_enabled:
         return await _skip_all(db, claims, constants.ERR_EMAIL_DISABLED, stats)
     sender = await resolve_mail_sender(db)

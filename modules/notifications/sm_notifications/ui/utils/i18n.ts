@@ -29,7 +29,11 @@ export const keys: Record<typeof NAMESPACE, KeyTree<typeof en>> = {
   [NAMESPACE]: build(en, NAMESPACE) as KeyTree<typeof en>,
 };
 
-function flatten(node: Record<string, unknown>, prefix: string, out: Record<string, string>) {
+export function flatten(
+  node: Record<string, unknown>,
+  prefix: string,
+  out: Record<string, string> = {},
+) {
   for (const [name, value] of Object.entries(node)) {
     const path = `${prefix}.${name}`;
     if (typeof value === 'string') out[path] = value;

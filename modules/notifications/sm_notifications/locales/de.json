@@ -1,6 +1,7 @@
 {
   "menu": {
-    "notifications": "Benachrichtigungen"
+    "notifications": "Benachrichtigungen",
+    "deliveries": "Benachrichtigungs-Zustellungen"
   },
   "permission_group": "Benachrichtigungen",
   "email": {
@@ -25,7 +26,9 @@
     "inbox_title": "Benachrichtigungen",
     "inbox_subtitle": "Was Sie betrifft.",
     "preferences_title": "Benachrichtigungseinstellungen",
-    "preferences_subtitle": "Legen Sie fest, wie Sie informiert werden."
+    "preferences_subtitle": "Legen Sie fest, wie Sie informiert werden.",
+    "deliveries_title": "Benachrichtigungs-Zustellungen",
+    "deliveries_subtitle": "Zustellzahlen, Überspringgründe und aktuelle Fehler."
   },
   "inbox": {
     "heading_unread": "Benachrichtigungen ({count} ungelesen)",
@@ -61,5 +64,33 @@
     "load_failed": "Die Einstellungen konnten nicht geladen werden.",
     "back": "Zurück zu den Benachrichtigungen",
     "unsaved_changes": "Sie haben nicht gespeicherte Änderungen. Seite verlassen und die Änderungen verwerfen?"
+  },
+  "deliveries": {
+    "read_only": "Nur lesend",
+    "refresh": "Aktualisieren",
+    "status": {
+      "pending": "Ausstehend",
+      "digest": "Zusammenfassung",
+      "sent": "Gesendet",
+      "failed": "Fehlgeschlagen",
+      "skipped": "Übersprungen"
+    },
+    "skipped_title": "Übersprungen nach Grund",
+    "skipped_empty": "Keine übersprungenen Zustellungen.",
+    "failures_title": "Aktuelle Fehler",
+    "failures_empty": "Keine fehlgeschlagenen Zustellungen.",
+    "col_kind": "Art",
+    "col_channel": "Kanal",
+    "col_error": "Fehler",
+    "col_attempts": "Versuche",
+    "col_failed_at": "Fehlgeschlagen",
+    "col_actions": "Aktionen",
+    "unknown_kind": "Unbekannt",
+    "retry": "Erneut versuchen",
+    "retrying": "Wird eingereiht…",
+    "retry_queued": "Zustellung für erneuten Versuch eingereiht.",
+    "retry_failed": "Erneuter Versuch konnte nicht eingereiht werden.",
+    "retry_not_failed": "Nur fehlgeschlagene Zustellungen können erneut versucht werden.",
+    "retry_not_found": "Zustellung wurde nicht gefunden."
   }
 }
