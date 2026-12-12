@@ -20,6 +20,7 @@ from simple_module_core.access.user_directory import DirectoryUser, get_user_dir
 from sm_notifications.core import constants
 from sm_notifications.core.settings import NotificationsSettings, current_settings, origin_of
 from sm_notifications.core.tenancy import DEFAULT_TENANT, TenancyMode, mode_of
+from sm_notifications.core.tokens import host_secret
 
 __all__ = ["DeliveryRuntime", "Lookup", "RuntimeFor", "web_runtime"]
 
@@ -44,6 +45,11 @@ class DeliveryRuntime(Protocol):
     @property
     def settings(self) -> NotificationsSettings:
         """The module settings of the app the runtime answers from."""
+        ...
+
+    @property
+    def signing_secret(self) -> str:
+        """The host's runtime signing secret (``""`` when unavailable)."""
         ...
 
     async def lookup(self, db: Any, *, tenant_id: str, user_ids: Collection[str]) -> Lookup: ...
@@ -81,6 +87,10 @@ class _AppRuntime:
     @property
     def settings(self) -> NotificationsSettings:
         return current_settings(self.app)
+
+    @property
+    def signing_secret(self) -> str:
+        return host_secret(self.app)
 
     async def _members(self, db: Any, tenant_id: str, ids: list[str]) -> set[str]:
         """Everyone on a single-tenant host's one tenant; else the membership store's answer,

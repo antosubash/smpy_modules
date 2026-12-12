@@ -67,3 +67,30 @@ def test_catalogue_locale_accepts_multiple_candidates_and_shipped_only():
 
     assert catalogue_locale(None, "fr-FR", "de-AT") == "de"
     assert catalogue_locale("../etc/passwd", "zz") == "en"
+
+
+def test_list_unsubscribe_headers_only_for_safe_https_urls():
+    url = f"{BASE}/notifications/unsubscribe/tok123"
+    msg = render_one(_note(), BASE, "en", to="u@example.com", unsubscribe_url=url)
+    assert msg.headers == {
+        "List-Unsubscribe": f"<{url}>",
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    }
+
+    digest_msg = render_digest([_note()], BASE, "en", to="u@example.com", unsubscribe_url=url)
+    assert digest_msg.headers == msg.headers
+
+    for bad_url in (
+        "/notifications/unsubscribe/tok",
+        "http://app.example.com/notifications/unsubscribe/tok",
+        "https://app.example.com/notifications/unsubscribe/tok\r\nBcc: x@evil",
+        "https://app.example.com/notifications/unsubscribe/tok>",
+        f"https://app.example.com/notifications/unsubscribe/{'a' * 960}",
+    ):
+        assert (
+            render_one(_note(), BASE, "en", to="u@example.com", unsubscribe_url=bad_url).headers
+            == {}
+        )
+
+    none_msg = render_one(_note(), BASE, "en", to="u@example.com")
+    assert none_msg.headers == {}

@@ -51,6 +51,41 @@ async def read(db: Any, user_id: str) -> dict[str, Any]:
     }
 
 
+def _dialect(db: Any) -> Any:
+    return postgresql if db.sync_session.get_bind().dialect.name == "postgresql" else sqlite
+
+
+async def _upsert_email_mode(db: Any, tenant: str, user_id: str, email_mode: str) -> None:
+    us_table = UserSettings.__table__
+    await db.execute(
+        _dialect(db)
+        .insert(us_table)
+        .values(id=uuid.uuid4(), tenant_id=tenant, user_id=user_id, email_mode=email_mode)
+        .on_conflict_do_update(
+            index_elements=[us_table.c.tenant_id, us_table.c.user_id],
+            set_={"email_mode": email_mode},
+        )
+    )
+
+
+async def _upsert_preferences(db: Any, rows: list[dict[str, Any]]) -> None:
+    if not rows:
+        return
+    pref_table = Preference.__table__
+    stmt = _dialect(db).insert(pref_table).values(rows)
+    await db.execute(
+        stmt.on_conflict_do_update(
+            index_elements=[
+                pref_table.c.tenant_id,
+                pref_table.c.user_id,
+                pref_table.c.kind,
+                pref_table.c.channel,
+            ],
+            set_={"enabled": stmt.excluded.enabled},
+        )
+    )
+
+
 async def write(
     db: Any, user_id: str, email_mode: str, choices: dict[str, dict[str, bool]]
 ) -> None:
@@ -60,16 +95,7 @@ async def write(
     ``in_app`` off is stored with ``email`` off too (see :func:`read`).
     """
     tenant = bound_tenant()
-    dialect = postgresql if db.sync_session.get_bind().dialect.name == "postgresql" else sqlite
-    us_table = UserSettings.__table__
-    await db.execute(
-        dialect.insert(us_table)
-        .values(id=uuid.uuid4(), tenant_id=tenant, user_id=user_id, email_mode=email_mode)
-        .on_conflict_do_update(
-            index_elements=[us_table.c.tenant_id, us_table.c.user_id],
-            set_={"email_mode": email_mode},
-        )
-    )
+    await _upsert_email_mode(db, tenant, user_id, email_mode)
     rows: list[dict[str, Any]] = []
     for kind, channels in choices.items():
         if not channels.get(constants.CHANNEL_IN_APP, True):
@@ -85,19 +111,34 @@ async def write(
                     "enabled": enabled,
                 }
             )
-    if rows:
-        pref_table = Preference.__table__
-        stmt = dialect.insert(pref_table).values(rows)
-        await db.execute(
-            stmt.on_conflict_do_update(
-                index_elements=[
-                    pref_table.c.tenant_id,
-                    pref_table.c.user_id,
-                    pref_table.c.kind,
-                    pref_table.c.channel,
-                ],
-                set_={"enabled": stmt.excluded.enabled},
-            )
+    await _upsert_preferences(db, rows)
+    mark_written(db)  # Core DML: the ORM never sees it
+    await db.flush()
+
+
+async def disable_email(db: Any, user_id: str, kind: str | None = None) -> None:
+    """Turn email off for ``user_id``: one ``kind``, or all kinds when ``kind`` is ``None``.
+
+    Upserts only the targeted setting (``UserSettings.email_mode = "off"`` for all kinds,
+    or ``Preference(channel="email", enabled=False)`` for one kind) without touching
+    ``in_app`` or unrelated kinds. Idempotent.
+    """
+    tenant = bound_tenant()
+    if kind is None:
+        await _upsert_email_mode(db, tenant, user_id, constants.EMAIL_MODE_OFF)
+    else:
+        await _upsert_preferences(
+            db,
+            [
+                {
+                    "id": uuid.uuid4(),
+                    "tenant_id": tenant,
+                    "user_id": user_id,
+                    "kind": kind,
+                    "channel": constants.CHANNEL_EMAIL,
+                    "enabled": False,
+                }
+            ],
         )
     mark_written(db)  # Core DML: the ORM never sees it
     await db.flush()

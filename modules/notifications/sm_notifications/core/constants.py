@@ -143,6 +143,14 @@ BATCH_SECONDS: Final = CLAIM_LEASE_MINUTES * 60 - SEND_TIMEOUT_SECONDS - 60
 RATE_WINDOW_MINUTES: Final = 60
 WORKER_APP_TTL_SECONDS: Final = 600.0
 PREFERENCES_URL: Final = f"{VIEW_PREFIX}/preferences"
+UNSUBSCRIBE_PATH_SUFFIX: Final = "/unsubscribe/{token}"
+UNSUBSCRIBE_PREFIX: Final = f"{VIEW_PREFIX}/unsubscribe/"
+UNSUBSCRIBE_SCOPE_ALL: Final = "*"
+UNSUBSCRIBE_TOKEN_TTL_SECONDS: Final = 14 * 24 * 3600
+"""How long a one-click email unsubscribe token stays valid (14 days)."""
+UNSUBSCRIBE_HEADER_POST_VALUE: Final = "List-Unsubscribe=One-Click"
+MAX_UNSUBSCRIBE_URL_LEN: Final = 978
+"""Max URL length so ``List-Unsubscribe: <url>`` stays within SMTP's 998-byte line limit."""
 
 # Delivery error codes (``notifications_delivery.error_code``).
 ERR_NO_USER: Final = "no_user"

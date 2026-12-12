@@ -9,7 +9,17 @@
     "manage": "Change your notification settings",
     "digest_subject": "Your notifications: {count} new",
     "digest_intro": "Here is what happened since your last summary.",
-    "digest_more": "And {count} more in your inbox."
+    "digest_more": "And {count} more in your inbox.",
+    "unsubscribe": {
+      "title": "Unsubscribe from notification emails",
+      "intro_kind": "Stop receiving email notifications of this kind.",
+      "intro_all": "Stop receiving all notification emails.",
+      "button": "Unsubscribe",
+      "done": "You will no longer receive these notification emails.",
+      "invalid": "This unsubscribe link is not valid.",
+      "expired": "This unsubscribe link has expired.",
+      "error": "Could not update your notification settings. Please try again."
+    }
   },
   "page": {
     "inbox_title": "Notifications",

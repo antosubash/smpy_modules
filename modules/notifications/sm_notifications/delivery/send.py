@@ -42,6 +42,7 @@ from sqlmodel import col
 
 from sm_notifications.core import constants
 from sm_notifications.core.tenancy import bound_tenant
+from sm_notifications.core.tokens import unsubscribe_link
 from sm_notifications.delivery._triage import Claim, triage, write_many, write_one
 from sm_notifications.delivery.message import render_one
 from sm_notifications.delivery.runtime import DeliveryRuntime
@@ -103,7 +104,16 @@ async def _send_one(
     note: Notification, address: str, stats: DeliveryStats,
 ) -> None:  # fmt: skip
     try:
-        message = render_one(note, runtime.public_base_url, runtime.locale, to=address)
+        unsub = unsubscribe_link(
+            runtime,
+            tenant_id=bound_tenant(),
+            user_id=claim.user_id,
+            scope=note.kind,
+            now=_wall(),
+        )
+        message = render_one(
+            note, runtime.public_base_url, runtime.locale, to=address, unsubscribe_url=unsub
+        )
     except Exception as exc:  # a bad address or a rendering bug: this row only
         code: str | None = constants.ERR_RENDER_FAILED
         logger.warning(
@@ -183,9 +193,7 @@ async def deliver_batch(
     sender = await resolve_mail_sender(db)
     if not getattr(sender, "delivers_email", False):
         return await _skip_all(db, claims, constants.ERR_NO_TRANSPORT, stats)
-    queue = await triage(
-        db, runtime, claims, now, stats, immediate_per_hour=immediate_per_hour
-    )
+    queue = await triage(db, runtime, claims, now, stats, immediate_per_hour=immediate_per_hour)
     for i, (claim, note, address) in enumerate(queue):
         limit = hard_deadline if i == 0 else slice_deadline
         if _clock() - started >= limit:

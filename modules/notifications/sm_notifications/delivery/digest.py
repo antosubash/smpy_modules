@@ -46,6 +46,7 @@ from sqlmodel import col
 
 from sm_notifications.core import constants, tenancy
 from sm_notifications.core.sweep import sweep_tenants
+from sm_notifications.core.tokens import unsubscribe_link
 from sm_notifications.delivery import send
 from sm_notifications.delivery.message import render_digest
 from sm_notifications.delivery.runtime import DeliveryRuntime, RuntimeFor
@@ -176,8 +177,20 @@ async def _send_digest(
     shown = [note for _, note in found[: constants.DIGEST_MAX_ITEMS]]
     more = len(found) - len(shown)
     try:
+        unsub = unsubscribe_link(
+            runtime,
+            tenant_id=tenancy.bound_tenant(),
+            user_id=user,
+            scope=constants.UNSUBSCRIBE_SCOPE_ALL,
+            now=_wall(),
+        )
         message = render_digest(
-            shown, runtime.public_base_url, runtime.locale, to=address, more=more
+            shown,
+            runtime.public_base_url,
+            runtime.locale,
+            to=address,
+            more=more,
+            unsubscribe_url=unsub,
         )
     except Exception as exc:  # a bad address or a rendering bug: this user only
         code: str | None = type(exc).__name__

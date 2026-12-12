@@ -58,8 +58,31 @@ def _page(loc: str, inner: str) -> str:
     )
 
 
+def _unsubscribe_headers(unsubscribe_url: str | None) -> dict[str, str]:
+    """RFC 8058 one-click headers when ``unsubscribe_url`` is a wire-safe HTTPS URL."""
+    if (
+        not unsubscribe_url
+        or not unsubscribe_url.startswith("https://")
+        or len(unsubscribe_url) > constants.MAX_UNSUBSCRIBE_URL_LEN
+        or not unsubscribe_url.isascii()
+        or any(ord(c) <= 0x20 or ord(c) == 0x7F or c in "<>" for c in unsubscribe_url)
+    ):
+        return {}
+    return {
+        "List-Unsubscribe": f"<{unsubscribe_url}>",
+        "List-Unsubscribe-Post": constants.UNSUBSCRIBE_HEADER_POST_VALUE,
+    }
+
+
 def _mail(
-    to: str, subject: str, lines: list[str], parts: list[str], base_url: str, loc: str
+    to: str,
+    subject: str,
+    lines: list[str],
+    parts: list[str],
+    base_url: str,
+    loc: str,
+    *,
+    unsubscribe_url: str | None = None,
 ) -> MailMessage:
     """The message: ``lines`` and ``parts`` (the text and HTML content), each with the footer."""
     plain_foot, rich_foot = _footer(base_url, loc)
@@ -68,10 +91,18 @@ def _mail(
         subject=_one_line(subject),
         text="\n".join([*lines, "", plain_foot]) + "\n",
         html=_page(loc, "".join(parts) + rich_foot),
+        headers=_unsubscribe_headers(unsubscribe_url),
     )
 
 
-def render_one(notification: Any, base_url: str, locale: str, *, to: str) -> MailMessage:
+def render_one(
+    notification: Any,
+    base_url: str,
+    locale: str,
+    *,
+    to: str,
+    unsubscribe_url: str | None = None,
+) -> MailMessage:
     """One notification as one email to ``to``."""
     loc = catalogue_locale(locale)
     title, body, link = notification.title, notification.body, notification.link
@@ -83,11 +114,17 @@ def render_one(notification: Any, base_url: str, locale: str, *, to: str) -> Mai
     if url:
         lines += ["", f"{text('open', loc)}: {url}"]
         parts.append(f"<p>{_link_html(url, text('open', loc))}</p>")
-    return _mail(to, title, lines, parts, base_url, loc)
+    return _mail(to, title, lines, parts, base_url, loc, unsubscribe_url=unsubscribe_url)
 
 
 def render_digest(
-    items: Sequence[Any], base_url: str, locale: str, *, to: str, more: int = 0
+    items: Sequence[Any],
+    base_url: str,
+    locale: str,
+    *,
+    to: str,
+    more: int = 0,
+    unsubscribe_url: str | None = None,
 ) -> MailMessage:
     """Several notifications as one email; ``more`` counts the ones left out."""
     loc = catalogue_locale(locale)
@@ -108,4 +145,12 @@ def render_digest(
     if more:
         lines += ["", text("digest_more", loc, count=more)]
         parts.append(f"<p>{html.escape(text('digest_more', loc, count=more))}</p>")
-    return _mail(to, text("digest_subject", loc, count=count), lines, parts, base_url, loc)
+    return _mail(
+        to,
+        text("digest_subject", loc, count=count),
+        lines,
+        parts,
+        base_url,
+        loc,
+        unsubscribe_url=unsubscribe_url,
+    )
