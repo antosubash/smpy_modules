@@ -102,7 +102,7 @@ async def _notify_collection_processed(
     recipient, name = target
     kind, title, body = format_collection_batch(name, state.total, state.failed, locale=lang)
     raw_fp = (
-        f"{state.total}:{state.gen_sum}:{state.all_gen_sum}:{state.max_img_ts}:"
+        f"{state.total}:{state.gen_sum}:{state.max_img_ts}:"
         f"{state.max_img_id}:{state.max_run_id}:{state.max_run_ts}:{state.failed}"
     )
     digest = hashlib.sha256(raw_fp.encode()).hexdigest()[:16]

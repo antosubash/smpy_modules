@@ -15,6 +15,7 @@ from sm_images.core.notifications import (
     KIND_PROCESSING_FINISHED,
     LABEL_KEY_PROCESSING_FAILED,
     LABEL_KEY_PROCESSING_FINISHED,
+    notify_collection_processed,
 )
 from sm_images.core.notifications import hooks as notif_hooks
 from sm_images.core.tenancy import tenant_scope
@@ -24,7 +25,7 @@ from sm_images.models.enums import ImportKind, JobStatus, PromptScope, StepStatu
 from sm_images.module import ImagesModule
 from sm_notifications.contracts import all_kinds
 from sm_notifications.module import NotificationsModule
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 from tests.core.conftest import all_notifs, make_collection
 from tests.support.pipeline import Scripted, use_steps
@@ -116,6 +117,15 @@ async def test_empty_pipeline_delete_and_replace_produces_two_notifications(noti
     rows = await all_notifs(notif_pipe)
     assert len(rows) == 2
     assert all(r.kind == KIND_PROCESSING_FINISHED for r in rows)
+
+    # Hard-purging the already-trashed image does not change the live fingerprint.
+    async with notif_pipe.db_state.session_factory() as db:
+        await db.execute(
+            delete(Image).where(Image.id == img1).execution_options(include_deleted=True)
+        )
+        await finalize_session(db)
+    await notify_collection_processed(notif_pipe.runtime, "default", coll.id)
+    assert len(await all_notifs(notif_pipe)) == 2
 
 
 async def test_disabled_historical_step_failure_does_not_mark_reprocess_failed(notif_pipe):

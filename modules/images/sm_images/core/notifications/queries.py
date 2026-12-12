@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from simple_module_db import finalize_session
-from sqlalchemy import String, case, cast, func, select, text
+from sqlalchemy import String, cast, func, select, text
 from sqlmodel import col
 
 from sm_images.ingest.imports.jobs import CLAIMABLE
@@ -32,7 +32,6 @@ class BatchState:
     owner_id: str
     total: int
     gen_sum: int
-    all_gen_sum: int
     max_img_ts: int
     max_img_id: str
     max_run_id: int
@@ -56,11 +55,11 @@ async def collect_batch_state(
     runtime: Runtime, tenant: str, collection_id: uuid.UUID
 ) -> BatchState | None:
     """Return batch state once settled; uses REPEATABLE READ on PostgreSQL."""
-    in_coll = (
+    live = (
         col(Image.collection_id) == collection_id,
         col(Image.tenant_id) == tenant,
+        col(Image.is_deleted).is_(False),
     )
-    live = (*in_coll, col(Image.is_deleted).is_(False))
     async with runtime.session_factory() as db:
         bind = db.get_bind()
         if bind is not None and bind.dialect.name == "postgresql":
@@ -83,33 +82,19 @@ async def collect_batch_state(
         agg = (
             await db.execute(
                 select(
-                    func.count(case((col(Image.is_deleted).is_(False), 1))),
-                    func.coalesce(
-                        func.sum(
-                            case(
-                                (
-                                    col(Image.is_deleted).is_(False),
-                                    col(Image.processed_generation),
-                                ),
-                                else_=0,
-                            )
-                        ),
-                        0,
-                    ),
+                    func.count(col(Image.id)),
                     func.coalesce(func.sum(col(Image.processed_generation)), 0),
-                    func.max(case((col(Image.is_deleted).is_(False), col(Image.created_at)))),
-                    func.max(case((col(Image.is_deleted).is_(False), cast(col(Image.id), String)))),
-                )
-                .where(*in_coll)
-                .execution_options(include_deleted=True)
+                    func.max(col(Image.created_at)),
+                    func.max(cast(col(Image.id), String)),
+                ).where(*live)
             )
         ).one()
         total = int(agg[0] or 0)
         if total <= 0:
             await finalize_session(db)
             return None
-        gen_sum, all_gen_sum = int(agg[1] or 0), int(agg[2] or 0)
-        max_img_ts, max_img_id = _ts_us(agg[3]), str(agg[4] or "")
+        gen_sum = int(agg[1] or 0)
+        max_img_ts, max_img_id = _ts_us(agg[2]), str(agg[3] or "")
         coll = (
             await db.execute(
                 select(col(Collection.name), col(Collection.owner_id)).where(
@@ -168,7 +153,6 @@ async def collect_batch_state(
         owner_id=str(coll[1]),
         total=total,
         gen_sum=gen_sum,
-        all_gen_sum=all_gen_sum,
         max_img_ts=max_img_ts,
         max_img_id=max_img_id,
         max_run_id=max_run_id,
