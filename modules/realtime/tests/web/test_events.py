@@ -105,3 +105,43 @@ async def test_cancel_generator_blocked_on_queue():
         with suppress(asyncio.CancelledError):
             await asyncio.wait_for(frame, 1)
         assert frame.cancelled()
+
+
+async def test_heartbeat_callback_closes_stream_when_lease_lost():
+    from sm_realtime.hub.hub import topic
+    from sm_realtime.web.sse import stream_events
+
+    hub = RealtimeHub()
+    timer = ManualTimer()
+    outcomes = iter((True, False))
+    calls = 0
+
+    async def on_heartbeat() -> bool:
+        nonlocal calls
+        calls += 1
+        return next(outcomes)
+
+    stream = hub.open_stream("u1", "t1", {topic("t1", "records", None)})
+    events = stream_events(
+        stream,
+        heartbeat=15,
+        max_age=900,
+        reconnected=False,
+        granted=["records"],
+        denied=[],
+        clock=timer.clock,
+        timer=timer.wait,
+        on_heartbeat=on_heartbeat,
+    )
+    async with aclosing(events):
+        await anext(events)
+        ping = asyncio.create_task(anext(events))
+        await timer.advance(15)
+        assert await asyncio.wait_for(ping, 1) == ": ping\n\n"
+        assert calls == 1
+
+        bye = asyncio.create_task(anext(events))
+        await timer.advance(15)
+        assert await asyncio.wait_for(bye, 1) == 'event: bye\ndata: {"reason":"lease_lost"}\n\n'
+        assert calls == 2
+        assert await anext(events, None) is None

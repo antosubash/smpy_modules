@@ -216,10 +216,18 @@ async def test_note_invalidation(db, note, tenant_id):
   with a SIGTERM handler, Realtime schedules stream closure and calls the
   server's handler.
 - Default concurrent stream caps are **5 per user, 500 per tenant and 20 per
-  IP**, enforced independently in each web process. The `/admin/realtime/` admin
-  diagnostics page reports the current tenant's counts in that process and
-  the configured caps. Its test event counter is in memory per tenant and
-  process, so compare counters using tabs routed to the same web process.
+  IP**, enforced independently in each web process. Enable
+  `cross_replica_caps` in Settings to enforce those limits across all web
+  replicas using the framework's `semaphore` leases
+  (`simple_module_core.runtime.leases`, Redis-backed when `SM_REDIS_URL` is
+  set). It is off by default because it adds lease round trips on every stream
+  connect, heartbeat and disconnect. Leases use a 3× heartbeat TTL, refresh on
+  each heartbeat, release on disconnect, and close the stream with
+  `bye` (`{"reason":"lease_lost"}`) if a lease expires or cannot be refreshed.
+  The `/admin/realtime/` admin diagnostics page reports the current tenant's
+  counts in that process and the configured caps. Its test event counter is in
+  memory per tenant and process, so compare counters using tabs routed to the
+  same web process.
 - Without `SM_REDIS_URL`, delivery stays in process. With it, web replicas
   exchange invalidations through Redis pub/sub and Celery workers can publish.
   The channel is `sm.realtime.<installation-id>`. A worker skips Redis

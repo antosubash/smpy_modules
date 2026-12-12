@@ -55,6 +55,7 @@ async def stream_events(
     denied: list[str],
     clock: Callable[[], float] = monotonic,
     timer: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    on_heartbeat: Callable[[], Awaitable[bool]] | None = None,
 ) -> AsyncGenerator[str, None]:
     # Sending response headers can suspend after the stream has been registered.
     if stream.closed_reason is not None:
@@ -85,6 +86,12 @@ async def stream_events(
             yield _frame("bye", {"reason": reason})
             return
         if now >= next_ping:
+            if on_heartbeat is not None and not await on_heartbeat():
+                yield _frame("bye", {"reason": "lease_lost"})
+                return
+            if stream.closed_reason is not None:
+                yield _frame("bye", {"reason": stream.closed_reason})
+                return
             yield ": ping\n\n"
             # The send can take longer than the interval. Give queued events
             # a chance to drain before another heartbeat is due.

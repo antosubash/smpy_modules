@@ -1,8 +1,9 @@
 """The session-only SSE view, with authorization before the response starts."""
 
 import asyncio
+import inspect
 import logging
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import aclosing
 from random import SystemRandom
 
@@ -28,7 +29,11 @@ SEND_TIMEOUT_SECONDS = 30.0
 
 
 class _StreamResponse(StreamingResponse):
-    def __init__(self, events: AsyncGenerator[str, None], cleanup: Callable[[], None]) -> None:
+    def __init__(
+        self,
+        events: AsyncGenerator[str, None],
+        cleanup: Callable[[], Awaitable[None] | None],
+    ) -> None:
         super().__init__(
             events,
             media_type="text/event-stream",
@@ -51,7 +56,9 @@ class _StreamResponse(StreamingResponse):
             logger.debug("Realtime stream ended by a stalled or gone client")
         finally:
             # Own cleanup here so it also runs if the first send fails before iteration.
-            self._cleanup()
+            result = self._cleanup()
+            if inspect.isawaitable(result):
+                await result
 
 
 def _no_store_response(status_code: int) -> Response:
@@ -98,18 +105,23 @@ async def realtime_stream(request: Request) -> Response:
     ip = request.client.host if request.client else ""
     settings = services.settings
     caps = services.caps
-    if caps.try_acquire(user, tenant, ip, settings) is not None:
+    hold, _ = await caps.acquire(user, tenant, ip, settings)
+    if hold is None:
         return JSONResponse(
             {"detail": "stream_limit_reached"},
             status_code=429,
             headers={"Retry-After": "30"},
         )
 
-    stream = hub.open_stream(user, tenant, topics)
+    try:
+        stream = hub.open_stream(user, tenant, topics)
+    except BaseException:
+        await hold.release()
+        raise
 
-    def cleanup() -> None:
+    async def cleanup() -> None:
         hub.close_stream(stream)
-        caps.release(user, tenant, ip)
+        await hold.release()
 
     events = stream_events(
         stream,
@@ -118,5 +130,6 @@ async def realtime_stream(request: Request) -> Response:
         reconnected="last-event-id" in request.headers,
         granted=granted,
         denied=denied,
+        on_heartbeat=hold.refresh if hold.distributed else None,
     )
     return _StreamResponse(events, cleanup)

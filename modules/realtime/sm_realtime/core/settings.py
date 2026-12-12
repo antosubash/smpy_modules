@@ -34,13 +34,26 @@ class RealtimeSettings(DbBackedSettings):
         default=900, ge=60, le=3600, description="Base stream lifetime in seconds."
     )
     max_streams_per_user: int = Field(
-        default=5, ge=1, description="Concurrent streams per user on this replica."
+        default=5,
+        ge=1,
+        description="Concurrent streams per user (per replica, or across replicas when enabled).",
     )
     max_streams_per_tenant: int = Field(
-        default=500, ge=1, description="Concurrent streams per tenant on this replica."
+        default=500,
+        ge=1,
+        description="Concurrent streams per tenant (per replica, or across replicas when enabled).",
     )
     max_streams_per_ip: int = Field(
-        default=20, ge=1, description="Concurrent streams per IP on this replica."
+        default=20,
+        ge=1,
+        description="Concurrent streams per IP (per replica, or across replicas when enabled).",
+    )
+    cross_replica_caps: bool = Field(
+        default=False,
+        description=(
+            "Enforce stream caps across replicas with shared semaphore leases "
+            "(adds lease round trips on connect, heartbeat and disconnect)."
+        ),
     )
     client_throttle_ms: int = Field(
         default=1000, ge=100, le=10000, description="Client reload throttle in milliseconds."

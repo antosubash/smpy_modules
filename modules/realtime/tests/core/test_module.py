@@ -31,6 +31,7 @@ def test_meta_and_settings_defaults() -> None:
         "max_streams_per_user": 5,
         "max_streams_per_tenant": 500,
         "max_streams_per_ip": 20,
+        "cross_replica_caps": False,
         "client_throttle_ms": 1000,
     }
 
