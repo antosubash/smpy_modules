@@ -27,8 +27,9 @@ name the module they affect.
   unavailable, disconnected, or in suspended-org restore mode.
 - **notifications: one-click email unsubscribe** (#571). Immediate and digest
   notification emails now emit RFC 8058 `List-Unsubscribe` and
-  `List-Unsubscribe-Post: List-Unsubscribe=One-Click` headers whenever an HTTPS
-  `public_base_url` and host `secret_key` are configured. Anonymous
+  `List-Unsubscribe-Post: List-Unsubscribe=One-Click` headers when an HTTPS
+  `public_base_url` and host `secret_key` are configured and the link fits
+  SMTP's header line limit. Anonymous
   `GET`/`POST /notifications/unsubscribe/{token}` routes verify 14-day
   HMAC-SHA256 tokens (with `SM_SECRET_KEY_PREVIOUS` rotation support and
   multi-tenant host isolation) without CSRF or session cookies: `GET` renders a

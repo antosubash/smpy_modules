@@ -58,8 +58,9 @@ When the host configures an HTTPS `public_base_url` (RFC 8058 §3.1) and has a
 and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` headers pointing at
 `/notifications/unsubscribe/{token}` (single-notification emails opt out of that
 notification kind; daily digests opt out of all notification emails). If
-`public_base_url` is unset, non-HTTPS, or malformed, or no host signing secret
-is available, both headers are omitted while normal delivery continues. Tokens
+`public_base_url` is unset, non-HTTPS, or malformed, no host signing secret
+is available, or the resulting URL exceeds SMTP's 998-byte header line limit,
+both headers are omitted while normal delivery continues. Tokens
 are signed with an HMAC-SHA256 subkey derived at runtime from the host's
 `secret_key` (the derived subkey is never persisted), verify against retired
 keys in `SM_SECRET_KEY_PREVIOUS` during rotation, expire after 14 days, and do

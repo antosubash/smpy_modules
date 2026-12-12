@@ -20,11 +20,11 @@ from datetime import datetime
 from enum import StrEnum
 from functools import lru_cache
 from typing import Any, Final
-from urllib.parse import urlsplit
 
 from simple_module_core.runtime.datetimes import utcnow
 
 from sm_notifications.core import constants
+from sm_notifications.core._links import build_unsubscribe_link
 from sm_notifications.core.tenancy import valid_tenant
 
 __all__ = [
@@ -46,7 +46,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_PURPOSE: Final = "sm_notifications:unsubscribe:v1"
 PREVIOUS_ENV: Final = "SM_SECRET_KEY_PREVIOUS"
 MAX_TOKEN: Final = 2500
-"""Upper bound on a signed token; covers worst-case UTF-8 user_id + kind + tenant."""
+"""Deliberate upper bound on accepted tokens; oversized links omit email headers."""
 
 _warned_no_secret = False
 
@@ -110,39 +110,15 @@ def _previous_secrets() -> tuple[str, ...]:
 
 
 def _valid_scope(scope: object) -> bool:
-    if not isinstance(scope, str) or not scope:
-        return False
-    return scope == constants.UNSUBSCRIBE_SCOPE_ALL or len(scope) <= constants.KIND_LEN
+    return (
+        isinstance(scope, str)
+        and bool(scope)
+        and (scope == constants.UNSUBSCRIBE_SCOPE_ALL or len(scope) <= constants.KIND_LEN)
+    )
 
 
 def _valid_user_id(user_id: object) -> bool:
     return isinstance(user_id, str) and 0 < len(user_id) <= constants.USER_ID_LEN
-
-
-def _https_origin(public_base: str) -> str:
-    """Normalized HTTPS origin/base URL per RFC 8058 §3.1, or ``""`` if unsuitable."""
-    raw = public_base.strip()
-    if (
-        not raw
-        or not raw.isascii()
-        or any(ord(c) <= 0x20 or ord(c) == 0x7F or c in "<>" for c in raw)
-    ):
-        return ""
-    try:
-        parsed = urlsplit(raw)
-        _ = parsed.port  # validates numeric 0..65535 range
-    except ValueError:
-        return ""
-    if (
-        parsed.scheme != "https"
-        or not parsed.hostname
-        or parsed.username is not None
-        or parsed.password is not None
-        or parsed.query
-        or parsed.fragment
-    ):
-        return ""
-    return f"https://{parsed.netloc}{parsed.path.rstrip('/')}"
 
 
 def sign(
@@ -286,13 +262,6 @@ def unsubscribe_link(
     now: datetime | None = None,
 ) -> str | None:
     """Signed wire-safe HTTPS unsubscribe URL for ``runtime``, or ``None`` if unavailable."""
-    base = _https_origin(str(getattr(runtime, "public_base_url", "") or ""))
-    secret = str(getattr(runtime, "signing_secret", "") or "")
-    if not base or not secret:
-        return None
-    try:
-        token = sign(secret, tenant_id=tenant_id, user_id=user_id, scope=scope, now=now)
-    except ValueError:
-        return None
-    url = f"{base}{constants.UNSUBSCRIBE_PREFIX}{token}"
-    return url if len(url) <= constants.MAX_UNSUBSCRIBE_URL_LEN else None
+    return build_unsubscribe_link(
+        runtime, sign, tenant_id=tenant_id, user_id=user_id, scope=scope, now=now
+    )
