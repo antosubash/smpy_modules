@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { listImages } from '../utils/api';
 import type { GalleryFilter, ImageItem } from '../utils/types';
@@ -32,14 +32,39 @@ export function useImages(collectionId: string): Gallery {
   const waiting = list.items.some((image) => image.thumb_url === null);
   const [polls, setPolls] = useState(0);
   const { reload } = list;
+  const inFlightRef = useRef(false);
+  const pendingRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(
+    () => () => {
+      mountedRef.current = false;
+    },
+    [],
+  );
+
+  // Coalesce high-volume pipeline events into one in-flight read + one trailing
+  // refresh so rapid events never continuously supersede `useCursorList`.
+  const coalescedReload = useCallback(() => {
+    if (inFlightRef.current) {
+      pendingRef.current = true;
+      return;
+    }
+    inFlightRef.current = true;
+    pendingRef.current = false;
+    void reload().finally(() => {
+      inFlightRef.current = false;
+      if (pendingRef.current && mountedRef.current) {
+        pendingRef.current = false;
+        coalescedReload();
+      }
+    });
+  }, [reload]);
 
   const isRealtimeOpen = useCollectionRealtime(
     collectionId,
     waiting,
     GALLERY_EVENTS,
-    () => {
-      void reload();
-    },
+    coalescedReload,
     IMAGES_COLLECTION_CHANNEL,
   );
 
@@ -48,10 +73,10 @@ export function useImages(collectionId: string): Gallery {
     const delay = isRealtimeOpen ? REALTIME_RECONCILE_MS : POLL_MS;
     const timer = window.setTimeout(() => {
       setPolls((n) => n + 1);
-      void reload();
+      coalescedReload();
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [waiting, isRealtimeOpen, polls, reload]);
+  }, [waiting, isRealtimeOpen, polls, coalescedReload]);
 
   // A new filter or an upload that brings new pending images starts a fresh budget.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on filter change

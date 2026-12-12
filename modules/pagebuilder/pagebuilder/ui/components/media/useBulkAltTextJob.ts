@@ -79,6 +79,7 @@ export function useBulkAltTextJob(
         const next = await getBulkSuggestAltText(jobId, controller.signal);
         if (controller.signal.aborted || sessionRef.current !== session) return;
         setJob(next);
+        setError(null);
         if (next.status === 'queued' || next.status === 'running') {
           clearPollTimer();
           pollTimerRef.current = setTimeout(() => {
@@ -155,6 +156,7 @@ export function useBulkAltTextJob(
       if (controller.signal.aborted || sessionRef.current !== session) return;
       setJob(started);
       if (started.status !== 'queued' && started.status !== 'running') {
+        setStarting(false);
         sessionRef.current += 1;
         setItems(toEditableItems(started.suggestions));
         if (started.error) setError(started.error);

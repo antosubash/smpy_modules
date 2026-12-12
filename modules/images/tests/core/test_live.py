@@ -198,3 +198,33 @@ def test_broadcast_collection_sync_routes_events_by_channel_scope(
             },
         )
     ]
+
+
+async def test_broadcast_collection_async_forwards_to_realtime_contract(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[tuple, dict]] = []
+
+    async def _fake_broadcast(*a, **kw):
+        calls.append((a, kw))
+
+    monkeypatch.setattr(sm_realtime.contracts, "broadcast", _fake_broadcast)
+    cid = uuid.uuid4()
+    assert (
+        await live.broadcast_collection(
+            cid, event=constants.REALTIME_EVENT_REGROUP, tenant_id="acme"
+        )
+        is True
+    )
+    assert calls == [
+        (
+            (constants.REALTIME_COLLECTION_JOBS_CHANNEL,),
+            {
+                "key": str(cid),
+                "event": constants.REALTIME_EVENT_REGROUP,
+                "only": (),
+                "to_others": False,
+                "tenant_id": "acme",
+            },
+        )
+    ]

@@ -95,6 +95,45 @@ def register_realtime_channel(app: FastAPI) -> bool:
     return True
 
 
+def _channels_for_event(event: str) -> tuple[str, ...]:
+    if event == constants.REALTIME_EVENT_PIPELINE:
+        return (constants.REALTIME_COLLECTION_JOBS_CHANNEL, constants.REALTIME_COLLECTION_CHANNEL)
+    return (constants.REALTIME_COLLECTION_JOBS_CHANNEL,)
+
+
+async def broadcast_collection(
+    collection_id: uuid.UUID | str,
+    *,
+    event: str = constants.REALTIME_EVENT_PIPELINE,
+    tenant_id: str | None = None,
+) -> bool:
+    """Best-effort async realtime notification for web endpoints (propagates across replicas)."""
+    try:
+        from sm_realtime.contracts import broadcast
+    except ImportError:
+        return False
+    sent = False
+    for channel in _channels_for_event(event):
+        try:
+            await broadcast(
+                channel,
+                key=str(collection_id),
+                event=event,
+                only=(),
+                to_others=False,
+                tenant_id=tenant_id,
+            )
+            sent = True
+        except Exception:
+            logger.debug(
+                "images: async realtime broadcast skipped for %s:%s",
+                channel,
+                collection_id,
+                exc_info=True,
+            )
+    return sent
+
+
 def broadcast_collection_sync(
     collection_id: uuid.UUID | str,
     *,
@@ -112,13 +151,8 @@ def broadcast_collection_sync(
         from sm_realtime.contracts import broadcast_sync
     except ImportError:
         return False
-    channels = (
-        (constants.REALTIME_COLLECTION_JOBS_CHANNEL, constants.REALTIME_COLLECTION_CHANNEL)
-        if event == constants.REALTIME_EVENT_PIPELINE
-        else (constants.REALTIME_COLLECTION_JOBS_CHANNEL,)
-    )
     sent = False
-    for channel in channels:
+    for channel in _channels_for_event(event):
         try:
             sent = (
                 broadcast_sync(

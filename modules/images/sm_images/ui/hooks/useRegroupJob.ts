@@ -134,7 +134,7 @@ export function useRegroupJob(
 
     tickRef.current = () => void tick();
     applyRef.current = (next: RegroupJob) => {
-      if (!alive || settled) return;
+      if (!alive || settled || next.id !== jobId) return;
       setPoll((p) => ({ ...p, job: next }));
       if (next.status !== 'running') {
         finishOnce();

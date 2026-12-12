@@ -195,4 +195,44 @@ describe('TranslateArticleDraftControl realtime progress with polling fallback',
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(onTranslated).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps polling on schedule when parent rerenders with a fresh onTranslated callback', async () => {
+    realtimeStatus = 'idle';
+    const onTranslated = vi.fn();
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse(makeJob(77, 'running', 0, 1), 202))
+      .mockResolvedValueOnce(jsonResponse(makeJob(77, 'completed', 1, 1)));
+
+    await mount(
+      <TranslateArticleDraftControl
+        articleId={7}
+        targetLocale="de"
+        onTranslated={() => onTranslated()}
+        pollIntervalMs={1000}
+      />,
+    );
+    await act(async () => {
+      host
+        ?.querySelector<HTMLButtonElement>('[data-testid="article-translate-draft-button"]')
+        ?.click();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    await mount(
+      <TranslateArticleDraftControl
+        articleId={7}
+        targetLocale="de"
+        onTranslated={() => onTranslated()}
+        pollIntervalMs={1000}
+      />,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(onTranslated).toHaveBeenCalledTimes(1);
+  });
 });

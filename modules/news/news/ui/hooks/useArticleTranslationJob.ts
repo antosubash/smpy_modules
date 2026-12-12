@@ -57,6 +57,8 @@ export function useArticleTranslationJob({
   const isRealtimeOpenRef = useRef(false);
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
+  const onTranslatedRef = useRef(onTranslated);
+  onTranslatedRef.current = onTranslated;
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -98,9 +100,9 @@ export function useArticleTranslationJob({
     if (dirtyRef.current) {
       setReadyToReload(true);
     } else {
-      onTranslated();
+      onTranslatedRef.current();
     }
-  }, [onTranslated]);
+  }, []);
 
   const pollDelay = useCallback(
     () =>

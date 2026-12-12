@@ -248,4 +248,33 @@ describe('BulkAltTextSuggest realtime progress with polling fallback', () => {
     });
     expect(mockGetBulk).toHaveBeenCalledTimes(1);
   });
+
+  it('clears starting state when start returns an immediately succeeded job', async () => {
+    realtimeStatus = 'open';
+    mockStartBulk.mockResolvedValueOnce({
+      job_id: 'job-imm-1',
+      status: 'succeeded',
+      locale: 'en',
+      total: 0,
+      processed: 0,
+      suggestions: [],
+      error: null,
+    });
+    mount(
+      <BulkAltTextSuggest locales={['en']} defaultLocale="en" folder={null} onApplied={vi.fn()} />,
+    );
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="bulk-suggest-alt-button"]')?.click();
+      await Promise.resolve();
+    });
+    const startBtn = Array.from(document.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Generate suggestions'),
+    );
+    await act(async () => {
+      startBtn?.click();
+      await Promise.resolve();
+    });
+    expect(mockGetBulk).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="progressbar"]')).toBeNull();
+  });
 });

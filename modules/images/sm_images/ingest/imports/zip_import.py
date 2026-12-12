@@ -66,24 +66,12 @@ async def run_import(runtime: Runtime, tenant: str, job_id: uuid.UUID, generatio
     """The runner for the job's kind (``images.import_geojson`` runs every kind)."""
     with tenant_context(tenant):
         async with runtime.session_factory() as db:
-            stmt = select(ImportJob.kind, ImportJob.collection_id).where(
-                *jobs.where(tenant, job_id)
-            )
-            row = (await db.execute(stmt)).first()
+            stmt = select(ImportJob.kind).where(*jobs.where(tenant, job_id))
+            kind = (await db.execute(stmt)).scalar_one_or_none()
             await finalize_session(db)
-    kind, collection_id = row if row is not None else (None, None)
-    outcome = (
-        await import_zip_async(runtime, tenant, job_id, generation)
-        if kind is ImportKind.ZIP
-        else await import_geojson_async(runtime, tenant, job_id, generation)
-    )
-    if collection_id is not None:
-        from sm_images.core import constants, live
-
-        live.broadcast_collection_sync(
-            collection_id, event=constants.REALTIME_EVENT_IMPORT, tenant_id=tenant
-        )
-    return outcome
+    if kind is ImportKind.ZIP:
+        return await import_zip_async(runtime, tenant, job_id, generation)
+    return await import_geojson_async(runtime, tenant, job_id, generation)
 
 
 async def launch_sealed(runtime: Runtime, tenant: str, job_id: uuid.UUID, generation: int) -> None:
