@@ -2,7 +2,8 @@
 
 Registers the ``records.assigned_changed`` notification kind at import time
 (never in ``on_startup``, so Celery workers know the kind without booting the
-web app) and notifies assigned users when another actor updates a record.
+web app) and notifies authorized assigned users when another actor updates a
+record.
 
 Recipient resolution:
 1. Explicit assignment fields in ``record.data`` (``assignee_id``,
@@ -11,13 +12,16 @@ Recipient resolution:
 2. Otherwise, the record's creator/owner (``record.created_by``).
 
 Self-updates (``recipient == actor``, compared in canonical UUID form when
-applicable) are always skipped. Every notification write runs inside a
+applicable) are always skipped. Every recipient is checked fail-closed against
+active-user status, tenant membership, ``records.view``, and the type's
+``allowed_roles`` before delivery. Every notification batch runs inside a
 protective savepoint and degrades to a no-op when
-``simple_module_notifications`` is absent or unavailable.
+``simple_module_notifications`` is uninstalled, unmounted, or unavailable.
 """
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import uuid
 from typing import Any, Final
@@ -26,10 +30,21 @@ from urllib.parse import quote
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_records.core import constants
+from sm_records.core._notification_runtime import (
+    configure_app,
+    filter_authorized_recipients,
+    localized_status,
+    localized_text,
+    notification_locale,
+    notifications_available,
+    register_notification_kinds,
+)
 from sm_records.models import Record, RecordType
 
 __all__ = [
     "assigned_recipients",
+    "configure_app",
+    "notifications_available",
     "notify_assigned_record_changed",
     "record_link",
     "register_notification_kinds",
@@ -40,22 +55,8 @@ logger = logging.getLogger(__name__)
 _MAX_USER_ID_LEN: Final = 255
 _MAX_TITLE_LEN: Final = 200
 _MAX_BODY_LEN: Final = 2000
-
-
-def register_notification_kinds() -> bool:
-    """Register records notification kinds when ``simple_module_notifications`` is installed."""
-    try:
-        from sm_notifications.contracts import NotificationKind, register_kind
-    except ImportError:
-        return False
-    register_kind(
-        NotificationKind(
-            key=constants.NOTIFICATION_KIND_ASSIGNED_CHANGED,
-            label_key=constants.NOTIFICATION_LABEL_KEY_ASSIGNED_CHANGED,
-            label=constants.NOTIFICATION_LABEL_ASSIGNED_CHANGED,
-        )
-    )
-    return True
+_MAX_DEDUPE_KEY_LEN: Final = 128
+_MAX_RECIPIENTS_PER_CALL: Final = 500
 
 
 def _canonical_user(user_id: str) -> str:
@@ -122,7 +123,14 @@ def _clean_text(text: str, limit: int) -> str:
 
 def _dedupe_key(rtype: RecordType, record: Record) -> str:
     type_part = str(rtype.id) if rtype.id is not None else rtype.key[:32]
-    return f"records:changed:{type_part}:{record.uuid}:v{record.version}"
+    created_at = getattr(record, "created_at", None)
+    created_us = int(created_at.timestamp() * 1_000_000) if created_at is not None else 0
+    rec_id = getattr(record, "id", None) or 0
+    raw = f"records:changed:{type_part}:{record.uuid}:{rec_id}:{created_us}:v{record.version}"
+    if len(raw) <= _MAX_DEDUPE_KEY_LEN:
+        return raw
+    digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
+    return f"{raw[: _MAX_DEDUPE_KEY_LEN - len(digest) - 1]}:{digest}"
 
 
 async def notify_assigned_record_changed(
@@ -132,13 +140,19 @@ async def notify_assigned_record_changed(
     *,
     actor: str | None = None,
     status_before: str | None = None,
+    locale: str | None = None,
 ) -> list[uuid.UUID]:
-    """Notify assigned user(s) when another actor updates ``record``.
+    """Notify authorized assigned user(s) when another actor updates ``record``.
 
-    Runs inside a protective savepoint so a missing notifications table or
-    transient failure never breaks the record update.
+    Runs each recipient batch inside a protective savepoint so a missing
+    notifications table or transient failure never breaks the record update.
     """
-    recipients = assigned_recipients(record, exclude_actor=actor)
+    if not notifications_available():
+        return []
+    candidates = assigned_recipients(record, exclude_actor=actor)
+    if not candidates:
+        return []
+    recipients = await filter_authorized_recipients(db, rtype, candidates)
     if not recipients:
         return []
     try:
@@ -146,36 +160,50 @@ async def notify_assigned_record_changed(
     except ImportError:
         return []
 
+    lang = notification_locale(locale)
     label = (record.display_title or "").strip() or record.uuid
-    title = _clean_text(f"{rtype.label} updated: {label}", _MAX_TITLE_LEN)
+    title = _clean_text(
+        localized_text("title", locale=lang, type_label=rtype.label, label=label),
+        _MAX_TITLE_LEN,
+    )
     status_after = record.status.value
     if status_before and status_before != status_after:
-        raw_body = (
-            f"Status changed from {status_before} to {status_after} (version {record.version})."
+        raw_body = localized_text(
+            "status_changed",
+            locale=lang,
+            before=localized_status(status_before, locale=lang),
+            after=localized_status(status_after, locale=lang),
+            version=record.version,
         )
     else:
-        raw_body = f"Version {record.version} was saved."
+        raw_body = localized_text("version_saved", locale=lang, version=record.version)
     body = _clean_text(raw_body, _MAX_BODY_LEN)
+    link = record_link(rtype, record)
+    dedupe_key = _dedupe_key(rtype, record)
 
-    try:
-        async with db.begin_nested():
-            return await notify(
-                db,
-                recipients=recipients,
-                kind=constants.NOTIFICATION_KIND_ASSIGNED_CHANGED,
-                title=title,
-                body=body,
-                link=record_link(rtype, record),
-                dedupe_key=_dedupe_key(rtype, record),
+    created: list[uuid.UUID] = []
+    for start in range(0, len(recipients), _MAX_RECIPIENTS_PER_CALL):
+        batch = recipients[start : start + _MAX_RECIPIENTS_PER_CALL]
+        try:
+            async with db.begin_nested():
+                ids = await notify(
+                    db,
+                    recipients=batch,
+                    kind=constants.NOTIFICATION_KIND_ASSIGNED_CHANGED,
+                    title=title,
+                    body=body,
+                    link=link,
+                    dedupe_key=dedupe_key,
+                )
+                created.extend(ids)
+        except Exception as exc:
+            logger.warning(
+                "records.notifications: failed to notify for %s/%s (%s)",
+                rtype.key,
+                record.uuid,
+                type(exc).__name__,
             )
-    except Exception as exc:
-        logger.warning(
-            "records.notifications: failed to notify for %s/%s (%s)",
-            rtype.key,
-            record.uuid,
-            exc,
-        )
-        return []
+    return created
 
 
 register_notification_kinds()

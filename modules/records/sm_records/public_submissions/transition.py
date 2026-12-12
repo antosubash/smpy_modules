@@ -110,6 +110,7 @@ async def transition(
                     data=_ordinary(rtype, record) if data is None else data,
                     settings=settings,
                     system=values,
+                    notify=False,
                 )
             return Outcome(written, before, wrote=True)
         except Conflict:

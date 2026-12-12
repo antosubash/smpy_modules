@@ -202,6 +202,7 @@ async def _update(db, rtype, record: Record, new: _Values, settings) -> str:
                     expected_version=record.version,
                     data=merged,
                     settings=settings,
+                    notify=False,
                 )
         except ValidationFailed as exc:
             await _settle(db, rtype)

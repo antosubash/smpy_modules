@@ -72,6 +72,7 @@ async def system_update(
                     data=_ordinary(rtype, record) if data is None else data,
                     settings=settings,
                     system=values,
+                    notify=False,
                 )
         except Conflict as conflict:
             if attempt == 2:

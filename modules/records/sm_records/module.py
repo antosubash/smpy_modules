@@ -19,7 +19,8 @@ from simple_module_core.web.health import HealthRegistry
 from simple_module_core.web.menu import MenuItem, MenuRegistry, MenuSection
 from simple_module_core.web.public_routes import PublicRouteRegistry
 
-from sm_records.core import constants, notifications
+from sm_records.core import constants
+from sm_records.core import notifications as _notifications  # noqa: F401 - registers notification kinds at import time
 from sm_records.public_submissions._module_submissions import SubmissionHooks
 
 if TYPE_CHECKING:
@@ -29,7 +30,6 @@ if TYPE_CHECKING:
 # of truth. The lockstep release bump edits pyproject only; a hardcoded string
 # here would silently fall behind it.
 _VERSION = importlib.metadata.version(constants.DISTRIBUTION)
-notifications.register_notification_kinds()
 
 
 class RecordsModule(SubmissionHooks, ModuleBase):

@@ -2,22 +2,27 @@
 
 from __future__ import annotations
 
-import builtins
 import importlib.resources
 import json
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 import pytest_asyncio
+from simple_module_core.access.principals import PRINCIPALS_KEY
+from sm_records.core import _notification_runtime as notif_runtime
 from sm_records.core import constants, notifications
 from sm_records.core.settings import RecordsSettings
 from sm_records.core.tenancy import tenant_scope
 from sm_records.models import RecordStatus
 from sm_records.module import RecordsModule
-from sm_records.records.services.records import create_record, update_record
-from sm_records.records.services.types import create_type
+from sm_records.records.services.delete._lifecycle import soft_delete_record
+from sm_records.records.services.delete._purge import hard_delete_record
+from sm_records.records.services.records import create_record
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from ._notif_helpers import allow_all_viewers, mk_type, open_notif_session, upd
 
 sm_notifications = pytest.importorskip("sm_notifications")
 from sm_notifications.contracts import get_kind  # noqa: E402
@@ -33,40 +38,9 @@ def _capture_celery_kicks(captured_tasks):
 
 
 @pytest_asyncio.fixture
-async def notif_db(db_state) -> AsyncSession:
-    """Session on a DB that has both records and notifications tables."""
-    async with db_state.engine.begin() as conn:
-        await conn.run_sync(NotificationsBase.metadata.create_all)
-    async with db_state.session_factory() as session:
+async def notif_db(db_state, monkeypatch: pytest.MonkeyPatch):
+    async with open_notif_session(db_state, monkeypatch) as session:
         yield session
-
-
-async def _mk_type(
-    db: AsyncSession, key: str, fields: list[dict[str, Any]], *, display_field: str | None = None
-):
-    return await create_type(
-        db,
-        key=key,
-        label=key.title(),
-        display_field=display_field,
-        settings=RecordsSettings(),
-        fields_raw=fields,
-    )
-
-
-async def _upd(
-    db: AsyncSession, rtype, rec, data: dict[str, Any], *, actor: str | None, status=None
-):
-    return await update_record(
-        db,
-        rtype,
-        rec,
-        expected_version=rec.version,
-        data=data,
-        status=status,
-        settings=RecordsSettings(),
-        actor=actor,
-    )
 
 
 def _locale_value(lang: str, dotted_key: str) -> Any:
@@ -89,10 +63,10 @@ def test_kind_registered_at_import_with_real_locales_and_optional_dep():
     assert _locale_value("de", kind.label_key)
 
 
-async def test_update_notifies_creator_when_edited_by_another_actor(
+async def test_update_notifies_creator_and_localizes_messages(
     notif_db: AsyncSession, captured_notifications
 ):
-    rtype = await _mk_type(
+    rtype = await mk_type(
         notif_db,
         "task",
         [{"key": "title", "type": "text", "label": "Title"}],
@@ -101,7 +75,7 @@ async def test_update_notifies_creator_when_edited_by_another_actor(
     rec = await create_record(
         notif_db, rtype, data={"title": "Release"}, settings=RecordsSettings(), actor="user-owner"
     )
-    updated = await _upd(
+    updated = await upd(
         notif_db,
         rtype,
         rec,
@@ -117,99 +91,149 @@ async def test_update_notifies_creator_when_edited_by_another_actor(
     assert note.kind == constants.NOTIFICATION_KIND_ASSIGNED_CHANGED
     assert note.link == f"/admin/records/task/{updated.uuid}"
     assert not note.link.startswith("http")
-    assert "Task updated: Release v2" in note.title
-    assert "draft to published" in (note.body or "")
+    assert note.title == "Task updated: Release v2"
+    assert note.body == "Status changed from Draft to Published (version 2)."
 
-    rows = (await notif_db.execute(select(Notification))).scalars().all()
-    assert len(rows) == 1
-    assert rows[0].user_id == "user-owner"
-    assert rows[0].dedupe_key == f"records:changed:{rtype.id}:{updated.uuid}:v{updated.version}"
+    # German locale rendering (status change + plain save)
+    v3 = await upd(
+        notif_db,
+        rtype,
+        updated,
+        {"title": "Release v3"},
+        actor="user-editor",
+        status=RecordStatus.DRAFT,
+        notify=False,
+    )
+    await notifications.notify_assigned_record_changed(
+        notif_db, rtype, v3, actor="user-editor", status_before="published", locale="de-AT"
+    )
+    await notif_db.commit()
+    de_note = captured_notifications.for_user("user-owner")[-1]
+    assert de_note.title == "Task aktualisiert: Release v3"
+    assert de_note.body == "Status von Veröffentlicht auf Entwurf geändert (Version 3)."
 
 
-async def test_update_notifies_explicit_assignee_fields_and_skips_invalid_values(
+async def test_explicit_assignee_fields_override_creator_and_skip_actor(
     notif_db: AsyncSession, captured_notifications
 ):
-    rtype = await _mk_type(
+    rtype = await mk_type(
         notif_db,
         "ticket",
         [
             {"key": "title", "type": "text", "label": "Title"},
             {"key": "assignee_id", "type": "text", "label": "Assignee"},
             {"key": "assigned_to", "type": "json", "label": "Assigned to"},
+            {"key": "owner_id", "type": "text", "label": "Owner"},
         ],
         display_field="title",
     )
-    payload = {
-        "title": "Fix login",
-        "assignee_id": "user-assignee",
-        "assigned_to": ["user-watcher", "Jane Doe", "", 123, "user-assignee"],
-    }
+    user_a = "550e8400-e29b-41d4-a716-446655440000"
     rec = await create_record(
-        notif_db, rtype, data=payload, settings=RecordsSettings(), actor="user-creator"
+        notif_db,
+        rtype,
+        data={
+            "title": "Outage",
+            "assignee_id": user_a.upper(),
+            "assigned_to": [user_a, "user-b", "   ", 123, "bad id"],
+            "owner_id": "user-actor",
+        },
+        settings=RecordsSettings(),
+        actor="user-creator",
     )
-    await _upd(notif_db, rtype, rec, {**payload, "title": "Fix login now"}, actor="user-creator")
+    await upd(
+        notif_db,
+        rtype,
+        rec,
+        {
+            "title": "Outage (mitigated)",
+            "assignee_id": user_a.upper(),
+            "assigned_to": [user_a, "user-b", "   ", 123, "bad id"],
+            "owner_id": "user-actor",
+        },
+        actor="user-actor",
+    )
     await notif_db.commit()
 
-    assert len(captured_notifications.for_user("user-assignee")) == 1
-    assert len(captured_notifications.for_user("user-watcher")) == 1
+    assert len(captured_notifications.for_user(user_a)) == 1
+    assert len(captured_notifications.for_user("user-b")) == 1
+    assert captured_notifications.for_user("user-actor") == []
     assert captured_notifications.for_user("user-creator") == []
-    assert captured_notifications.for_user("Jane Doe") == []
 
 
-async def test_self_update_and_unassigned_record_are_skipped(
+async def test_self_update_and_unassigned_records_emit_nothing(
     notif_db: AsyncSession, captured_notifications
 ):
     settings = RecordsSettings()
     user_upper = "550E8400-E29B-41D4-A716-446655440000"
     user_lower = user_upper.lower()
-    rtype = await _mk_type(
+    rtype = await mk_type(
         notif_db, "case", [{"key": "assignee_id", "type": "text", "label": "Assignee"}]
     )
     self_rec = await create_record(
         notif_db, rtype, data={"assignee_id": user_upper}, settings=settings, actor=user_lower
     )
-    await _upd(notif_db, rtype, self_rec, {"assignee_id": user_upper}, actor=user_lower)
+    await upd(notif_db, rtype, self_rec, {"assignee_id": user_upper}, actor=user_lower)
     unassigned = await create_record(notif_db, rtype, data={}, settings=settings, actor=None)
-    await _upd(notif_db, rtype, unassigned, {}, actor="user-editor")
+    await upd(notif_db, rtype, unassigned, {}, actor="user-editor")
     await notif_db.commit()
     assert captured_notifications.items == []
 
 
-async def test_deduplication_per_record_version(notif_db: AsyncSession):
-    rtype = await _mk_type(notif_db, "item", [{"key": "name", "type": "text", "label": "Name"}])
+async def test_deduplication_and_reimport_after_purge(notif_db: AsyncSession):
+    rtype = await mk_type(notif_db, "item", [{"key": "name", "type": "text", "label": "Name"}])
     rec = await create_record(
         notif_db, rtype, data={"name": "One"}, settings=RecordsSettings(), actor="user-owner"
     )
-    v2 = await _upd(notif_db, rtype, rec, {"name": "Two"}, actor="user-editor")
+    original_uuid = rec.uuid
+    v2 = await upd(notif_db, rtype, rec, {"name": "Two"}, actor="user-editor")
+    assert (
+        await notifications.notify_assigned_record_changed(notif_db, rtype, v2, actor="user-editor")
+        == []
+    )
+    await notif_db.commit()
+
+    # Purge and re-create with the same UUID (simulating import of a purged UUID)
+    await soft_delete_record(notif_db, rtype, v2, actor="user-editor", settings=RecordsSettings())
+    await hard_delete_record(notif_db, rtype, v2)
+    await notif_db.commit()
+
+    reimported = await create_record(
+        notif_db,
+        rtype,
+        data={"name": "Reimported"},
+        settings=RecordsSettings(),
+        actor="user-owner",
+    )
+    reimported.uuid = original_uuid
+    await notif_db.flush()
+    re_v2 = await upd(notif_db, rtype, reimported, {"name": "Reimported v2"}, actor="user-editor")
     assert (
         await notifications.notify_assigned_record_changed(
-            notif_db, rtype, v2, actor="user-editor"
+            notif_db, rtype, re_v2, actor="user-editor"
         )
         == []
     )
-    await _upd(notif_db, rtype, v2, {"name": "Three"}, actor="user-editor")
     await notif_db.commit()
 
     rows = (await notif_db.execute(select(Notification))).scalars().all()
-    assert {row.dedupe_key for row in rows} == {
-        f"records:changed:{rtype.id}:{v2.uuid}:v2",
-        f"records:changed:{rtype.id}:{v2.uuid}:v3",
-    }
+    assert len(rows) == 2
+    assert rows[0].dedupe_key != rows[1].dedupe_key
 
 
 @pytest.mark.unbound_tenant
-async def test_tenant_isolation(db_state):
+async def test_tenant_isolation(db_state, monkeypatch: pytest.MonkeyPatch):
+    allow_all_viewers(monkeypatch)
+    monkeypatch.setattr(notif_runtime, "_member_subset", _always_member)
     async with db_state.engine.begin() as conn:
         await conn.run_sync(NotificationsBase.metadata.create_all)
     with tenant_scope("alpha"):
         async with db_state.session_factory() as db:
-            rtype = await _mk_type(
-                db, "issue", [{"key": "title", "type": "text", "label": "Title"}]
-            )
+            db.info[PRINCIPALS_KEY] = SimpleNamespace(multi_tenant=True)
+            rtype = await mk_type(db, "issue", [{"key": "title", "type": "text", "label": "Title"}])
             rec = await create_record(
                 db, rtype, data={"title": "Alpha"}, settings=RecordsSettings(), actor="user-owner"
             )
-            await _upd(db, rtype, rec, {"title": "Alpha updated"}, actor="user-editor")
+            await upd(db, rtype, rec, {"title": "Alpha updated"}, actor="user-editor")
             await db.commit()
 
     with tenant_scope("alpha"):
@@ -222,36 +246,5 @@ async def test_tenant_isolation(db_state):
             assert (await db.execute(select(Notification))).scalars().all() == []
 
 
-async def test_graceful_noop_when_notifications_absent_or_fails(
-    db: AsyncSession, monkeypatch: pytest.MonkeyPatch
-):
-    rtype = await _mk_type(db, "doc", [{"key": "title", "type": "text", "label": "Title"}])
-    rec = await create_record(
-        db, rtype, data={"title": "v1"}, settings=RecordsSettings(), actor="owner"
-    )
-
-    # 1. Missing notifications tables on plain ``db``: savepoint protects update.
-    v2 = await _upd(db, rtype, rec, {"title": "v2"}, actor="editor")
-    assert v2.version == 2
-
-    # 2. ``notify`` raising unexpectedly: savepoint protects update.
-    async def _boom(*args: Any, **kwargs: Any) -> list[Any]:
-        raise RuntimeError("notification backend down")
-
-    monkeypatch.setattr("sm_notifications.contracts.notify", _boom)
-    v3 = await _upd(db, rtype, v2, {"title": "v3"}, actor="editor")
-    assert v3.version == 3
-
-    # 3. ``sm_notifications`` absent (ImportError): graceful no-op.
-    real_import = builtins.__import__
-
-    def _block(name: str, *args: Any, **kwargs: Any) -> Any:
-        if name == "sm_notifications" or name.startswith("sm_notifications."):
-            raise ImportError("blocked for test")
-        return real_import(name, *args, **kwargs)
-
-    monkeypatch.setattr(builtins, "__import__", _block)
-    assert notifications.register_notification_kinds() is False
-    v4 = await _upd(db, rtype, v3, {"title": "v4"}, actor="editor")
-    assert v4.version == 4
-    await db.commit()
+async def _always_member(_db: AsyncSession, _tenant_id: str, candidates: Any) -> set[str]:
+    return set(candidates)

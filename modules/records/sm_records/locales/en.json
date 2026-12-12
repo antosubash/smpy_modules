@@ -1047,6 +1047,15 @@
     }
   },
   "notifications": {
-    "assigned_changed": "Assigned record updated"
+    "assigned_changed": "Assigned record updated",
+    "messages": {
+      "title": "{type_label} updated: {label}",
+      "status_changed": "Status changed from {before} to {after} (version {version}).",
+      "version_saved": "Version {version} was saved."
+    },
+    "statuses": {
+      "draft": "Draft",
+      "published": "Published"
+    }
   }
 }
