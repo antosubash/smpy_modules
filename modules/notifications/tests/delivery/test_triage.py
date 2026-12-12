@@ -195,11 +195,10 @@ async def test_terminal_failure_records_actual_failure_timestamp(db, monkeypatch
     assert dash["recent_failures"][0]["failed_at"] == t_fail.isoformat()
 
 
-async def test_delayed_sweep_preserves_expired_lease_timestamp_and_ordering(db, monkeypatch):
+async def test_delayed_sweep_preserves_expired_lease_timestamp_and_ordering(db):
     """An expired final lease keeps its lease-expiry failed_at, even if swept hours later."""
     from sm_notifications.core import constants as c
     from sm_notifications.delivery import dashboard as dashboard_mod
-    from sm_notifications.delivery import send as send_mod
 
     t0 = utcnow().replace(microsecond=0)
     # Delivery 1: claimed on final attempt at t0 -> lease expires at t0 + 10m.
@@ -211,29 +210,25 @@ async def test_delayed_sweep_preserves_expired_lease_timestamp_and_ordering(db, 
     lease_deadline = t0 + timedelta(minutes=c.CLAIM_LEASE_MINUTES)
     assert claimed_exp[0].next_attempt_at == lease_deadline
 
-    # Delivery 2: fails via transport 1 hour later (t0 + 60m), newer than d_expired's lease expiry.
-    t_newer_claim = t0 + timedelta(hours=1)
-    t_newer_fail = t_newer_claim + timedelta(seconds=2)
-    d_newer = await add_pending(db, "u-new", at=t_newer_claim)
-    d_newer.attempts = c.MAX_ATTEMPTS - 1
+    # Delivery 2: failed via transport 1 hour later (t0 + 60m), newer than d_expired's lease expiry.
+    t_newer_fail = t0 + timedelta(hours=1, seconds=2)
+    d_newer = await add_pending(db, "u-new", at=t_newer_fail)
+    d_newer.status = c.STATUS_FAILED
+    d_newer.attempts = c.MAX_ATTEMPTS
+    d_newer.error_code = c.ERR_SEND_FAILED
     await db.commit()
-    monkeypatch.setattr(send_mod, "_wall", lambda: t_newer_fail)
 
-    async def fake_resolve(_db):
-        return Boom()
-
-    monkeypatch.setattr(send_mod, "resolve_mail_sender", fake_resolve)
-    claimed_new = await claim_batch(db, t_newer_claim)
-    await db.commit()
-    await deliver_batch(
-        FakeRuntime({"u-new": "u@example.test"}), db, claimed_new, now=t_newer_claim
-    )
+    # Confirm d_expired is still pending right before the delayed 4-hour sweep.
+    expired_id, newer_id = d_expired.id, d_newer.id
+    db.expire_all()
+    before_sweep = await db.get(Delivery, expired_id)
+    assert before_sweep is not None and before_sweep.status == c.STATUS_PENDING
 
     # Delayed sweep 4 hours later marks d_expired as failed without moving its failed_at to t0+4h.
     await claim_batch(db, t0 + timedelta(hours=4))
     await db.commit()
 
     dash = await dashboard_mod.delivery_dashboard(db)
-    assert [f["id"] for f in dash["recent_failures"]] == [str(d_newer.id), str(d_expired.id)]
+    assert [f["id"] for f in dash["recent_failures"]] == [str(newer_id), str(expired_id)]
     assert dash["recent_failures"][0]["failed_at"] == t_newer_fail.isoformat()
     assert dash["recent_failures"][1]["failed_at"] == lease_deadline.isoformat()
