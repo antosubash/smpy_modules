@@ -835,5 +835,9 @@
     "status_label": "Status",
     "keila_notice_title": "Abonnenten werden in Keila verwaltet",
     "keila_notice_description": "Die Keila-Integration ist für diese Organisation aktiv. Importieren und verwalten Sie Kontakte direkt in Ihrem Keila-Dashboard."
+  },
+  "notifications": {
+    "campaign_sent": "Kampagne gesendet",
+    "campaign_failed": "Kampagne fehlgeschlagen"
   }
 }

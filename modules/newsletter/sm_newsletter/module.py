@@ -17,6 +17,11 @@ from simple_module_core.web.public_routes import PublicRouteRegistry
 from simple_module_core.web.rate_limit import RateLimitRegistry, RateLimitRule
 
 from sm_newsletter.core import constants
+from sm_newsletter.core.notifications import register_notification_kinds
+
+# Register notification kinds at import time (never in on_startup) so the web
+# process knows them for the preferences screen as soon as the module loads.
+register_notification_kinds()
 
 # Read from installed package metadata so pyproject.toml is the single source
 # of truth. The lockstep release bump edits pyproject only.
@@ -40,6 +45,7 @@ class NewsletterModule(ModuleBase):
         route_prefix=constants.ROUTE_PREFIX_API,
         view_prefix=constants.VIEW_PREFIX,
         depends_on=list(constants.DEPENDS_ON),
+        optional_depends_on=list(constants.OPTIONAL_DEPENDS_ON),
         version=_VERSION,
         i18n_audience="admin",
         # The framework API version (1.0.0) is decoupled from the framework

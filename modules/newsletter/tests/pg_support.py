@@ -80,6 +80,12 @@ def _extra_metadata() -> list[Any]:
         pass
     else:
         out.append(AuditLogBase.metadata)
+    try:
+        from sm_notifications.models import Base as NotificationsBase
+    except ImportError:  # pragma: no cover - exercised only without the `notifications` extra
+        pass
+    else:
+        out.append(NotificationsBase.metadata)
     return out
 
 

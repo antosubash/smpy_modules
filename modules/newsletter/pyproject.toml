@@ -51,6 +51,10 @@ ai = [
 ]
 # floor: 0.0.20 - ChatProvider, ChatContext, ChatSuggestedPrompt, and register_chat_provider shipped in 0.0.20.
 chat = ["simple_module_chat>=0.0.20,<0.1"]
+notifications = [
+    # floor: 0.0.21 — first release shipping simple_module_notifications with contracts.notify_in_worker and register_kind
+    "simple_module_notifications>=0.0.21,<0.1",
+]
 dev = [
     "aiosmtpd>=1.4.6",
     "pytest>=8.0",
@@ -103,3 +107,4 @@ simple_module_pagebuilder = { workspace = true }
 simple_module_events = { workspace = true }
 simple_module_ai = { workspace = true }
 simple_module_chat = { workspace = true }
+simple_module_notifications = { workspace = true }

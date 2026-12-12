@@ -835,5 +835,9 @@
     "status_label": "Status",
     "keila_notice_title": "Subscribers are managed in Keila",
     "keila_notice_description": "Keila integration is active for this organisation. Import and manage contacts directly in your Keila dashboard."
+  },
+  "notifications": {
+    "campaign_sent": "Campaign sent",
+    "campaign_failed": "Campaign failed"
   }
 }

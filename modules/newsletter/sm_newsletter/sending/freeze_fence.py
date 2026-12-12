@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_newsletter.campaigns.lifecycle import PAUSED, SCHEDULED, paused_reason
 from sm_newsletter.core import constants
+from sm_newsletter.core.notifications import schedule_campaign_failed_notification
 from sm_newsletter.models import Campaign, CampaignRender
 from sm_newsletter.sending.ledger import SessionFactory
 from sm_newsletter.sending.upkeep import tenant_pairs
@@ -173,4 +174,8 @@ async def pause_unavailable(
         "revision": Campaign.revision + 1,
         "updated_at": now,
     }
-    await update_campaign(session, held(tenant_id, campaign_id, claim), values)
+    moved = await update_campaign(session, held(tenant_id, campaign_id, claim), values)
+    if moved:
+        await schedule_campaign_failed_notification(
+            session, tenant_id=tenant_id, campaign_id=campaign_id, reason_code=code
+        )

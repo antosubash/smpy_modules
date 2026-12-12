@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sm_newsletter.campaigns.lifecycle import PAUSED, SENDING, paused_reason
 from sm_newsletter.campaigns.transition import transition
 from sm_newsletter.core import constants
+from sm_newsletter.core.notifications import schedule_campaign_failed_notification
 from sm_newsletter.core.suppression import suppress
 from sm_newsletter.models import Campaign, Send
 from sm_newsletter.sending.classify import Verdict
@@ -201,13 +202,18 @@ async def pause_campaign(
 ) -> bool:
     """``sending -> paused`` with ``code``; whether it moved."""
     reason = paused_reason(code, detail)
-    return await transition(
+    moved = await transition(
         session,
         tenant_id=tenant_id,
         campaign_id=campaign_id,
         from_statuses=(SENDING,),
         values={"status": PAUSED, "paused_reason": reason, "updated_at": now},
     )
+    if moved:
+        await schedule_campaign_failed_notification(
+            session, tenant_id=tenant_id, campaign_id=campaign_id, reason_code=code
+        )
+    return moved
 
 
 async def _cancel_if_stranded(session: AsyncSession, send: Send) -> None:
