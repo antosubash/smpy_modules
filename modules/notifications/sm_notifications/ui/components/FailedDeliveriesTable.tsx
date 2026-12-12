@@ -1,19 +1,18 @@
 /** Recent failed deliveries table with optional per-row Retry action. */
 
+import { activeLocale } from '@simple-module-py/i18n';
 import { Badge } from '@simple-module-py/ui/components/ui/badge';
 import { Button } from '@simple-module-py/ui/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@simple-module-py/ui/components/ui/card';
+import { useMemo } from 'react';
 
 import { keys, useT } from '../utils/i18n';
 import type { FailedDelivery } from '../utils/types';
 
-function formatTimestamp(iso: string, locale: string | undefined): string {
+function formatTimestamp(iso: string, formatter: Intl.DateTimeFormat): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat(locale, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(date);
+  return formatter.format(date);
 }
 
 interface FailedDeliveriesTableProps {
@@ -31,7 +30,16 @@ export function FailedDeliveriesTable({
   error,
   onRetry,
 }: FailedDeliveriesTableProps) {
-  const { t, locale } = useT();
+  const { t } = useT();
+  const locale = activeLocale();
+  const formatter = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }),
+    [locale],
+  );
   const copy = keys.notifications.deliveries;
 
   return (
@@ -79,7 +87,7 @@ export function FailedDeliveriesTable({
                       <td className="py-2.5 pr-4 tabular-nums">{item.attempts}</td>
                       <td className="py-2.5 pr-4 whitespace-nowrap text-muted-foreground">
                         <time dateTime={item.last_attempt_at}>
-                          {formatTimestamp(item.last_attempt_at, locale)}
+                          {formatTimestamp(item.last_attempt_at, formatter)}
                         </time>
                       </td>
                       {canRetry && (

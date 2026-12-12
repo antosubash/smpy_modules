@@ -4,17 +4,12 @@ import { Badge } from '@simple-module-py/ui/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@simple-module-py/ui/components/ui/card';
 
 import { keys, useT } from '../utils/i18n';
-import type { DeliveryStatus, DeliveryStatusCounts, SkippedReasonCount } from '../utils/types';
-
-const STATUS_ORDER: readonly DeliveryStatus[] = ['pending', 'digest', 'sent', 'failed', 'skipped'];
-
-const STATUS_KEYS: Record<DeliveryStatus, string> = {
-  pending: keys.notifications.deliveries.status.pending,
-  digest: keys.notifications.deliveries.status.digest,
-  sent: keys.notifications.deliveries.status.sent,
-  failed: keys.notifications.deliveries.status.failed,
-  skipped: keys.notifications.deliveries.status.skipped,
-};
+import {
+  DELIVERY_STATUSES,
+  type DeliveryStatus,
+  type DeliveryStatusCounts,
+  type SkippedReasonCount,
+} from '../utils/types';
 
 const STATUS_TONE: Record<DeliveryStatus, string> = {
   pending: 'text-foreground',
@@ -36,11 +31,11 @@ export function DeliverySummary({ counts, skippedReasons }: DeliverySummaryProps
   return (
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        {STATUS_ORDER.map((status) => (
+        {DELIVERY_STATUSES.map((status) => (
           <Card key={status} data-status-card={status}>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">
-                {t(STATUS_KEYS[status])}
+                {t(copy.status[status])}
               </CardTitle>
             </CardHeader>
             <CardContent>

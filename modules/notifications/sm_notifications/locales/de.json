@@ -89,6 +89,8 @@
     "retry": "Erneut versuchen",
     "retrying": "Wird eingereiht…",
     "retry_queued": "Zustellung für erneuten Versuch eingereiht.",
-    "retry_failed": "Erneuter Versuch konnte nicht eingereiht werden."
+    "retry_failed": "Erneuter Versuch konnte nicht eingereiht werden.",
+    "retry_not_failed": "Nur fehlgeschlagene Zustellungen können erneut versucht werden.",
+    "retry_not_found": "Zustellung wurde nicht gefunden."
   }
 }

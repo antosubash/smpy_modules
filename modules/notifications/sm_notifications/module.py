@@ -105,7 +105,7 @@ class NotificationsModule(ModuleBase):
         from sm_notifications.web.endpoints.views import router as views
 
         csrf = [Depends(RequiresCsrf())]
-        # Static paths first: ``/admin/...`` and ``/preferences`` must not be read as ``{note_id}``.
+        # Register admin and preferences endpoints before the inbox router.
         api_router.include_router(admin_reads)
         api_router.include_router(admin_writes, dependencies=csrf)
         api_router.include_router(preferences, dependencies=csrf)

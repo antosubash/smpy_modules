@@ -30,11 +30,7 @@ class DeliveryNotFailedError(Exception):
     """Only rows in ``failed`` status can be retried."""
 
 
-async def delivery_dashboard(
-    db: AsyncSession,
-    *,
-    failure_limit: int = constants.DASHBOARD_FAILURE_LIMIT,
-) -> dict[str, Any]:
+async def delivery_dashboard(db: AsyncSession) -> dict[str, Any]:
     """Return status counts, skipped-reason breakdown, and recent failures for the bound tenant."""
     status_rows = (
         await db.execute(
@@ -43,11 +39,7 @@ async def delivery_dashboard(
     ).all()
     counts_by_status = {status: int(total) for status, total in status_rows}
     counts = {
-        constants.STATUS_PENDING: counts_by_status.get(constants.STATUS_PENDING, 0),
-        constants.STATUS_DIGEST: counts_by_status.get(constants.STATUS_DIGEST, 0),
-        constants.STATUS_SENT: counts_by_status.get(constants.STATUS_SENT, 0),
-        constants.STATUS_FAILED: counts_by_status.get(constants.STATUS_FAILED, 0),
-        constants.STATUS_SKIPPED: counts_by_status.get(constants.STATUS_SKIPPED, 0),
+        status: counts_by_status.get(status, 0) for status in constants.DELIVERY_STATUSES
     }
 
     skipped_rows = (
@@ -74,12 +66,11 @@ async def delivery_dashboard(
                 col(Delivery.error_code),
                 col(Delivery.attempts),
                 col(Delivery.next_attempt_at),
-                col(Notification.created_at),
             )
             .outerjoin(Notification, col(Delivery.notification_id) == col(Notification.id))
             .where(col(Delivery.status) == constants.STATUS_FAILED)
             .order_by(col(Delivery.next_attempt_at).desc(), col(Delivery.id).desc())
-            .limit(failure_limit)
+            .limit(constants.DASHBOARD_FAILURE_LIMIT)
         )
     ).all()
     recent_failures = [
@@ -90,9 +81,8 @@ async def delivery_dashboard(
             "error_code": error_code or constants.ERR_UNKNOWN,
             "attempts": int(attempts),
             "last_attempt_at": last_attempt_at.isoformat(),
-            "created_at": created_at.isoformat() if created_at is not None else None,
         }
-        for row_id, kind, channel, error_code, attempts, last_attempt_at, created_at in failure_rows
+        for row_id, kind, channel, error_code, attempts, last_attempt_at in failure_rows
     ]
 
     return {

@@ -26,6 +26,16 @@ function Deliveries({
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
 
+  function releaseRetry() {
+    inFlight.current = false;
+    setRetryingId(null);
+  }
+
+  function handleRefresh() {
+    setError(null);
+    router.reload();
+  }
+
   async function handleRetry(id: string) {
     if (!canRetry || inFlight.current) return;
     inFlight.current = true;
@@ -34,17 +44,26 @@ function Deliveries({
     let result: Awaited<ReturnType<typeof retryDelivery>>;
     try {
       result = await retryDelivery(id);
-    } finally {
-      inFlight.current = false;
-      setRetryingId(null);
+    } catch {
+      releaseRetry();
+      setError(t(copy.retry_failed));
+      return;
     }
     if (result.ok) {
       toast.success(t(copy.retry_queued));
       router.reload({
         only: ['counts', 'skipped_reasons', 'recent_failures', 'can_retry'],
+        onFinish: releaseRetry,
       });
     } else {
-      setError(result.detail ?? t(copy.retry_failed));
+      releaseRetry();
+      if (result.status === 409) {
+        setError(t(copy.retry_not_failed));
+      } else if (result.status === 404) {
+        setError(t(copy.retry_not_found));
+      } else {
+        setError(t(copy.retry_failed));
+      }
     }
   }
 
@@ -61,7 +80,7 @@ function Deliveries({
                 {t(copy.read_only)}
               </Badge>
             )}
-            <Button type="button" variant="outline" size="sm" onClick={() => router.reload()}>
+            <Button type="button" variant="outline" size="sm" onClick={handleRefresh}>
               {t(copy.refresh)}
             </Button>
           </div>

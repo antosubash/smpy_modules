@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -28,10 +28,11 @@ async def _add_delivery(
     attempts: int = 0,
     kind: str = "demo.alpha",
     offset_minutes: int = 0,
+    at: datetime | None = None,
     tenant: str = "default",
     title: str = "Secret user title",
 ) -> uuid.UUID:
-    at = utcnow() + timedelta(minutes=offset_minutes)
+    ts = at if at is not None else utcnow() + timedelta(minutes=offset_minutes)
     with tenant_scope(tenant):
         async with sf() as db:
             note = Notification(
@@ -39,7 +40,7 @@ async def _add_delivery(
                 kind=kind,
                 title=title,
                 body="Private body content",
-                created_at=at,
+                created_at=ts,
             )
             db.add(note)
             await db.flush()
@@ -49,7 +50,7 @@ async def _add_delivery(
                 channel=c.CHANNEL_EMAIL,
                 status=status,
                 attempts=attempts,
-                next_attempt_at=at,
+                next_attempt_at=ts,
                 error_code=error_code,
             )
             db.add(delivery)
@@ -224,3 +225,35 @@ async def test_dashboard_and_retry_are_tenant_isolated(db_state, sf, monkeypatch
             f"/api/notifications/admin/deliveries/{fail_a}/retry", headers=headers_b
         )
         assert retry_res.status_code == 404
+
+
+async def test_dashboard_caps_recent_failures_at_limit_and_orders_deterministically(client, sf):
+    """51 failures -> aggregate count 51, 50 rows returned, oldest excluded, ties deterministic."""
+    base = utcnow().replace(microsecond=0)
+    oldest = await _add_delivery(
+        sf,
+        status=c.STATUS_FAILED,
+        error_code=c.ERR_SEND_FAILED,
+        attempts=5,
+        at=base - timedelta(minutes=100),
+    )
+    tied_at = base - timedelta(minutes=5)
+    tied = [
+        await _add_delivery(
+            sf,
+            status=c.STATUS_FAILED,
+            error_code=c.ERR_SEND_FAILED,
+            attempts=5,
+            at=tied_at,
+        )
+        for _ in range(50)
+    ]
+    res = await client.get("/api/notifications/admin/deliveries", headers=VIEWER)
+    assert res.status_code == 200
+    body = res.json()
+    assert body["counts"]["failed"] == 51
+    failures = body["recent_failures"]
+    assert len(failures) == c.DASHBOARD_FAILURE_LIMIT == 50
+    returned_ids = [f["id"] for f in failures]
+    assert str(oldest) not in returned_ids
+    assert returned_ids == sorted((str(i) for i in tied), reverse=True)

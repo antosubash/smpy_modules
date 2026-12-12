@@ -127,6 +127,13 @@ STATUS_DIGEST: Final = "digest"
 STATUS_SENT: Final = "sent"
 STATUS_SKIPPED: Final = "skipped"
 STATUS_FAILED: Final = "failed"
+DELIVERY_STATUSES: Final[tuple[str, ...]] = (
+    STATUS_PENDING,
+    STATUS_DIGEST,
+    STATUS_SENT,
+    STATUS_FAILED,
+    STATUS_SKIPPED,
+)
 
 # Per-user email modes.
 EMAIL_MODE_IMMEDIATE: Final = "immediate"

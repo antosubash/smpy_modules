@@ -46,7 +46,8 @@ export interface PreferencesBody {
   kinds: { key: string; channels: Record<Channel, boolean> }[];
 }
 
-export type DeliveryStatus = 'pending' | 'digest' | 'sent' | 'failed' | 'skipped';
+export const DELIVERY_STATUSES = ['pending', 'digest', 'sent', 'failed', 'skipped'] as const;
+export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
 
 export type DeliveryStatusCounts = Record<DeliveryStatus, number>;
 
@@ -62,7 +63,6 @@ export interface FailedDelivery {
   error_code: string;
   attempts: number;
   last_attempt_at: string;
-  created_at: string | null;
 }
 
 export interface DeliveriesProps {

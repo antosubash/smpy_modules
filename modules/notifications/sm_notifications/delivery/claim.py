@@ -41,7 +41,11 @@ async def claim_batch(
     await db.execute(
         update(Delivery)
         .where(*due(now), col(Delivery.attempts) >= constants.MAX_ATTEMPTS)
-        .values(status=constants.STATUS_FAILED, error_code=constants.ERR_LEASE_EXPIRED)
+        .values(
+            status=constants.STATUS_FAILED,
+            error_code=constants.ERR_LEASE_EXPIRED,
+            next_attempt_at=now,
+        )
         .execution_options(synchronize_session=False)
     )
     if limit <= 0:

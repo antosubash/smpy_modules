@@ -89,6 +89,8 @@
     "retry": "Retry",
     "retrying": "Retrying…",
     "retry_queued": "Delivery queued for retry.",
-    "retry_failed": "Could not queue retry."
+    "retry_failed": "Could not queue retry.",
+    "retry_not_failed": "Only failed deliveries can be retried.",
+    "retry_not_found": "Delivery not found."
   }
 }

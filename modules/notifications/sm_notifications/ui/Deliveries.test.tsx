@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { updateI18n } from '@simple-module-py/i18n';
+import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import de from '../locales/de.json';
 import { resetInboxTest } from './inbox-test-support';
+import { flatten } from './utils/i18n';
 import type { DeliveriesProps } from './utils/types';
 
 vi.mock('@inertiajs/react', async () => (await import('./page-test-support')).inertiaMock());
@@ -14,14 +16,6 @@ vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), err
 const { button, click, flush, mount, router, stubFetch } = await import('./page-test-support');
 const { toast } = await import('sonner');
 const { default: Deliveries } = await import('../pages/Deliveries');
-
-function flat(node: Record<string, unknown>, prefix: string, out: Record<string, string> = {}) {
-  for (const [name, value] of Object.entries(node)) {
-    if (typeof value === 'string') out[`${prefix}.${name}`] = value;
-    else flat(value as Record<string, unknown>, `${prefix}.${name}`, out);
-  }
-  return out;
-}
 
 function props(overrides: Partial<DeliveriesProps> = {}): DeliveriesProps {
   return {
@@ -38,7 +32,6 @@ function props(overrides: Partial<DeliveriesProps> = {}): DeliveriesProps {
         error_code: 'send_timeout',
         attempts: 5,
         last_attempt_at: '2026-12-12T10:00:00Z',
-        created_at: '2026-12-12T09:00:00Z',
       },
     ],
     can_retry: false,
@@ -71,13 +64,18 @@ describe('Deliveries', () => {
     view.unmount();
   });
 
-  it('triggers retry POST and reloads props when can_retry is true', async () => {
+  it('triggers retry POST, keeps button locked during reload, and unlocks onFinish', async () => {
     const calls = stubFetch({
       'POST /api/notifications/admin/deliveries/fail-1/retry': [
         200,
         { id: 'fail-1', status: 'pending' },
       ],
     });
+    let finishReload: (() => void) | undefined;
+    router.reload.mockImplementation((opts?: { onFinish?: () => void }) => {
+      finishReload = opts?.onFinish;
+    });
+
     const view = await mount(<Deliveries {...props({ can_retry: true })} />);
     expect(view.host.querySelector('[data-testid="read-only-badge"]')).toBeNull();
     const retryBtn = button('Retry', view.host);
@@ -85,17 +83,33 @@ describe('Deliveries', () => {
     await click(retryBtn);
     await flush();
 
-    expect(calls).toEqual([
-      { url: '/api/notifications/admin/deliveries/fail-1/retry', method: 'POST', body: null },
-    ]);
-    expect(toast.success).toHaveBeenCalledWith('Delivery queued for retry.');
-    expect(router.reload).toHaveBeenCalledWith({
-      only: ['counts', 'skipped_reasons', 'recent_failures', 'can_retry'],
+    // Still locked until reload finishes; second click is ignored.
+    const busyBtn = button('Retrying…', view.host);
+    expect(busyBtn?.disabled).toBe(true);
+    await click(busyBtn);
+    await flush();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toEqual({
+      url: '/api/notifications/admin/deliveries/fail-1/retry',
+      method: 'POST',
+      body: null,
     });
+    expect(toast.success).toHaveBeenCalledWith('Delivery queued for retry.');
+    expect(router.reload).toHaveBeenCalledWith(
+      expect.objectContaining({
+        only: ['counts', 'skipped_reasons', 'recent_failures', 'can_retry'],
+      }),
+    );
+
+    act(() => {
+      finishReload?.();
+    });
+    await flush();
+    expect(button('Retry', view.host)?.disabled).toBe(false);
     view.unmount();
   });
 
-  it('shows an inline alert when retry fails', async () => {
+  it('shows localized inline alert on retry failure and clears it on refresh', async () => {
     stubFetch({
       'POST /api/notifications/admin/deliveries/fail-1/retry': [
         409,
@@ -107,8 +121,13 @@ describe('Deliveries', () => {
     await flush();
 
     const alert = view.host.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain('Only failed deliveries can be retried');
+    expect(alert?.textContent).toContain('Only failed deliveries can be retried.');
     expect(router.reload).not.toHaveBeenCalled();
+
+    await click(button('Refresh', view.host));
+    await flush();
+    expect(view.host.querySelector('[role="alert"]')).toBeNull();
+    expect(router.reload).toHaveBeenCalledTimes(1);
     view.unmount();
   });
 
@@ -127,13 +146,33 @@ describe('Deliveries', () => {
     view.unmount();
   });
 
-  it('renders German locale', async () => {
-    updateI18n({ locale: 'de', messages: flat(de, 'notifications') });
-    const view = await mount(<Deliveries {...props()} />);
+  it('renders German locale including 409 and 404 retry errors', async () => {
+    updateI18n({ locale: 'de', messages: flatten(de, 'notifications') });
+    stubFetch({
+      'POST /api/notifications/admin/deliveries/fail-1/retry': [
+        409,
+        { detail: 'Only failed deliveries can be retried' },
+      ],
+    });
+    const view = await mount(<Deliveries {...props({ can_retry: true })} />);
     expect(view.host.textContent).toContain('Benachrichtigungs-Zustellungen');
-    expect(view.host.textContent).toContain('Nur lesend');
     expect(view.host.textContent).toContain('Übersprungen nach Grund');
     expect(view.host.textContent).toContain('Aktuelle Fehler');
+
+    await click(button('Erneut versuchen', view.host));
+    await flush();
+    expect(view.host.querySelector('[role="alert"]')?.textContent).toContain(
+      'Nur fehlgeschlagene Zustellungen können erneut versucht werden.',
+    );
+
+    stubFetch({
+      'POST /api/notifications/admin/deliveries/fail-1/retry': [404, { detail: 'Not found' }],
+    });
+    await click(button('Erneut versuchen', view.host));
+    await flush();
+    expect(view.host.querySelector('[role="alert"]')?.textContent).toContain(
+      'Zustellung wurde nicht gefunden.',
+    );
     view.unmount();
   });
 });

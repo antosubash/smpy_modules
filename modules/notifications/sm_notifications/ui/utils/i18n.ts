@@ -29,7 +29,11 @@ export const keys: Record<typeof NAMESPACE, KeyTree<typeof en>> = {
   [NAMESPACE]: build(en, NAMESPACE) as KeyTree<typeof en>,
 };
 
-function flatten(node: Record<string, unknown>, prefix: string, out: Record<string, string>) {
+export function flatten(
+  node: Record<string, unknown>,
+  prefix: string,
+  out: Record<string, string> = {},
+) {
   for (const [name, value] of Object.entries(node)) {
     const path = `${prefix}.${name}`;
     if (typeof value === 'string') out[path] = value;
@@ -43,15 +47,13 @@ const english: Record<string, string> = flatten(en, NAMESPACE, {});
 export type TranslateParams = Record<string, unknown>;
 export type Translate = (key: string, params?: TranslateParams) => string;
 
-export function useT(): { t: Translate; locale: string | undefined } {
-  const { t, i18n } = useFrameworkT();
-  const locale = i18n?.language || undefined;
+export function useT(): { t: Translate } {
+  const { t } = useFrameworkT();
   return useMemo(
     () => ({
       t: (key: string, params?: TranslateParams) =>
         t(key, { defaultValue: english[key] ?? key, ...params }),
-      locale,
     }),
-    [t, locale],
+    [t],
   );
 }
