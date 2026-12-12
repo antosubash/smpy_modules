@@ -225,14 +225,7 @@ describe('Preferences', () => {
       .fn()
       .mockResolvedValueOnce(existingReg)
       .mockResolvedValueOnce(undefined);
-    const register = vi.fn().mockImplementation(async () => {
-      queueMicrotask(() => {
-        installingWorker.state = 'activated';
-        newReg.active = installingWorker;
-        stateListener?.();
-      });
-      return newReg;
-    });
+    const register = vi.fn().mockResolvedValue(newReg);
     const origSW = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
     const origPM = Object.getOwnPropertyDescriptor(window, 'PushManager');
     const origNotif = Object.getOwnPropertyDescriptor(window, 'Notification');
@@ -270,8 +263,16 @@ describe('Preferences', () => {
       expect(enableBtn).toBeTruthy();
       enableBtn?.click();
       await flush();
-      await flush();
       expect(register).toHaveBeenCalledWith('/notifications/sw.js', { scope: '/notifications/' });
+      expect(installingWorker.addEventListener).toHaveBeenCalledWith(
+        'statechange',
+        expect.any(Function),
+      );
+      expect(newReg.pushManager.subscribe).not.toHaveBeenCalled();
+      installingWorker.state = 'activated';
+      newReg.active = installingWorker;
+      stateListener?.();
+      await flush();
       expect(newReg.pushManager.subscribe).toHaveBeenCalledTimes(1);
       view.unmount();
     } finally {

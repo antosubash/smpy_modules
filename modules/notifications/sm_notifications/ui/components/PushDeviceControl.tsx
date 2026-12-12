@@ -69,7 +69,14 @@ async function waitForActive(reg: ServiceWorkerRegistration): Promise<ServiceWor
 }
 
 async function ensureRegistration(): Promise<ServiceWorkerRegistration> {
-  const existing = await existingRegistration();
+  const raw = await navigator.serviceWorker.getRegistration(PUSH_SW_SCOPE);
+  if (raw && !isNotificationsRegistration(raw)) {
+    const scopePath = new URL(raw.scope, window.location.origin).pathname;
+    if (scopePath === PUSH_SW_SCOPE) {
+      throw new Error('Another service worker already owns the notifications scope');
+    }
+  }
+  const existing = raw && isNotificationsRegistration(raw) ? raw : undefined;
   const reg =
     existing ?? (await navigator.serviceWorker.register(PUSH_SW_URL, { scope: PUSH_SW_SCOPE }));
   return waitForActive(reg);
