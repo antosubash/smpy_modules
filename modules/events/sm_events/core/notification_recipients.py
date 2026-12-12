@@ -105,7 +105,8 @@ async def _can_see_event(
 ) -> bool:
     """Whether ``user_id`` currently holds ``events.view`` and can see ``event_id``."""
     try:
-        principal = await principal_for(db, user_id, tenant_id)
+        async with db.begin_nested():
+            principal = await principal_for(db, user_id, tenant_id)
     except Exception as exc:
         logger.warning("events.notifications: principal lookup failed (%s)", type(exc).__name__)
         return False
@@ -142,7 +143,8 @@ async def iter_eligible_follower_batches(
         )
         if after is not None:
             stmt = stmt.where(col(EventFollow.user_id) > after)
-        rows = [(uid, loc or "") for uid, loc in (await db.execute(stmt)).all() if uid]
+        async with db.begin_nested():
+            rows = [(uid, loc or "") for uid, loc in (await db.execute(stmt)).all() if uid]
         if not rows:
             break
         after = rows[-1][0]

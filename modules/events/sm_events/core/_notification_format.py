@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Mapping
-from datetime import date, datetime
+from datetime import datetime
 from typing import Any, Final
 
 from sm_events.core import constants
@@ -89,7 +89,6 @@ def title_and_link(
     texts: Mapping[str, EventText],
     locale: str,
     occurrence_start: datetime | None = None,
-    date_param: date | None = None,
 ) -> tuple[str, str]:
     chosen = choose_text(texts, locale) if texts else None
     title = (chosen.title.strip() if chosen is not None and chosen.title else "") or msg(
@@ -101,7 +100,7 @@ def title_and_link(
         and chosen is not None
         and chosen.slug
     ):
-        day = date_param or (
+        day = (
             occurrence_start.astimezone(formatting.zone_of(event.timezone)).date()
             if occurrence_start is not None and event.rrule
             else None
@@ -138,33 +137,20 @@ async def registration_copy(
     event: Event,
     *,
     locale: str,
-    occurrence: ResolvedOccurrence | None,
+    occurrence: ResolvedOccurrence,
     title: str | None,
     page_path: str | None,
     when_text: str | None,
 ) -> tuple[str, str, str]:
-    from sqlalchemy import select
-    from sqlmodel import col
-
-    from sm_events.content.texts import texts_of
-
     r_title, r_link, r_when = title, page_path, when_text
     if not r_title or not r_link:
         async with db.begin_nested():
-            if occurrence is not None:
-                built = await registration_event(db, event, occurrence, locale)
-                r_title, r_link, r_when = (
-                    r_title or built.title,
-                    r_link or built.page_path,
-                    r_when or built.when_text,
-                )
-            else:
-                cal = (
-                    await db.execute(select(Calendar).where(col(Calendar.id) == event.calendar_id))
-                ).scalar_one_or_none()
-                texts = (await texts_of(db, [event.id]))[event.id]
-                t_fb, l_fb = title_and_link(event, calendar=cal, texts=texts, locale=locale)
-                r_title, r_link = r_title or t_fb, r_link or l_fb
+            built = await registration_event(db, event, occurrence, locale)
+            r_title, r_link, r_when = (
+                r_title or built.title,
+                r_link or built.page_path,
+                r_when or built.when_text,
+            )
     body = (
         msg("registration_body_when", locale, title=r_title, when=r_when)
         if r_when

@@ -197,11 +197,10 @@ async def notify_registration_confirmed(
     tenant_id: str,
     event: Event,
     occurrence_key: str,
-    holder: str,
     user_id: str | None,
-    admission_id: str | None = None,
+    admission_id: str,
+    occurrence: ResolvedOccurrence,
     locale: str | None = None,
-    occurrence: ResolvedOccurrence | None = None,
     title: str | None = None,
     page_path: str | None = None,
     when_text: str | None = None,
@@ -222,7 +221,6 @@ async def notify_registration_confirmed(
                 page_path=page_path,
                 when_text=when_text,
             )
-        dedupe_tail = admission_id if admission_id is not None else holder
         return await _send(
             db,
             tenant_id=tenant_id,
@@ -232,7 +230,7 @@ async def notify_registration_confirmed(
             body=body,
             link=link,
             dedupe_key=fmt.dedupe_key(
-                "events:reg_confirmed", str(event.id), occurrence_key, dedupe_tail
+                "events:reg_confirmed", str(event.id), occurrence_key, admission_id
             ),
         )
     except Exception as exc:

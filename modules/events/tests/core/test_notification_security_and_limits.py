@@ -127,6 +127,29 @@ async def test_preparation_failure_does_not_roll_back_event_write(
     assert (await notif_db.execute(select(Notification))).scalars().all() == []
 
 
+async def test_principal_sql_error_does_not_abort_event_write(
+    monkeypatch: pytest.MonkeyPatch, notif_db: AsyncSession
+):
+    from sqlalchemy import text as sa_text
+
+    async def _bad_sql(db: Any, _user_id: str, _tenant_id: str) -> Any:
+        await db.execute(sa_text("SELECT * FROM nonexistent_table_for_test"))
+        return None
+
+    monkeypatch.setattr(notification_recipients, "principal_for", _bad_sql)
+    event = await seed_event(notif_db, followers=("alice",))
+    updated = await update_event(
+        notif_db,
+        MANAGER,
+        event.id,
+        EventPatch(expected_revision=event.revision, venue_name="Safe Room"),
+        locales=("en",),
+    )
+    await notif_db.commit()
+    assert updated.venue_name == "Safe Room"
+    assert (await notif_db.execute(select(Notification))).scalars().all() == []
+
+
 @pytest.mark.parametrize("count", [499, 500, 501])
 async def test_follower_batch_boundaries(
     monkeypatch: pytest.MonkeyPatch, notif_db: AsyncSession, count: int

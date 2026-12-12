@@ -59,7 +59,12 @@ NOTIF_KIND_SPECS: Final[tuple[tuple[str, str, str, bool], ...]] = (
 
 NOTIF_CHANGE_GROUPS: Final[tuple[tuple[frozenset[str], str], ...]] = (
     (frozenset({"times", "rrule"}), "schedule"),
-    (frozenset({"venue_name", "address", "online_url", "attendance_mode"}), "location"),
+    (
+        frozenset(
+            {"venue_name", "address", "online_url", "attendance_mode", "latitude", "longitude"}
+        ),
+        "location",
+    ),
     (frozenset({"texts"}), "details"),
 )
 

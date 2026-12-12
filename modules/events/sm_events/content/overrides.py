@@ -131,15 +131,17 @@ async def _write(
                     event, original_start=original, old=before, new=(span.starts_at, span.ends_at)
                 ),
             )
-            if notices.is_live(event) and (
-                was_cancelled or (span.starts_at, span.ends_at) != before
+            if (
+                notices.is_live(event)
+                and not event.cancelled
+                and (was_cancelled or (span.starts_at, span.ends_at) != before)
             ):
                 await notify_event_changed(
                     db, event=event, changed={"times"}, original_start=original
                 )
         elif data.kind == OverrideKind.CANCELLED.value and not was_cancelled:
             bus.emit(db, notices.cancelled(event, original_start=original))
-            if notices.is_live(event):
+            if notices.is_live(event) and not event.cancelled:
                 await notify_event_cancelled(db, event=event, original_start=original)
         elif data.kind == OverrideKind.SKIPPED.value:
             bus.emit(db, notices.skipped(event, original_start=original))
@@ -171,13 +173,13 @@ async def clear_override(
         await revisions.record(db, event, action="override_cleared", actor=who.user_id)
         if kind == OverrideKind.CANCELLED.value:
             bus.emit(db, notices.reinstated(event, original_start=original))
-            if notices.is_live(event):
+            if notices.is_live(event) and not event.cancelled:
                 await notify_event_changed(
                     db, event=event, changed={"times"}, original_start=original, reinstated=True
                 )
         else:  # a skip or a move undone: the series changed, no specific event for it
             bus.emit(db, notices.updated(event, {"overrides"}))
-            if kind == OverrideKind.MOVED.value and notices.is_live(event):
+            if kind == OverrideKind.MOVED.value and notices.is_live(event) and not event.cancelled:
                 await notify_event_changed(
                     db, event=event, changed={"times"}, original_start=original, restored=True
                 )
