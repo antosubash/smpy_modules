@@ -196,12 +196,12 @@ describe('Preferences', () => {
       }),
       unsubscribe: vi.fn().mockResolvedValue(true),
     };
-    let stateListener: (() => void) | null = null;
+    const stateListeners: Array<() => void> = [];
     const installingWorker = {
       scriptURL: 'https://app.example.com/notifications/sw.js',
       state: 'installing',
       addEventListener: vi.fn((_ev: string, fn: () => void) => {
-        stateListener = fn;
+        stateListeners.push(fn);
       }),
       removeEventListener: vi.fn(),
     };
@@ -271,7 +271,7 @@ describe('Preferences', () => {
       expect(newReg.pushManager.subscribe).not.toHaveBeenCalled();
       installingWorker.state = 'activated';
       newReg.active = installingWorker;
-      stateListener?.();
+      for (const listener of stateListeners) listener();
       await flush();
       expect(newReg.pushManager.subscribe).toHaveBeenCalledTimes(1);
       view.unmount();
