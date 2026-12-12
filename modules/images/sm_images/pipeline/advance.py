@@ -149,9 +149,11 @@ async def _processed(db: Any, runtime: Runtime, tenant: str, image_id: uuid.UUID
     collection_id, cycle = won
     # A located image's cycle is a map change (a new point, a blur settled):
     # counted with the event, and the map rebuilt once that crosses the threshold.
+    from sm_images.core.notifications import schedule_collection_processed_notification
     from sm_images.map.schedule import changed
 
     await changed(db, collection_id, image_id=image_id, runtime=runtime, tenant=tenant)
+    await schedule_collection_processed_notification(db, tenant, collection_id)
     bus = runtime.bus()
     if bus is None:
         return

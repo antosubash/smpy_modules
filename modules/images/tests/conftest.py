@@ -80,6 +80,20 @@ def _reset_pipeline_runtime(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _notifications_off(request, monkeypatch):
+    """Unrelated images tests have no notifications tables; prevent ``notify_in_worker``
+    from opening the host's default database."""
+    if request.node.get_closest_marker("notifications") is not None:
+        return
+    from sm_images.core import notifications
+
+    async def _noop(**_kwargs: Any) -> list[Any]:
+        return []
+
+    monkeypatch.setattr(notifications, "_notify_in_worker", _noop)
+
+
+@pytest.fixture(autouse=True)
 def _arm_database_reset():
     """Every test starts from an empty database (a no-op on SQLite)."""
     arm_reset()

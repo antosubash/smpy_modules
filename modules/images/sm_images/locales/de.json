@@ -681,5 +681,9 @@
     "item_metric_collections": "Anzahl der öffentlichen Sammlungen",
     "item_collection": "Sammlung (bei der Anzahl der Sammlungen ohne Wirkung)",
     "item_collection_all": "Alle öffentlichen Sammlungen"
+  },
+  "notifications": {
+    "processing_finished": "Bildverarbeitung abgeschlossen",
+    "processing_failed": "Bildverarbeitung fehlgeschlagen"
   }
 }

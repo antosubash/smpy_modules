@@ -681,5 +681,9 @@
     "item_metric_collections": "Number of public collections",
     "item_collection": "Collection (ignored for the number of collections)",
     "item_collection_all": "All public collections"
+  },
+  "notifications": {
+    "processing_finished": "Image processing finished",
+    "processing_failed": "Image processing failed"
   }
 }

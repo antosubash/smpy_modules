@@ -29,6 +29,7 @@ from simple_module_core.web.public_routes import PublicRouteRegistry
 from simple_module_core.web.rate_limit import RateLimitRegistry, RateLimitRule
 
 from sm_images.core import constants
+from sm_images.core import notifications as _notifications  # noqa: F401 - registers kinds at import
 
 if TYPE_CHECKING:
     from fastapi import FastAPI

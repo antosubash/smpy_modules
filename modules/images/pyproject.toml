@@ -78,6 +78,8 @@ chat = ["simple_module_chat>=0.0.20,<0.1"]
 search = ["simple_module_search>=0.0.21,<0.1"]
 # floor: 0.0.21 - realtime channel registry, broadcast_sync, and useRealtime first ship in 0.0.21.
 realtime = ["simple_module_realtime>=0.0.21,<0.1"]
+# floor: 0.0.21 - NotificationKind, register_kind, and notify_in_worker ship in 0.0.21.
+notifications = ["simple_module_notifications>=0.0.21,<0.1"]
 
 [build-system]
 requires = ["hatchling"]
@@ -115,6 +117,7 @@ markers = [
     "perf: performance measurement, excluded from the default run",
     "real_models: needs the [anonymize] weights; run by the images-models workflow only",
     "unbound_tenant: run with no images tenant bound (tests/conftest.py binds 'default' otherwise)",
+    "notifications: opt in to live notifications delivery against the test database",
 ]
 addopts = "-m 'not perf and not real_models'"
 
@@ -124,6 +127,7 @@ addopts = "-m 'not perf and not real_models'"
 simple_module_ai = { workspace = true }
 simple_module_billing = { workspace = true }
 simple_module_chat = { workspace = true }
+simple_module_notifications = { workspace = true }
 simple_module_pagebuilder = { workspace = true }
 simple_module_search = { workspace = true }
 simple_module_realtime = { workspace = true }
