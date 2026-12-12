@@ -11,7 +11,7 @@ not read answers 404, like one that does not exist: no existence oracle.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 from sm_records.contracts.newsletter import CallerRoles, can_read_list, subscription_lists
 from sqlalchemy import select
@@ -22,6 +22,9 @@ from sm_newsletter.core.constants import KEILA_LIST_KEY
 from sm_newsletter.core.errors import KeilaNotConfigured, ListForbidden, NotFound, UnknownList
 from sm_newsletter.keila.config import get_keila_config
 from sm_newsletter.models import Campaign
+
+_TYPE_PERM_PREFIX = "records.type."
+_WILDCARD_PERMS = frozenset({"*", "records.*", "records.type.*"})
 
 MAX_ID = 2**31 - 1
 """The largest id a row can have: the id column is a plain ``INTEGER``, signed
@@ -41,12 +44,36 @@ async def _keila_enabled(session: AsyncSession, tenant_id: str) -> bool:
     return cfg is not None and cfg.enabled
 
 
-async def _can_read(
+def caller_roles_from_permissions(
+    roles: Collection[str], permissions: Collection[str]
+) -> CallerRoles:
+    """Build ``CallerRoles`` from resolved roles and permissions with wildcard parity."""
+    role_list = list(roles)
+    if "admin" in role_list or any(p in _WILDCARD_PERMS for p in permissions):
+        return CallerRoles(role_list)
+    granted = [
+        p[len(_TYPE_PERM_PREFIX) :]
+        for p in permissions
+        if p.startswith(_TYPE_PERM_PREFIX) and len(p) > len(_TYPE_PERM_PREFIX)
+    ]
+    return CallerRoles(role_list, granted=granted)
+
+
+async def can_read_campaign_list(
     session: AsyncSession, *, tenant_id: str, type_key: str, roles: Roles
 ) -> bool:
+    """Whether ``roles`` may currently read ``type_key`` in ``tenant_id``."""
     if type_key == KEILA_LIST_KEY:
         return await _keila_enabled(session, tenant_id)
     return await can_read_list(session, tenant_id=tenant_id, type_key=type_key, roles=roles)
+
+
+async def _can_read(
+    session: AsyncSession, *, tenant_id: str, type_key: str, roles: Roles
+) -> bool:
+    return await can_read_campaign_list(
+        session, tenant_id=tenant_id, type_key=type_key, roles=roles
+    )
 
 
 async def readable_lists(session: AsyncSession, *, tenant_id: str, roles: Roles) -> list[str]:

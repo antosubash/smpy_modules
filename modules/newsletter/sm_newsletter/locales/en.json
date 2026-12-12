@@ -835,5 +835,22 @@
     "status_label": "Status",
     "keila_notice_title": "Subscribers are managed in Keila",
     "keila_notice_description": "Keila integration is active for this organisation. Import and manage contacts directly in your Keila dashboard."
+  },
+  "notifications": {
+    "campaign_sent": "Campaign sent",
+    "campaign_failed": "Campaign failed",
+    "sent_title": "Campaign sent: {name}",
+    "sent_body_one": "Sent to {sent} of 1 recipient.",
+    "sent_body_other": "Sent to {sent} of {total} recipients.",
+    "sent_body_with_failures": "Sent to {sent} of {total} recipients ({unsuccessful} failed or unconfirmed).",
+    "sent_body_none_delivered": "No messages were sent ({total} recipients skipped or suppressed).",
+    "sent_body_none_delivered_zero": "No messages were sent (0 eligible recipients).",
+    "failed_title": "Campaign failed: {name}",
+    "failed_body_one": "Delivery could not be confirmed for 1 recipient. Check the campaign report before resending.",
+    "failed_body_other": "No deliveries confirmed ({unsuccessful} failed or unconfirmed). Check the campaign report before resending.",
+    "failed_body_partial_zero_sent": "No deliveries confirmed ({unsuccessful} of {total} failed or unconfirmed). Check the campaign report before resending.",
+    "failed_body_generic": "Campaign delivery failed.",
+    "paused_body": "Sending paused: {reason}.",
+    "paused_body_fallback": "Sending paused due to a delivery error."
   }
 }

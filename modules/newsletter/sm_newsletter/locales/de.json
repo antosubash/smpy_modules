@@ -835,5 +835,22 @@
     "status_label": "Status",
     "keila_notice_title": "Abonnenten werden in Keila verwaltet",
     "keila_notice_description": "Die Keila-Integration ist für diese Organisation aktiv. Importieren und verwalten Sie Kontakte direkt in Ihrem Keila-Dashboard."
+  },
+  "notifications": {
+    "campaign_sent": "Kampagne gesendet",
+    "campaign_failed": "Kampagne fehlgeschlagen",
+    "sent_title": "Kampagne gesendet: {name}",
+    "sent_body_one": "An {sent} von 1 Empfänger gesendet.",
+    "sent_body_other": "An {sent} von {total} Empfängern gesendet.",
+    "sent_body_with_failures": "An {sent} von {total} Empfängern gesendet ({unsuccessful} fehlgeschlagen oder unbestätigt).",
+    "sent_body_none_delivered": "Es wurden keine Nachrichten gesendet ({total} Empfänger übersprungen oder unterdrückt).",
+    "sent_body_none_delivered_zero": "Es wurden keine Nachrichten gesendet (0 berechtigte Empfänger).",
+    "failed_title": "Kampagne fehlgeschlagen: {name}",
+    "failed_body_one": "Die Zustellung für 1 Empfänger konnte nicht bestätigt werden. Prüfen Sie den Kampagnenbericht vor einem erneuten Versand.",
+    "failed_body_other": "Keine Zustellungen bestätigt ({unsuccessful} fehlgeschlagen oder unbestätigt). Prüfen Sie den Kampagnenbericht vor einem erneuten Versand.",
+    "failed_body_partial_zero_sent": "Keine Zustellungen bestätigt ({unsuccessful} von {total} fehlgeschlagen oder unbestätigt). Prüfen Sie den Kampagnenbericht vor einem erneuten Versand.",
+    "failed_body_generic": "Kampagnenversand fehlgeschlagen.",
+    "paused_body": "Versand pausiert: {reason}.",
+    "paused_body_fallback": "Versand wegen eines Zustellfehlers pausiert."
   }
 }

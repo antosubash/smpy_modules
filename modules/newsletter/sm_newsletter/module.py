@@ -17,6 +17,10 @@ from simple_module_core.web.public_routes import PublicRouteRegistry
 from simple_module_core.web.rate_limit import RateLimitRegistry, RateLimitRule
 
 from sm_newsletter.core import constants
+from sm_newsletter.core import notifications as _notifications
+
+# Import-time side effect in ``sm_newsletter.core.notifications`` registers
+# newsletter's notification kinds for both web and worker processes.
 
 # Read from installed package metadata so pyproject.toml is the single source
 # of truth. The lockstep release bump edits pyproject only.
@@ -40,6 +44,7 @@ class NewsletterModule(ModuleBase):
         route_prefix=constants.ROUTE_PREFIX_API,
         view_prefix=constants.VIEW_PREFIX,
         depends_on=list(constants.DEPENDS_ON),
+        optional_depends_on=list(constants.OPTIONAL_DEPENDS_ON),
         version=_VERSION,
         i18n_audience="admin",
         # The framework API version (1.0.0) is decoupled from the framework
@@ -85,6 +90,7 @@ class NewsletterModule(ModuleBase):
             return getattr(getattr(sm, "settings", None), "secret_key", "") or ""
 
         crypto.set_secret_provider(_live_secret)
+        _notifications.configure_app(app)
 
     def register_exception_handlers(self, app: FastAPI) -> None:
         from sm_newsletter.core.errors import install_exception_handlers

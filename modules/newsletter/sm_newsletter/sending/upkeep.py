@@ -36,6 +36,7 @@ from sqlalchemy.sql import Select
 
 from sm_newsletter.campaigns.lifecycle import SENDING
 from sm_newsletter.core import constants, tenancy
+from sm_newsletter.core.notifications import notify_campaign_finished
 from sm_newsletter.core.tenancy import tenant_scope
 from sm_newsletter.models import Campaign, CampaignRender, Send, SendAttempt
 from sm_newsletter.sending import rows
@@ -176,13 +177,47 @@ async def finish_done(factory: SessionFactory, *, now: datetime) -> int:
                 updated_at=now,
                 revision=_CAMPAIGN.c.revision + 1,
             )
+            .returning(
+                _CAMPAIGN.c.name,
+                _CAMPAIGN.c.created_by,
+                _CAMPAIGN.c.revision,
+                _CAMPAIGN.c.recipient_count,
+                _CAMPAIGN.c.sent_count,
+                _CAMPAIGN.c.failed_count,
+                _CAMPAIGN.c.bounced_count,
+                _CAMPAIGN.c.list_type_key,
+            )
         )
         with tenant_scope(tenant):
             async with factory() as session:
-                result = await session.execute(stmt)
+                row = (await session.execute(stmt)).first()
                 mark_written(session)
                 await finalize_session(session)
-        finished += result.rowcount  # ty: ignore[unresolved-attribute]
+        if row is not None:
+            finished += 1
+            (
+                name,
+                created_by,
+                revision,
+                recipient_count,
+                sent_count,
+                failed_count,
+                bounced_count,
+                list_type_key,
+            ) = row
+            await notify_campaign_finished(
+                tenant_id=tenant,
+                campaign_id=campaign_id,
+                name=str(name),
+                author_id=created_by,
+                revision=int(revision),
+                recipient_count=int(recipient_count),
+                sent_count=int(sent_count),
+                failed_count=int(failed_count),
+                bounced_count=int(bounced_count),
+                list_type_key=str(list_type_key),
+                session_factory=factory,
+            )
     return finished
 
 

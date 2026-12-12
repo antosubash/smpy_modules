@@ -45,7 +45,17 @@ PERMISSIONS = (PERM_VIEW, PERM_EDIT, PERM_SEND, PERM_MANAGE)
 _MODULE_SETTINGS = "Settings"
 _MODULE_RECORDS = "Records"
 _MODULE_BACKGROUND_TASKS = "BackgroundTasks"
+_MODULE_NOTIFICATIONS = "Notifications"
 DEPENDS_ON = (_MODULE_SETTINGS, _MODULE_RECORDS, _MODULE_BACKGROUND_TASKS)
+OPTIONAL_DEPENDS_ON = (_MODULE_NOTIFICATIONS,)
+
+# Notification kinds registered at import time when ``simple_module_notifications`` is installed.
+NOTIFICATION_KIND_CAMPAIGN_SENT = "newsletter.campaign_sent"
+NOTIFICATION_KIND_CAMPAIGN_FAILED = "newsletter.campaign_failed"
+NOTIFICATION_LABEL_KEY_CAMPAIGN_SENT = "newsletter.notifications.campaign_sent"
+NOTIFICATION_LABEL_KEY_CAMPAIGN_FAILED = "newsletter.notifications.campaign_failed"
+NOTIFICATION_LABEL_CAMPAIGN_SENT = "Campaign sent"
+NOTIFICATION_LABEL_CAMPAIGN_FAILED = "Campaign failed"
 
 TENANT_REQUIRED_CODE = "tenant_required"
 NOT_FOUND_DETAIL = "Not found"
