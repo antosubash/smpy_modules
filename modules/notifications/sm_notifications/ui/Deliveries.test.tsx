@@ -55,9 +55,9 @@ describe('Deliveries', () => {
     expect(view.host.querySelector('[data-status-card="sent"]')?.textContent).toContain('42');
     expect(view.host.querySelector('[data-status-card="failed"]')?.textContent).toContain('1');
     expect(view.host.querySelector('[data-status-card="skipped"]')?.textContent).toContain('4');
-    expect(
-      view.host.querySelector('[data-skipped-reason="email_off"]')?.textContent,
-    ).toContain('3');
+    expect(view.host.querySelector('[data-skipped-reason="email_off"]')?.textContent).toContain(
+      '3',
+    );
     expect(view.host.querySelector('[data-skipped-reason="no_email"]')?.textContent).toContain('1');
 
     const row = view.host.querySelector('[data-failure-row="fail-1"]');

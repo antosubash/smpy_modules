@@ -7,7 +7,6 @@ import type { NotificationsPage, Preferences, PreferencesBody } from './types';
 const API_BASE = '/api/notifications';
 export const INBOX_URL = '/notifications';
 export const PREFERENCES_URL = '/notifications/preferences';
-export const ADMIN_DELIVERIES_URL = '/admin/notifications/deliveries';
 
 export function listNotifications(
   unreadOnly: boolean,
