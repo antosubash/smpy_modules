@@ -24,7 +24,7 @@ from sqlmodel import col
 
 from sm_workflows import api
 from sm_workflows.contracts.types import ResumeResult, Started
-from sm_workflows.core.notifications import LocalNotifier, set_local_notifier
+from sm_workflows.core.notifications import local_notifier
 from sm_workflows.core.status import RunStatus
 from sm_workflows.core.tenancy import DEFAULT_TENANT, tenant_scope
 from sm_workflows.engine import advance_run, store
@@ -62,7 +62,6 @@ class WorkflowTestRunner:
         self._tenant = tenant
         self._queue: list[str] = []
         self._previous: LocalDispatch | None = set_local_dispatch(self._enqueue)
-        self._previous_notifier: LocalNotifier | None = set_local_notifier(self._notify)
         self._open = True
         self.last_started: Started | None = None
 
@@ -71,7 +70,6 @@ class WorkflowTestRunner:
     def close(self) -> None:
         if self._open:
             set_local_dispatch(self._previous)
-            set_local_notifier(self._previous_notifier)
             self._open = False
 
     async def _notify(self, *, tenant_id: str, **kwargs: Any) -> list[Any]:
@@ -127,15 +125,16 @@ class WorkflowTestRunner:
     async def run_until_idle(self, run_id: str | None = None, *, max_rounds: int = 50) -> RunStatus:
         """Advance every queued run, sweep, repeat until nothing is left to do;
         returns the status of ``run_id`` (default: the last run started)."""
-        for _ in range(max_rounds):
-            if not self._queue:
-                await sweep(self._sf)
+        with local_notifier(self._notify):
+            for _ in range(max_rounds):
                 if not self._queue:
-                    return await self.status(run_id)
-            batch = list(dict.fromkeys(self._queue))
-            self._queue.clear()
-            for queued in batch:
-                await advance_run(self._sf, queued)
+                    await sweep(self._sf)
+                    if not self._queue:
+                        return await self.status(run_id)
+                batch = list(dict.fromkeys(self._queue))
+                self._queue.clear()
+                for queued in batch:
+                    await advance_run(self._sf, queued)
         raise RunNotIdle(f"runs still had work after {max_rounds} rounds")
 
     async def advance(self, run_id: str | None = None, **delta: float) -> RunStatus:

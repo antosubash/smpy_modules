@@ -159,6 +159,8 @@ async def _user_has_role(db: AsyncSession, tenant_id: str, user_id: str, role: s
     if not parsed:
         return False
     uid = next(iter(parsed))
+    if str(uid) != user_id:
+        return False
     try:
         from users.models import User
     except ImportError:

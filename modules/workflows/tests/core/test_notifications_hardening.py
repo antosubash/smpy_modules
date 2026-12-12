@@ -200,3 +200,61 @@ def test_unknown_tenancy_config_fails_closed_for_default_tenant(monkeypatch):
     monkeypatch.setattr(recip_mod, "engine_policy", lambda _s: None)
     monkeypatch.setattr(sync_db, "worker_tenancy", lambda: None)
     assert recip_mod._is_single_tenant(fake_db, "default") is False  # type: ignore[arg-type]
+
+
+async def test_noncanonical_uuid_combined_binding_is_rejected(notif_sf, captured_notifications):
+    uid = uuid.uuid4()
+    role_id = uuid.uuid4()
+    async with notif_sf() as db:
+        db.add(Role(id=role_id, name="approver"))
+        db.add(User(id=uid, email="u@example.test", is_active=True))
+        await db.flush()
+        db.add(UserRole(user_id=uid, role_id=role_id))
+        await db.commit()
+
+    async with notif_sf() as db:
+        for bad_id in (str(uid).upper(), uid.hex):
+            assert (
+                await notif_mod.notify_approval_requested(
+                    db,
+                    tenant_id="default",
+                    run_id=f"r-{bad_id[:8]}",
+                    run_name="t.uuid",
+                    wait_name="w",
+                    occurrence_id="1",
+                    user_id=bad_id,
+                    role="approver",
+                )
+                is False
+            )
+    assert captured_notifications.items == []
+
+
+async def test_overlapping_runners_route_notifications_to_own_db(notif_sf, captured_notifications):
+    @workflow("t.overlap", version=1)
+    async def wf(run: Run, data: _Empty) -> dict[str, bool]:
+        del data
+        await run.token("approval", user_id="approver-1")
+        decision = await run.wait_for("approval", model=_Decision)
+        return {"approved": decision.approved}
+
+    runner_a = WorkflowTestRunner(notif_sf)
+    run_id = await runner_a.start("t.overlap")
+    # Opening a second runner with a failing session factory must not hijack runner_a.
+    runner_b = WorkflowTestRunner(
+        SimpleNamespace(
+            state=SimpleNamespace(
+                sm=SimpleNamespace(
+                    db=SimpleNamespace(
+                        session_factory=lambda: (_ for _ in ()).throw(AssertionError("wrong db"))
+                    )
+                )
+            )
+        )
+    )
+    try:
+        await runner_a.run_until_idle(run_id)
+    finally:
+        runner_a.close()
+        runner_b.close()
+    assert len(captured_notifications.for_user("approver-1")) == 1

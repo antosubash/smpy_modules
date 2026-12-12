@@ -1,16 +1,12 @@
-"""Optional notifications integration for workflow approvals and run failures.
-
-All imports from ``sm_notifications.contracts`` are guarded so ``sm_workflows``
-runs cleanly when ``simple_module_notifications`` is not installed. Runtime
-notification failures are logged and swallowed: they never break execution.
-"""
+"""Optional notifications integration for workflow approvals and run failures."""
 
 from __future__ import annotations
 
 import hashlib
 import logging
-from collections.abc import Awaitable, Callable, Mapping, Sequence
-from contextlib import suppress
+from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager, suppress
+from contextvars import ContextVar
 from typing import Any, Final
 from urllib.parse import quote
 
@@ -26,12 +22,12 @@ from sm_workflows.models import WorkflowRun, WorkflowStep, WorkflowToken
 
 __all__ = [
     "LocalNotifier",
+    "local_notifier",
     "notifications_available",
     "notify_approval_requested",
     "notify_parked_approval",
     "notify_run_failed",
     "register_notification_kinds",
-    "set_local_notifier",
 ]
 
 logger = logging.getLogger(__name__)
@@ -42,14 +38,19 @@ _MAX_BODY: Final = 2000
 _MAX_DEDUPE_KEY: Final = 128
 
 LocalNotifier = Callable[..., Awaitable[Sequence[Any]]]
-_local_notifier: LocalNotifier | None = None
+_local_notifier: ContextVar[LocalNotifier | None] = ContextVar(
+    "sm_workflows_local_notifier", default=None
+)
 
 
-def set_local_notifier(fn: LocalNotifier | None) -> LocalNotifier | None:
-    """Route workflow notifications through ``fn`` in-process (used by ``WorkflowTestRunner``)."""
-    global _local_notifier
-    previous, _local_notifier = _local_notifier, fn
-    return previous
+@contextmanager
+def local_notifier(fn: LocalNotifier | None) -> Iterator[None]:
+    """Scope an in-process notification sender to the current context (``WorkflowTestRunner``)."""
+    token = _local_notifier.set(fn)
+    try:
+        yield
+    finally:
+        _local_notifier.reset(token)
 
 
 def _clean(text: str, limit: int) -> str:
@@ -65,7 +66,6 @@ def _dedupe_key(*parts: str) -> str:
 
 
 def _format_failure_body(run_name: str, error: Mapping[str, Any] | None) -> str:
-    """Build a safe failure summary without disclosing raw exception messages."""
     if not error:
         return f"Workflow {run_name} failed."
     step, code = error.get("step"), error.get("code")
@@ -74,7 +74,6 @@ def _format_failure_body(run_name: str, error: Mapping[str, Any] | None) -> str:
 
 
 def notifications_available() -> bool:
-    """Return True when ``sm_notifications.contracts.notify_in_worker`` can be imported."""
     try:
         from sm_notifications.contracts import notify_in_worker as _notify  # noqa: F401
     except ImportError:
@@ -83,22 +82,25 @@ def notifications_available() -> bool:
 
 
 def register_notification_kinds() -> bool:
-    """Register workflow notification kinds when ``sm_notifications`` is installed."""
     try:
         from sm_notifications.contracts import NotificationKind, register_kind
     except ImportError:
         return False
-    kinds = (
-        (
-            c.NOTIF_KIND_APPROVAL_REQUESTED,
-            c.NOTIF_LABEL_KEY_APPROVAL_REQUESTED,
-            c.NOTIF_LABEL_APPROVAL_REQUESTED,
-        ),
-        (c.NOTIF_KIND_RUN_FAILED, c.NOTIF_LABEL_KEY_RUN_FAILED, c.NOTIF_LABEL_RUN_FAILED),
-    )
     try:
-        for key, label_key, label in kinds:
-            register_kind(NotificationKind(key=key, label_key=label_key, label=label))
+        register_kind(
+            NotificationKind(
+                key=c.NOTIF_KIND_APPROVAL_REQUESTED,
+                label_key=c.NOTIF_LABEL_KEY_APPROVAL_REQUESTED,
+                label=c.NOTIF_LABEL_APPROVAL_REQUESTED,
+            )
+        )
+        register_kind(
+            NotificationKind(
+                key=c.NOTIF_KIND_RUN_FAILED,
+                label_key=c.NOTIF_LABEL_KEY_RUN_FAILED,
+                label=c.NOTIF_LABEL_RUN_FAILED,
+            )
+        )
     except Exception as exc:
         logger.warning("workflows: failed to register notification kinds (%s)", type(exc).__name__)
         return False
@@ -117,7 +119,7 @@ async def _send(
 ) -> bool:
     if not recipients:
         return False
-    sender = _local_notifier
+    sender = _local_notifier.get()
     if sender is None:
         try:
             from sm_notifications.contracts import notify_in_worker as sender
