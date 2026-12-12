@@ -29,8 +29,9 @@ are imported through their `contracts` packages only. When
 or `canceled`, excluding `incomplete_expired`) to eligible organisation owners
 (single-tenant fallback: active enabled `Admin`-role holders) or the active
 enabled user in user mode. All notification reads and writes run inside
-savepoints in bounded 500-recipient batches with deterministic deduplication,
-and degrade to a no-op when the module is absent or unmounted.
+savepoints, notifications are delivered in bounded 500-recipient batches with
+deterministic deduplication, and the integration degrades to a no-op when the
+module is absent or unmounted.
 
 ## Data
 

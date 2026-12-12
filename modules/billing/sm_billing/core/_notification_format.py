@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import dataclass
 from functools import cache
 from hashlib import sha256
@@ -11,7 +10,7 @@ from importlib import resources
 from typing import TYPE_CHECKING, Any, Final
 
 from sm_billing.core import constants as c
-from sm_billing.core import subjects
+from sm_billing.metering.periods import as_utc
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -58,7 +57,7 @@ def _supported_locales() -> frozenset[str]:
 
 
 @cache
-def _catalogue(locale: str) -> dict[str, Any]:
+def _bundled_catalogue(locale: str) -> dict[str, Any]:
     path = resources.files("sm_billing") / "locales" / f"{locale}.json"
     return json.loads(path.read_text(encoding="utf-8"))
 
@@ -75,20 +74,23 @@ def _normalize_locale(raw: str | None) -> str:
 
 
 def notification_locale(app: FastAPI) -> str:
-    """Resolve the active locale for billing notifications (falls back to ``en``)."""
+    """Resolve the active locale for billing notifications from host settings (default ``en``)."""
     settings = getattr(getattr(app.state, "sm", None), "settings", None)
     app_loc = getattr(settings, "i18n_default_locale", None)
-    if app_loc:
-        return _normalize_locale(str(app_loc))
-    env_loc = os.environ.get("SM_I18N_DEFAULT_LOCALE")
-    return _normalize_locale(env_loc)
+    return _normalize_locale(str(app_loc) if app_loc else None)
 
 
-def localized_text(key: str, *, locale: str, **params: Any) -> str:
-    """Format ``notifications.<key>`` from bundled billing locales with ``en`` fallback."""
+def localized_text(app: FastAPI, key: str, *, locale: str, **params: Any) -> str:
+    """Resolve ``billing.notifications.<key>`` via the host i18n registry with bundled fallback."""
     lang = _normalize_locale(locale)
-    for candidate in (lang, _DEFAULT_LOCALE):
-        section = _catalogue(candidate).get("notifications")
+    full_key = f"{c.LOCALE_NAMESPACE}.notifications.{key}"
+    registry = getattr(getattr(app.state, "sm", None), "i18n_registry", None)
+    for candidate in dict.fromkeys((lang, _DEFAULT_LOCALE)):
+        if registry is not None:
+            template = registry.messages(candidate).get(full_key)
+            if isinstance(template, str) and template:
+                return template.format(**params) if params else template
+        section = _bundled_catalogue(candidate).get("notifications")
         if isinstance(section, dict):
             template = section.get(key)
             if isinstance(template, str):
@@ -100,7 +102,9 @@ def dedupe_key(event: str, sub: Subscription, detail: str) -> str:
     """Deterministic dedupe key for webhook retries and reconcile passes."""
     sub_ref = sub.provider_subscription_id or sub.tenant_id
     period_ts = (
-        str(int(sub.current_period_end.timestamp())) if sub.current_period_end is not None else "0"
+        str(int(as_utc(sub.current_period_end).timestamp()))
+        if sub.current_period_end is not None
+        else "0"
     )
     raw = f"billing:{event}:{sub_ref}:{period_ts}:{detail}"
     if len(raw) <= DEDUPE_KEY_MAX:
@@ -110,6 +114,7 @@ def dedupe_key(event: str, sub: Subscription, detail: str) -> str:
 
 
 def build_payloads(
+    app: FastAPI,
     sub: Subscription,
     *,
     transitions: Transitions,
@@ -121,11 +126,6 @@ def build_payloads(
     if transitions.payment_failed:
         if sub.status == c.SubscriptionStatus.UNPAID and sub.suspended_by_billing:
             body_key = "payment_failed_unpaid_suspended_body"
-        elif (
-            sub.status == c.SubscriptionStatus.UNPAID
-            and subjects.kind(sub.tenant_id) == c.SUBJECT_MODE_USER
-        ):
-            body_key = "payment_failed_unpaid_user_body"
         elif sub.status == c.SubscriptionStatus.UNPAID:
             body_key = "payment_failed_unpaid_body"
         else:
@@ -133,8 +133,8 @@ def build_payloads(
         payloads.append(
             NotificationPayload(
                 kind=c.NOTIF_KIND_PAYMENT_FAILED,
-                title=localized_text("payment_failed_title", locale=locale),
-                body=localized_text(body_key, locale=locale),
+                title=localized_text(app, "payment_failed_title", locale=locale),
+                body=localized_text(app, body_key, locale=locale),
                 dedupe_key=dedupe_key("payment_failed", sub, sub.status),
             )
         )
@@ -143,25 +143,29 @@ def build_payloads(
         payloads.append(
             NotificationPayload(
                 kind=c.NOTIF_KIND_SUBSCRIPTION_ENDING,
-                title=localized_text("subscription_ended_title", locale=locale),
-                body=localized_text("subscription_ended_body", locale=locale, plan=plan_name),
+                title=localized_text(app, "subscription_ended_title", locale=locale),
+                body=localized_text(app, "subscription_ended_body", locale=locale, plan=plan_name),
                 dedupe_key=dedupe_key("subscription_ending", sub, "canceled"),
             )
         )
     elif transitions.scheduled_end:
         if sub.current_period_end is not None:
-            end_date = sub.current_period_end.strftime("%Y-%m-%d")
+            end_date = as_utc(sub.current_period_end).strftime("%Y-%m-%d")
             body = localized_text(
-                "subscription_scheduled_body_dated", locale=locale, plan=plan_name, date=end_date
+                app,
+                "subscription_scheduled_body_dated",
+                locale=locale,
+                plan=plan_name,
+                date=end_date,
             )
         else:
             body = localized_text(
-                "subscription_scheduled_body_undated", locale=locale, plan=plan_name
+                app, "subscription_scheduled_body_undated", locale=locale, plan=plan_name
             )
         payloads.append(
             NotificationPayload(
                 kind=c.NOTIF_KIND_SUBSCRIPTION_ENDING,
-                title=localized_text("subscription_scheduled_title", locale=locale),
+                title=localized_text(app, "subscription_scheduled_title", locale=locale),
                 body=body,
                 dedupe_key=dedupe_key("subscription_ending", sub, "scheduled"),
             )

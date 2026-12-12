@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Final
 
+from simple_module_core.access.user_directory import chunked
 from simple_module_db import tenant_context
 
 from sm_billing.core import constants as c
@@ -18,6 +19,7 @@ from sm_billing.core._notification_format import (
     notification_locale,
 )
 from sm_billing.core.notification_recipients import resolve_recipients
+from sm_billing.metering.periods import as_utc
 from sm_billing.models import Plan, Subscription
 
 if TYPE_CHECKING:
@@ -82,12 +84,18 @@ def register_notification_kinds() -> bool:
     return True
 
 
-async def _plan_name(db: AsyncSession, plan_id: int, *, locale: str) -> str:
+def _same_instant(a: datetime | None, b: datetime | None) -> bool:
+    if a is None or b is None:
+        return a is b
+    return as_utc(a) == as_utc(b)
+
+
+async def _plan_name(db: AsyncSession, app: FastAPI, plan_id: int, *, locale: str) -> str:
     async with db.begin_nested():
         plan = await db.get(Plan, plan_id)
     if plan is not None and plan.name:
         return plan.name
-    return localized_text("fallback_plan", locale=locale)
+    return localized_text(app, "fallback_plan", locale=locale)
 
 
 def _transitions(
@@ -97,23 +105,24 @@ def _transitions(
     provider_status: str | None,
 ) -> Transitions:
     """Classify notification-worthy transitions for ``sub``."""
+    same_sub = previous.provider_subscription_id == sub.provider_subscription_id
     payment_failed = (
         sub.status in _PAYMENT_FAILED_STATUSES
         and provider_status not in _FOLDED_NON_PAYMENT_FAILURE
-        and previous.status != sub.status
+        and (previous.status != sub.status or not same_sub)
     )
     canceled = (
         sub.status == c.SubscriptionStatus.CANCELED
         and provider_status not in _FOLDED_ABANDONED_CHECKOUT
-        and previous.status != c.SubscriptionStatus.CANCELED
+        and (previous.status != c.SubscriptionStatus.CANCELED or not same_sub)
     )
     scheduled_end = (
         sub.status != c.SubscriptionStatus.CANCELED
         and sub.cancel_at_period_end
         and (
             not previous.cancel_at_period_end
-            or previous.provider_subscription_id != sub.provider_subscription_id
-            or previous.current_period_end != sub.current_period_end
+            or not same_sub
+            or not _same_instant(previous.current_period_end, sub.current_period_end)
         )
     )
     return Transitions(
@@ -154,9 +163,13 @@ async def notify_subscription_change(
             return
         locale = notification_locale(app)
         plan_name = (
-            await _plan_name(db, sub.plan_id, locale=locale) if transitions.needs_plan_name else ""
+            await _plan_name(db, app, sub.plan_id, locale=locale)
+            if transitions.needs_plan_name
+            else ""
         )
-        payloads = build_payloads(sub, transitions=transitions, plan_name=plan_name, locale=locale)
+        payloads = build_payloads(
+            app, sub, transitions=transitions, plan_name=plan_name, locale=locale
+        )
     except Exception:
         logger.warning(
             "billing: failed to prepare subscription notification for %s",
@@ -167,8 +180,7 @@ async def notify_subscription_change(
 
     notif_tenant = subjects.host_tenant(sub.tenant_id, app)
     for payload in payloads:
-        for offset in range(0, len(recipients), _MAX_RECIPIENTS):
-            batch = recipients[offset : offset + _MAX_RECIPIENTS]
+        for batch in chunked(recipients, _MAX_RECIPIENTS):
             try:
                 async with db.begin_nested():
                     with tenant_context(notif_tenant):

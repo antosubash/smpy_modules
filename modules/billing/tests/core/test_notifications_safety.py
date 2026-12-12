@@ -8,7 +8,6 @@ from datetime import UTC, datetime
 import pytest
 from simple_module_db import finalize_session, tenant_context
 from sm_billing.core import constants as c
-from sm_billing.core import notifications
 from sm_billing.core._notification_format import DEDUPE_KEY_MAX, dedupe_key
 from sm_billing.models import Subscription
 from sm_billing.subscriptions.sync import apply_snapshot
@@ -109,13 +108,16 @@ async def test_db_error_during_recipient_lookup_does_not_abort_billing_tx(app, m
         await finalize_session(session)
         tenant_id = tenant.id
 
-    async def _broken_lookup(db, _app, _subject):
-        async with db.begin_nested():
-            await db.execute(text("SELECT * FROM sm_nonexistent_billing_notif_table"))
-        return []
-
-    monkeypatch.setattr(notifications, "resolve_recipients", _broken_lookup)
+    # Inject a real SQL error on the Membership query inside resolve_recipients()'s savepoint.
     async with app.state.sm.db.session_factory() as session:
+        real_execute = session.execute
+
+        async def _fail_membership_query(stmt, *args, **kwargs):
+            if "tenants_membership" in str(stmt):
+                return await real_execute(text("SELECT * FROM sm_nonexistent_billing_notif_table"))
+            return await real_execute(stmt, *args, **kwargs)
+
+        monkeypatch.setattr(session, "execute", _fail_membership_query)
         sub = await apply_snapshot(
             session,
             app,
@@ -216,3 +218,56 @@ def test_dedupe_key_boundaries_and_hashing():
     kb = dedupe_key("payment_failed", long_b, "past_due")
     assert len(ka) <= DEDUPE_KEY_MAX and len(kb) <= DEDUPE_KEY_MAX
     assert ka != kb
+
+
+async def test_sqlite_reload_unchanged_scheduled_end_and_replacement_sub_transitions(
+    app, monkeypatch, captured_notifications
+):
+    owner1 = await make_user(app, "reload-o1@acme.test")
+    owner2 = await make_user(app, "reload-o2@acme.test")
+    async with app.state.sm.db.session_factory() as session:
+        tenant = await make_tenant(session, slug="reload-org")
+        plan = await make_plan(session, "team")
+        await make_sub(session, tenant, plan, provider_subscription_id="sub_rel_1")
+        session.add(Membership(tenant_id=tenant.id, user_id=owner1, role=c.TENANT_ROLE_OWNER))
+        await finalize_session(session)
+        tid = tenant.id
+
+    ending = notif_snap(tid, sub_id="sub_rel_1", status="active", cancel_at_period_end=True)
+    async with app.state.sm.db.session_factory() as session:
+        await apply_snapshot(session, app, ending, provider="stripe")
+        await finalize_session(session)
+
+    # Add a second owner and replay unchanged snapshot in a fresh session (SQLite naive datetime).
+    async with app.state.sm.db.session_factory() as session:
+        session.add(Membership(tenant_id=tid, user_id=owner2, role=c.TENANT_ROLE_OWNER))
+        await finalize_session(session)
+
+    notify_calls = 0
+
+    async def _fail_if_called(*args, **kwargs):
+        nonlocal notify_calls
+        notify_calls += 1
+
+    with monkeypatch.context() as mp:
+        mp.setattr("sm_notifications.contracts.notify", _fail_if_called)
+        async with app.state.sm.db.session_factory() as session:
+            await apply_snapshot(session, app, ending, provider="stripe")
+            await finalize_session(session)
+    assert notify_calls == 0
+    assert captured_notifications.for_user(owner2) == []
+
+    # Replacement subscription entering past_due notifies again; replaying it does not.
+    for snap in (
+        notif_snap(tid, sub_id="sub_rel_1", status="past_due"),
+        notif_snap(tid, sub_id="sub_rel_2", status="past_due"),
+        notif_snap(tid, sub_id="sub_rel_2", status="past_due"),
+    ):
+        async with app.state.sm.db.session_factory() as session:
+            await apply_snapshot(session, app, snap, provider="stripe")
+            await finalize_session(session)
+
+    pf_notes = [
+        n for n in captured_notifications.for_user(owner1) if n.kind == c.NOTIF_KIND_PAYMENT_FAILED
+    ]
+    assert len(pf_notes) == 2

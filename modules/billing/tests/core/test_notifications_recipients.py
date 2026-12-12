@@ -146,7 +146,7 @@ async def test_user_mode_notifies_active_user_under_default_tenant_with_accurate
 
 
 async def test_single_tenant_fallback_uses_active_enabled_admin_role_only(
-    single_tenant, app, captured_notifications
+    single_tenant, app, monkeypatch, captured_notifications
 ):
     admin_uid = await make_user(app, "site-admin@x.test")
     disabled_admin_uid = await make_user(app, "disabled-admin@x.test")
@@ -196,6 +196,42 @@ async def test_single_tenant_fallback_uses_active_enabled_admin_role_only(
     assert captured_notifications.for_user(roleless_super_uid) == []
     assert captured_notifications.for_user(inactive_owner_uid) == []
     assert captured_notifications.for_user(regular_uid) == []
+
+    # Single-tenant unpaid without a tenant row (not suspended) accurately says
+    # default plan / restore, and respects host i18n registry overrides.
+    async with app.state.sm.db.session_factory() as session:
+        for row in (
+            await session.execute(
+                select(Membership).where(Membership.tenant_id == DEFAULT_TENANT_ID)
+            )
+        ).scalars():
+            await session.delete(row)
+        default_tenant = await session.get(Tenant, DEFAULT_TENANT_ID)
+        if default_tenant is not None:
+            await session.delete(default_tenant)
+        await finalize_session(session)
+
+    registry = app.state.sm.i18n_registry
+    real_messages = registry.messages
+
+    def _overridden_messages(lang: str):
+        merged = dict(real_messages(lang))
+        if lang == "en":
+            merged["billing.notifications.payment_failed_title"] = "Custom billing alert"
+        return merged
+
+    monkeypatch.setattr(registry, "messages", _overridden_messages)
+    async with app.state.sm.db.session_factory() as session:
+        await apply_snapshot(
+            session,
+            app,
+            notif_snap(DEFAULT_TENANT_ID, sub_id="sub_st_1", status="unpaid"),
+            provider="stripe",
+        )
+        await finalize_session(session)
+    unpaid_note = captured_notifications.for_user(admin_uid)[-1]
+    assert unpaid_note.title == "Custom billing alert"
+    assert "default plan" in (unpaid_note.body or "").lower()
 
 
 async def test_more_than_500_recipients_are_batched_cleanly(
