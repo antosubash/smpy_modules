@@ -29,6 +29,8 @@ async def notif_pipe(pipe, monkeypatch, captured_tasks):
     monkeypatch.setattr(
         notif_worker, "worker_session_factory", lambda: pipe.db_state.session_factory
     )
+    monkeypatch.setattr(sync_db, "async_database_url", lambda: str(pipe.db_state.engine.url))
+    monkeypatch.delenv("SM_I18N_DEFAULT_LOCALE", raising=False)
     monkeypatch.setattr(sync_db, "worker_tenancy", lambda: None)
     monkeypatch.setattr(
         sync_db,

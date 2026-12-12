@@ -15,7 +15,7 @@ name the module they affect.
   localized message copy. When all images in a collection settle (and no active
   import remains), a post-commit check in an isolated session notifies the
   collection owner with processed/failed counts (ignoring historical failures
-  from disabled steps) and a collision-free completion fingerprint. Terminal
+  from disabled steps) and a completion fingerprint. Terminal
   import jobs (completed, failed, and ZIP upload failures) and regroup jobs
   (distinguishing `dry_run` previews from applied regroups) notify the current
   run's actor (`run_as`, falling back to collection owner) fenced on generation

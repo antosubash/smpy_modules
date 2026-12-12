@@ -19,8 +19,8 @@ from sm_images.core.notifications import (
 from sm_images.core.notifications import hooks as notif_hooks
 from sm_images.core.tenancy import tenant_scope
 from sm_images.ingest.imports import terminal as import_terminal
-from sm_images.models import Collection, Image, ImportJob
-from sm_images.models.enums import ImportKind, JobStatus
+from sm_images.models import Collection, Image, ImportJob, StepRun
+from sm_images.models.enums import ImportKind, JobStatus, StepStatus
 from sm_images.module import ImagesModule
 from sm_notifications.contracts import all_kinds
 from sm_notifications.module import NotificationsModule
@@ -101,6 +101,23 @@ async def test_collection_delete_and_replace_does_not_collide_dedupe_key(notif_p
     assert {r.kind for r in rows} == {KIND_PROCESSING_FINISHED, KIND_PROCESSING_FAILED}
 
 
+async def test_empty_pipeline_delete_and_replace_produces_two_notifications(notif_pipe):
+    coll = await make_collection(notif_pipe, owner_id="owner-empty", name="Empty Pipe", steps={})
+    img1 = await notif_pipe.image(coll)
+    await notif_pipe.run(img1)
+    assert len(await all_notifs(notif_pipe)) == 1
+
+    async with notif_pipe.db_state.session_factory() as db:
+        await db.execute(update(Image).where(Image.id == img1).values(is_deleted=True))
+        await finalize_session(db)
+    img2 = await notif_pipe.image(coll)
+    await notif_pipe.run(img2)
+
+    rows = await all_notifs(notif_pipe)
+    assert len(rows) == 2
+    assert all(r.kind == KIND_PROCESSING_FINISHED for r in rows)
+
+
 async def test_disabled_historical_step_failure_does_not_mark_reprocess_failed(notif_pipe):
     ok_step = Scripted("acme.ok")
     fail_step = Scripted("acme.fail")
@@ -168,6 +185,23 @@ async def test_active_import_reevaluates_processing_failure_on_completion(notif_
     rows = await all_notifs(notif_pipe)
     assert len(rows) == 2
     assert {r.kind for r in rows} == {KIND_PROCESSING_FINISHED, KIND_PROCESSING_FAILED}
+
+
+async def test_disabled_prompt_failure_does_not_mark_collection_failed(notif_pipe):
+    ok_step = Scripted("acme.ok")
+    use_steps(ok_step)
+    coll = await make_collection(
+        notif_pipe, owner_id="owner-pr", name="Prompt Set", steps={"acme.ok": {"enabled": True}}
+    )
+    img = await notif_pipe.image(coll)
+    async with notif_pipe.db_state.session_factory() as db:
+        db.add(StepRun(image_id=img, step="prompt:old-disabled", status=StepStatus.FAILED))
+        await finalize_session(db)
+    await notif_pipe.run(img)
+
+    rows = await all_notifs(notif_pipe)
+    assert len(rows) == 1
+    assert rows[0].kind == KIND_PROCESSING_FINISHED
 
 
 async def test_lookup_db_error_never_rolls_back_image_processing(notif_pipe, monkeypatch):

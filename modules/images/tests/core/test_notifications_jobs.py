@@ -20,6 +20,8 @@ from sm_images.core.notifications import (
     send_safe,
 )
 from sm_images.core.notifications import runtime as notif_runtime
+from sm_images.ingest.imports import access as import_access
+from sm_images.ingest.imports import cleanup as import_cleanup
 from sm_images.ingest.imports import terminal as import_terminal
 from sm_images.ingest.imports import zip_upload
 from sm_images.jobs.regroup import jobs as regroup_jobs
@@ -262,3 +264,31 @@ async def test_send_safe_clamps_limits_and_strips_nul(monkeypatch, title_len, bo
     assert (
         len(captured["dedupe_key"]) == min(dedupe_len, 128) and "\x00" not in captured["dedupe_key"]
     )
+
+
+@pytest.mark.parametrize("mode", ["revoke", "delete"])
+async def test_import_cancel_paths_reevaluate_collection_settlement(notif_pipe, mode):
+    coll = await make_collection(notif_pipe, owner_id="owner-can", name="Cancel Path")
+    async with notif_pipe.db_state.session_factory() as db:
+        job = ImportJob(
+            collection_id=coll.id,
+            kind=ImportKind.GEOJSON_URL,
+            status=JobStatus.RUNNING,
+            generation=1,
+            run_as="actor-can",
+        )
+        db.add(job)
+        await finalize_session(db)
+        job_id = job.id
+    await notif_pipe.run(await notif_pipe.image(coll))
+    assert await all_notifs(notif_pipe) == []
+
+    if mode == "revoke":
+        assert await import_access.revoke(notif_pipe.runtime, "default", job_id, 1)
+    else:
+        await import_cleanup.delete_job(notif_pipe.runtime, "default", job_id)
+
+    rows = await all_notifs(notif_pipe)
+    assert len(rows) == 1
+    assert rows[0].kind == KIND_PROCESSING_FINISHED
+    assert rows[0].user_id == "owner-can"

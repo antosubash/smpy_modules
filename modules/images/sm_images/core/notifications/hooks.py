@@ -29,6 +29,7 @@ from sm_images.models import Collection, ImportJob, RegroupJob
 from sm_images.models.enums import JobStatus
 from sm_images.models.regroup_job import COMPLETED as REGROUP_COMPLETED
 from sm_images.models.regroup_job import FAILED as REGROUP_FAILED
+from sm_images.pipeline.runtime import Runtime
 
 __all__ = [
     "notify_collection_processed",
@@ -56,20 +57,32 @@ def _resolve_target(
 
 
 def schedule_collection_processed_notification(
-    db: Any, runtime: Any, tenant: str, collection_id: uuid.UUID
+    db: Any, runtime: Runtime, tenant: str, collection_id: uuid.UUID
 ) -> None:
     """Queue a post-commit collection notification check when notifications are active."""
     if not notifications_available():
         return
     register_on_commit(
         db,
-        partial(notify_collection_processed, runtime, tenant, collection_id),
+        partial(
+            _notify_collection_processed,
+            runtime,
+            tenant,
+            collection_id,
+            available_checked=True,
+        ),
     )
 
 
-async def notify_collection_processed(runtime: Any, tenant: str, collection_id: uuid.UUID) -> None:
-    """Check in an isolated post-commit session whether processing settled, then notify."""
-    if not notifications_available():
+async def _notify_collection_processed(
+    runtime: Runtime,
+    tenant: str,
+    collection_id: uuid.UUID,
+    *,
+    locale: str | None = None,
+    available_checked: bool = False,
+) -> None:
+    if not available_checked and not notifications_available():
         return
     try:
         state = await collect_batch_state(runtime, tenant, collection_id)
@@ -82,16 +95,17 @@ async def notify_collection_processed(runtime: Any, tenant: str, collection_id: 
         return
     if state is None:
         return
-    coll_name, owner_id, total, gen_sum, max_run_id, max_ts, failed = state
-    locale = await resolve_notification_locale()
-    target = _resolve_target(None, owner_id, coll_name, locale=locale)
+    lang = locale if locale is not None else await resolve_notification_locale()
+    target = _resolve_target(None, state.owner_id, state.name, locale=lang)
     if target is None:
         return
     recipient, name = target
-    kind, title, body = format_collection_batch(name, total, failed, locale=locale)
-    digest = hashlib.sha256(
-        f"{total}:{gen_sum}:{max_run_id}:{max_ts}:{failed}".encode()
-    ).hexdigest()[:16]
+    kind, title, body = format_collection_batch(name, state.total, state.failed, locale=lang)
+    raw_fp = (
+        f"{state.total}:{state.gen_sum}:{state.all_gen_sum}:{state.max_img_ts}:"
+        f"{state.max_img_id}:{state.max_run_id}:{state.max_run_ts}:{state.failed}"
+    )
+    digest = hashlib.sha256(raw_fp.encode()).hexdigest()[:16]
     await send_safe(
         tenant_id=tenant,
         recipient=recipient,
@@ -103,8 +117,15 @@ async def notify_collection_processed(runtime: Any, tenant: str, collection_id: 
     )
 
 
+async def notify_collection_processed(
+    runtime: Runtime, tenant: str, collection_id: uuid.UUID
+) -> None:
+    """Check in an isolated post-commit session whether processing settled, then notify."""
+    await _notify_collection_processed(runtime, tenant, collection_id)
+
+
 async def notify_import_terminal(
-    runtime: Any,
+    runtime: Runtime,
     tenant: str,
     job_id: uuid.UUID,
     generation: int,
@@ -164,11 +185,11 @@ async def notify_import_terminal(
             link=collection_link(cid),
             dedupe_key=f"images:import:{job_id}:g{generation}:{suffix}",
         )
-    await notify_collection_processed(runtime, tenant, cid)
+    await _notify_collection_processed(runtime, tenant, cid, locale=locale, available_checked=True)
 
 
 async def notify_regroup_terminal(
-    runtime: Any,
+    runtime: Runtime,
     tenant: str,
     job_id: uuid.UUID,
     generation: int,
