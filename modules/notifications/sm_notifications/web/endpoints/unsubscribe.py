@@ -16,6 +16,8 @@ from typing import Any, Final
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
+from simple_module_core.access.tenancy import tenant_member_ids
+from simple_module_core.access.user_directory import get_user_directory
 from simple_module_db import finalize_session, no_tenant
 
 from sm_notifications.core import constants, tokens
@@ -114,18 +116,36 @@ def _response(
     )
 
 
+def _verify_request(request: Request, token: str) -> tokens.UnsubscribeClaims | HTMLResponse:
+    result = tokens.verify(request.app, token, resolved_tenant=_host_tenant(request))
+    if result.status is tokens.TokenStatus.EXPIRED:
+        return _response(request, message_key="expired", status_code=410)
+    if result.status is not tokens.TokenStatus.VALID or result.claims is None:
+        return _response(request, message_key="invalid", status_code=400)
+    return result.claims
+
+
+async def _recipient_exists(app: Any, db: Any, *, tenant_id: str, user_id: str) -> bool:
+    """Whether ``user_id`` still exists and belongs to ``tenant_id`` (fail closed)."""
+    found = await get_user_directory(app).get_many(db, [user_id])
+    if user_id not in found:
+        return False
+    if tenant_id == DEFAULT_TENANT and mode_of(app) is TenancyMode.SINGLE:
+        return True
+    members = await tenant_member_ids(app, db, tenant_id, [user_id])
+    return members is not None and user_id in members
+
+
 @router.get(
     constants.UNSUBSCRIBE_PATH_SUFFIX,
     response_class=HTMLResponse,
     include_in_schema=False,
 )
 async def unsubscribe_page(request: Request, token: str) -> HTMLResponse:
-    result = tokens.verify(request.app, token, resolved_tenant=_host_tenant(request))
-    if result.status is tokens.TokenStatus.EXPIRED:
-        return _response(request, message_key="expired", status_code=410)
-    if result.status is not tokens.TokenStatus.VALID or result.claims is None:
-        return _response(request, message_key="invalid", status_code=400)
-    key = "intro_all" if result.claims.scope == constants.UNSUBSCRIBE_SCOPE_ALL else "intro_kind"
+    verified = _verify_request(request, token)
+    if isinstance(verified, HTMLResponse):
+        return verified
+    key = "intro_all" if verified.scope == constants.UNSUBSCRIBE_SCOPE_ALL else "intro_kind"
     return _response(request, message_key=key, status_code=200, with_button=True)
 
 
@@ -135,17 +155,17 @@ async def unsubscribe_page(request: Request, token: str) -> HTMLResponse:
     include_in_schema=False,
 )
 async def unsubscribe_one_click(request: Request, token: str) -> HTMLResponse:
-    result = tokens.verify(request.app, token, resolved_tenant=_host_tenant(request))
-    if result.status is tokens.TokenStatus.EXPIRED:
-        return _response(request, message_key="expired", status_code=410)
-    if result.status is not tokens.TokenStatus.VALID or result.claims is None:
-        return _response(request, message_key="invalid", status_code=400)
-    claims = result.claims
-    kind = None if claims.scope == constants.UNSUBSCRIBE_SCOPE_ALL else claims.scope
+    verified = _verify_request(request, token)
+    if isinstance(verified, HTMLResponse):
+        return verified
+    kind = None if verified.scope == constants.UNSUBSCRIBE_SCOPE_ALL else verified.scope
     try:
-        with no_tenant(), tenant_scope(claims.tenant_id):
+        with no_tenant(), tenant_scope(verified.tenant_id):
             async with request.app.state.sm.db.session_factory() as db:
-                await preferences_service.disable_email(db, claims.user_id, kind)
+                if await _recipient_exists(
+                    request.app, db, tenant_id=verified.tenant_id, user_id=verified.user_id
+                ):
+                    await preferences_service.disable_email(db, verified.user_id, kind)
                 await finalize_session(db)
     except Exception as exc:
         logger.error("notifications: unsubscribe failed (%s)", type(exc).__name__)

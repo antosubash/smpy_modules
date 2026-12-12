@@ -80,9 +80,61 @@ def test_purpose_isolation():
 
 
 def test_malformed_oversized_and_non_ascii_tokens_are_invalid():
-    for bad in ("", "no-dot", "a.b.c", ".mac", "payload.", "é.é", "x" * (tokens.MAX_TOKEN + 1)):
+    oversized_structured = f"{'a' * (tokens.MAX_TOKEN - 10)}.{'b' * 10}"
+    assert len(oversized_structured) == tokens.MAX_TOKEN + 1
+    for bad in ("", "no-dot", "a.b.c", ".mac", "payload.", "é.é", oversized_structured):
         assert tokens.parse(SECRET, bad, now=NOW).status is tokens.TokenStatus.INVALID
     assert tokens.parse("", "a.b", now=NOW).status is tokens.TokenStatus.INVALID
+
+
+@pytest.mark.parametrize(
+    "user_id,scope",
+    [
+        ("u" * constants.USER_ID_LEN, "k" * constants.KIND_LEN),
+        ("é" * constants.USER_ID_LEN, "k" * constants.KIND_LEN),
+        ("🔔" * constants.USER_ID_LEN, "🔔" * constants.KIND_LEN),
+    ],
+)
+def test_max_length_ascii_and_unicode_round_trip(user_id, scope):
+    tok = tokens.sign(SECRET, tenant_id="t" * 50, user_id=user_id, scope=scope, now=NOW)
+    assert len(tok) <= tokens.MAX_TOKEN
+    res = tokens.parse(SECRET, tok, now=NOW)
+    assert res.status is tokens.TokenStatus.VALID
+    assert res.claims is not None
+    assert (res.claims.user_id, res.claims.scope) == (user_id, scope)
+
+
+def test_secret_rotation_accepts_previous_keys_and_enforces_expiry_and_tenant(monkeypatch, caplog):
+    old_tok = tokens.sign(
+        "old-key", tenant_id="acme", user_id="u1", scope="demo.alpha", now=NOW, ttl_seconds=60
+    )
+    older_tok = tokens.sign(
+        "older-key", tenant_id="acme", user_id="u2", scope="*", now=NOW, ttl_seconds=60
+    )
+    monkeypatch.setenv(tokens.PREVIOUS_ENV, "")
+    assert tokens.parse("new-key", old_tok, now=NOW).status is tokens.TokenStatus.INVALID
+
+    monkeypatch.setenv(tokens.PREVIOUS_ENV, "old-key")
+    assert tokens.parse("new-key", old_tok, now=NOW).status is tokens.TokenStatus.VALID
+    assert tokens.parse("new-key", older_tok, now=NOW).status is tokens.TokenStatus.INVALID
+
+    monkeypatch.setenv(tokens.PREVIOUS_ENV, '["old-key", "older-key"]')
+    assert tokens.parse("new-key", old_tok, now=NOW).status is tokens.TokenStatus.VALID
+    assert tokens.parse("new-key", older_tok, now=NOW).status is tokens.TokenStatus.VALID
+    assert (
+        tokens.verify(_app("new-key"), old_tok, resolved_tenant="other", now=NOW).status
+        is tokens.TokenStatus.INVALID
+    )
+    assert (
+        tokens.verify(
+            _app("new-key"), old_tok, resolved_tenant="acme", now=NOW + timedelta(seconds=60)
+        ).status
+        is tokens.TokenStatus.EXPIRED
+    )
+
+    monkeypatch.setenv(tokens.PREVIOUS_ENV, "[not-valid-json")
+    assert tokens.parse("new-key", old_tok, now=NOW).status is tokens.TokenStatus.INVALID
+    assert tokens.PREVIOUS_ENV in caplog.text
 
 
 def test_verify_enforces_tenant_match_even_when_expired():
@@ -117,17 +169,27 @@ def test_verify_refuses_when_host_has_no_secret():
     )
 
 
-def test_unsubscribe_link_requires_absolute_origin_and_secret():
+def test_unsubscribe_link_requires_https_origin_and_secret():
     rt_ok = SimpleNamespace(public_base_url="https://app.example.org/", signing_secret=SECRET)
     url = tokens.unsubscribe_link(rt_ok, tenant_id="default", user_id="u1", scope="demo.k", now=NOW)
     assert url is not None
     assert url.startswith("https://app.example.org/notifications/unsubscribe/")
 
-    for bad_origin in ("", "/relative", "ftp://app.example.org"):
+    for bad_origin in (
+        "",
+        "/relative",
+        "http://app.example.org",
+        "ftp://app.example.org",
+        "https://user:pass@app.example.org",
+        "https://app.example.org?x=1",
+        "https://app.example.org#frag",
+        "https://app.example.org\r\nX-Inject: 1",
+    ):
         rt = SimpleNamespace(public_base_url=bad_origin, signing_secret=SECRET)
         assert (
             tokens.unsubscribe_link(rt, tenant_id="default", user_id="u1", scope="demo.k") is None
         )
+        assert tokens.unsubscribe_url(bad_origin, "tok") == ""
 
     rt_no_secret = SimpleNamespace(public_base_url="https://app.example.org", signing_secret="")
     assert (

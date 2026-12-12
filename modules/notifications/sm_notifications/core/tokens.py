@@ -1,9 +1,10 @@
 """Signed, short-lived, single-purpose tokens for RFC 8058 email unsubscribe links.
 
 Each token binds ``(tenant_id, user_id, scope, expires_at)`` under an HMAC-SHA256
-subkey derived from the host's runtime ``secret_key`` with a dedicated purpose string.
-The secret is never persisted by the notifications module, and ``parse`` checks the MAC
-in constant time before decoding the payload or touching the database.
+subkey derived at runtime from the host's ``secret_key`` with a dedicated purpose
+string. The derived subkey is never persisted, ``parse`` checks the MAC in constant
+time before decoding the payload or touching the database, and verification also
+accepts retired keys retained in ``SM_SECRET_KEY_PREVIOUS``.
 """
 
 from __future__ import annotations
@@ -13,10 +14,13 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
+from functools import lru_cache
 from typing import Any, Final
+from urllib.parse import urlsplit
 
 from simple_module_core.runtime.datetimes import utcnow
 
@@ -26,6 +30,7 @@ from sm_notifications.core.tenancy import valid_tenant
 __all__ = [
     "DEFAULT_PURPOSE",
     "MAX_TOKEN",
+    "PREVIOUS_ENV",
     "TokenStatus",
     "UnsubscribeClaims",
     "VerifyResult",
@@ -40,7 +45,9 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 DEFAULT_PURPOSE: Final = "sm_notifications:unsubscribe:v1"
-MAX_TOKEN: Final = 1024
+PREVIOUS_ENV: Final = "SM_SECRET_KEY_PREVIOUS"
+MAX_TOKEN: Final = 2500
+"""Upper bound on a signed token; covers worst-case UTF-8 user_id + kind + tenant."""
 
 _warned_no_secret = False
 
@@ -76,6 +83,35 @@ def _mac(secret: str, payload_b64: str, *, purpose: str) -> str:
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
 
 
+@lru_cache(maxsize=1)
+def _dotenv_previous() -> str:
+    from simple_module_core.settings.dotenv import find_env_file, parse_dotenv
+
+    return parse_dotenv(find_env_file()).get(PREVIOUS_ENV, "")
+
+
+@lru_cache(maxsize=8)
+def _parse_previous(raw: str) -> tuple[str, ...]:
+    if not raw.strip():
+        return ()
+    if not raw.lstrip().startswith("["):
+        return (raw,)
+    try:
+        values = json.loads(raw)
+    except ValueError:
+        values = None
+    if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
+        raise RuntimeError(
+            f"{PREVIOUS_ENV} must be one key or a JSON list of keys (its value is not shown)"
+        )
+    return tuple(v for v in values if v.strip())
+
+
+def _previous_secrets() -> tuple[str, ...]:
+    raw = os.environ.get(PREVIOUS_ENV)
+    return _parse_previous(_dotenv_previous() if raw is None else raw)
+
+
 def _valid_scope(scope: object) -> bool:
     if not isinstance(scope, str) or not scope:
         return False
@@ -84,6 +120,21 @@ def _valid_scope(scope: object) -> bool:
 
 def _valid_user_id(user_id: object) -> bool:
     return isinstance(user_id, str) and 0 < len(user_id) <= constants.USER_ID_LEN
+
+
+def _https_origin(public_base: str) -> str:
+    """Normalized HTTPS origin/base URL per RFC 8058 §3.1, or ``""`` if unsuitable."""
+    raw = public_base.strip()
+    if not raw or any(ord(c) <= 0x20 or ord(c) == 0x7F or c in "<>" for c in raw):
+        return ""
+    try:
+        parsed = urlsplit(raw)
+    except ValueError:
+        return ""
+    bad = parsed.scheme != "https" or not parsed.netloc or parsed.username is not None
+    if bad or parsed.password is not None or parsed.query or parsed.fragment:
+        return ""
+    return f"https://{parsed.netloc}{parsed.path.rstrip('/')}"
 
 
 def sign(
@@ -110,11 +161,15 @@ def sign(
     exp = int((now or utcnow()).timestamp()) + ttl_seconds
     raw = json.dumps(
         {"e": exp, "k": scope, "t": tenant_id, "u": user_id},
+        ensure_ascii=False,
         separators=(",", ":"),
         sort_keys=True,
     ).encode("utf-8")
     payload_b64 = base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
-    return f"{payload_b64}.{_mac(secret, payload_b64, purpose=purpose)}"
+    token = f"{payload_b64}.{_mac(secret, payload_b64, purpose=purpose)}"
+    if len(token) > MAX_TOKEN:
+        raise ValueError("unsubscribe token exceeds maximum length")
+    return token
 
 
 def _decode_claims(payload_b64: str) -> UnsubscribeClaims | None:
@@ -138,6 +193,19 @@ def _decode_claims(payload_b64: str) -> UnsubscribeClaims | None:
     return UnsubscribeClaims(tenant_id=tenant_id, user_id=user_id, scope=scope, expires_at=exp)
 
 
+def _mac_matches(secret: str, payload_b64: str, mac: str, *, purpose: str) -> bool:
+    if hmac.compare_digest(_mac(secret, payload_b64, purpose=purpose), mac):
+        return True
+    try:
+        return any(
+            hmac.compare_digest(_mac(key, payload_b64, purpose=purpose), mac)
+            for key in _previous_secrets()
+        )
+    except (RuntimeError, UnicodeEncodeError):
+        logger.error("notifications: invalid SM_SECRET_KEY_PREVIOUS; token refused")
+        return False
+
+
 def parse(
     secret: str,
     token: object,
@@ -152,8 +220,7 @@ def parse(
     if len(parts) != 2 or not parts[0] or not parts[1]:
         return VerifyResult(TokenStatus.INVALID)
     payload_b64, mac = parts
-    expected = _mac(secret, payload_b64, purpose=purpose)
-    if not hmac.compare_digest(expected, mac):
+    if not _mac_matches(secret, payload_b64, mac, purpose=purpose):
         return VerifyResult(TokenStatus.INVALID)
     claims = _decode_claims(payload_b64)
     if claims is None:
@@ -165,7 +232,7 @@ def parse(
 
 
 def host_secret(app: Any) -> str:
-    """The host's runtime ``secret_key``, or ``""`` when unavailable (never persisted)."""
+    """The host's runtime ``secret_key``, or ``""`` when unavailable."""
     try:
         return str(app.state.sm.settings.secret_key or "")
     except AttributeError:
@@ -203,9 +270,9 @@ def verify(
 
 
 def unsubscribe_url(public_base: str, token: str) -> str:
-    """Absolute one-click unsubscribe URL, or ``""`` if ``public_base`` is not http(s)."""
-    base = public_base.strip().rstrip("/")
-    if not base.startswith(("http://", "https://")):
+    """Absolute HTTPS one-click unsubscribe URL, or ``""`` if ``public_base`` is unsuitable."""
+    base = _https_origin(public_base)
+    if not base:
         return ""
     return f"{base}{constants.UNSUBSCRIBE_PREFIX}{token}"
 
@@ -218,12 +285,12 @@ def unsubscribe_link(
     scope: str,
     now: datetime | None = None,
 ) -> str | None:
-    """Build a signed absolute unsubscribe URL for ``runtime``, or ``None`` if unavailable."""
-    base = str(getattr(runtime, "public_base_url", "") or "").strip()
-    if not base.startswith(("http://", "https://")):
+    """Build a signed absolute HTTPS unsubscribe URL for ``runtime``, or ``None`` if unavailable."""
+    base = _https_origin(str(getattr(runtime, "public_base_url", "") or ""))
+    if not base:
         return None
     secret = str(getattr(runtime, "signing_secret", "") or "")
     if not secret:
         return None
     token = sign(secret, tenant_id=tenant_id, user_id=user_id, scope=scope, now=now)
-    return unsubscribe_url(base, token) or None
+    return f"{base}{constants.UNSUBSCRIBE_PREFIX}{token}"

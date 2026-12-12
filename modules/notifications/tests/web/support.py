@@ -17,6 +17,10 @@ from typing import Any
 
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import JSONResponse
+from simple_module_core.access.user_directory import (
+    USER_DIRECTORY_STATE_ATTR,
+    DirectoryUser,
+)
 from simple_module_core.runtime.datetimes import utcnow
 from simple_module_hosting.auth.csrf import get_csrf_token
 from simple_module_hosting.frontend.inertia_deps import get_inertia
@@ -68,11 +72,29 @@ class FakeInertia:
         return JSONResponse({"component": component, "props": props})
 
 
+class FakeUserDirectory:
+    """In-memory directory used by HTTP tests; defaults to knowing any non-deleted user id."""
+
+    def __init__(self, users: set[str] | None = None) -> None:
+        self.users = users
+        self.deleted: set[str] = set()
+
+    async def get_many(self, _db: Any, user_ids: Any) -> dict[str, DirectoryUser]:
+        out: dict[str, DirectoryUser] = {}
+        for uid in user_ids:
+            if uid in self.deleted:
+                continue
+            if self.users is None or uid in self.users:
+                out[uid] = DirectoryUser(id=uid, email=f"{uid}@example.com", is_active=True)
+        return out
+
+
 def build_app(db_state: Any, *, session: bool = False) -> FastAPI:
     app = FastAPI()
     app.state.sm = SimpleNamespace(
         db=db_state, settings=SimpleNamespace(secret_key="notifications-test-secret")
     )
+    setattr(app.state, USER_DIRECTORY_STATE_ATTR, FakeUserDirectory())
     module = NotificationsModule()
     api = APIRouter(prefix=module.meta.route_prefix)
     views = APIRouter(prefix=module.meta.view_prefix)

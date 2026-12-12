@@ -53,14 +53,22 @@ hourly cap. The recipient's preferences are read again at send time: a row whose
 recipient has since set email to "off", or turned the kind's email or in-app
 channel off, is skipped with `email_off`, so a queued or retrying row stops.
 
-When `public_base_url` is configured, each outgoing email carries RFC 8058
-`List-Unsubscribe` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`
-headers pointing at `/notifications/unsubscribe/{token}` (single-notification
-emails opt out of that notification kind; daily digests opt out of all
-notification emails). Tokens are signed with an HMAC-SHA256 subkey derived at
-runtime from the host's `secret_key` (never persisted), expire after 14 days,
-and do not log the user in or set session cookies. `GET` renders a confirmation
-form without mutating state; `POST` applies the opt-out without CSRF or auth.
+When the host configures an HTTPS `public_base_url` (RFC 8058 §3.1) and has a
+`secret_key` available, each outgoing email carries RFC 8058 `List-Unsubscribe`
+and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` headers pointing at
+`/notifications/unsubscribe/{token}` (single-notification emails opt out of that
+notification kind; daily digests opt out of all notification emails). If
+`public_base_url` is unset, non-HTTPS, or malformed, or no host signing secret
+is available, both headers are omitted while normal delivery continues. Tokens
+are signed with an HMAC-SHA256 subkey derived at runtime from the host's
+`secret_key` (the derived subkey is never persisted), verify against retired
+keys in `SM_SECRET_KEY_PREVIOUS` during rotation, expire after 14 days, and do
+not log the user in or set session cookies. `GET` renders a confirmation form
+without mutating state; `POST` applies the opt-out without CSRF or auth (and is
+a no-op for deleted recipients or removed tenant members). Mailbox providers
+that honour RFC 8058 (§4) additionally require outbound mail to carry a valid
+DKIM signature covering both `List-Unsubscribe` and `List-Unsubscribe-Post`
+headers in your SMTP / relay configuration.
 
 ## Digest
 

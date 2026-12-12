@@ -33,9 +33,7 @@ async def tenants_where(factory: Any, column: Any, *where: Any) -> list[str]:
             return sorted((await db.execute(stmt)).scalars())
 
 
-async def valid_tenants_where(
-    factory: Any, column: Any, *where: Any, label: str
-) -> list[str]:
+async def valid_tenants_where(factory: Any, column: Any, *where: Any, label: str) -> list[str]:
     """Valid tenant ids matching ``where``; invalid ones are warned and skipped."""
     active: list[str] = []
     for tenant in await tenants_where(factory, column, *where):

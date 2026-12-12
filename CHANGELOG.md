@@ -25,6 +25,16 @@ name the module they affect.
   (reconciling once on open and before timeout), and falls back to polling
   `/api/billing/status` during checkout activation when realtime is
   unavailable, disconnected, or in suspended-org restore mode.
+- **notifications: one-click email unsubscribe** (#571). Immediate and digest
+  notification emails now emit RFC 8058 `List-Unsubscribe` and
+  `List-Unsubscribe-Post: List-Unsubscribe=One-Click` headers whenever an HTTPS
+  `public_base_url` and host `secret_key` are configured. Anonymous
+  `GET`/`POST /notifications/unsubscribe/{token}` routes verify 14-day
+  HMAC-SHA256 tokens (with `SM_SECRET_KEY_PREVIOUS` rotation support and
+  multi-tenant host isolation) without CSRF or session cookies: `GET` renders a
+  stateless confirmation page, and `POST` turns email off for the notification's
+  kind (immediate) or all kinds (digest) while ignoring deleted recipients or
+  non-members.
 - **notifications: hardening and per-tenant hourly cap** (#578, #576). Preferences
   reads now load all registered kinds in one query and writes use dialect-aware
   upserts preserving `last_digest_at`; the inbox Inertia shared prop is lazy and

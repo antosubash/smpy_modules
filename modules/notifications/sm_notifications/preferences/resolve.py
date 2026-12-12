@@ -15,9 +15,7 @@ if TYPE_CHECKING:  # importing contracts at runtime would cycle back through not
     from sm_notifications.contracts.types import Channel, NotificationKind
 
 
-def _apply_channel_rows(
-    result: dict[str, set[Channel]], rows: Any
-) -> dict[str, set[Channel]]:
+def _apply_channel_rows(result: dict[str, set[Channel]], rows: Any) -> dict[str, set[Channel]]:
     for key, channel, enabled in rows:
         if channel not in constants.CHANNELS:
             continue

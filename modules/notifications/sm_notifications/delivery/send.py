@@ -193,9 +193,7 @@ async def deliver_batch(
     sender = await resolve_mail_sender(db)
     if not getattr(sender, "delivers_email", False):
         return await _skip_all(db, claims, constants.ERR_NO_TRANSPORT, stats)
-    queue = await triage(
-        db, runtime, claims, now, stats, immediate_per_hour=immediate_per_hour
-    )
+    queue = await triage(db, runtime, claims, now, stats, immediate_per_hour=immediate_per_hour)
     for i, (claim, note, address) in enumerate(queue):
         limit = hard_deadline if i == 0 else slice_deadline
         if _clock() - started >= limit:

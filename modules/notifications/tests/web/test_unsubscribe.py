@@ -124,6 +124,14 @@ async def test_multi_tenant_host_mismatch_fails_closed_and_apex_uses_token_tenan
     app.state.sm.settings.public_base_url = ""
     attach_services(app).tenancy = TenancyMode.MULTI
 
+    members_by_tenant: dict[str, set[str]] = {"org-a": {"u1", "u2"}, "org-b": {"u3"}}
+
+    async def _tenant_members(_db, tenant_id, user_ids):
+        members = members_by_tenant.get(tenant_id, set())
+        return members if user_ids is None else members & set(user_ids)
+
+    app.state.tenant_members = _tenant_members
+
     tok_a = _token(tenant_id="org-a", user_id="u1", scope="demo.alpha")
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as http:
         # Wrong subdomain host fails closed with 400.
@@ -172,3 +180,51 @@ async def test_post_returns_503_on_database_error(client, monkeypatch):
     resp = await client.post(f"{constants.UNSUBSCRIBE_PREFIX}{tok}")
     assert resp.status_code == 503
     assert '<form method="post">' in resp.text
+
+
+async def test_post_does_not_recreate_rows_for_deleted_user_or_tenant(db_state):
+    from simple_module_core.access.user_directory import USER_DIRECTORY_STATE_ATTR
+    from sm_notifications.core.teardown import delete_tenant_data, delete_user_data
+
+    app = build_app(db_state)
+    app.state.sm.settings.public_base_url = ""
+    attach_services(app).tenancy = TenancyMode.MULTI
+    members_by_tenant: dict[str, set[str]] = {"org-a": {"u1"}, "org-b": {"u2"}}
+
+    async def _tenant_members(_db, tenant_id, user_ids):
+        members = members_by_tenant.get(tenant_id, set())
+        return members if user_ids is None else members & set(user_ids)
+
+    app.state.tenant_members = _tenant_members
+    tok_user_kind = _token(tenant_id="org-a", user_id="u1", scope="demo.alpha")
+    tok_user_all = _token(tenant_id="org-a", user_id="u1", scope=constants.UNSUBSCRIBE_SCOPE_ALL)
+    tok_tenant = _token(tenant_id="org-b", user_id="u2", scope=constants.UNSUBSCRIBE_SCOPE_ALL)
+
+    # Delete user u1 and tenant org-b through the existing teardown handlers.
+    getattr(app.state, USER_DIRECTORY_STATE_ATTR).deleted.add("u1")
+    members_by_tenant.pop("org-b")
+    await delete_user_data(db_state.session_factory, "u1")
+    with no_tenant():
+        await delete_tenant_data(db_state.session_factory, "org-b")
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as http:
+        for tok in (tok_user_kind, tok_user_all, tok_tenant):
+            resp = await http.post(f"{constants.UNSUBSCRIBE_PREFIX}{tok}")
+            assert resp.status_code == 200
+
+    for tid in ("org-a", "org-b"):
+        with no_tenant(), tenant_scope(tid):
+            async with db_state.session_factory() as db:
+                assert (await db.execute(select(Preference))).scalars().all() == []
+                assert (await db.execute(select(UserSettings))).scalars().all() == []
+
+
+async def test_post_accepts_previous_secret_during_rotation(client, monkeypatch):
+    old_tok = tokens.sign("retired-secret", tenant_id="default", user_id="u1", scope="demo.alpha")
+    monkeypatch.setenv(tokens.PREVIOUS_ENV, "retired-secret")
+    resp = await client.post(f"{constants.UNSUBSCRIBE_PREFIX}{old_tok}")
+    assert resp.status_code == 200
+
+    prefs = await client.get("/api/notifications/preferences", headers=as_user("u1"))
+    by_kind = {k["key"]: k["channels"] for k in prefs.json()["kinds"]}
+    assert by_kind["demo.alpha"] == {"in_app": True, "email": False}
