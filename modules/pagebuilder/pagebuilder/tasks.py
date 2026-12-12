@@ -146,10 +146,9 @@ def bulk_suggest_alt_text(
         )
         raise
     suggestions = result.get("suggestions") or []
-    has_any_success = any(bool(s.get("suggested_alt_text")) for s in suggestions)
     final_event = (
         live.REALTIME_EVENT_FAILED
-        if (result.get("error") and not has_any_success)
+        if (result.get("error") and not any(s.get("suggested_alt_text") for s in suggestions))
         else live.REALTIME_EVENT_COMPLETED
     )
     live.broadcast_bulk_alt_text_sync(run_id, event=final_event, tenant_id=tenant_id)

@@ -1,9 +1,6 @@
 import { AiAssistButton, AiQuotaError, useAiStatus } from '@simple-module-py/ai';
 
-import {
-  DEFAULT_TRANSLATION_POLL_MS,
-  useArticleTranslationJob,
-} from '../../hooks/useArticleTranslationJob';
+import { useArticleTranslationJob } from '../../hooks/useArticleTranslationJob';
 import type { ArticleTranslateDraftSlotProps } from '../../utils/aiSlots';
 import { keys, useT } from '../../utils/i18n';
 
@@ -21,7 +18,7 @@ export function TranslateArticleDraftControl({
   disabled = false,
   dirty = false,
   onTranslated,
-  pollIntervalMs = DEFAULT_TRANSLATION_POLL_MS,
+  pollIntervalMs,
 }: ArticleTranslateDraftSlotProps) {
   const { t } = useT();
   const copy = keys.news.translations;

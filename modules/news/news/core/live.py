@@ -69,8 +69,6 @@ async def authorize_translation_job(
     with tenant_scope(tenant):
         async with db_state.session_factory() as db:
             job = await db.get(ArticleTranslationJob, job_id)
-    if job is None:
-        return False
     return TRANSLATION_JOB_POLICY.can(principal, ACTION_VIEW, job)
 
 

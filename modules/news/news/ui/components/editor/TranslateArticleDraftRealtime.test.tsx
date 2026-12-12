@@ -66,44 +66,30 @@ describe('TranslateArticleDraftControl realtime progress with polling fallback',
     });
   }
 
+  function makeJob(
+    id: number,
+    status: 'running' | 'completed',
+    completedChunks: number,
+    totalChunks: number,
+  ) {
+    return {
+      id,
+      article_id: 7,
+      target_locale: 'de',
+      status,
+      total_chunks: totalChunks,
+      completed_chunks: completedChunks,
+    };
+  }
+
   it('fetches on realtime events and skips timer polling while stream is open', async () => {
     realtimeStatus = 'open';
     const onTranslated = vi.fn();
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(
-        jsonResponse(
-          {
-            id: 42,
-            article_id: 7,
-            target_locale: 'de',
-            status: 'running',
-            total_chunks: 2,
-            completed_chunks: 0,
-          },
-          202,
-        ),
-      )
-      .mockResolvedValueOnce(
-        jsonResponse({
-          id: 42,
-          article_id: 7,
-          target_locale: 'de',
-          status: 'running',
-          total_chunks: 2,
-          completed_chunks: 1,
-        }),
-      )
-      .mockResolvedValueOnce(
-        jsonResponse({
-          id: 42,
-          article_id: 7,
-          target_locale: 'de',
-          status: 'completed',
-          total_chunks: 2,
-          completed_chunks: 2,
-        }),
-      );
+      .mockResolvedValueOnce(jsonResponse(makeJob(42, 'running', 0, 2), 202))
+      .mockResolvedValueOnce(jsonResponse(makeJob(42, 'running', 1, 2)))
+      .mockResolvedValueOnce(jsonResponse(makeJob(42, 'completed', 2, 2)));
 
     await mount(
       <TranslateArticleDraftControl
@@ -150,29 +136,8 @@ describe('TranslateArticleDraftControl realtime progress with polling fallback',
     const onTranslated = vi.fn();
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(
-        jsonResponse(
-          {
-            id: 51,
-            article_id: 7,
-            target_locale: 'de',
-            status: 'running',
-            total_chunks: 1,
-            completed_chunks: 0,
-          },
-          202,
-        ),
-      )
-      .mockResolvedValueOnce(
-        jsonResponse({
-          id: 51,
-          article_id: 7,
-          target_locale: 'de',
-          status: 'completed',
-          total_chunks: 1,
-          completed_chunks: 1,
-        }),
-      );
+      .mockResolvedValueOnce(jsonResponse(makeJob(51, 'running', 0, 1), 202))
+      .mockResolvedValueOnce(jsonResponse(makeJob(51, 'completed', 1, 1)));
 
     await mount(
       <TranslateArticleDraftControl

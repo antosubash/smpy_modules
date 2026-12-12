@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import type { ArticleTranslateDraftSlotProps } from '../utils/aiSlots';
 import { keys, useT } from '../utils/i18n';
 import {
   type ArticleTranslationJobRead,
@@ -9,7 +10,7 @@ import {
 } from '../utils/translationApi';
 import { useTranslationJobRealtime } from './useTranslationJobRealtime';
 
-export const DEFAULT_TRANSLATION_POLL_MS = 1000;
+const DEFAULT_TRANSLATION_POLL_MS = 1000;
 
 function isAbortError(err: unknown): boolean {
   return err instanceof DOMException
@@ -30,15 +31,7 @@ function toAiErrorInput(err: unknown, publishedMessage: string): unknown {
   return err;
 }
 
-export interface UseArticleTranslationJobOptions {
-  articleId: number;
-  sourceArticleId?: number | null;
-  expectedUpdatedAt?: string | null;
-  disabled?: boolean;
-  dirty?: boolean;
-  onTranslated: () => void;
-  pollIntervalMs?: number;
-}
+export type UseArticleTranslationJobOptions = Omit<ArticleTranslateDraftSlotProps, 'targetLocale'>;
 
 export function useArticleTranslationJob({
   articleId,

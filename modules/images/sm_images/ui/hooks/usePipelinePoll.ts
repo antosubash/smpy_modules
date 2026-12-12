@@ -62,15 +62,9 @@ export function usePipelinePoll(
 
   useEffect(() => {
     if (!active) return;
-    if (isRealtimeOpen) {
-      return () => {
-        controllerRef.current?.abort();
-        controllerRef.current = null;
-      };
-    }
-    const timer = setInterval(readOnce, PIPELINE_POLL_MS);
+    const timer = isRealtimeOpen ? null : setInterval(readOnce, PIPELINE_POLL_MS);
     return () => {
-      clearInterval(timer);
+      if (timer !== null) clearInterval(timer);
       controllerRef.current?.abort();
       controllerRef.current = null;
     };

@@ -71,8 +71,6 @@ async def authorize_bulk_alt_text(
     with tenant_scope(tenant):
         async with db_state.session_factory() as db:
             job = await db.get(MediaAltTextJob, key)
-    if job is None:
-        return False
     return BULK_ALT_TEXT_JOB_POLICY.can(principal, ACTION_VIEW, job)
 
 

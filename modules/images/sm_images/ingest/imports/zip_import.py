@@ -71,8 +71,7 @@ async def run_import(runtime: Runtime, tenant: str, job_id: uuid.UUID, generatio
             )
             row = (await db.execute(stmt)).first()
             await finalize_session(db)
-    kind = row[0] if row is not None else None
-    collection_id = row[1] if row is not None else None
+    kind, collection_id = row if row is not None else (None, None)
     outcome = (
         await import_zip_async(runtime, tenant, job_id, generation)
         if kind is ImportKind.ZIP
