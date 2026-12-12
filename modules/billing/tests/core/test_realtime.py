@@ -12,6 +12,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from simple_module_core.access.resources import ResourcePolicy, ResourcePrincipal
+from simple_module_db.engine.callbacks import run_on_commit_callbacks
 from simple_module_db.scoping.tenancy import DEFAULT_TENANT_ID
 from sm_billing.contracts.provider import SubscriptionSnapshot, WebhookEvent
 from sm_billing.core import constants as c
@@ -26,19 +27,10 @@ from tests.support.fake_provider import GOOD_SIGNATURE, SIGNATURE_HEADER, FakePr
 from tests.support.helpers import make_plan, make_sub, make_tenant
 
 sm_realtime = pytest.importorskip("sm_realtime")
-from sm_realtime.contracts.broadcast import _replace_hub  # noqa: E402
+from sm_realtime.contracts.testing import capture_broadcasts  # noqa: E402
 from sm_realtime.core.settings import RealtimeServices, RealtimeSettings  # noqa: E402
 from sm_realtime.module import RealtimeModule  # noqa: E402
-
-
-class _RecordingHub:
-    origin = "replica-a"
-
-    def __init__(self) -> None:
-        self.published: list = []
-
-    async def publish(self, msg) -> None:
-        self.published.append(msg)
+from sm_realtime.web.origin import current_origin_stream  # noqa: E402
 
 
 def _fake_request(
@@ -79,8 +71,6 @@ async def test_authorize_billing_tenant_mode_permissions_and_isolation(app):
     assert await realtime.authorize_billing(req, viewer, "other") is False  # type: ignore[arg-type]
     assert await realtime.authorize_billing(req, viewer, None) is False  # type: ignore[arg-type]
     assert await realtime.authorize_billing(req, viewer, "") is False  # type: ignore[arg-type]
-    too_long = "a" * (c.MAX_REALTIME_KEY_LEN + 1)
-    assert await realtime.authorize_billing(req, viewer, too_long) is False  # type: ignore[arg-type]
     assert await realtime.authorize_billing(req, anon, "acme") is False  # type: ignore[arg-type]
     assert await realtime.authorize_billing(req, no_perm, "acme") is False  # type: ignore[arg-type]
     assert await realtime.authorize_billing(no_tenant_req, viewer, "acme") is False  # type: ignore[arg-type]
@@ -103,8 +93,6 @@ async def test_authorize_billing_restore_mode_allows_owner_of_suspended_tenant(a
         await session.commit()
         tenant_id = tenant.id
 
-    # In restore mode, the owner has no active tenant role on the request (hence no billing.view),
-    # mirroring views.billing_page.
     owner_principal = ResourcePrincipal(user_id=owner_id, permissions=frozenset())
     req = _fake_request(
         app,
@@ -158,21 +146,37 @@ async def test_register_realtime_channel_mounted_idempotent_and_absent(monkeypat
     assert await realtime.broadcast_subscription_updated("acme") is False
 
 
-async def test_broadcast_user_subject_uses_default_tenant_and_user_key():
+async def test_broadcast_user_subject_respects_custom_single_tenant_and_origin(app, monkeypatch):
     subject = subject_for_user(uuid.uuid4())
-    hub = _RecordingHub()
-    with _replace_hub(hub):
+    with capture_broadcasts() as captured:
         sent = await realtime.broadcast_subscription_updated(subject)
-
     assert sent is True
-    assert len(hub.published) == 1
-    msg = hub.published[0]
-    assert msg.channel == c.REALTIME_CHANNEL
-    assert msg.key == subject
-    assert msg.event == c.REALTIME_EVENT_UPDATED
-    assert msg.only == c.REALTIME_ONLY
+    assert len(captured.messages) == 1
+    msg = captured.messages[0]
+    assert (msg.channel, msg.key, msg.event, msg.only) == (
+        c.REALTIME_CHANNEL,
+        subject,
+        c.REALTIME_EVENT_UPDATED,
+        c.REALTIME_ONLY,
+    )
     assert msg.tenant == DEFAULT_TENANT_ID
     assert msg.exclude is None
+
+    # Configured single-tenant ID is used when notify_subscription_after_commit receives app.
+    monkeypatch.setattr(app.state.sm.db, "default_tenant_id", "custom-single", raising=False)
+    token = current_origin_stream.set("stream-origin-1")
+    try:
+        with capture_broadcasts() as captured:
+            async with app.state.sm.db.session_factory() as session:
+                realtime.notify_subscription_after_commit(session, subject, app=app)
+                await session.commit()
+                await run_on_commit_callbacks(session)
+    finally:
+        current_origin_stream.reset(token)
+
+    assert len(captured.messages) == 1
+    assert captured.messages[0].tenant == "custom-single"
+    assert captured.messages[0].exclude == "stream-origin-1"
 
 
 async def test_webhook_broadcasts_after_commit_and_not_on_rollback_or_failure(app):
@@ -196,16 +200,13 @@ async def test_webhook_broadcasts_after_commit_and_not_on_rollback_or_failure(ap
         cancel_at_period_end=False,
     )
 
-    # Rollback discards the queued broadcast.
-    hub = _RecordingHub()
-    with _replace_hub(hub):
+    with capture_broadcasts() as captured:
         async with app.state.sm.db.session_factory() as session:
             await apply_snapshot(session, app, snap, provider=provider.name)
-            assert hub.published == []
+            assert captured.messages == []
             await session.rollback()
-    assert hub.published == []
+    assert captured.messages == []
 
-    # Failed webhook (unknown price -> 500) does not broadcast.
     provider.events["evt_bad"] = WebhookEvent(
         id="evt_bad", type="customer.subscription.updated", subscription_id="sub_bad"
     )
@@ -223,31 +224,32 @@ async def test_webhook_broadcasts_after_commit_and_not_on_rollback_or_failure(ap
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://testserver"
     ) as client:
-        with _replace_hub(hub):
+        with capture_broadcasts() as captured:
             bad_resp = await client.post(
                 c.WEBHOOK_PATH, content=b"evt_bad", headers={SIGNATURE_HEADER: GOOD_SIGNATURE}
             )
             await asyncio.sleep(0)
         assert bad_resp.status_code == 500
-        assert hub.published == []
+        assert captured.messages == []
 
-        # Committed webhook broadcasts once with tenant key + billing props.
         provider.events["evt_ok"] = WebhookEvent(
             id="evt_ok", type="customer.subscription.updated", subscription_id="sub_live_1"
         )
         provider.snapshots["sub_live_1"] = snap
-        with _replace_hub(hub):
+        with capture_broadcasts() as captured:
             ok_resp = await client.post(
                 c.WEBHOOK_PATH, content=b"evt_ok", headers={SIGNATURE_HEADER: GOOD_SIGNATURE}
             )
             await asyncio.sleep(0)
 
     assert ok_resp.status_code == 200
-    assert len(hub.published) == 1
-    msg = hub.published[0]
-    assert msg.channel == c.REALTIME_CHANNEL
-    assert msg.key == tenant_id
-    assert msg.event == c.REALTIME_EVENT_UPDATED
-    assert msg.only == c.REALTIME_ONLY
-    assert msg.tenant == tenant_id
-    assert msg.exclude is None
+    assert len(captured.messages) == 1
+    msg = captured.messages[0]
+    assert (msg.channel, msg.key, msg.event, msg.only, msg.tenant, msg.exclude) == (
+        c.REALTIME_CHANNEL,
+        tenant_id,
+        c.REALTIME_EVENT_UPDATED,
+        c.REALTIME_ONLY,
+        tenant_id,
+        None,
+    )

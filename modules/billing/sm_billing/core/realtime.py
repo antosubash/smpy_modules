@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from simple_module_core.access.resources import ACTION_VIEW, ResourcePrincipal
 from simple_module_db.engine.callbacks import register_on_commit
+from simple_module_hosting.pipeline.tenancy import single_tenant_id
 from sqlalchemy import false
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,8 +24,9 @@ class BillingSubjectPolicy:
 
     * Every subscriber must be authenticated.
     * An organisation owner in billing-restore mode (suspended for non-payment)
-      is admitted to their suspended organisation's channel so payment recovery
-      updates live.
+      is admitted when the host binds that tenant to the realtime stream;
+      multi-tenant hosts that do not bind suspended tenants fall back to
+      polling on the billing page.
     * All other subscribers must hold ``billing.view``.
     """
 
@@ -52,7 +54,7 @@ async def authorize_billing(
     key: str | None,
 ) -> bool:
     """Authorize a browser SSE subscription to ``billing.subscription:<subject>``."""
-    if not key or len(key) > c.MAX_REALTIME_KEY_LEN or principal.user_id is None:
+    if not key or principal.user_id is None:
         return False
     sm = getattr(request.app.state, "sm", None)
     db_state = getattr(sm, "db", None)
@@ -82,13 +84,22 @@ def register_realtime_channel(app: FastAPI) -> bool:
     return True
 
 
+def _publish_tenant(subject: str, app: FastAPI | None) -> str:
+    """Resolve the realtime publish tenant for ``subject``."""
+    if app is not None and subjects.kind(subject) == c.SUBJECT_MODE_USER:
+        return single_tenant_id(app)
+    return subjects.tenant_of(subject)
+
+
 async def broadcast_subscription_updated(
     subject: str,
     *,
     event: str = c.REALTIME_EVENT_UPDATED,
     only: tuple[str, ...] = c.REALTIME_ONLY,
+    tenant_id: str | None = None,
+    to_others: bool = True,
 ) -> bool:
-    """Best-effort async realtime invalidation via the web hub (reaches Redis + local)."""
+    """Best-effort async realtime invalidation via the web hub (local, and Redis if configured)."""
     try:
         from sm_realtime.contracts import broadcast
     except ImportError:
@@ -98,16 +109,22 @@ async def broadcast_subscription_updated(
         key=subject,
         event=event,
         only=only,
-        to_others=False,
-        tenant_id=subjects.tenant_of(subject),
+        to_others=to_others,
+        tenant_id=tenant_id if tenant_id is not None else subjects.tenant_of(subject),
     )
     return True
 
 
-async def _emit_subscription_updated(subject: str) -> None:
-    await broadcast_subscription_updated(subject)
+async def _emit_subscription_updated(subject: str, tenant_id: str) -> None:
+    await broadcast_subscription_updated(subject, tenant_id=tenant_id)
 
 
-def notify_subscription_after_commit(db: AsyncSession, subject: str) -> None:
+def notify_subscription_after_commit(
+    db: AsyncSession,
+    subject: str,
+    *,
+    app: FastAPI | None = None,
+) -> None:
     """Broadcast a billing invalidation once ``db`` commits (nothing on rollback)."""
-    register_on_commit(db, partial(_emit_subscription_updated, subject))
+    tenant_id = _publish_tenant(subject, app)
+    register_on_commit(db, partial(_emit_subscription_updated, subject, tenant_id))

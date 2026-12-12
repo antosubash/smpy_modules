@@ -1,4 +1,3 @@
-import { router } from '@inertiajs/react';
 import { useRealtime } from '@simple-module-py/realtime';
 import { useEffect, useRef, useState } from 'react';
 import { api, BILLING_API } from '../utils/api';
@@ -17,14 +16,27 @@ export type CheckoutWaitState = 'idle' | 'waiting' | 'timeout';
 export interface CheckoutPollingOptions {
   subject?: string;
   status?: Status;
+  /** Suspended-org restore mode: realtime tenant binding may not match the
+   *  suspended org, so keep polling active instead of waiting on SSE. */
+  restore?: boolean;
+}
+
+async function fetchActivated(csrf: string): Promise<boolean> {
+  try {
+    const status = await api<Status>(`${BILLING_API}/status`, csrf);
+    return isActivated(status);
+  } catch {
+    return false;
+  }
 }
 
 /**
  * Subscribe to the billing subject's realtime invalidation channel so webhook
  * updates reload ``status``/``usage`` live. After Stripe redirects back with
- * ``?checkout=success``, wait for activation via realtime (with one catch-up
- * reload when the stream opens) or fall back to polling ``/api/billing/status``
- * when realtime is unavailable or disconnected; give up after ~30s.
+ * ``?checkout=success``, wait for activation via realtime (with an authoritative
+ * status catch-up when the stream opens and before timing out) or fall back to
+ * sequential polling of ``/api/billing/status`` when realtime is unavailable,
+ * disconnected, or in restore mode; give up after ~30s total.
  */
 export function useCheckoutPolling(
   active: boolean,
@@ -34,6 +46,7 @@ export function useCheckoutPolling(
 ): CheckoutWaitState {
   const subject = options?.subject;
   const currentStatus = options?.status;
+  const restore = options?.restore ?? false;
   const activated = currentStatus ? isActivated(currentStatus) : false;
 
   const { status: realtimeStatus } = useRealtime({
@@ -41,10 +54,13 @@ export function useCheckoutPolling(
     key: subject,
     only: BILLING_RELOAD_ONLY,
   });
-  const isRealtimeOpen = Boolean(subject) && realtimeStatus === 'open';
+  const isRealtimeOpen = Boolean(subject) && !restore && realtimeStatus === 'open';
 
   const [state, setState] = useState<CheckoutWaitState>(active && !activated ? 'waiting' : 'idle');
   const reconciledRef = useRef(false);
+  const deadlineRef = useRef<number | null>(
+    active && !activated ? Date.now() + REALTIME_TIMEOUT_MS : null,
+  );
   const onActivatedRef = useRef(onActivated);
   onActivatedRef.current = onActivated;
 
@@ -52,53 +68,106 @@ export function useCheckoutPolling(
     if (!active || activated) {
       setState('idle');
       reconciledRef.current = false;
+      deadlineRef.current = null;
+      return;
+    }
+    if (deadlineRef.current === null) {
+      deadlineRef.current = Date.now() + REALTIME_TIMEOUT_MS;
     }
   }, [active, activated]);
 
-  // Reconcile once when the stream first opens: a fast webhook can commit
-  // between the initial SSR snapshot and the SSE subscription handshake.
+  // Reconcile once via JSON status when the stream opens: a fast webhook can
+  // commit between the initial SSR snapshot and the SSE subscription handshake,
+  // and using the JSON endpoint avoids racing Inertia's serialized reload queue.
   useEffect(() => {
-    if (!active || activated || !isRealtimeOpen || reconciledRef.current) return;
+    if (!active || activated || !isRealtimeOpen || state !== 'waiting' || reconciledRef.current) {
+      return;
+    }
     reconciledRef.current = true;
-    router.reload({ only: BILLING_RELOAD_ONLY });
-  }, [active, activated, isRealtimeOpen]);
+    let cancelled = false;
+    void fetchActivated(csrf).then((done) => {
+      if (!cancelled && done) {
+        setState('idle');
+        onActivatedRef.current();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [active, activated, isRealtimeOpen, state, csrf]);
 
-  // While waiting on an open realtime stream, still time out after ~30s if no
-  // webhook arrives so the banner does not spin indefinitely.
+  // While waiting on an open realtime stream, honour the single checkout
+  // deadline and perform one final authoritative status check before timing out
+  // (covers denied topics, multi-process hosts without Redis, or lost events).
   useEffect(() => {
     if (!active || activated || !isRealtimeOpen || state !== 'waiting') return;
+    let cancelled = false;
+    const deadline = deadlineRef.current ?? Date.now() + REALTIME_TIMEOUT_MS;
+    const remaining = Math.max(0, deadline - Date.now());
     const timer = setTimeout(() => {
-      setState('timeout');
-    }, REALTIME_TIMEOUT_MS);
-    return () => clearTimeout(timer);
-  }, [active, activated, isRealtimeOpen, state]);
+      void fetchActivated(csrf).then((done) => {
+        if (cancelled) return;
+        if (done) {
+          setState('idle');
+          onActivatedRef.current();
+        } else {
+          setState('timeout');
+        }
+      });
+    }, remaining);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [active, activated, isRealtimeOpen, state, csrf]);
 
-  // Fallback when realtime is absent or not open: poll /api/billing/status.
+  // Fallback when realtime is absent, disconnected, or in restore mode:
+  // poll /api/billing/status sequentially (no overlapping requests) against
+  // the shared checkout deadline.
   useEffect(() => {
     if (!active || activated || isRealtimeOpen || state !== 'waiting') return;
-    let tries = 0;
     let cancelled = false;
-    const timer = setInterval(async () => {
-      tries += 1;
-      try {
-        const status = await api<Status>(`${BILLING_API}/status`, csrf);
-        if (!cancelled && isActivated(status)) {
-          clearInterval(timer);
+    let pollTimer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = deadlineRef.current ?? Date.now() + REALTIME_TIMEOUT_MS;
+
+    const hardDeadlineTimer = setTimeout(
+      () => {
+        if (!cancelled) {
+          cancelled = true;
+          if (pollTimer !== undefined) clearTimeout(pollTimer);
+          setState('timeout');
+        }
+      },
+      Math.max(0, deadline - Date.now()) + POLL_INTERVAL_MS,
+    );
+
+    const scheduleNext = () => {
+      if (cancelled) return;
+      const remaining = deadline - Date.now();
+      const delay = Math.min(POLL_INTERVAL_MS, Math.max(0, remaining));
+      pollTimer = setTimeout(async () => {
+        const done = await fetchActivated(csrf);
+        if (cancelled) return;
+        if (done) {
+          clearTimeout(hardDeadlineTimer);
           setState('idle');
           onActivatedRef.current();
           return;
         }
-      } catch {
-        // Transient; keep polling until the budget runs out.
-      }
-      if (tries >= POLL_MAX_TRIES && !cancelled) {
-        clearInterval(timer);
-        setState('timeout');
-      }
-    }, POLL_INTERVAL_MS);
+        if (Date.now() >= deadline) {
+          clearTimeout(hardDeadlineTimer);
+          setState('timeout');
+          return;
+        }
+        scheduleNext();
+      }, delay);
+    };
+
+    scheduleNext();
     return () => {
       cancelled = true;
-      clearInterval(timer);
+      if (pollTimer !== undefined) clearTimeout(pollTimer);
+      clearTimeout(hardDeadlineTimer);
     };
   }, [active, activated, isRealtimeOpen, state, csrf]);
 

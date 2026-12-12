@@ -48,6 +48,7 @@ function Billing() {
   const polling = useCheckoutPolling(checkout === 'success', csrf_token, reload, {
     subject,
     status,
+    restore,
   });
   const sellsYearly = plans.some((p) => p.stripe_price_year);
 

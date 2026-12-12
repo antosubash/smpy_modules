@@ -28,7 +28,6 @@ _MODULE_REALTIME: Final = "realtime"
 REALTIME_CHANNEL: Final = "billing.subscription"
 REALTIME_EVENT_UPDATED: Final = "updated"
 REALTIME_ONLY: Final = ("status", "usage", "restore", "can_manage")
-MAX_REALTIME_KEY_LEN: Final = 128
 
 # ── Permissions ──────────────────────────────────────────────────────
 PERM_VIEW: Final = "billing.view"

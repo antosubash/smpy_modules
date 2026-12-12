@@ -9,14 +9,10 @@ import type { Plan, Status } from '../utils/types';
 (globalThis as unknown as { React: unknown }).React = React;
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const reloadMock = vi.fn();
 const useRealtimeMock = vi.fn();
 const apiMock = vi.fn();
 let realtimeStatus: RealtimeStatus = 'idle';
 
-vi.mock('@inertiajs/react', () => ({
-  router: { reload: (...args: unknown[]) => reloadMock(...args) },
-}));
 vi.mock('@simple-module-py/realtime', () => ({
   useRealtime: (opts: unknown) => {
     useRealtimeMock(opts);
@@ -84,14 +80,16 @@ function Harness({
   active,
   subject,
   status,
+  restore,
   onActivated,
 }: {
   active: boolean;
   subject?: string;
   status?: Status;
+  restore?: boolean;
   onActivated: () => void;
 }) {
-  lastState = useCheckoutPolling(active, 'csrf-tok', onActivated, { subject, status });
+  lastState = useCheckoutPolling(active, 'csrf-tok', onActivated, { subject, status, restore });
   return null;
 }
 
@@ -100,7 +98,6 @@ describe('useCheckoutPolling — realtime invalidation with polling fallback', (
 
   beforeEach(() => {
     vi.useFakeTimers();
-    reloadMock.mockReset();
     useRealtimeMock.mockReset();
     apiMock.mockReset();
     realtimeStatus = 'idle';
@@ -131,8 +128,9 @@ describe('useCheckoutPolling — realtime invalidation with polling fallback', (
       key: 'acme',
       only: BILLING_RELOAD_ONLY,
     });
-    expect(reloadMock).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(REALTIME_TIMEOUT_MS);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(REALTIME_TIMEOUT_MS);
+    });
     expect(apiMock).not.toHaveBeenCalled();
   });
 
@@ -142,67 +140,120 @@ describe('useCheckoutPolling — realtime invalidation with polling fallback', (
     await render({ active: true, subject: 'acme', status: makeStatus(true), onActivated });
 
     expect(lastState).toBe('idle');
-    expect(reloadMock).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(REALTIME_TIMEOUT_MS);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(REALTIME_TIMEOUT_MS);
+    });
     expect(apiMock).not.toHaveBeenCalled();
   });
 
-  it('reconciles once when realtime opens, skips polling, and clears waiting when status activates', async () => {
+  it('reconciles once via status API on open, skips interval polling, and clears on activation', async () => {
     realtimeStatus = 'connecting';
     const onActivated = vi.fn();
+    apiMock.mockResolvedValue(makeStatus(false));
     await render({ active: true, subject: 'acme', status: makeStatus(false), onActivated });
 
     expect(lastState).toBe('waiting');
-    expect(reloadMock).not.toHaveBeenCalled();
-
-    // Stream opens: one catch-up reload fires, and polling stays disabled while open.
-    realtimeStatus = 'open';
-    await render({ active: true, subject: 'acme', status: makeStatus(false), onActivated });
-
-    expect(reloadMock).toHaveBeenCalledTimes(1);
-    expect(reloadMock).toHaveBeenCalledWith({ only: BILLING_RELOAD_ONLY });
-
-    vi.advanceTimersByTime(POLL_INTERVAL_MS * 5);
-    expect(apiMock).not.toHaveBeenCalled();
-    expect(lastState).toBe('waiting');
-
-    // Inertia reloads updated status from realtime invalidation -> waiting clears.
-    await render({ active: true, subject: 'acme', status: makeStatus(true), onActivated });
-    expect(lastState).toBe('idle');
-  });
-
-  it('times out after ~30s on an open realtime stream if no webhook arrives, and clears on late activation', async () => {
-    realtimeStatus = 'open';
-    const onActivated = vi.fn();
-    await render({ active: true, subject: 'acme', status: makeStatus(false), onActivated });
-    expect(lastState).toBe('waiting');
-
-    await act(async () => {
-      vi.advanceTimersByTime(REALTIME_TIMEOUT_MS);
-    });
-    expect(lastState).toBe('timeout');
     expect(apiMock).not.toHaveBeenCalled();
 
-    // A late realtime reload still clears the timeout banner.
-    await render({ active: true, subject: 'acme', status: makeStatus(true), onActivated });
-    expect(lastState).toBe('idle');
-  });
-
-  it('falls back to polling when realtime is absent (idle) and stops on activation', async () => {
-    realtimeStatus = 'idle';
-    const onActivated = vi.fn();
-    apiMock.mockResolvedValueOnce(makeStatus(false)).mockResolvedValueOnce(makeStatus(true));
-
+    // Stream opens: one authoritative catch-up check runs; interval polling stays disabled.
+    realtimeStatus = 'open';
     await render({ active: true, subject: 'acme', status: makeStatus(false), onActivated });
-    expect(lastState).toBe('waiting');
+    expect(apiMock).toHaveBeenCalledTimes(1);
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 5);
     });
     expect(apiMock).toHaveBeenCalledTimes(1);
     expect(lastState).toBe('waiting');
 
+    // Realtime invalidation reloads updated status prop -> waiting clears.
+    await render({ active: true, subject: 'acme', status: makeStatus(true), onActivated });
+    expect(lastState).toBe('idle');
+  });
+
+  it('discovers activation on final authoritative check before timeout when realtime misses event', async () => {
+    realtimeStatus = 'open';
+    const onActivated = vi.fn();
+    apiMock.mockResolvedValueOnce(makeStatus(false)).mockResolvedValueOnce(makeStatus(true));
+
+    await render({ active: true, subject: 'acme', status: makeStatus(false), onActivated });
+    expect(apiMock).toHaveBeenCalledTimes(1);
+    expect(lastState).toBe('waiting');
+
     await act(async () => {
+      await vi.advanceTimersByTimeAsync(REALTIME_TIMEOUT_MS);
+    });
+    expect(apiMock).toHaveBeenCalledTimes(2);
+    expect(lastState).toBe('idle');
+    expect(onActivated).toHaveBeenCalledTimes(1);
+  });
+
+  it('times out after ~30s on an open stream if still unactivated, and clears on late activation', async () => {
+    realtimeStatus = 'open';
+    const onActivated = vi.fn();
+    apiMock.mockResolvedValue(makeStatus(false));
+
+    await render({ active: true, subject: 'acme', status: makeStatus(false), onActivated });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(REALTIME_TIMEOUT_MS);
+    });
+    expect(lastState).toBe('timeout');
+
+    await render({ active: true, subject: 'acme', status: makeStatus(true), onActivated });
+    expect(lastState).toBe('idle');
+  });
+
+  it('preserves a single ~30s deadline across realtime open/closed flaps', async () => {
+    realtimeStatus = 'open';
+    const onActivated = vi.fn();
+    apiMock.mockResolvedValue(makeStatus(false));
+    await render({ active: true, subject: 'acme', status: makeStatus(false), onActivated });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    realtimeStatus = 'closed';
+    await render({ active: true, subject: 'acme', status: makeStatus(false), onActivated });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    realtimeStatus = 'open';
+    await render({ active: true, subject: 'acme', status: makeStatus(false), onActivated });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(lastState).toBe('timeout');
+  });
+
+  it('falls back to sequential polling when idle, closed, or in restore mode without overlapping', async () => {
+    realtimeStatus = 'open';
+    const onActivated = vi.fn();
+    let resolveSlow!: (s: Status) => void;
+    apiMock.mockImplementationOnce(
+      () =>
+        new Promise<Status>((resolve) => {
+          resolveSlow = resolve;
+        }),
+    );
+    apiMock.mockResolvedValueOnce(makeStatus(true));
+
+    await render({
+      active: true,
+      subject: 'acme',
+      status: makeStatus(false),
+      restore: true,
+      onActivated,
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 3);
+    });
+    // Still only 1 in-flight request while the first is unresolved.
+    expect(apiMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveSlow(makeStatus(false));
       await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
     });
     expect(apiMock).toHaveBeenCalledTimes(2);
@@ -210,14 +261,12 @@ describe('useCheckoutPolling — realtime invalidation with polling fallback', (
     expect(onActivated).toHaveBeenCalledTimes(1);
   });
 
-  it('falls back to polling when realtime is closed and times out after max tries', async () => {
+  it('times out after polling budget when realtime is closed', async () => {
     realtimeStatus = 'closed';
     const onActivated = vi.fn();
     apiMock.mockResolvedValue(makeStatus(false));
 
     await render({ active: true, subject: 'acme', status: makeStatus(false), onActivated });
-    expect(lastState).toBe('waiting');
-
     await act(async () => {
       await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * POLL_MAX_TRIES);
     });

@@ -11,11 +11,6 @@
     "react-dom": "^19.3.1",
     "sonner": "^2.0.0"
   },
-  "peerDependenciesMeta": {
-    "@simple-module-py/realtime": {
-      "optional": true
-    }
-  },
   "devDependencies": {
     "@simple-module-py/tsconfig": "*"
   }
