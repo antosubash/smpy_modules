@@ -22,13 +22,19 @@ def realtime_channel(installation_id: str | None) -> str | None:
     return f"{CHANNEL_REDIS}.{installation_id}" if installation_id else None
 
 
-async def web_channel(app: FastAPI) -> str | None:
+async def web_installation_id(app: FastAPI) -> str | None:
+    database_url = getattr(app.state.sm.settings, "database_url", None)
+    if not database_url:
+        return None
     try:
-        identity = await ensure_installation_id(app.state.sm.settings.database_url)
+        return await ensure_installation_id(database_url)
     except Exception as exc:
         logger.warning("Cannot resolve the installation id (%s)", type(exc).__name__)
-        identity = None
-    return realtime_channel(identity)
+        return None
+
+
+async def web_channel(app: FastAPI) -> str | None:
+    return realtime_channel(await web_installation_id(app))
 
 
 def worker_channel() -> str | None:

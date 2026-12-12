@@ -105,3 +105,28 @@ async def test_cancel_generator_blocked_on_queue():
         with suppress(asyncio.CancelledError):
             await asyncio.wait_for(frame, 1)
         assert frame.cancelled()
+
+
+async def test_heartbeat_callback_closes_stream_when_lease_lost():
+    hub = RealtimeHub()
+    timer = ManualTimer()
+    outcomes = iter((True, False))
+    calls = 0
+
+    async def on_heartbeat() -> bool:
+        nonlocal calls
+        calls += 1
+        return next(outcomes)
+
+    async with aclosing(open_events(hub, timer, on_heartbeat=on_heartbeat)) as events:
+        await anext(events)
+        ping = asyncio.create_task(anext(events))
+        await timer.advance(15)
+        assert await asyncio.wait_for(ping, 1) == ": ping\n\n"
+        assert calls == 1
+
+        bye = asyncio.create_task(anext(events))
+        await timer.advance(15)
+        assert await asyncio.wait_for(bye, 1) == 'event: bye\ndata: {"reason":"lease_lost"}\n\n'
+        assert calls == 2
+        assert await anext(events, None) is None

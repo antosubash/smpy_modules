@@ -117,8 +117,21 @@ class RealtimeModule(ModuleBase):
             set_active_hub(hub)
             services.uninstall_exit_hook = install_exit_hook(hub)
             redis_url = app.state.sm.settings.redis_url
-            if redis_url:
+            channel: str | None = None
+            if redis_url or services.settings.cross_replica_caps:
                 channel = await web_channel(app)
+            installation_id = (
+                channel.removeprefix(f"{constants.CHANNEL_REDIS}.") if channel else None
+            )
+            services.caps.configure(
+                cross_replica=services.settings.cross_replica_caps,
+                namespace=installation_id,
+            )
+            if services.settings.cross_replica_caps and installation_id is None:
+                logger.warning(
+                    "Cross-replica stream caps unavailable because installation identity is missing"
+                )
+            if redis_url:
                 if channel is None:
                     logger.warning(
                         "Realtime Redis disabled because installation identity is unavailable"

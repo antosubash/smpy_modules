@@ -55,6 +55,8 @@ async def stream_events(
     denied: list[str],
     clock: Callable[[], float] = monotonic,
     timer: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    on_heartbeat: Callable[[], Awaitable[bool]] | None = None,
+    lease_started_at: float | None = None,
 ) -> AsyncGenerator[str, None]:
     # Sending response headers can suspend after the stream has been registered.
     if stream.closed_reason is not None:
@@ -62,7 +64,10 @@ async def stream_events(
         return
     start = clock()
     expires = start + max_age
-    next_ping = start + heartbeat
+    ping_anchor = (
+        lease_started_at if on_heartbeat is not None and lease_started_at is not None else start
+    )
+    next_ping = ping_anchor + heartbeat
     yield _frame(
         "hello",
         {
@@ -85,11 +90,34 @@ async def stream_events(
             yield _frame("bye", {"reason": reason})
             return
         if now >= next_ping:
+            if on_heartbeat is not None and not await on_heartbeat():
+                yield _frame("bye", {"reason": "lease_lost"})
+                return
+            post_refresh_reason = stream.closed_reason
+            if post_refresh_reason is None and clock() >= expires:
+                post_refresh_reason = "expired"
+            if post_refresh_reason is not None:
+                yield _frame("bye", {"reason": post_refresh_reason})
+                return
+            refreshed_at = clock()
             yield ": ping\n\n"
-            # The send can take longer than the interval. Give queued events
-            # a chance to drain before another heartbeat is due.
-            next_ping = clock() + heartbeat
-            continue
+            # Recheck closure/expiry after yielding the ping so a revocation
+            # arriving during the send suppresses any retained or queued item.
+            post_ping_reason = stream.closed_reason
+            if post_ping_reason is None and clock() >= expires:
+                post_ping_reason = "expired"
+            if post_ping_reason is not None:
+                yield _frame("bye", {"reason": post_ping_reason})
+                return
+            # Anchor distributed renewals to the post-refresh clock so slow sends
+            # cannot outlive the 3x lease TTL, while draining one queued event if
+            # pending so slow heartbeats never starve invalidations or resyncs.
+            next_ping = (refreshed_at if on_heartbeat is not None else clock()) + heartbeat
+            if on_heartbeat is not None and item is None and not stream.queue.empty():
+                item = stream.queue.get_nowait()
+                stream.queue.task_done()
+            if item is None:
+                continue
         if isinstance(item, RealtimeMessage):
             yield _frame(
                 "invalidate",

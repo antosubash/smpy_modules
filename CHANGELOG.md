@@ -7,6 +7,15 @@ name the module they affect.
 
 ### Changed
 
+- **realtime: optional cross-replica stream caps** (#552). Added the
+  restart-required `cross_replica_caps` setting (off by default) to enforce
+  per-user, per-tenant and per-IP SSE stream caps across replicas using shared
+  framework semaphore leases namespaced by installation ID (requires a shared
+  Redis or shared database lease backend). Leases use a 3× heartbeat TTL,
+  refresh on heartbeats, bound ASGI sends to the remaining lease lifetime,
+  close streams with `bye` (`lease_lost`) on refresh failure, and fail closed
+  with HTTP 503 (`stream_limits_unavailable`) when the lease backend or
+  installation identity is unavailable.
 - **billing: realtime checkout and subscription invalidation** (#550).
   `simple_module_billing` adds an optional `realtime` extra
   (`simple_module_realtime>=0.0.21,<0.1`) that broadcasts post-commit

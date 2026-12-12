@@ -1,5 +1,5 @@
 import asyncio
-from unittest.mock import Mock
+from unittest.mock import AsyncMock
 
 import pytest
 from sm_realtime.web.endpoints.views import _StreamResponse
@@ -25,7 +25,7 @@ async def test_stalled_client_is_closed_and_slot_released(
         return now if resumed_at is None else now + real_clock() - resumed_at
 
     monkeypatch.setattr(loop, "time", clock)
-    release = Mock()
+    release = AsyncMock()
     response = _StreamResponse(_one_event(), release)
     stalled = asyncio.Event()
 
@@ -50,12 +50,12 @@ async def test_stalled_client_is_closed_and_slot_released(
         now = start + 29.9
         await asyncio.sleep(0)
         await asyncio.sleep(0)
-        release.assert_not_called()
+        release.assert_not_awaited()
 
         now = start + 30
         resumed_at = real_clock()
         await asyncio.wait_for(serving, timeout=1)
-        release.assert_called_once_with()
+        release.assert_awaited_once_with()
     finally:
         if not serving.done():
             serving.cancel()

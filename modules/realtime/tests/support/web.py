@@ -17,7 +17,14 @@ HOST = "http://testserver"
 
 
 @asynccontextmanager
-async def web_app(*, user=None, tenant="t1", permissions=(), **settings):
+async def web_app(
+    *,
+    user=None,
+    tenant="t1",
+    permissions=(),
+    installation_id: str | None = "test-install",
+    **settings,
+):
     app = FastAPI()
     app.state.sm = SimpleNamespace(
         tenancy=TenancyMode.MULTI, settings=SimpleNamespace(redis_url=None)
@@ -35,7 +42,20 @@ async def web_app(*, user=None, tenant="t1", permissions=(), **settings):
 
     wire_module_routes(app, module)
     module.register_middleware(app)
-    await module.on_startup(app)
+    from sm_realtime import module as realtime_module
+    from sm_realtime.hub.channel_name import realtime_channel
+
+    orig_web_channel = realtime_module.web_channel
+    if installation_id is not None:
+
+        async def _fake_web_channel(_app):
+            return realtime_channel(installation_id)
+
+        realtime_module.web_channel = _fake_web_channel
+    try:
+        await module.on_startup(app)
+    finally:
+        realtime_module.web_channel = orig_web_channel
     try:
         yield app
     finally:
@@ -124,7 +144,7 @@ class ManualTimer:
         tick.set()
 
 
-def open_events(hub, timer):
+def open_events(hub, timer, *, on_heartbeat=None):
     stream = hub.open_stream("u1", "t1", {topic("t1", "records", None)})
     return stream_events(
         stream,
@@ -135,4 +155,5 @@ def open_events(hub, timer):
         denied=[],
         clock=timer.clock,
         timer=timer.wait,
+        on_heartbeat=on_heartbeat,
     )

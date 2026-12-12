@@ -216,10 +216,23 @@ async def test_note_invalidation(db, note, tenant_id):
   with a SIGTERM handler, Realtime schedules stream closure and calls the
   server's handler.
 - Default concurrent stream caps are **5 per user, 500 per tenant and 20 per
-  IP**, enforced independently in each web process. The `/admin/realtime/` admin
-  diagnostics page reports the current tenant's counts in that process and
-  the configured caps. Its test event counter is in memory per tenant and
-  process, so compare counters using tabs routed to the same web process.
+  IP**, enforced independently in each web process. Enable
+  `cross_replica_caps` in Settings (restart required) to enforce those limits
+  across all web replicas using the framework's `semaphore` leases
+  (`simple_module_core.runtime.leases`, namespaced by installation ID). Cross-replica
+  coordination requires every replica to share the same lease backend — shared
+  Redis (`SM_REDIS_URL`) or a shared database; separate SQLite databases or the
+  in-process fallback cannot coordinate across replicas (independent of Redis
+  pub/sub event delivery). It is off by default because it adds lease round
+  trips on every stream connect, heartbeat and disconnect. Leases use a 3×
+  heartbeat TTL, refresh on each heartbeat, release on disconnect, and close
+  the stream with `bye` (`{"reason":"lease_lost"}`) if a lease expires or
+  cannot be refreshed; backend unavailability during admission returns HTTP
+  503 (`stream_limits_unavailable`) rather than HTTP 429 (`stream_limit_reached`).
+  The `/admin/realtime/` admin diagnostics page reports the current tenant's
+  counts in that process and the configured caps. Its test event counter is in
+  memory per tenant and process, so compare counters using tabs routed to the
+  same web process.
 - Without `SM_REDIS_URL`, delivery stays in process. With it, web replicas
   exchange invalidations through Redis pub/sub and Celery workers can publish.
   The channel is `sm.realtime.<installation-id>`. A worker skips Redis
@@ -236,8 +249,12 @@ async def test_note_invalidation(db, note, tenant_id):
   and `broadcast_invalidations` is on (the default). Without it, a stream on
   another replica may stay open until its lifetime ends. The next connection
   is re-authorized.
-- Each ASGI send has a **30-second** deadline. An in-progress send can hold a
-  cap slot beyond the stream's lifetime until the send returns or times out.
+- Each ASGI send has a **30-second** deadline by default, or
+  `min(30, heartbeat_seconds, remaining_ttl)` when `cross_replica_caps` is
+  enabled (with a 5-second per-send exception for terminal `bye` and response
+  completion frames once `remaining_ttl` reaches zero, so `lease_lost`
+  delivery is best-effort). An in-progress send can hold a cap slot beyond the
+  stream's lifetime until the send returns or times out.
 - The browser initializes its shared reload throttle from the
   `client_throttle_ms` setting (default 1000 ms). Reload the page to apply a
   settings change to a tab with active subscriptions.
