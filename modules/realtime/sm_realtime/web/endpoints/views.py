@@ -34,7 +34,7 @@ class _StreamResponse(StreamingResponse):
         events: AsyncGenerator[str, None],
         cleanup: Callable[[], Awaitable[None]],
         *,
-        send_timeout: float = SEND_TIMEOUT_SECONDS,
+        send_timeout: float | Callable[[], float] = SEND_TIMEOUT_SECONDS,
     ) -> None:
         super().__init__(
             events,
@@ -47,7 +47,10 @@ class _StreamResponse(StreamingResponse):
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         async def send_with_deadline(message: Message) -> None:
-            async with asyncio.timeout(self._send_timeout):
+            timeout = self._send_timeout() if callable(self._send_timeout) else self._send_timeout
+            if timeout <= 0:
+                raise TimeoutError("Realtime send deadline exceeded")
+            async with asyncio.timeout(timeout):
                 await send(message)
 
         try:
@@ -138,10 +141,14 @@ async def realtime_stream(request: Request) -> Response:
         granted=granted,
         denied=denied,
         on_heartbeat=hold.refresh if hold.distributed else None,
+        lease_started_at=hold.acquired_at if hold.distributed else None,
     )
-    send_timeout = (
-        min(SEND_TIMEOUT_SECONDS, float(settings.heartbeat_seconds))
-        if hold.distributed
-        else SEND_TIMEOUT_SECONDS
-    )
-    return _StreamResponse(events, cleanup, send_timeout=send_timeout)
+    if hold.distributed:
+        per_send_cap = min(SEND_TIMEOUT_SECONDS, float(settings.heartbeat_seconds))
+
+        def send_timeout() -> float:
+            remaining = hold.remaining_ttl()
+            return min(per_send_cap, 0.0 if remaining is None else remaining)
+
+        return _StreamResponse(events, cleanup, send_timeout=send_timeout)
+    return _StreamResponse(events, cleanup)

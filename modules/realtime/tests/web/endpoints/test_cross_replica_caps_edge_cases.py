@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import aclosing
 
 import pytest
 from simple_module_core.runtime.leases import (
@@ -235,3 +236,55 @@ async def test_missing_installation_identity_fails_closed_with_503():
             assert get_app_services(app).hub.count() == 0
     finally:
         reset_lease_backend()
+
+
+async def test_cumulative_delays_trigger_refresh_before_lease_expires():
+    from sm_realtime.core.settings import RealtimeSettings
+    from sm_realtime.hub.caps import StreamCaps
+    from sm_realtime.hub.hub import RealtimeHub
+    from sm_realtime.web.sse import stream_events
+
+    now = 0.0
+
+    class _SlowAcquireBackend(InProcessLeaseBackend):
+        async def semaphore_acquire(self, name, token, slots, ttl):
+            nonlocal now
+            if name.endswith(":ip:a"):
+                now += 4.0  # slow acquire, still under heartbeat=5 budget
+            return await super().semaphore_acquire(name, token, slots, ttl)
+
+    backend = _SlowAcquireBackend(clock=lambda: now)
+    settings = RealtimeSettings(
+        cross_replica_caps=True, max_streams_per_user=1, heartbeat_seconds=5
+    )
+    caps = StreamCaps(backend=backend, clock=lambda: now)
+
+    hold, reason = await caps.acquire("u1", "t1", "a", settings)
+    assert reason is None and hold is not None
+    assert hold.acquired_at == 0.0
+
+    now += 4.0  # response headers take 4s (t=8)
+    hub = RealtimeHub()
+    stream = hub.open_stream("u1", "t1", set())
+    events = stream_events(
+        stream,
+        heartbeat=5,
+        max_age=90,
+        reconnected=False,
+        granted=[],
+        denied=[],
+        clock=lambda: now,
+        on_heartbeat=hold.refresh,
+        lease_started_at=hold.acquired_at,
+    )
+    async with aclosing(events):
+        assert (await anext(events)).startswith("event: hello\n")
+        now += 4.0  # hello takes 4s (t=12); next_ping was 0+5=5, so refresh runs BEFORE resync!
+        stream.queue.put_nowait(("resync",))
+        assert await anext(events) == ": ping\n\n"
+        # Lease was refreshed at t=12 (valid until t=27); replica is blocked at t=15.5.
+        now += 3.5
+        denied, denied_reason = await caps.acquire("u1", "t2", "b", settings)
+        assert denied is None and denied_reason == "user"
+        assert await anext(events) == "event: resync\ndata: {}\n\n"
+    await hold.release()

@@ -233,3 +233,40 @@ async def test_cancellation_after_backend_reserves_slot_releases_in_flight_lease
     reacquired, reason = await StreamCaps(backend=inner).acquire("u1", "t1", "10.0.0.1", settings)
     assert reason is None and reacquired is not None
     await reacquired.release()
+
+
+async def test_cancellation_during_contention_rollback_releases_each_slot_once():
+    inner = InProcessLeaseBackend()
+    rollback_entered = asyncio.Event()
+    unblock_rollback = asyncio.Event()
+    release_calls = 0
+
+    class _SlowRollbackBackend(InProcessLeaseBackend):
+        async def semaphore_acquire(self, name, token, slots, ttl):
+            return await inner.semaphore_acquire(name, token, slots, ttl)
+
+        async def semaphore_release(self, name, token):
+            nonlocal release_calls
+            release_calls += 1
+            if release_calls == 1:
+                rollback_entered.set()
+                await unblock_rollback.wait()
+            return await inner.semaphore_release(name, token)
+
+    settings = _strict_settings()
+    # Occupy tenant slot t1 so the second acquire contends on tenant after acquiring user u2.
+    blocker, reason = await StreamCaps(backend=inner).acquire("u1", "t1", "10.0.0.1", settings)
+    assert reason is None and blocker is not None
+
+    caps = StreamCaps(backend=_SlowRollbackBackend())
+    task = asyncio.create_task(caps.acquire("u2", "t1", "10.0.0.2", settings))
+    await asyncio.wait_for(rollback_entered.wait(), 1)
+    task.cancel()
+    await asyncio.sleep(0)
+    unblock_rollback.set()
+
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(task, 2)
+
+    assert release_calls == 1
+    await blocker.release()

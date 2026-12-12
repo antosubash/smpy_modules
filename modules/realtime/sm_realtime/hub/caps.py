@@ -86,11 +86,18 @@ class CapHold:
         *,
         local: tuple[StreamCaps, str, str, str] | None = None,
         leases: tuple[Lease, ...] = (),
+        ttl: float | None = None,
+        acquired_at: float | None = None,
         refresh_budget: float | None = None,
         clock: Callable[[], float] = monotonic,
     ) -> None:
         self._local = local
         self._leases = leases
+        self._ttl = ttl
+        self._acquired_at = acquired_at
+        self._expires_at = (
+            acquired_at + ttl if acquired_at is not None and ttl is not None else None
+        )
         self._refresh_budget = refresh_budget
         self._clock = clock
         self._released = False
@@ -99,6 +106,16 @@ class CapHold:
     @property
     def distributed(self) -> bool:
         return bool(self._leases)
+
+    @property
+    def acquired_at(self) -> float | None:
+        return self._acquired_at
+
+    def remaining_ttl(self) -> float | None:
+        """Conservative seconds remaining before the earliest lease can expire."""
+        if self._expires_at is None:
+            return None
+        return max(0.0, self._expires_at - self._clock())
 
     async def refresh(self) -> bool:
         """Extend distributed leases on heartbeat. Returns False if any lease is lost."""
@@ -129,6 +146,8 @@ class CapHold:
         if budget is not None and (self._clock() - started) >= budget:
             logger.warning("Realtime cap refresh exceeded budget")
             return False
+        if self._ttl is not None:
+            self._expires_at = started + self._ttl
         return True
 
     async def release(self) -> None:
@@ -236,20 +255,28 @@ class StreamCaps:
                     ok = await held.acquire(raise_on_error=True)
                 if not ok:
                     acquired.pop()
-                    await _rollback_leases(acquired)
+                    to_rollback = list(acquired)
+                    acquired.clear()
+                    await _rollback_leases(to_rollback)
                     return None, kind
             if (self._clock() - started) >= heartbeat:
                 raise TimeoutError("realtime cap acquisition exceeded budget")
         except Exception as exc:
-            await _rollback_leases(acquired)
+            to_rollback = list(acquired)
+            acquired.clear()
+            await _rollback_leases(to_rollback)
             raise CapBackendUnavailableError(
                 f"Failed to acquire realtime cap lease ({type(exc).__name__})"
             ) from exc
         except BaseException:
-            await _rollback_leases(acquired)
+            to_rollback = list(acquired)
+            acquired.clear()
+            await _rollback_leases(to_rollback)
             raise
         return CapHold(
             leases=tuple(acquired),
+            ttl=ttl,
+            acquired_at=started,
             refresh_budget=heartbeat,
             clock=self._clock,
         ), None

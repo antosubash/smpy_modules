@@ -56,6 +56,7 @@ async def stream_events(
     clock: Callable[[], float] = monotonic,
     timer: Callable[[float], Awaitable[None]] = asyncio.sleep,
     on_heartbeat: Callable[[], Awaitable[bool]] | None = None,
+    lease_started_at: float | None = None,
 ) -> AsyncGenerator[str, None]:
     # Sending response headers can suspend after the stream has been registered.
     if stream.closed_reason is not None:
@@ -63,7 +64,10 @@ async def stream_events(
         return
     start = clock()
     expires = start + max_age
-    next_ping = start + heartbeat
+    ping_anchor = (
+        lease_started_at if on_heartbeat is not None and lease_started_at is not None else start
+    )
+    next_ping = ping_anchor + heartbeat
     yield _frame(
         "hello",
         {
@@ -94,6 +98,14 @@ async def stream_events(
                 return
             refreshed_at = clock()
             yield ": ping\n\n"
+            # Recheck closure/expiry after yielding the ping so a revocation
+            # arriving during the send suppresses any retained or queued item.
+            post_ping_reason = stream.closed_reason
+            if post_ping_reason is None and clock() >= expires:
+                post_ping_reason = "expired"
+            if post_ping_reason is not None:
+                yield _frame("bye", {"reason": post_ping_reason})
+                return
             # Anchor distributed renewals to the post-refresh clock so slow sends
             # cannot outlive the 3x lease TTL, while draining one queued event if
             # pending so slow heartbeats never starve invalidations or resyncs.

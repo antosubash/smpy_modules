@@ -96,6 +96,8 @@ async def test_heartbeat_refresh_and_lease_loss_closes_stream_and_releases_slots
     def patched_stream_events(*args, **kwargs):
         kwargs.setdefault("clock", timer.clock)
         kwargs.setdefault("timer", timer.wait)
+        if kwargs.get("lease_started_at") is not None:
+            kwargs["lease_started_at"] = timer.clock()
         return orig_stream_events(*args, **kwargs)
 
     from sm_realtime.web.endpoints import views as views_module
