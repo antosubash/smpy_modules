@@ -93,8 +93,11 @@ async def stream_events(
             if on_heartbeat is not None and not await on_heartbeat():
                 yield _frame("bye", {"reason": "lease_lost"})
                 return
-            if stream.closed_reason is not None:
-                yield _frame("bye", {"reason": stream.closed_reason})
+            post_refresh_reason = stream.closed_reason
+            if post_refresh_reason is None and clock() >= expires:
+                post_refresh_reason = "expired"
+            if post_refresh_reason is not None:
+                yield _frame("bye", {"reason": post_refresh_reason})
                 return
             refreshed_at = clock()
             yield ": ping\n\n"

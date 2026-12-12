@@ -270,3 +270,30 @@ async def test_cancellation_during_contention_rollback_releases_each_slot_once()
 
     assert release_calls == 1
     await blocker.release()
+
+
+async def test_stalled_release_still_releases_other_slots_concurrently(monkeypatch):
+    from sm_realtime.hub import caps as caps_module
+
+    monkeypatch.setattr(caps_module, "RELEASE_TIMEOUT_SECONDS", 0.05)
+    inner = InProcessLeaseBackend()
+
+    class _StallingIpReleaseBackend(InProcessLeaseBackend):
+        async def semaphore_acquire(self, name, token, slots, ttl):
+            return await inner.semaphore_acquire(name, token, slots, ttl)
+
+        async def semaphore_release(self, name, token):
+            if name.endswith(":ip:10.0.0.1"):
+                await asyncio.Event().wait()
+            return await inner.semaphore_release(name, token)
+
+    caps = StreamCaps(backend=_StallingIpReleaseBackend())
+    settings = _strict_settings()
+    hold, reason = await caps.acquire("u1", "t1", "10.0.0.1", settings)
+    assert reason is None and hold is not None
+
+    await hold.release()
+    # User and tenant slots were released concurrently despite the stalled IP release.
+    reacquired, reason = await StreamCaps(backend=inner).acquire("u1", "t1", "10.0.0.2", settings)
+    assert reason is None and reacquired is not None
+    await reacquired.release()

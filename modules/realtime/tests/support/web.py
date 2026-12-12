@@ -42,9 +42,20 @@ async def web_app(
 
     wire_module_routes(app, module)
     module.register_middleware(app)
-    await module.on_startup(app)
-    if installation_id is not None and services.settings.cross_replica_caps:
-        services.caps.configure(cross_replica=True, namespace=installation_id)
+    from sm_realtime import module as realtime_module
+    from sm_realtime.hub.channel_name import realtime_channel
+
+    orig_web_channel = realtime_module.web_channel
+    if installation_id is not None:
+
+        async def _fake_web_channel(_app):
+            return realtime_channel(installation_id)
+
+        realtime_module.web_channel = _fake_web_channel
+    try:
+        await module.on_startup(app)
+    finally:
+        realtime_module.web_channel = orig_web_channel
     try:
         yield app
     finally:

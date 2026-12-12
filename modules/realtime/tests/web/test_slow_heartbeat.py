@@ -92,3 +92,34 @@ async def test_revocation_during_ping_suppresses_retained_and_queued_events(dist
             await asyncio.wait_for(anext(events), 1) == 'event: bye\ndata: {"reason":"revoked"}\n\n'
         )
         assert await anext(events, None) is None
+
+
+async def test_slow_refresh_crossing_expiry_emits_expired_without_ping():
+    from sm_realtime.web.sse import stream_events
+
+    now = 0.0
+    hub = RealtimeHub()
+    stream = hub.open_stream("u1", "t1", set())
+
+    async def slow_renew() -> bool:
+        nonlocal now
+        now = 61.0
+        return True
+
+    events = stream_events(
+        stream,
+        heartbeat=55,
+        max_age=60,
+        reconnected=False,
+        granted=[],
+        denied=[],
+        clock=lambda: now,
+        on_heartbeat=slow_renew,
+    )
+    async with aclosing(events):
+        await anext(events)
+        now = 55.0
+        assert (
+            await asyncio.wait_for(anext(events), 1) == 'event: bye\ndata: {"reason":"expired"}\n\n'
+        )
+        assert await anext(events, None) is None

@@ -29,16 +29,19 @@ def lease_ttl(heartbeat_seconds: float) -> float:
     return float(heartbeat_seconds) * LEASE_TTL_MULTIPLIER
 
 
+async def _release_one(held: Lease) -> None:
+    try:
+        await held.release()
+    except Exception as exc:
+        logger.warning(
+            "Failed to release realtime cap lease %r (%s)",
+            held.name,
+            type(exc).__name__,
+        )
+
+
 async def _release_leases_once(leases: tuple[Lease, ...] | list[Lease]) -> None:
-    for held in reversed(leases):
-        try:
-            await held.release()
-        except Exception as exc:
-            logger.warning(
-                "Failed to release realtime cap lease %r (%s)",
-                held.name,
-                type(exc).__name__,
-            )
+    await asyncio.gather(*(_release_one(held) for held in reversed(leases)))
 
 
 async def _await_release_task(task: asyncio.Task[None]) -> None:

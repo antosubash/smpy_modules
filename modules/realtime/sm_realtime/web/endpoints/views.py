@@ -26,6 +26,16 @@ _jitter = SystemRandom().uniform
 # A client that stops reading fills the socket buffer and blocks every send,
 # which would keep its cap slot past the stream's lifetime or a shutdown.
 SEND_TIMEOUT_SECONDS = 30.0
+TERMINAL_SEND_TIMEOUT_SECONDS = 5.0
+
+
+def _is_terminal_body(message: Message) -> bool:
+    if message.get("type") != "http.response.body":
+        return False
+    body = message.get("body", b"")
+    return message.get("more_body") is False or (
+        isinstance(body, (bytes, bytearray)) and body.startswith(b"event: bye\n")
+    )
 
 
 class _StreamResponse(StreamingResponse):
@@ -49,7 +59,9 @@ class _StreamResponse(StreamingResponse):
         async def send_with_deadline(message: Message) -> None:
             timeout = self._send_timeout() if callable(self._send_timeout) else self._send_timeout
             if timeout <= 0:
-                raise TimeoutError("Realtime send deadline exceeded")
+                if not _is_terminal_body(message):
+                    raise TimeoutError("Realtime send deadline exceeded")
+                timeout = TERMINAL_SEND_TIMEOUT_SECONDS
             async with asyncio.timeout(timeout):
                 await send(message)
 
