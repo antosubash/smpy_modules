@@ -27,7 +27,7 @@ _MODULE_REALTIME: Final = "realtime"
 # ── Realtime invalidation (optional ``simple_module_realtime`` extra) ──
 REALTIME_CHANNEL: Final = "billing.subscription"
 REALTIME_EVENT_UPDATED: Final = "updated"
-REALTIME_ONLY: Final = ("status", "usage", "restore", "can_manage")
+REALTIME_ONLY: Final = ("status", "usage", "restore", "can_manage", "subject", "realtime")
 
 # ── Permissions ──────────────────────────────────────────────────────
 PERM_VIEW: Final = "billing.view"

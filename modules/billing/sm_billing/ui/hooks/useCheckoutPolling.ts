@@ -5,7 +5,14 @@ import { isActivated } from '../utils/format';
 import type { Status } from '../utils/types';
 
 export const BILLING_REALTIME_CHANNEL = 'billing.subscription';
-export const BILLING_RELOAD_ONLY = ['status', 'usage', 'restore', 'can_manage'];
+export const BILLING_RELOAD_ONLY = [
+  'status',
+  'usage',
+  'restore',
+  'can_manage',
+  'subject',
+  'realtime',
+];
 
 export const POLL_INTERVAL_MS = 2000;
 export const POLL_MAX_TRIES = 15;
@@ -58,23 +65,27 @@ export function useCheckoutPolling(
 
   const [state, setState] = useState<CheckoutWaitState>(active && !activated ? 'waiting' : 'idle');
   const reconciledRef = useRef(false);
+  const subjectRef = useRef(subject);
   const deadlineRef = useRef<number | null>(
     active && !activated ? Date.now() + REALTIME_TIMEOUT_MS : null,
   );
   const onActivatedRef = useRef(onActivated);
   onActivatedRef.current = onActivated;
 
+  // Start or reset a checkout wait cycle when active/activated/subject changes
+  // (including on preserved Inertia components that transition idle -> waiting).
   useEffect(() => {
+    subjectRef.current = subject;
     if (!active || activated) {
       setState('idle');
       reconciledRef.current = false;
       deadlineRef.current = null;
       return;
     }
-    if (deadlineRef.current === null) {
-      deadlineRef.current = Date.now() + REALTIME_TIMEOUT_MS;
-    }
-  }, [active, activated]);
+    reconciledRef.current = false;
+    deadlineRef.current = Date.now() + REALTIME_TIMEOUT_MS;
+    setState('waiting');
+  }, [active, activated, subject]);
 
   // Reconcile once via JSON status when the stream opens: a fast webhook can
   // commit between the initial SSR snapshot and the SSE subscription handshake,
@@ -97,16 +108,23 @@ export function useCheckoutPolling(
   }, [active, activated, isRealtimeOpen, state, csrf]);
 
   // While waiting on an open realtime stream, honour the single checkout
-  // deadline and perform one final authoritative status check before timing out
-  // (covers denied topics, multi-process hosts without Redis, or lost events).
+  // deadline and perform one final authoritative status check before timing out,
+  // bounded by a hard deadline in case the final request stalls.
   useEffect(() => {
     if (!active || activated || !isRealtimeOpen || state !== 'waiting') return;
     let cancelled = false;
     const deadline = deadlineRef.current ?? Date.now() + REALTIME_TIMEOUT_MS;
     const remaining = Math.max(0, deadline - Date.now());
+    const hardDeadlineTimer = setTimeout(() => {
+      if (!cancelled) {
+        cancelled = true;
+        setState('timeout');
+      }
+    }, remaining + POLL_INTERVAL_MS);
     const timer = setTimeout(() => {
       void fetchActivated(csrf).then((done) => {
         if (cancelled) return;
+        clearTimeout(hardDeadlineTimer);
         if (done) {
           setState('idle');
           onActivatedRef.current();
@@ -118,6 +136,7 @@ export function useCheckoutPolling(
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      clearTimeout(hardDeadlineTimer);
     };
   }, [active, activated, isRealtimeOpen, state, csrf]);
 

@@ -205,6 +205,9 @@ async def test_webhook_broadcasts_after_commit_and_not_on_rollback_or_failure(ap
             await apply_snapshot(session, app, snap, provider=provider.name)
             assert captured.messages == []
             await session.rollback()
+            # A subsequent commit on the same session must not run discarded callbacks.
+            await session.commit()
+            await run_on_commit_callbacks(session)
     assert captured.messages == []
 
     provider.events["evt_bad"] = WebhookEvent(
