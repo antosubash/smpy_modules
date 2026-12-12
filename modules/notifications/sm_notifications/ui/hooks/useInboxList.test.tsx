@@ -202,4 +202,54 @@ describe('useInboxList live reload pagination', () => {
     expect(view.host.textContent).not.toContain('Title stale');
     view.unmount();
   });
+
+  it('retries a failed multi-page Unread refresh atomically from page 1', async () => {
+    stubFetch({
+      'GET /api/notifications?unread=true': [
+        200,
+        { items: [note('a'), note('b')], next_cursor: 'u1' },
+      ],
+      'GET /api/notifications?unread=true&cursor=u1': [
+        200,
+        { items: [note('c'), note('d')], next_cursor: 'u2' },
+      ],
+    });
+    const view = await mount(<Harness />);
+    await click(button('Unread', view.host));
+    await flush();
+    await click(button('Load more', view.host));
+    await flush();
+    stubFetch({
+      'GET /api/notifications?unread=true': [
+        200,
+        { items: [note('new'), note('a')], next_cursor: 'u0' },
+      ],
+      'GET /api/notifications?unread=true&cursor=u0': [500, { detail: 'boom' }],
+    });
+    await act(async () =>
+      harness.push(
+        props({ notifications: { items: [note('new'), note('a')], next_cursor: 'c0' }, unread: 4 }),
+      ),
+    );
+    await flush();
+    stubFetch({
+      'GET /api/notifications?unread=true': [
+        200,
+        { items: [note('new'), note('a')], next_cursor: 'u0' },
+      ],
+      'GET /api/notifications?unread=true&cursor=u0': [
+        200,
+        { items: [note('b'), note('c')], next_cursor: 'u2' },
+      ],
+    });
+    await click(button('Retry', view.host));
+    await flush();
+    const titles = Array.from(view.host.querySelectorAll('li')).map((li) => li.textContent ?? '');
+    expect(titles).toHaveLength(4);
+    for (const expected of ['Title new', 'Title a', 'Title b', 'Title c']) {
+      expect(titles.some((t) => t.includes(expected))).toBe(true);
+    }
+    expect(titles.some((t) => t.includes('Title d'))).toBe(false);
+    view.unmount();
+  });
 });

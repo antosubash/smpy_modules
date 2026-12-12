@@ -46,7 +46,11 @@ export function useInboxList(initial: NotificationsPage): InboxList {
   const [error, setError] = useState(false);
   // The latest request wins: a slow answer for a tab the user has left is dropped.
   const latest = useRef(0);
-  const failedRequest = useRef<{ only: boolean; cursor: string | null } | null>(null);
+  const failedRequest = useRef<
+    | { kind: 'page'; only: boolean; cursor: string | null }
+    | { kind: 'refresh'; only: boolean; count: number }
+    | null
+  >(null);
   const loadedPages = useRef(1);
 
   const onUnread = useRef(unreadOnly);
@@ -61,7 +65,7 @@ export function useInboxList(initial: NotificationsPage): InboxList {
     if (ticket !== latest.current) return null;
     setLoading(false);
     if (!result.ok) {
-      failedRequest.current = { only, cursor };
+      failedRequest.current = { kind: 'page', only, cursor };
       setError(true);
       return null;
     }
@@ -80,7 +84,7 @@ export function useInboxList(initial: NotificationsPage): InboxList {
       if (ticket !== latest.current) return null;
       if (!result.ok) {
         setLoading(false);
-        failedRequest.current = { only, cursor };
+        failedRequest.current = { kind: 'refresh', only, count };
         setError(true);
         return null;
       }
@@ -120,7 +124,12 @@ export function useInboxList(initial: NotificationsPage): InboxList {
   );
 
   const retry = useCallback(async () => {
-    const target = failedRequest.current ?? { only: onUnread.current, cursor: null };
+    const target = failedRequest.current ?? { kind: 'page', only: onUnread.current, cursor: null };
+    if (target.kind === 'refresh') {
+      const data = await fetchPages(target.only, target.count);
+      if (data) setPage(data);
+      return;
+    }
     const data = await fetchPage(target.only, target.cursor);
     if (!data) return;
     if (target.cursor) {
@@ -130,7 +139,7 @@ export function useInboxList(initial: NotificationsPage): InboxList {
       loadedPages.current = 1;
       setPage(data);
     }
-  }, [fetchPage]);
+  }, [fetchPage, fetchPages]);
 
   const more = useCallback(async () => {
     const data = await fetchPage(unreadOnly, page.next_cursor);

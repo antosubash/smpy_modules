@@ -25,7 +25,6 @@ NEWS = "modules/news/news"
 AI = "modules/ai/sm_ai"
 RECORDS = "modules/records/sm_records"
 EVENTS = "modules/events/sm_events"
-NOTIFICATIONS = "modules/notifications/sm_notifications"
 
 _AS_MODULE = {"pagebuilder": "MODULE", "news": "MODULE", "sm_ai": "MODULE", "sm_records": "MODULE"}
 

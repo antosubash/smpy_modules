@@ -50,12 +50,7 @@ async def _deliver_tenant(
     """Claim and deliver one tenant's slice; returns ``(stats, claimed_count, failed)``."""
     with tenancy.tenant_scope(tenant):
         async with factory() as db:
-            # Each tenant's lease starts at its own claim, and its send deadline
-            # is measured from the same moment: a tenant reached minutes into
-            # the tick never sends past its lease.
-            started = send._clock()
-            remaining = sweep_deadline - started
-            if remaining <= 0:
+            if sweep_deadline - send._clock() <= 0:
                 return DeliveryStats(), 0, False
             if runtime.settings.email_enabled and tenant not in caps:
                 try:
@@ -70,6 +65,13 @@ async def _deliver_tenant(
                     )
                     await db.rollback()
                     return DeliveryStats(), 0, True
+            # Each tenant's lease starts at its own claim, and its send deadline
+            # is measured from the same moment: a tenant reached minutes into
+            # the tick never sends past its lease.
+            started = send._clock()
+            remaining = sweep_deadline - started
+            if remaining <= 0:
+                return DeliveryStats(), 0, False
             claimed_at = send._wall()
             rows = await claim_batch(db, claimed_at, limit=row_limit)
             await db.commit()
