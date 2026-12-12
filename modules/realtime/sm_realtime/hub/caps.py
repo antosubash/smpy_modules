@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import Counter
+from collections.abc import Callable
 from contextlib import suppress
+from time import monotonic
 from typing import TYPE_CHECKING
 
 from simple_module_core.runtime.leases import Lease, LeaseBackend, semaphore
@@ -84,9 +86,13 @@ class CapHold:
         *,
         local: tuple[StreamCaps, str, str, str] | None = None,
         leases: tuple[Lease, ...] = (),
+        refresh_budget: float | None = None,
+        clock: Callable[[], float] = monotonic,
     ) -> None:
         self._local = local
         self._leases = leases
+        self._refresh_budget = refresh_budget
+        self._clock = clock
         self._released = False
         self._release_task: asyncio.Task[None] | None = None
 
@@ -98,9 +104,19 @@ class CapHold:
         """Extend distributed leases on heartbeat. Returns False if any lease is lost."""
         if self._released or self._release_task is not None:
             return False
+        started = self._clock()
+        budget = self._refresh_budget
         for held in self._leases:
             try:
-                ok = await held.refresh()
+                if budget is not None:
+                    remaining = budget - (self._clock() - started)
+                    if remaining <= 0:
+                        logger.warning("Timed out refreshing realtime cap lease %r", held.name)
+                        return False
+                    async with asyncio.timeout(remaining):
+                        ok = await held.refresh()
+                else:
+                    ok = await held.refresh()
             except Exception as exc:
                 logger.warning(
                     "Failed to refresh realtime cap lease %r (%s)",
@@ -110,6 +126,9 @@ class CapHold:
                 return False
             if not ok:
                 return False
+        if budget is not None and (self._clock() - started) >= budget:
+            logger.warning("Realtime cap refresh exceeded budget")
+            return False
         return True
 
     async def release(self) -> None:
@@ -137,10 +156,13 @@ class StreamCaps:
         backend: LeaseBackend | None = None,
         namespace: str | None = None,
         cross_replica: bool | None = None,
+        clock: Callable[[], float] = monotonic,
     ) -> None:
         self._backend = backend
         self._namespace = namespace
         self._cross_replica = cross_replica
+        self._namespace_missing = False
+        self._clock = clock
         self._users: Counter[str] = Counter()
         self._tenants: Counter[str] = Counter()
         self._ips: Counter[str] = Counter()
@@ -149,6 +171,7 @@ class StreamCaps:
         """Snapshot startup enforcement mode and installation namespace."""
         self._cross_replica = cross_replica
         self._namespace = namespace
+        self._namespace_missing = cross_replica and not namespace
 
     def try_acquire(self, user: str, tenant: str, ip: str, limits: RealtimeSettings) -> str | None:
         if self._users[user] >= limits.max_streams_per_user:
@@ -180,16 +203,26 @@ class StreamCaps:
                 return None, limited
             return CapHold(local=(self, user, tenant, ip)), None
 
-        ttl = lease_ttl(limits.heartbeat_seconds)
+        if self._namespace_missing:
+            raise CapBackendUnavailableError(
+                "Installation identity unavailable for cross-replica stream caps"
+            )
+
+        heartbeat = float(limits.heartbeat_seconds)
+        ttl = lease_ttl(heartbeat)
         prefix = f"realtime:{self._namespace}:cap" if self._namespace else "realtime:cap"
         specs = (
             ("user", f"{prefix}:user:{user}", limits.max_streams_per_user),
             ("tenant", f"{prefix}:tenant:{tenant}", limits.max_streams_per_tenant),
             ("ip", f"{prefix}:ip:{ip}", limits.max_streams_per_ip),
         )
+        started = self._clock()
         acquired: list[Lease] = []
         try:
             for kind, name, capacity in specs:
+                remaining = heartbeat - (self._clock() - started)
+                if remaining <= 0:
+                    raise TimeoutError("realtime cap acquisition exceeded budget")
                 held = semaphore(
                     name,
                     slots=capacity,
@@ -197,10 +230,16 @@ class StreamCaps:
                     blocking=False,
                     backend=self._backend,
                 )
-                if not await held.acquire(raise_on_error=True):
+                # Track before awaiting so errors/cancellation after reservation roll back.
+                acquired.append(held)
+                async with asyncio.timeout(remaining):
+                    ok = await held.acquire(raise_on_error=True)
+                if not ok:
+                    acquired.pop()
                     await _rollback_leases(acquired)
                     return None, kind
-                acquired.append(held)
+            if (self._clock() - started) >= heartbeat:
+                raise TimeoutError("realtime cap acquisition exceeded budget")
         except Exception as exc:
             await _rollback_leases(acquired)
             raise CapBackendUnavailableError(
@@ -209,4 +248,8 @@ class StreamCaps:
         except BaseException:
             await _rollback_leases(acquired)
             raise
-        return CapHold(leases=tuple(acquired)), None
+        return CapHold(
+            leases=tuple(acquired),
+            refresh_budget=heartbeat,
+            clock=self._clock,
+        ), None

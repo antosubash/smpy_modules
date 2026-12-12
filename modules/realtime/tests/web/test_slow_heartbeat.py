@@ -23,3 +23,36 @@ async def test_slow_heartbeat_does_not_starve_invalidations():
         assert (await asyncio.wait_for(anext(events), 1)).startswith(
             "id: test-id\nevent: invalidate\n"
         )
+
+
+async def test_slow_distributed_heartbeat_does_not_starve_queued_events():
+    now = 0.0
+    hub = RealtimeHub()
+    stream = hub.open_stream("u1", "t1", set())
+
+    async def renew() -> bool:
+        nonlocal now
+        now += 2.0
+        return True
+
+    from sm_realtime.web.sse import stream_events
+
+    events = stream_events(
+        stream,
+        heartbeat=5,
+        max_age=90,
+        reconnected=False,
+        granted=[],
+        denied=[],
+        clock=lambda: now,
+        on_heartbeat=renew,
+    )
+    async with aclosing(events):
+        await anext(events)
+        stream.queue.put_nowait(("resync",))
+        now += 5.0
+        assert await asyncio.wait_for(anext(events), 1) == ": ping\n\n"
+        # Even if sending the ping took 4s (total refresh + send = 6s > 5s heartbeat),
+        # the queued resync event is delivered next rather than starved by another ping.
+        now += 4.0
+        assert await asyncio.wait_for(anext(events), 1) == "event: resync\ndata: {}\n\n"

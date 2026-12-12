@@ -92,12 +92,17 @@ async def stream_events(
             if stream.closed_reason is not None:
                 yield _frame("bye", {"reason": stream.closed_reason})
                 return
+            refreshed_at = clock()
             yield ": ping\n\n"
-            # When leases are held, anchor the next heartbeat to the refresh
-            # timestamp so a slow send cannot push renewal past the lease TTL.
-            # Otherwise schedule from send completion so queued events drain.
-            next_ping = (now if on_heartbeat is not None else clock()) + heartbeat
-            continue
+            # Anchor distributed renewals to the post-refresh clock so slow sends
+            # cannot outlive the 3x lease TTL, while draining one queued event if
+            # pending so slow heartbeats never starve invalidations or resyncs.
+            next_ping = (refreshed_at if on_heartbeat is not None else clock()) + heartbeat
+            if on_heartbeat is not None and item is None and not stream.queue.empty():
+                item = stream.queue.get_nowait()
+                stream.queue.task_done()
+            if item is None:
+                continue
         if isinstance(item, RealtimeMessage):
             yield _frame(
                 "invalidate",

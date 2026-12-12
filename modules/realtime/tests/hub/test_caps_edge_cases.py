@@ -119,10 +119,10 @@ async def test_unexpected_release_errors_still_release_remaining_slots_and_prese
     with pytest.raises(CapBackendUnavailableError):
         await caps.acquire("u1", "t1", "10.0.0.1", settings)
 
-    # First release (tenant) failed, second release (user) still ran.
-    assert release_calls == 2
+    # First release (in-flight ip) failed; remaining releases (tenant + user) still ran.
+    assert release_calls == 3
     clean = StreamCaps(backend=inner)
-    hold, reason = await clean.acquire("u1", "t2", "10.0.0.2", settings)
+    hold, reason = await clean.acquire("u1", "t1", "10.0.0.2", settings)
     assert reason is None and hold is not None
     await hold.release()
 
@@ -177,3 +177,59 @@ async def test_configured_mode_snapshot_ignores_runtime_setting_toggle():
     assert denied_local is None and denied_local_reason == "user"
     with suppress(Exception):
         await local_hold.release()
+
+
+async def test_slow_acquire_exceeding_budget_rolls_back_and_raises():
+    now = 0.0
+    inner = InProcessLeaseBackend(clock=lambda: now)
+    calls = 0
+
+    class _SlowBackend(InProcessLeaseBackend):
+        async def semaphore_acquire(self, name, token, slots, ttl):
+            nonlocal now, calls
+            calls += 1
+            if calls == 2:
+                now += 6.0  # exceeds heartbeat_seconds=5 budget
+            return await inner.semaphore_acquire(name, token, slots, ttl)
+
+        async def semaphore_release(self, name, token):
+            return await inner.semaphore_release(name, token)
+
+    caps = StreamCaps(backend=_SlowBackend(), clock=lambda: now)
+    settings = _strict_settings(heartbeat_seconds=5)
+    with pytest.raises(CapBackendUnavailableError):
+        await caps.acquire("u1", "t1", "10.0.0.1", settings)
+
+    # All slots acquired before timeout were rolled back cleanly.
+    reacquired, reason = await StreamCaps(backend=inner, clock=lambda: now).acquire(
+        "u1", "t1", "10.0.0.1", settings
+    )
+    assert reason is None and reacquired is not None
+    await reacquired.release()
+
+
+async def test_cancellation_after_backend_reserves_slot_releases_in_flight_lease():
+    inner = InProcessLeaseBackend()
+    calls = 0
+
+    class _CancelAfterReserveBackend(InProcessLeaseBackend):
+        async def semaphore_acquire(self, name, token, slots, ttl):
+            nonlocal calls
+            calls += 1
+            fence = await inner.semaphore_acquire(name, token, slots, ttl)
+            if calls == 2:
+                raise asyncio.CancelledError
+            return fence
+
+        async def semaphore_release(self, name, token):
+            return await inner.semaphore_release(name, token)
+
+    caps = StreamCaps(backend=_CancelAfterReserveBackend())
+    settings = _strict_settings()
+    with pytest.raises(asyncio.CancelledError):
+        await caps.acquire("u1", "t1", "10.0.0.1", settings)
+
+    # Both the 1st slot AND the 2nd in-flight reserved slot were released.
+    reacquired, reason = await StreamCaps(backend=inner).acquire("u1", "t1", "10.0.0.1", settings)
+    assert reason is None and reacquired is not None
+    await reacquired.release()

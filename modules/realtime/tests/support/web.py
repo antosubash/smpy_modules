@@ -17,7 +17,14 @@ HOST = "http://testserver"
 
 
 @asynccontextmanager
-async def web_app(*, user=None, tenant="t1", permissions=(), **settings):
+async def web_app(
+    *,
+    user=None,
+    tenant="t1",
+    permissions=(),
+    installation_id: str | None = "test-install",
+    **settings,
+):
     app = FastAPI()
     app.state.sm = SimpleNamespace(
         tenancy=TenancyMode.MULTI, settings=SimpleNamespace(redis_url=None)
@@ -36,6 +43,8 @@ async def web_app(*, user=None, tenant="t1", permissions=(), **settings):
     wire_module_routes(app, module)
     module.register_middleware(app)
     await module.on_startup(app)
+    if installation_id is not None and services.settings.cross_replica_caps:
+        services.caps.configure(cross_replica=True, namespace=installation_id)
     try:
         yield app
     finally:

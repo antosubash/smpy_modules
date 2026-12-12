@@ -215,3 +215,23 @@ async def test_runtime_cross_replica_toggle_does_not_bypass_startup_mode():
                 assert (await get(app, url=url)).status_code == 429
     finally:
         reset_lease_backend()
+
+
+async def test_missing_installation_identity_fails_closed_with_503():
+    shared = InProcessLeaseBackend()
+    configure_leases(shared)
+    try:
+        url = f"{URL}?c=records"
+        async with web_app(
+            user=session_user(),
+            installation_id=None,
+            cross_replica_caps=True,
+            max_streams_per_user=1,
+        ) as app:
+            register_channel(app, ChannelSpec("records"))
+            response = await get(app, url=url)
+            assert response.status_code == 503
+            assert response.json() == {"detail": "stream_limits_unavailable"}
+            assert get_app_services(app).hub.count() == 0
+    finally:
+        reset_lease_backend()

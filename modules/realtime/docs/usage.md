@@ -249,8 +249,11 @@ async def test_note_invalidation(db, note, tenant_id):
   and `broadcast_invalidations` is on (the default). Without it, a stream on
   another replica may stay open until its lifetime ends. The next connection
   is re-authorized.
-- Each ASGI send has a **30-second** deadline. An in-progress send can hold a
-  cap slot beyond the stream's lifetime until the send returns or times out.
+- Each ASGI send has a **30-second** deadline by default, or
+  `min(30, heartbeat_seconds)` when `cross_replica_caps` is enabled (so a
+  stalled send closes before the 3× heartbeat lease expires). An in-progress
+  send can hold a cap slot beyond the stream's lifetime until the send returns
+  or times out.
 - The browser initializes its shared reload throttle from the
   `client_throttle_ms` setting (default 1000 ms). Reload the page to apply a
   settings change to a tab with active subscriptions.
