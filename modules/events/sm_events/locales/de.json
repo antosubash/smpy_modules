@@ -1164,6 +1164,26 @@
   "notifications": {
     "registration_confirmed": "Anmeldung bestätigt",
     "event_changed": "Veranstaltung geändert",
-    "event_cancelled": "Veranstaltung abgesagt"
+    "event_cancelled": "Veranstaltung abgesagt",
+    "messages": {
+      "fallback_title": "Veranstaltung",
+      "registration_title": "Anmeldung bestätigt: {title}",
+      "registration_body": "Ihre Anmeldung für {title} ist bestätigt.",
+      "registration_body_when": "Ihre Anmeldung für {title} ({when}) ist bestätigt.",
+      "changed_title": "Veranstaltung aktualisiert: {title}",
+      "changed_body": "{title} wurde aktualisiert.",
+      "changed_body_fields": "{title} wurde aktualisiert ({summary}).",
+      "changed_body_reinstated": "{title} findet wieder statt.",
+      "occurrence_rescheduled": "Ein Termin von {title} wurde verschoben.",
+      "occurrence_reinstated": "Ein Termin von {title} findet wieder statt.",
+      "occurrence_restored": "Ein Termin von {title} wurde auf die ursprüngliche Zeit zurückgesetzt.",
+      "cancelled_title": "Veranstaltung abgesagt: {title}",
+      "cancelled_body": "{title} wurde abgesagt.",
+      "occurrence_cancelled": "Ein Termin von {title} wurde abgesagt.",
+      "field_schedule": "Termin",
+      "field_location": "Ort",
+      "field_details": "Details",
+      "list_and": "{head} und {last}"
+    }
   }
 }

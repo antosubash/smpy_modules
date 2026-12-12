@@ -57,6 +57,28 @@ hour, 1 day, 1 week) and gets one email per occurrence and lead, at most once, f
 beat. It needs a worker and beat serving the `events` queue, a mail transport that delivers and the host's
 `public_base_url`; the control says why in words when reminders cannot be delivered. The worker resolves current access through the framework, including tenant membership roles. See [Reminders](docs/reminders.md).
 
+## Notifications
+
+With the optional `notifications` extra (`pip install "simple_module_events[notifications]"`),
+Events registers three notification kinds with `simple_module_notifications`:
+
+- `events.registration_confirmed` (non-digestible) — sent when an authenticated registration
+  provider supplies `user_id` to `sm_events.contracts.registration.admit()` (anonymous public
+  registrations omit `user_id`), deduplicated per inserted seat.
+- `events.event_changed` (digestible) — sent to eligible followers when a published event's
+  schedule, location, texts, or cancellation status changes, or when a recurring occurrence is
+  moved or its cancelled/moved override is cleared.
+- `events.event_cancelled` (non-digestible) — sent to eligible followers when a published event
+  or recurring occurrence is cancelled.
+
+Follower delivery runs in bounded 500-recipient keyset batches, re-verifies each follower's
+active status, tenant membership, `events.view` permission, and current `visible_events()`
+access (failing closed on revoked access), and localizes titles, bodies, and links in English
+or German. Bulk `.ics` imports and import previews suppress notifications. Preparation and
+delivery run inside savepoints so notification failures never roll back event writes or seat
+admissions, and the integration degrades cleanly when `simple_module_notifications` is absent
+or not mounted.
+
 ## Usage
 
 Open `/admin/events/calendars` to create a calendar, edit its metadata, change

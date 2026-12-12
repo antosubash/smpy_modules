@@ -7,6 +7,7 @@ from typing import Final
 __all__ = [
     "MODULE_NOTIFICATIONS",
     "NOTIF_CHANGED_FIELDS",
+    "NOTIF_CHANGE_GROUPS",
     "NOTIF_KIND_EVENT_CANCELLED",
     "NOTIF_KIND_EVENT_CHANGED",
     "NOTIF_KIND_REGISTRATION_CONFIRMED",
@@ -17,9 +18,11 @@ __all__ = [
     "NOTIF_LABEL_KEY_EVENT_CHANGED",
     "NOTIF_LABEL_KEY_REGISTRATION_CONFIRMED",
     "NOTIF_LABEL_REGISTRATION_CONFIRMED",
+    "OPTIONAL_DEPENDS_ON",
 ]
 
 MODULE_NOTIFICATIONS: Final = "Notifications"
+OPTIONAL_DEPENDS_ON: Final = (MODULE_NOTIFICATIONS,)
 
 NOTIF_KIND_REGISTRATION_CONFIRMED: Final = "events.registration_confirmed"
 NOTIF_LABEL_KEY_REGISTRATION_CONFIRMED: Final = "events.notifications.registration_confirmed"
@@ -54,14 +57,12 @@ NOTIF_KIND_SPECS: Final[tuple[tuple[str, str, str, bool], ...]] = (
     ),
 )
 
-NOTIF_CHANGED_FIELDS: Final[frozenset[str]] = frozenset(
-    {
-        "times",
-        "rrule",
-        "venue_name",
-        "address",
-        "online_url",
-        "attendance_mode",
-        "texts",
-    }
+NOTIF_CHANGE_GROUPS: Final[tuple[tuple[frozenset[str], str], ...]] = (
+    (frozenset({"times", "rrule"}), "schedule"),
+    (frozenset({"venue_name", "address", "online_url", "attendance_mode"}), "location"),
+    (frozenset({"texts"}), "details"),
+)
+
+NOTIF_CHANGED_FIELDS: Final[frozenset[str]] = frozenset().union(
+    *(fields for fields, _ in NOTIF_CHANGE_GROUPS)
 )

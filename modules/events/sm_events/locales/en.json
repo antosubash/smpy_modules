@@ -1164,6 +1164,26 @@
   "notifications": {
     "registration_confirmed": "Registration confirmed",
     "event_changed": "Event changed",
-    "event_cancelled": "Event cancelled"
+    "event_cancelled": "Event cancelled",
+    "messages": {
+      "fallback_title": "Event",
+      "registration_title": "Registration confirmed: {title}",
+      "registration_body": "Your registration for {title} is confirmed.",
+      "registration_body_when": "Your registration for {title} ({when}) is confirmed.",
+      "changed_title": "Event updated: {title}",
+      "changed_body": "{title} was updated.",
+      "changed_body_fields": "{title} was updated ({summary}).",
+      "changed_body_reinstated": "{title} has been reinstated.",
+      "occurrence_rescheduled": "An occurrence of {title} was rescheduled.",
+      "occurrence_reinstated": "An occurrence of {title} has been reinstated.",
+      "occurrence_restored": "An occurrence of {title} was restored to its original schedule.",
+      "cancelled_title": "Event cancelled: {title}",
+      "cancelled_body": "{title} has been cancelled.",
+      "occurrence_cancelled": "An occurrence of {title} has been cancelled.",
+      "field_schedule": "schedule",
+      "field_location": "location",
+      "field_details": "details",
+      "list_and": "{head} and {last}"
+    }
   }
 }

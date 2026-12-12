@@ -131,7 +131,9 @@ async def _write(
                     event, original_start=original, old=before, new=(span.starts_at, span.ends_at)
                 ),
             )
-            if notices.is_live(event):
+            if notices.is_live(event) and (
+                was_cancelled or (span.starts_at, span.ends_at) != before
+            ):
                 await notify_event_changed(
                     db, event=event, changed={"times"}, original_start=original
                 )
@@ -169,5 +171,13 @@ async def clear_override(
         await revisions.record(db, event, action="override_cleared", actor=who.user_id)
         if kind == OverrideKind.CANCELLED.value:
             bus.emit(db, notices.reinstated(event, original_start=original))
+            if notices.is_live(event):
+                await notify_event_changed(
+                    db, event=event, changed={"times"}, original_start=original, reinstated=True
+                )
         else:  # a skip or a move undone: the series changed, no specific event for it
             bus.emit(db, notices.updated(event, {"overrides"}))
+            if kind == OverrideKind.MOVED.value and notices.is_live(event):
+                await notify_event_changed(
+                    db, event=event, changed={"times"}, original_start=original, restored=True
+                )

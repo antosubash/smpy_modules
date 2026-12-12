@@ -65,8 +65,8 @@ def catalogue_locale(*candidates: str | None) -> str:
     return FALLBACK
 
 
-def text(key: str, locale: str | None, **params: Any) -> str:
-    """``reminders.mail.<key>`` in ``locale``, else English."""
-    full = f"{_SECTION}.{key}"
+def text(key: str, locale: str | None, *, section: str = _SECTION, **params: Any) -> str:
+    """``<section>.<key>`` in ``locale``, else English."""
+    full = f"{section}.{key}"
     template = _catalogue(locale or FALLBACK).get(full) or _catalogue(FALLBACK).get(full, full)
     return template.format_map(params)

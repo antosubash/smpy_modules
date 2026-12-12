@@ -236,8 +236,8 @@ async def apply_patch(
         if send_notifications and notices.is_live(event):
             if event.cancelled and not was_cancelled:
                 await notify_event_cancelled(db, event=event)
-            elif (names & constants.NOTIF_CHANGED_FIELDS) or (
-                was_cancelled and not event.cancelled
-            ):
+            elif was_cancelled and not event.cancelled:
+                await notify_event_changed(db, event=event, changed=names, reinstated=True)
+            elif names & constants.NOTIF_CHANGED_FIELDS:
                 await notify_event_changed(db, event=event, changed=names)
     await enqueue_event_upsert(db, event)

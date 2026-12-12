@@ -106,6 +106,7 @@ async def admit(
     who = args.text(provider, "provider", maximum=constants.REGISTRATION_PROVIDER_MAX)
     what = args.text(target, "target", maximum=constants.REGISTRATION_TARGET_MAX)
     seat_holder = args.holder(holder)
+    recipient_id = args.user_id(user_id)
     if not isinstance(admin, bool):
         raise ValueError("admin must be a bool")
     lang = None if locale is None else args.text(locale, "locale", maximum=constants.LOCALE_MAX)
@@ -163,14 +164,17 @@ async def admit(
                 await db.execute(delete(SEAT).where(SEAT.c.id == inserted))
                 return _refused(constants.REGISTRATION_FULL)
         event = None if lang is None else await build_event(db, found.event, found.occurrence, lang)
-        if inserted is not None and user_id:
+        if inserted is not None and recipient_id is not None:
             await notify_registration_confirmed(
                 db,
                 tenant_id=tenant,
                 event=found.event,
                 occurrence_key=key,
                 holder=seat_holder,
-                user_id=user_id,
+                user_id=recipient_id,
+                admission_id=f"{who}:{inserted}:{uuid.uuid4().hex[:12]}",
+                locale=lang,
+                occurrence=found.occurrence,
                 title=event.title if event is not None else None,
                 page_path=event.page_path if event is not None else None,
                 when_text=event.when_text if event is not None else None,
