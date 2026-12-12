@@ -26,14 +26,22 @@ from simple_module_db import finalize_session, mark_written
 from sqlalchemy import delete, func
 
 from sm_notifications.core.tenancy import all_tenants, tenant_scope, valid_tenant
-from sm_notifications.models import Delivery, Notification, Preference, UserSettings
+from sm_notifications.models import (
+    Delivery,
+    Notification,
+    Preference,
+    PushSubscription,
+    UserSettings,
+)
 
 __all__ = ["delete_tenant_data", "delete_user_data", "on_tenant_deleted", "on_user_deleted"]
 
 logger = logging.getLogger(__name__)
 
 # Children before parents: the deliveries reference the notifications.
-_TABLES = tuple(m.__table__ for m in (Delivery, Notification, Preference, UserSettings))  # type: ignore[attr-defined]
+_TABLES = tuple(
+    m.__table__ for m in (Delivery, Notification, Preference, PushSubscription, UserSettings)
+)  # type: ignore[attr-defined]
 
 
 def _user_match(column: Any, user_id: Any) -> Any:

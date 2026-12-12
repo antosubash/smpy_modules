@@ -19,7 +19,7 @@ from sm_notifications.core import settings as st
 from sm_notifications.core.links import check_link
 from sm_notifications.core.tenancy import bound_tenant
 from sm_notifications.delivery.kick import kick_after_commit
-from sm_notifications.models import Delivery, Notification
+from sm_notifications.models import Delivery, Notification, PushSubscription
 from sm_notifications.preferences.resolve import channels_for, email_modes
 
 __all__ = ["notify", "notify_in_worker"]
@@ -69,6 +69,15 @@ async def _already_notified(db: Any, tenant: str, users: list[str], key: str) ->
     return set(rows.scalars().all())
 
 
+async def _push_subscribed_users(db: Any, users: list[str]) -> set[str]:
+    rows = await db.execute(
+        select(col(PushSubscription.user_id))
+        .where(col(PushSubscription.user_id).in_(users))
+        .distinct()
+    )
+    return set(rows.scalars().all())
+
+
 async def _notify(
     db: Any,
     *,
@@ -80,6 +89,7 @@ async def _notify(
     dedupe_key: str | None,
     public_origin: str,
     email_enabled: bool,
+    push_enabled: bool = False,
 ) -> list[uuid.UUID]:
     tenant = bound_tenant()
     spec = get_kind(kind)
@@ -89,8 +99,14 @@ async def _notify(
     content = {"kind": kind, "title": title, "body": body, "link": link, "dedupe_key": dedupe_key}
     try:
         async with db.begin_nested():
-            notified, created, emailed = await _insert(
-                db, tenant, users, spec, content, email_enabled=email_enabled
+            notified, created, delivered = await _insert(
+                db,
+                tenant,
+                users,
+                spec,
+                content,
+                email_enabled=email_enabled,
+                push_enabled=push_enabled,
             )
     except IntegrityError:
         if dedupe_key is None:
@@ -98,13 +114,19 @@ async def _notify(
         # Another transaction wrote the same key since the check: that recipient's
         # repeat is a no-op. The savepoint undid this batch; write it once more.
         async with db.begin_nested():
-            notified, created, emailed = await _insert(
-                db, tenant, users, spec, content, email_enabled=email_enabled
+            notified, created, delivered = await _insert(
+                db,
+                tenant,
+                users,
+                spec,
+                content,
+                email_enabled=email_enabled,
+                push_enabled=push_enabled,
             )
     for user in notified:
         for observer in _observers.observers:
             observer(user, kind, title, body, link)
-    if emailed:
+    if delivered:
         kick_after_commit(db)
     live.after_commit(db, notified)
     return created
@@ -125,8 +147,9 @@ async def notify(
     Returns the ids of the notifications created. A recipient who already has
     one with ``dedupe_key`` is skipped, also when a concurrent call wrote it first;
     a recipient whose ``in_app`` preference for the kind is off gets nothing. Email
-    rows follow the recipient's mode.
+    and push rows follow the recipient's preferences.
     """
+    settings = st.current_settings()
     return await _notify(
         db,
         recipients=recipients,
@@ -136,7 +159,8 @@ async def notify(
         link=link,
         dedupe_key=dedupe_key,
         public_origin=st.current_origin(),
-        email_enabled=st.current_settings().email_enabled,
+        email_enabled=settings.email_enabled,
+        push_enabled=st.push_configured(settings),
     )
 
 
@@ -148,8 +172,9 @@ async def _insert(
     content: dict[str, Any],
     *,
     email_enabled: bool,
+    push_enabled: bool = False,
 ) -> tuple[list[str], list[uuid.UUID], bool]:
-    """Write the rows; the users notified, the notification ids and whether any email row."""
+    """Write the rows; the users notified, the notification ids and whether any delivery row."""
     key = content["dedupe_key"]
     if key is not None and users:
         done = await _already_notified(db, tenant, users, key)
@@ -159,6 +184,10 @@ async def _insert(
     email_users = (
         [u for u in in_app_users if constants.CHANNEL_EMAIL in channels[u]] if email_enabled else []
     )
+    push_candidates = (
+        [u for u in in_app_users if constants.CHANNEL_PUSH in channels[u]] if push_enabled else []
+    )
+    push_users = await _push_subscribed_users(db, push_candidates) if push_candidates else set()
     modes = await email_modes(db, email_users)
     created: list[uuid.UUID] = []
     notified: list[str] = []
@@ -177,6 +206,15 @@ async def _insert(
                     user_id=user,
                     channel=constants.CHANNEL_EMAIL,
                     status=constants.STATUS_DIGEST if digest else constants.STATUS_PENDING,
+                )
+            )
+        if user in push_users:
+            deliveries.append(
+                Delivery(
+                    notification_id=note.id,
+                    user_id=user,
+                    channel=constants.CHANNEL_PUSH,
+                    status=constants.STATUS_PENDING,
                 )
             )
     if created:

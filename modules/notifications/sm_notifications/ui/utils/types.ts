@@ -24,7 +24,7 @@ export interface InboxProps {
 }
 
 export type EmailMode = 'immediate' | 'daily' | 'off';
-export type Channel = 'in_app' | 'email';
+export type Channel = 'in_app' | 'email' | 'push';
 
 export interface KindPreference {
   key: string;
@@ -37,7 +37,17 @@ export interface KindPreference {
 export interface Preferences {
   email_mode: EmailMode;
   email_available: boolean;
+  push_available: boolean;
+  vapid_public_key: string;
   kinds: KindPreference[];
+}
+
+export interface PushSubscribeBody {
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
 }
 
 /** What a PUT sends: the read-only fields of a GET are left out. */

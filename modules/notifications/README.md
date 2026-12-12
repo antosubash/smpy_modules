@@ -26,7 +26,9 @@ links at `/notifications/unsubscribe/{token}` whenever the link fits SMTP's
 header line limit (headers are omitted otherwise).
 Module settings are stored in the database and edited on the
 framework Settings screen: `retention_days` (90), `immediate_per_hour` (20; overridable per tenant via `scope="tenant"` key `sm_notifications.immediate_per_hour`, integer `>= 1`),
-`digest_hour_utc` (7) and `email_enabled` (true). The module defines
+`digest_hour_utc` (7), `email_enabled` (true), and Web Push VAPID settings
+(`push_enabled` (false), `vapid_public_key`, `vapid_private_key` (stored encrypted),
+and `vapid_subject`). The module defines
 `notifications.view` (read-only access to the admin delivery dashboard at
 `/admin/notifications/deliveries`) and `notifications.manage` (retry failed
 deliveries; both are mapped to the `admin` role by default). The Settings

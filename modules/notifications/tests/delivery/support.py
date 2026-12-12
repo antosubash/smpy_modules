@@ -64,6 +64,7 @@ async def add_pending(
     title: str = "Hello",
     body: str | None = "Body",
     link: str | None = "/x",
+    channel: str = "email",
     status: str = "pending",
     at: datetime | None = None,
     sent_at: datetime | None = None,
@@ -75,7 +76,7 @@ async def add_pending(
     row = Delivery(
         notification_id=note.id,
         user_id=user,
-        channel="email",
+        channel=channel,
         status=status,
         attempts=attempts,
         sent_at=sent_at,

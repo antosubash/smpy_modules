@@ -25,6 +25,7 @@ TARGETS: Final[dict[str, tuple[str, ...]]] = {
     "sm_ai": ("chat_api_key", "fast_api_key", "vision_api_key", "embedding_api_key"),
     "sm_billing": ("stripe_secret_key", "stripe_webhook_secret"),
     "sm_newsletter": ("smtp_password",),
+    "sm_notifications": ("vapid_private_key",),
     "sm_records": ("public_submissions_captcha_secret",),
 }
 """``package → fields`` stored as ``enc:``. Every scope is scanned, because the

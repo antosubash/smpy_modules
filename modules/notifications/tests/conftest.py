@@ -60,6 +60,15 @@ def _arm_database_reset():
     yield
 
 
+@pytest.fixture(autouse=True)
+def _restore_secret_provider(monkeypatch):
+    """Restore the process-wide notifications crypto secret provider after each test."""
+    from sm_notifications.core import crypto
+
+    monkeypatch.setattr(crypto, "_secret_provider", crypto._secret_provider)
+    monkeypatch.setattr(crypto, "_attached", crypto._attached)
+
+
 @pytest_asyncio.fixture
 async def db_state() -> AsyncIterator[Any]:
     """In-memory SQLite by default; Postgres when ``SM_TEST_DATABASE_URL`` says so.

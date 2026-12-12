@@ -1,4 +1,4 @@
-"""Claim due email rows before sending them.
+"""Claim due delivery rows (email and push) before sending them.
 
 A claim bumps ``attempts`` and pushes ``next_attempt_at`` ahead by the lease,
 and the caller commits it *before* anything is sent. A worker killed between
@@ -28,7 +28,7 @@ _LEASE = timedelta(minutes=constants.CLAIM_LEASE_MINUTES)
 
 def due(now: datetime) -> tuple[Any, ...]:
     return (
-        col(Delivery.channel) == constants.CHANNEL_EMAIL,
+        col(Delivery.channel).in_(constants.DELIVERY_CHANNELS),
         col(Delivery.status) == constants.STATUS_PENDING,
         col(Delivery.next_attempt_at) <= now,
     )
@@ -37,7 +37,7 @@ def due(now: datetime) -> tuple[Any, ...]:
 async def claim_batch(
     db: Any, now: datetime, limit: int = constants.DELIVERY_BATCH
 ) -> list[Delivery]:
-    """Take up to ``limit`` due ``pending`` email rows of the bound tenant; never commits."""
+    """Take up to ``limit`` due ``pending`` delivery rows of the bound tenant; never commits."""
     # Leave next_attempt_at as the lease deadline (when the final attempt expired),
     # not the sweep time, so a delayed sweep never displaces genuinely newer failures.
     await db.execute(

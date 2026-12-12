@@ -28,6 +28,8 @@ DEPENDS_ON: Final[tuple[str, ...]] = (
 ROUTE_PREFIX_API: Final = "/api/notifications"
 VIEW_PREFIX: Final = "/notifications"
 VIEW_URL: Final = VIEW_PREFIX
+PUSH_SW_PATH: Final = "/sw.js"
+PUSH_SW_URL: Final = f"{VIEW_PREFIX}{PUSH_SW_PATH}"
 ADMIN_VIEW_PREFIX: Final = "/admin/notifications"
 ADMIN_DELIVERIES_PATH: Final = "/deliveries"
 ADMIN_DELIVERIES_URL: Final = f"{ADMIN_VIEW_PREFIX}{ADMIN_DELIVERIES_PATH}"
@@ -100,6 +102,7 @@ TABLE_NOTIFICATION: Final = "notifications_notification"
 TABLE_DELIVERY: Final = "notifications_delivery"
 TABLE_PREFERENCE: Final = "notifications_preference"
 TABLE_USER_SETTINGS: Final = "notifications_user_settings"
+TABLE_PUSH_SUBSCRIPTION: Final = "notifications_push_subscription"
 IX_NOTIFICATION_INBOX: Final = "ix_notifications_notification_inbox"
 UQ_NOTIFICATION_DEDUPE: Final = "uq_notifications_notification_dedupe"
 UQ_DELIVERY_NOTIFICATION_CHANNEL: Final = "uq_notifications_delivery_notification_channel"
@@ -107,6 +110,8 @@ IX_DELIVERY_STATUS_DUE: Final = "ix_notifications_delivery_status_due"
 IX_DELIVERY_USER_SENT: Final = "ix_notifications_delivery_user_sent"
 UQ_PREFERENCE: Final = "uq_notifications_preference"
 UQ_USER_SETTINGS: Final = "uq_notifications_user_settings"
+UQ_PUSH_SUBSCRIPTION_ENDPOINT: Final = "uq_notifications_push_subscription_endpoint"
+IX_PUSH_SUBSCRIPTION_USER: Final = "ix_notifications_push_subscription_user"
 
 # Column lengths.
 USER_ID_LEN: Final = 255
@@ -119,9 +124,15 @@ CHANNEL_LEN: Final = 16
 STATUS_LEN: Final = 16
 ERROR_CODE_LEN: Final = 64
 EMAIL_MODE_LEN: Final = 16
+PUSH_ENDPOINT_LEN: Final = 2048
+PUSH_ENDPOINT_HASH_LEN: Final = 64
+PUSH_KEY_LEN: Final = 256
+PUSH_UA_LEN: Final = 512
 
 # Delivery channels and statuses.
 CHANNEL_EMAIL: Final = "email"
+CHANNEL_PUSH: Final = "push"
+DELIVERY_CHANNELS: Final[tuple[str, ...]] = (CHANNEL_EMAIL, CHANNEL_PUSH)
 STATUS_PENDING: Final = "pending"
 STATUS_DIGEST: Final = "digest"
 STATUS_SENT: Final = "sent"
@@ -150,8 +161,16 @@ FORBIDDEN_LINK_KEYS: Final = frozenset({"token", "t", "code", "otp", "key", "sig
 LINK_SCHEMES: Final = ("http", "https")
 
 # Preferences API.
-CHANNELS: Final = (CHANNEL_IN_APP, CHANNEL_EMAIL)
+CHANNELS: Final = (CHANNEL_IN_APP, CHANNEL_EMAIL, CHANNEL_PUSH)
 KIND_MODULE_SEP: Final = "."
+
+# Web Push limits and defaults.
+MAX_PUSH_SUBSCRIPTIONS_PER_USER: Final = 20
+PUSH_TTL_SECONDS: Final = 86400
+PUSH_VAPID_EXP_SECONDS: Final = 12 * 3600
+PUSH_PAYLOAD_MAX_BYTES: Final = 3072
+PUSH_RECORD_SIZE: Final = 4096
+PUSH_API_PREFIX: Final = "/push"
 
 # Email delivery.
 DELIVERY_BATCH: Final = 200
@@ -190,6 +209,18 @@ ERR_LEASE_EXPIRED: Final = "lease_expired"
 ERR_EMAIL_OFF: Final = "email_off"
 ERR_EMAIL_DISABLED: Final = "email_disabled"
 """The ``email_enabled`` setting (the admin kill switch) was off when the row came up."""
+ERR_PUSH_DISABLED: Final = "push_disabled"
+"""The ``push_enabled`` setting (the admin kill switch) was off when the row came up."""
+ERR_PUSH_NOT_CONFIGURED: Final = "push_not_configured"
+"""VAPID keys or subject were missing or unreadable when the row came up."""
+ERR_PUSH_OFF: Final = "push_off"
+"""The recipient turned push or in-app off for this kind before delivery."""
+ERR_NO_SUBSCRIPTIONS: Final = "no_subscriptions"
+"""The recipient has no active push subscriptions."""
+ERR_CAP_EXCEEDED: Final = "cap_exceeded"
+"""The recipient already reached ``immediate_per_hour`` push deliveries in the last hour."""
+ERR_PUSH_REJECTED: Final = "push_rejected"
+"""The push service rejected the request with a non-transient status."""
 
 # The daily digest and the prune.
 DIGEST_MAX_ITEMS: Final = 50

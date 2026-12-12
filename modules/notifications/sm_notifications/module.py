@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.metadata
 import importlib.resources
 import logging
+import weakref
 from pathlib import Path
 
 from fastapi import APIRouter, FastAPI
@@ -36,6 +37,7 @@ class NotificationsModule(ModuleBase):
     def register_settings(self, app: FastAPI) -> None:
         from simple_module_core.settings.module_settings import register_module_settings
 
+        from sm_notifications.core import crypto
         from sm_notifications.core.settings import (
             NotificationsServices,
             NotificationsSettings,
@@ -52,6 +54,16 @@ class NotificationsModule(ModuleBase):
                 NotificationsServices(settings=s, public_origin=origin_of(app) or current_origin())
             ),
         )
+
+        from sm_notifications.core.tokens import host_secret
+
+        app_ref = weakref.ref(app)
+
+        def _live_secret() -> str:
+            live = app_ref()
+            return host_secret(live) if live is not None else ""
+
+        crypto.attach_app(_live_secret, lambda: app_ref() is not None)
 
     def register_permissions(self, registry: PermissionRegistry) -> None:
         registry.add_group(
@@ -101,13 +113,17 @@ class NotificationsModule(ModuleBase):
         from sm_notifications.web.endpoints.inbox_api import router as inbox
         from sm_notifications.web.endpoints.inbox_api import write_router as inbox_writes
         from sm_notifications.web.endpoints.preferences_api import router as preferences
+        from sm_notifications.web.endpoints.push_api import read_router as push_reads
+        from sm_notifications.web.endpoints.push_api import write_router as push_writes
         from sm_notifications.web.endpoints.unsubscribe import router as unsubscribe
         from sm_notifications.web.endpoints.views import router as views
 
         csrf = [Depends(RequiresCsrf())]
-        # Register admin and preferences endpoints before the inbox router.
+        # Register admin, push and preferences endpoints before the inbox router.
         api_router.include_router(admin_reads)
         api_router.include_router(admin_writes, dependencies=csrf)
+        api_router.include_router(push_reads)
+        api_router.include_router(push_writes, dependencies=csrf)
         api_router.include_router(preferences, dependencies=csrf)
         api_router.add_api_route("", list_notifications, methods=["GET"])
         api_router.include_router(inbox)
@@ -116,9 +132,10 @@ class NotificationsModule(ModuleBase):
         view_router.include_router(unsubscribe)
 
     def register_public_routes(self, registry: PublicRouteRegistry) -> None:
-        """One-click email unsubscribe links are anonymous GET/POST endpoints."""
+        """One-click email unsubscribe links and the push service worker are public."""
         for method, rate in _UNSUBSCRIBE_RATES.items():
             registry.add_prefix(constants.UNSUBSCRIBE_PREFIX, methods={method}, rate=rate)
+        registry.add_prefix(constants.PUSH_SW_URL, methods={"GET"})
 
     def register_rate_limits(self, registry: RateLimitRegistry) -> None:
         """Apply the same per-IP rate limits to signed-in and anonymous unsubscribe requests."""

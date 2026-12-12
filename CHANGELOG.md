@@ -7,6 +7,19 @@ name the module they affect.
 
 ### Changed
 
+- **notifications: Web Push delivery channel (VAPID)** (#570). Added an opt-in
+  Web Push delivery channel (`channel="push"`) to `simple_module_notifications`:
+  DB-backed VAPID settings (`push_enabled`, `vapid_public_key`, sealed
+  `vapid_private_key` integrated with `scripts/reencrypt_secrets.py`, and
+  `vapid_subject`), tenant-scoped `notifications_push_subscription` table
+  (Alembic migration `95a779498362`, capped at 20 devices per user),
+  subscription management endpoints under `/api/notifications/push/...`, a
+  built-in push service worker at `/notifications/sw.js`, and a per-kind
+  `push` column plus device subscribe/unsubscribe control on
+  `/notifications/preferences`. Delivery uses pure-Python RFC 8291
+  (`aes128gcm`) payload encryption and RFC 8292 VAPID ES256 headers with
+  SSRF/DNS-rebinding guards, automatic stale subscription pruning on `404`/`410`,
+  and retry backoff on transient `429`/`5xx`/timeout errors.
 - **workflows: automatic approval and failure notifications** (#573).
   `simple_module_workflows` adds an optional `notifications` Python extra
   (`simple_module_notifications>=0.0.21,<0.1`) and registers two notification

@@ -8,8 +8,9 @@
 The second step of a key rotation (``docs/secret-key-rotation.md``): with the
 new key in ``SM_SECRET_KEY`` and the old one in ``SM_SECRET_KEY_PREVIOUS``,
 this rewrites ai's provider keys, billing's Stripe secrets, newsletter's SMTP
-password, records' CAPTCHA secret and events' subscription addresses (a column,
-every tenant's rows) so they open under the new key alone. It
+password, notifications' VAPID private key, records' CAPTCHA secret and events'
+subscription addresses (a column, every tenant's rows) so they open under the
+new key alone. It
 also upgrades the 0.0.15 ``enc:v1:`` format to ``enc:v2:``, and encrypts a
 secret stored in the clear unless ``--no-seal-plaintext`` is given.
 

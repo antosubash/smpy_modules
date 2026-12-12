@@ -16,6 +16,7 @@ from simple_module_db.queries.stored_settings import (
 from sqlalchemy import select
 
 from sm_notifications.core import constants
+from sm_notifications.core.sealed_secret import SealedSecret
 
 
 class NotificationsSettings(DbBackedSettings):
@@ -29,7 +30,10 @@ class NotificationsSettings(DbBackedSettings):
     immediate_per_hour: int = Field(
         default=constants.DEFAULT_IMMEDIATE_PER_HOUR,
         ge=1,
-        description="Most immediate emails one user gets per hour; the rest fall to the digest.",
+        description=(
+            "Most immediate notifications per channel one user gets per hour "
+            "(extra emails fall to the digest; extra push deliveries are skipped)."
+        ),
     )
     digest_hour_utc: int = Field(
         default=constants.DEFAULT_DIGEST_HOUR_UTC,
@@ -40,6 +44,32 @@ class NotificationsSettings(DbBackedSettings):
     email_enabled: bool = Field(
         default=True,
         description="Deliver notifications by email as well as in the inbox.",
+    )
+    push_enabled: bool = Field(
+        default=False,
+        description="Deliver notifications via Web Push (VAPID) as well as in the inbox.",
+    )
+    vapid_public_key: str = Field(
+        default="",
+        description="VAPID application server public key (base64url uncompressed P-256 point).",
+    )
+    vapid_private_key: SealedSecret = Field(
+        default="",
+        description="VAPID private key (base64url raw P-256 scalar or PEM). Stored encrypted.",
+    )
+    vapid_subject: str = Field(
+        default="",
+        description="VAPID contact URI (mailto:... or https://...).",
+    )
+
+
+def push_configured(settings: NotificationsSettings) -> bool:
+    """Whether Web Push is enabled and has a VAPID key pair and contact subject."""
+    return bool(
+        settings.push_enabled
+        and settings.vapid_public_key.strip()
+        and (settings.vapid_private_key or "").strip()
+        and settings.vapid_subject.strip()
     )
 
 
