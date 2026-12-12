@@ -10,6 +10,7 @@ unaffected.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 
 from simple_module_db.engine.callbacks import register_on_commit
 from sqlalchemy import select
@@ -22,9 +23,9 @@ from sm_newsletter.core._notification_runtime import (
     SessionFactory,
     check_author_access_in_worker,
     configure_app,
-    notification_locale,
     notifications_available,
     register_notification_kinds,
+    resolve_notification_locale,
 )
 from sm_newsletter.core.links import campaign_editor_link, campaign_report_link
 from sm_newsletter.models import Campaign
@@ -50,12 +51,12 @@ async def _send_in_worker(
     campaign_id: int,
     author_id: str | None,
     kind: str,
-    title: str,
-    body: str,
+    build_message: Callable[[str], tuple[str, str]],
     link: str,
     dedupe_key: str,
     list_type_key: str | None = None,
     session_factory: SessionFactory | None = None,
+    locale: str | None = None,
 ) -> bool:
     recipient = author_id.strip() if author_id else ""
     if not recipient or not notifications_available():
@@ -73,6 +74,8 @@ async def _send_in_worker(
     except ImportError:
         return False
     try:
+        lang = await resolve_notification_locale(locale)
+        title, body = build_message(lang)
         created = await notify_in_worker(
             tenant_id=tenant_id,
             recipients=[recipient],
@@ -108,23 +111,25 @@ async def notify_campaign_sent(
     locale: str | None = None,
 ) -> bool:
     """Notify a campaign's author that delivery finished."""
-    lang = notification_locale(locale)
     return await _send_in_worker(
         tenant_id=tenant_id,
         campaign_id=campaign_id,
         author_id=author_id,
         kind=constants.NOTIFICATION_KIND_CAMPAIGN_SENT,
-        title=fmt.build_title("sent_title", "campaign_sent", name, locale=lang),
-        body=fmt.sent_body(
-            recipient_count=recipient_count,
-            sent_count=sent_count,
-            unsuccessful_count=failed_count + bounced_count,
-            locale=lang,
+        build_message=lambda lang: (
+            fmt.build_title("sent_title", "campaign_sent", name, locale=lang),
+            fmt.sent_body(
+                recipient_count=recipient_count,
+                sent_count=sent_count,
+                unsuccessful_count=failed_count + bounced_count,
+                locale=lang,
+            ),
         ),
         link=campaign_report_link(campaign_id),
         dedupe_key=f"newsletter:campaign:{campaign_id}:sent",
         list_type_key=list_type_key,
         session_factory=session_factory,
+        locale=locale,
     )
 
 
@@ -144,23 +149,25 @@ async def notify_campaign_failed(
     locale: str | None = None,
 ) -> bool:
     """Notify a campaign's author that sending failed or paused due to an error."""
-    lang = notification_locale(locale)
     return await _send_in_worker(
         tenant_id=tenant_id,
         campaign_id=campaign_id,
         author_id=author_id,
         kind=constants.NOTIFICATION_KIND_CAMPAIGN_FAILED,
-        title=fmt.build_title("failed_title", "campaign_failed", name, locale=lang),
-        body=fmt.failed_body(
-            reason_code=reason_code,
-            unsuccessful_count=failed_count + bounced_count,
-            recipient_count=recipient_count,
-            locale=lang,
+        build_message=lambda lang: (
+            fmt.build_title("failed_title", "campaign_failed", name, locale=lang),
+            fmt.failed_body(
+                reason_code=reason_code,
+                unsuccessful_count=failed_count + bounced_count,
+                recipient_count=recipient_count,
+                locale=lang,
+            ),
         ),
         link=campaign_editor_link(campaign_id),
         dedupe_key=f"newsletter:campaign:{campaign_id}:failed:{revision}",
         list_type_key=list_type_key,
         session_factory=session_factory,
+        locale=locale,
     )
 
 

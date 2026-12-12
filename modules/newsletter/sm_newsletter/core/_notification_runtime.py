@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -18,8 +19,8 @@ from sqlmodel import col
 
 from sm_newsletter.campaigns.access import caller_roles_from_permissions, can_read_campaign_list
 from sm_newsletter.core import constants
+from sm_newsletter.core import worker as newsletter_worker
 from sm_newsletter.core.tenancy import tenant_scope
-from sm_newsletter.core.worker import worker_session_factory
 from sm_newsletter.models import Campaign
 
 __all__ = [
@@ -31,6 +32,7 @@ __all__ = [
     "notifications_available",
     "pause_reason_text",
     "register_notification_kinds",
+    "resolve_notification_locale",
 ]
 
 SessionFactory = Callable[[], AsyncSession]
@@ -159,7 +161,7 @@ def _normalize_locale(raw: str | None) -> str:
 
 
 def notification_locale(locale: str | None = None) -> str:
-    """Resolve the active locale for worker/host notification copy (falls back to ``en``)."""
+    """Resolve the active locale synchronously (falls back to ``en``)."""
     if locale:
         return _normalize_locale(locale)
     live_app = _app_ref() if _app_ref is not None else None
@@ -172,6 +174,22 @@ def notification_locale(locale: str | None = None) -> str:
     if env_loc:
         return _normalize_locale(env_loc)
     return _normalize_locale(_worker_db_default_locale())
+
+
+async def resolve_notification_locale(locale: str | None = None) -> str:
+    """Resolve the active locale without blocking the event loop on DB reads."""
+    if locale:
+        return _normalize_locale(locale)
+    live_app = _app_ref() if _app_ref is not None else None
+    if live_app is not None:
+        settings = getattr(getattr(live_app.state, "sm", None), "settings", None)
+        app_loc = getattr(settings, "i18n_default_locale", None)
+        if app_loc:
+            return _normalize_locale(str(app_loc))
+    env_loc = os.environ.get("SM_I18N_DEFAULT_LOCALE")
+    if env_loc:
+        return _normalize_locale(env_loc)
+    return _normalize_locale(await asyncio.to_thread(_worker_db_default_locale))
 
 
 def _lookup(data: dict[str, Any], path: tuple[str, ...]) -> str | None:
@@ -246,7 +264,7 @@ async def check_author_access_in_worker(
 ) -> bool:
     """Run :func:`author_can_view_campaign` in a fresh read-only worker session (fail closed)."""
     try:
-        factory = session_factory or worker_session_factory()
+        factory = session_factory or newsletter_worker.worker_session_factory()
         with tenant_scope(tenant_id):
             async with factory() as session:
                 allowed = await author_can_view_campaign(

@@ -209,8 +209,16 @@ async def test_german_locale_notification_messages(wire_worker) -> None:  # noqa
     assert notes[0].body == "An 1 von 1 Empfänger gesendet."
     assert notes[1].title == "Kampagne fehlgeschlagen: Monatsbrief"
     assert notes[1].body == "Versand pausiert: Der Mailserver hat die Anmeldung verweigert."
-    assert notes[2].body == "Zustellung für alle 4 Empfänger fehlgeschlagen."
-    assert notes[3].body == "Zustellung für 2 von 5 Empfängern fehlgeschlagen (keine gesendet)."
+    assert (
+        notes[2].body
+        == "Keine Zustellungen bestätigt (4 fehlgeschlagen oder unbestätigt). Prüfen Sie den"
+        " Kampagnenbericht vor einem erneuten Versand."
+    )
+    assert (
+        notes[3].body
+        == "Keine Zustellungen bestätigt (2 von 5 fehlgeschlagen oder unbestätigt). Prüfen Sie den"
+        " Kampagnenbericht vor einem erneuten Versand."
+    )
 
 
 @pytest.mark.parametrize(
@@ -241,3 +249,37 @@ def test_title_sanitization_and_body_clip_boundaries() -> None:
     clipped = fmt.clip("B" * 2001, 2000)
     assert len(clipped) == 2000
     assert clipped.endswith("…")
+
+
+@pytest.mark.asyncio
+async def test_locale_failure_never_breaks_finish_done_and_skips_when_disabled(
+    wire_worker, monkeypatch  # noqa: F811
+) -> None:
+    """Formatting/locale failures are isolated; disabled/anonymous runs skip DB locale reads."""
+    locale_calls = 0
+
+    def _boom_locale() -> str | None:
+        nonlocal locale_calls
+        locale_calls += 1
+        raise RuntimeError("locale lookup failed")
+
+    monkeypatch.delenv("SM_I18N_DEFAULT_LOCALE", raising=False)
+    monkeypatch.setattr(notif_runtime, "_worker_db_default_locale", _boom_locale)
+
+    # Missing author and disabled notifications must not invoke DB locale lookup at all.
+    await make_campaign(wire_worker, name="Anon", created_by=None)
+    assert await upkeep.finish_done(wire_worker, now=NOW) == 1
+    assert locale_calls == 0
+
+    with monkeypatch.context() as mp:
+        mp.setenv("SM_MODULES_ENABLED", '["Settings", "Records", "Newsletter"]')
+        await make_campaign(wire_worker, name="Disabled", created_by="u-disabled")
+        assert await upkeep.finish_done(wire_worker, now=NOW) == 1
+        assert locale_calls == 0
+
+    # Raising during message formatting must not abort finish_done for subsequent campaigns.
+    await make_campaign(wire_worker, name="First", created_by="u-1")
+    await make_campaign(wire_worker, name="Second", created_by="u-2")
+    assert await upkeep.finish_done(wire_worker, now=NOW) == 2
+    assert locale_calls == 2
+    assert await notifications_for(wire_worker, "default") == []

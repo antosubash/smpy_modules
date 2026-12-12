@@ -121,20 +121,32 @@ async def test_finish_done_outcomes_sent_bounced_mixed_partial_and_skipped(
     assert len(captured_notifications.for_user("u-sent")) == 1
 
     assert notes["u-fail"].kind == constants.NOTIFICATION_KIND_CAMPAIGN_FAILED
-    assert notes["u-fail"].body == "Delivery failed for all 3 recipients."
+    assert (
+        notes["u-fail"].body
+        == "No deliveries confirmed (3 failed or unconfirmed). Check the campaign report before"
+        " resending."
+    )
     assert notes["u-fail"].link == f"/admin/newsletter/campaigns/{failed_id}"
     assert notes["u-fail"].dedupe_key == f"newsletter:campaign:{failed_id}:failed:2"
 
     assert notes["u-bounce"].kind == constants.NOTIFICATION_KIND_CAMPAIGN_FAILED
-    assert notes["u-bounce"].body == "Delivery failed for all 5 recipients."
+    assert (
+        notes["u-bounce"].body
+        == "No deliveries confirmed (5 failed or unconfirmed). Check the campaign report before"
+        " resending."
+    )
     assert notes["u-bounce"].link == f"/admin/newsletter/campaigns/{bounced_id}"
 
     assert notes["u-mixed"].kind == constants.NOTIFICATION_KIND_CAMPAIGN_FAILED
-    assert notes["u-mixed"].body == "Delivery failed for all 5 recipients."
+    assert (
+        notes["u-mixed"].body
+        == "No deliveries confirmed (5 failed or unconfirmed). Check the campaign report before"
+        " resending."
+    )
     assert notes["u-mixed"].link == f"/admin/newsletter/campaigns/{mixed_id}"
 
     assert notes["u-partial"].kind == constants.NOTIFICATION_KIND_CAMPAIGN_SENT
-    assert notes["u-partial"].body == "Sent to 4 of 6 recipients (2 failed)."
+    assert notes["u-partial"].body == "Sent to 4 of 6 recipients (2 failed or unconfirmed)."
     assert notes["u-partial"].link == f"/admin/newsletter/campaigns/{partial_id}/report"
 
     assert notes["u-skip"].kind == constants.NOTIFICATION_KIND_CAMPAIGN_SENT
@@ -142,7 +154,11 @@ async def test_finish_done_outcomes_sent_bounced_mixed_partial_and_skipped(
     assert notes["u-skip"].link == f"/admin/newsletter/campaigns/{skipped_id}/report"
 
     assert notes["u-fskip"].kind == constants.NOTIFICATION_KIND_CAMPAIGN_FAILED
-    assert notes["u-fskip"].body == "Delivery failed for 2 of 5 recipients (none sent)."
+    assert (
+        notes["u-fskip"].body
+        == "No deliveries confirmed (2 of 5 failed or unconfirmed). Check the campaign report"
+        " before resending."
+    )
     assert notes["u-fskip"].link == f"/admin/newsletter/campaigns/{mixed_skip_id}"
 
 

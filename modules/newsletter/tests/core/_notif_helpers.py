@@ -53,6 +53,7 @@ def wire_worker(db_state, monkeypatch, captured_tasks):
 
     monkeypatch.setattr(notif_runtime, "principal_for", _allow_principal)
     monkeypatch.setattr(notif_runtime, "can_read_campaign_list", _allow_list)
+    monkeypatch.setattr(notif_runtime, "_worker_db_default_locale", lambda: None)
     yield db_state.session_factory
     configure_app(None)
 

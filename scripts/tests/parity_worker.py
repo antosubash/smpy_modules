@@ -45,10 +45,6 @@ WORKER_FAMILIES: tuple[Family, ...] = (
                 ),
             ),
         ),
-        differ={
-            "worker_session_factory": "notifications and search bind live account principals "
-            "(#430); newsletter workers do not resolve account access",
-        },
     ),
     Family(
         "worker engine lifecycle",
@@ -62,10 +58,6 @@ WORKER_FAMILIES: tuple[Family, ...] = (
             Copy("modules/newsletter/sm_newsletter/core/worker.py", {"sm_newsletter": "MODULE"}),
         ),
         shared=("_config", "worker_session_factory", "_forget", "reset_worker_runtime"),
-        differ={
-            "worker_session_factory": "events, notifications and search bind live account "
-            "principals (#430); newsletter workers do not resolve account access",
-        },
     ),
     Family(
         "headless worker app",
