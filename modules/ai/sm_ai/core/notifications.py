@@ -13,7 +13,7 @@ import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from sm_ai.core import constants, services, tenancy
+from sm_ai.core import constants, tenancy
 from sm_ai.core._notification_format import (
     MAX_BODY_LEN,
     MAX_TITLE_LEN,
@@ -144,6 +144,8 @@ async def _dispatch_notification(
         safe_body = clean_text(raw_body, MAX_BODY_LEN)
         safe_link = _resolve_link(prep)
         safe_dedupe = dedupe_key or None
+
+        from sm_ai.core import services
 
         factory: Any = services.current_session_factory()
         if callable(factory):
