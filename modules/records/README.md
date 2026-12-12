@@ -695,10 +695,14 @@ to notify assignees automatically when another actor updates a record.
   account status, tenant membership (in multi-tenant mode), `records.view`, and
   the type's `allowed_roles` / `records.type.<key>` rules before delivery.
 - **Coverage & suppression:** covers ordinary updates, status changes, bulk
-  updates, revision restores, import updates, and `on_delete=set_null` referrer
-  rewrites. Internal public-submission bookkeeping (delivery marks, spam
-  verdicts, subscription transitions, and subscriber list sync) suppresses
-  assignment notifications.
+  updates, revision restores, host-configured import updates (including CLI
+  imports run with `--app`; standalone CLI imports without a principal registry
+  skip notifications), and `on_delete=set_null` referrer rewrites. Internal
+  public-submission bookkeeping (delivery marks, spam verdicts, subscription
+  transitions, and subscriber list sync) suppresses assignment notifications.
+  For public-submission types, ordinary admin-edit notifications use the opaque
+  record UUID instead of `display_title` so submitted field values never leave
+  the database via notifications.
 - **Batching, deduplication & resilience:** recipients are sent in bounded
   500-recipient batches inside protective savepoints, deduplicated per record
   incarnation and version (`(type, uuid, id, created_at, version)`). When

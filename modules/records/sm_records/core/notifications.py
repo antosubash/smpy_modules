@@ -147,7 +147,7 @@ async def notify_assigned_record_changed(
     Runs each recipient batch inside a protective savepoint so a missing
     notifications table or transient failure never breaks the record update.
     """
-    if not notifications_available():
+    if not notifications_available(db):
         return []
     candidates = assigned_recipients(record, exclude_actor=actor)
     if not candidates:
@@ -160,8 +160,13 @@ async def notify_assigned_record_changed(
     except ImportError:
         return []
 
-    lang = notification_locale(locale)
-    label = (record.display_title or "").strip() or record.uuid
+    lang = notification_locale(locale, db=db)
+    # Public-submission types may carry submitter PII in display_title; keep
+    # notification titles opaque so field values never leak to inbox/email/push.
+    if getattr(rtype, "public_submissions", None):
+        label = record.uuid
+    else:
+        label = (record.display_title or "").strip() or record.uuid
     title = _clean_text(
         localized_text("title", locale=lang, type_label=rtype.label, label=label),
         _MAX_TITLE_LEN,

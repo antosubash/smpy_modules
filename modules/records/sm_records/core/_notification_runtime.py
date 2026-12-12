@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib.resources
 import json
 import logging
 import os
-import uuid
 import weakref
 from collections.abc import Mapping, Sequence
 from functools import lru_cache
@@ -14,7 +14,7 @@ from typing import Any, Final
 
 from simple_module_core.access.principals import PRINCIPALS_KEY
 from simple_module_core.access.resources import ACTION_VIEW
-from simple_module_core.access.user_directory import chunked, parse_user_ids
+from simple_module_core.access.user_directory import chunked
 from simple_module_db import principal_for
 from simple_module_db.scoping.query_filter import engine_policy
 from sqlalchemy import select
@@ -22,7 +22,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from sm_records.core import constants
-from sm_records.core.live import RECORD_LIST_POLICY
 from sm_records.core.tenancy import DEFAULT_TENANT, bound_tenant
 from sm_records.models import RecordType
 
@@ -39,28 +38,55 @@ __all__ = [
 logger = logging.getLogger(__name__)
 _DEFAULT_LOCALE: Final = "en"
 _SUPPORTED_LOCALES: Final[frozenset[str]] = frozenset({"en", "de"})
+_FRAMEWORK_PRINCIPAL_FOR: Final = principal_for
 _app_ref: weakref.ref[Any] | None = None
+_apps_by_bind: weakref.WeakKeyDictionary[Any, weakref.ref[Any]] = weakref.WeakKeyDictionary()
+
+
+def _extract_sync_engine(app: Any) -> Any | None:
+    db_state = getattr(getattr(getattr(app, "state", None), "sm", None), "db", None)
+    engine = getattr(db_state, "engine", None)
+    if engine is None:
+        return None
+    return getattr(engine, "sync_engine", engine)
 
 
 def configure_app(app: Any | None) -> None:
-    """Bind the live FastAPI app (weakref when supported) so unmounted Notifications is detected."""
+    """Bind a live FastAPI app (indexed by its DB engine when available) for runtime checks."""
     global _app_ref
     if app is None:
         _app_ref = None
+        _apps_by_bind.clear()
         return
     try:
-        _app_ref = weakref.ref(app)
+        ref: weakref.ref[Any] = weakref.ref(app)
     except TypeError:
         _app_ref = None
+        return
+    _app_ref = ref
+    sync_engine = _extract_sync_engine(app)
+    if sync_engine is not None:
+        with contextlib.suppress(TypeError):
+            _apps_by_bind[sync_engine] = ref
 
 
-def _live_app() -> Any | None:
+def _live_app(db: AsyncSession | None = None) -> Any | None:
+    if db is not None:
+        try:
+            bind = db.sync_session.get_bind()
+        except Exception:
+            bind = None
+        if bind is not None:
+            bind_engine = getattr(bind, "engine", bind)
+            ref = _apps_by_bind.get(bind_engine)
+            if ref is not None:
+                return ref()
     return _app_ref() if _app_ref is not None else None
 
 
-def notifications_available() -> bool:
+def notifications_available(db: AsyncSession | None = None) -> bool:
     """True when ``simple_module_notifications`` is importable and mounted (if an app is booted)."""
-    live_app = _live_app()
+    live_app = _live_app(db)
     if live_app is not None:
         modules = getattr(getattr(live_app.state, "sm", None), "modules", None)
         if modules is not None and not any(
@@ -105,11 +131,11 @@ def _normalize_locale(raw: str | None) -> str:
     return code if code in _SUPPORTED_LOCALES else _DEFAULT_LOCALE
 
 
-def notification_locale(locale: str | None = None) -> str:
+def notification_locale(locale: str | None = None, *, db: AsyncSession | None = None) -> str:
     """Resolve the notification locale from explicit value, live app settings, or env."""
     if locale:
         return _normalize_locale(locale)
-    live_app = _live_app()
+    live_app = _live_app(db)
     if live_app is not None:
         settings = getattr(getattr(live_app.state, "sm", None), "settings", None)
         app_loc = getattr(settings, "i18n_default_locale", None)
@@ -152,8 +178,8 @@ def localized_status(status: str, *, locale: str | None = None) -> str:
     return _lookup(_catalogue(lang), path) or _lookup(_catalogue(_DEFAULT_LOCALE), path) or status
 
 
-def _role_map() -> Mapping[str, Any] | None:
-    live_app = _live_app()
+def _role_map(db: AsyncSession | None = None) -> Mapping[str, Any] | None:
+    live_app = _live_app(db)
     if live_app is None:
         return None
     sm = getattr(getattr(live_app, "state", None), "sm", None)
@@ -174,34 +200,29 @@ def _is_single_tenant(db: AsyncSession, tenant_id: str) -> bool:
     return False
 
 
-async def _filter_active_users(db: AsyncSession, candidate_ids: Sequence[str]) -> list[str]:
-    """Exclude inactive or disabled local users; keep external IDs without a local row."""
-    parsed = parse_user_ids(candidate_ids)
-    if not parsed:
+async def _filter_active_directory_users(
+    db: AsyncSession, registry: Any, candidate_ids: Sequence[str]
+) -> list[str]:
+    """Bulk-filter candidates through the configured user directory when available."""
+    directory = getattr(registry, "directory", None)
+    get_many = getattr(directory, "get_many", None)
+    if get_many is None:
         return list(candidate_ids)
+    active: list[str] = []
     try:
-        from users.models import User
-    except ImportError:
-        return list(candidate_ids)
-    blocked: set[uuid.UUID] = set()
-    try:
-        for group in chunked(list(parsed)):
+        for group in chunked(candidate_ids):
             async with db.begin_nested():
-                stmt = select(col(User.id), col(User.is_active), col(User.disabled_at)).where(
-                    col(User.id).in_(group)
-                )
-                for uid, is_active, disabled_at in (await db.execute(stmt)).all():
-                    if not is_active or disabled_at is not None:
-                        blocked.add(uid)
+                found = await get_many(db, list(group), with_roles=False)
+            for uid in group:
+                account = found.get(uid)
+                if account is not None and bool(getattr(account, "is_active", False)):
+                    active.append(uid)
     except Exception as exc:
         logger.warning(
-            "records.notifications: account eligibility check failed (%s)", type(exc).__name__
+            "records.notifications: user directory lookup failed (%s)", type(exc).__name__
         )
         return []
-    if not blocked:
-        return list(candidate_ids)
-    blocked_ids = {raw for uid in blocked for raw in parsed.get(uid, ())}
-    return [uid for uid in candidate_ids if uid not in blocked_ids]
+    return active
 
 
 async def _member_subset(
@@ -241,11 +262,14 @@ async def filter_authorized_recipients(
     rtype: RecordType,
     candidates: Sequence[str],
 ) -> list[str]:
-    """Fail-closed check: active user, tenant member (unless single-tenant), and record access."""
+    """Fail-closed check: active directory account, tenant member, and record access."""
     if not candidates:
         return []
+    registry = db.info.get(PRINCIPALS_KEY)
+    if registry is None and principal_for is _FRAMEWORK_PRINCIPAL_FOR:
+        return []
     tenant_id = getattr(rtype, "tenant_id", None) or bound_tenant()
-    active = await _filter_active_users(db, candidates)
+    active = await _filter_active_directory_users(db, registry, candidates)
     if not active:
         return []
     if not _is_single_tenant(db, tenant_id):
@@ -253,7 +277,12 @@ async def filter_authorized_recipients(
         active = [uid for uid in active if uid in members]
         if not active:
             return []
-    role_map = _role_map()
+    # Lazy import breaks the module-load cycle:
+    # records.services.records -> core.notifications -> core._notification_runtime -> core.live
+    # -> records.services.types -> records.services.records.
+    from sm_records.core.live import RECORD_LIST_POLICY
+
+    role_map = _role_map(db)
     allowed: list[str] = []
     for uid in active:
         try:

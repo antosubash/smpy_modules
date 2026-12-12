@@ -12,14 +12,16 @@ name the module they affect.
   (`simple_module_notifications>=0.0.21,<0.1`) and registers the
   `records.assigned_changed` notification kind at import time with English and
   German labels and localized message copy. Updating a record (including status
-  changes, bulk updates, revision restores, import updates, and
-  `on_delete=set_null` referrer rewrites, while suppressing internal public
-  submission bookkeeping) notifies assigned users resolved from `assignee_id`,
-  `assigned_to`, or `owner_id` in `record.data` (or `record.created_by` when
-  none are set), skipping self-updates (UUID-normalized). Recipients are
-  checked fail-closed against active account status, tenant membership,
-  `records.view`, and the type's `allowed_roles`, delivered in bounded
-  500-recipient batches inside protective savepoints, deduplicated per
+  changes, bulk updates, revision restores, host-configured import updates
+  including CLI `--app` imports, and `on_delete=set_null` referrer rewrites,
+  while suppressing internal public submission bookkeeping and using opaque
+  record UUIDs in public-submission notification titles) notifies assigned
+  users resolved from `assignee_id`, `assigned_to`, or `owner_id` in
+  `record.data` (or `record.created_by` when none are set), skipping
+  self-updates (UUID-normalized). Recipients are checked fail-closed against
+  the configured user directory, tenant membership, `records.view`, and the
+  type's `allowed_roles`, delivered in bounded 500-recipient batches inside
+  protective savepoints, deduplicated per
   `(type, record_uuid, incarnation, version)`, and degrade cleanly to a no-op
   when `simple_module_notifications` is uninstalled, unmounted, or unavailable.
 - **newsletter: campaign completion and failure notifications** (#573).
