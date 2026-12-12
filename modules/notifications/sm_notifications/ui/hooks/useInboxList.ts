@@ -21,17 +21,17 @@ export interface InboxList {
 
 const EMPTY_PAGE: NotificationsPage = { items: [], next_cursor: null };
 
-function mergeFirstPage(
-  prev: NotificationsPage,
-  fresh: NotificationsPage,
-  extraIds: ReadonlySet<string>,
-  unreadOnly: boolean,
-): NotificationsPage {
-  if (extraIds.size === 0 || prev.items.length === 0) return fresh;
+function mergeFirstPage(prev: NotificationsPage, fresh: NotificationsPage): NotificationsPage {
+  if (prev.items.length === 0 || fresh.items.length === 0 || fresh.next_cursor === null) {
+    return fresh;
+  }
+  const lastFreshId = fresh.items[fresh.items.length - 1].id;
+  const overlapIndex = prev.items.findIndex((item) => item.id === lastFreshId);
+  // Only stitch cached tail pages when the refreshed first page overlaps inside `prev`
+  // with strictly older items remaining; otherwise reset to the authoritative fresh page.
+  if (overlapIndex === -1 || overlapIndex >= prev.items.length - 1) return fresh;
   const freshIds = new Set(fresh.items.map((item) => item.id));
-  const tail = prev.items.filter(
-    (item) => !freshIds.has(item.id) && (!unreadOnly || extraIds.has(item.id)),
-  );
+  const tail = prev.items.slice(overlapIndex + 1).filter((item) => !freshIds.has(item.id));
   if (tail.length === 0) return fresh;
   return {
     items: [...fresh.items, ...tail],
@@ -47,7 +47,6 @@ export function useInboxList(initial: NotificationsPage): InboxList {
   // The latest request wins: a slow answer for a tab the user has left is dropped.
   const latest = useRef(0);
   const failedRequest = useRef<{ only: boolean; cursor: string | null } | null>(null);
-  const extraIds = useRef<Set<string>>(new Set());
 
   const onUnread = useRef(unreadOnly);
   onUnread.current = unreadOnly;
@@ -68,16 +67,16 @@ export function useInboxList(initial: NotificationsPage): InboxList {
     return result.data;
   }, []);
 
-  // A live reload hands over a fresh first page. When further pages are already loaded,
-  // merge the fresh first page on top of them so scrolled history stays intact; otherwise
-  // replace page 1 directly. `initial` is the All list, so the Unread tab refetches its own.
+  // A live reload hands over a fresh first page. When further pages are already loaded
+  // and overlap with the fresh first page, stitch the older tail underneath so scrolled
+  // history stays intact; otherwise replace with the authoritative fresh first page.
   useEffect(() => {
     if (!onUnread.current) {
-      setPage((prev) => mergeFirstPage(prev, initial, extraIds.current, false));
+      setPage((prev) => mergeFirstPage(prev, initial));
       return;
     }
     void fetchPage(true, null).then((data) => {
-      if (data) setPage((prev) => mergeFirstPage(prev, data, extraIds.current, true));
+      if (data) setPage((prev) => mergeFirstPage(prev, data));
     });
   }, [initial, fetchPage]);
 
@@ -85,7 +84,6 @@ export function useInboxList(initial: NotificationsPage): InboxList {
     async (only: boolean) => {
       if (only === onUnread.current) return;
       onUnread.current = only;
-      extraIds.current.clear();
       setUnreadOnly(only);
       const data = await fetchPage(only, null);
       if (data) setPage(data);
@@ -98,7 +96,6 @@ export function useInboxList(initial: NotificationsPage): InboxList {
     const data = await fetchPage(target.only, target.cursor);
     if (!data) return;
     if (target.cursor) {
-      for (const item of data.items) extraIds.current.add(item.id);
       setPage((prev) => ({ items: [...prev.items, ...data.items], next_cursor: data.next_cursor }));
     } else {
       setPage(data);
@@ -108,7 +105,6 @@ export function useInboxList(initial: NotificationsPage): InboxList {
   const more = useCallback(async () => {
     const data = await fetchPage(unreadOnly, page.next_cursor);
     if (data) {
-      for (const item of data.items) extraIds.current.add(item.id);
       setPage((prev) => ({ items: [...prev.items, ...data.items], next_cursor: data.next_cursor }));
     }
   }, [fetchPage, unreadOnly, page.next_cursor]);
@@ -122,7 +118,6 @@ export function useInboxList(initial: NotificationsPage): InboxList {
   const markAllRead = useCallback(
     (stamp: string) => {
       if (onUnread.current) {
-        extraIds.current.clear();
         setPage(EMPTY_PAGE);
         void fetchPage(true, null).then((data) => {
           if (data) setPage(data);

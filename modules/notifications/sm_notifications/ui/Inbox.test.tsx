@@ -271,7 +271,7 @@ describe('Inbox', () => {
     await act(async () => harness.push(props({ notifications: refreshed, unread: 3 })));
     await flush();
     const titles = Array.from(view.host.querySelectorAll('li')).map((li) => li.textContent ?? '');
-    for (const expected of ['Title new', 'Title a', 'Title c', 'Title d']) {
+    for (const expected of ['Title new', 'Title a', 'Title b', 'Title c', 'Title d']) {
       expect(titles.some((t) => t.includes(expected))).toBe(true);
     }
     expect(button('Load more', view.host)).not.toBeNull();

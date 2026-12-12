@@ -234,28 +234,3 @@ async def test_email_disabled_skips_the_batch_without_resolving_sender(
     assert captured_mail.messages == []
     row = (await _rows(db))["u1"]
     assert (row.status, row.error_code) == ("skipped", "email_disabled")
-
-
-async def test_per_tenant_immediate_per_hour_override(db, captured_mail):
-    """A tenant-scoped ``sm_notifications.immediate_per_hour`` overrides the system default."""
-    from simple_module_db.queries.stored_settings import SCOPE_TENANT, Setting
-
-    async with db.bind.begin() as conn:
-        await conn.run_sync(Setting.metadata.create_all)
-    db.add(
-        Setting(
-            scope=SCOPE_TENANT,
-            scope_id="default",
-            key="sm_notifications.immediate_per_hour",
-            value="1",
-            value_type="int",
-        )
-    )
-    now = utcnow()
-    await add_pending(db, "u1", at=now)
-    await add_pending(db, "u1", at=now)
-    await db.commit()
-    runtime = FakeRuntime({"u1": "u1@example.com"})
-    assert runtime.settings.immediate_per_hour == 20
-    stats = await _run(db, runtime, now)
-    assert (stats.sent, stats.demoted) == (1, 1)

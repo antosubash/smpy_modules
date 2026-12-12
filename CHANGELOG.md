@@ -7,6 +7,16 @@ name the module they affect.
 
 ### Changed
 
+- **notifications: hardening and per-tenant hourly cap** (#578, #576). Preferences
+  reads now load all registered kinds in one query and writes use dialect-aware
+  upserts preserving `last_digest_at`; the inbox Inertia shared prop is lazy and
+  `mark_read` uses `UPDATE ... RETURNING`; live inbox reloads preserve loaded
+  pages without skipping gaps or resurrecting cleared rows; `immediate_per_hour`
+  now honours a per-tenant `sm_notifications.immediate_per_hour` setting override;
+  delivery triage, deadline release, and digest skips batch their fenced updates;
+  delivery kicks track enclosing savepoints; runtime settings and `public_origin`
+  stay in sync with worker hydration; and the email locale catalogue reader is
+  aligned with the repo parity family.
 - **search: behaviour change** (#583). The admin index page and admin JSON
   search now require `search.view`, matching the menu item; source read
   permissions alone return 403. Management permissions and public search are unchanged.

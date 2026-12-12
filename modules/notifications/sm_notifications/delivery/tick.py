@@ -25,6 +25,7 @@ from simple_module_db import no_tenant
 from sqlmodel import col
 
 from sm_notifications.core import constants, tenancy
+from sm_notifications.core.settings import tenant_immediate_per_hour
 from sm_notifications.core.sweep import resolve_tick_runtime, valid_tenants_where
 from sm_notifications.delivery import send
 from sm_notifications.delivery.claim import claim_batch, due, release_claimed
@@ -44,6 +45,7 @@ async def _deliver_tenant(
     row_limit: int,
     tenants_left: int,
     sweep_deadline: float,
+    caps: dict[str, int],
 ) -> tuple[DeliveryStats, int, bool]:
     """Claim and deliver one tenant's slice; returns ``(stats, claimed_count, failed)``."""
     with tenancy.tenant_scope(tenant):
@@ -55,6 +57,10 @@ async def _deliver_tenant(
             remaining = sweep_deadline - started
             if remaining <= 0:
                 return DeliveryStats(), 0, False
+            if tenant not in caps:
+                caps[tenant] = await tenant_immediate_per_hour(
+                    db, tenant, runtime.settings.immediate_per_hour
+                )
             claimed_at = send._wall()
             rows = await claim_batch(db, claimed_at, limit=row_limit)
             await db.commit()
@@ -68,6 +74,7 @@ async def _deliver_tenant(
                     started=started,
                     time_budget=remaining / tenants_left,
                     sweep_budget=remaining,
+                    immediate_per_hour=caps[tenant],
                 )
                 return stats, len(rows), False
             except Exception as exc:
@@ -111,6 +118,7 @@ async def deliver_due(
             offset = int(now.timestamp() // constants.DELIVER_INTERVAL_SECONDS) % len(active)
             active = active[offset:] + active[:offset]
         remaining_rows = budget
+        caps: dict[str, int] = {}
         while active and remaining_rows > 0 and sweep_deadline - send._clock() > 0:
             next_round: list[str] = []
             for idx, tenant in enumerate(active):
@@ -120,7 +128,7 @@ async def deliver_due(
                 left = len(active) - idx
                 row_share = (remaining_rows + left - 1) // left
                 stats, claimed_count, failed = await _deliver_tenant(
-                    factory, tenant, runtime, row_share, left, sweep_deadline
+                    factory, tenant, runtime, row_share, left, sweep_deadline, caps
                 )
                 total += stats
                 consumed = claimed_count - stats.released

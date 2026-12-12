@@ -27,17 +27,7 @@ class Claim(NamedTuple):
 
 async def write_one(db: Any, claim: Claim, **values: Any) -> bool:
     """Update one row only while it is still this pass's claim; ``True`` when it was."""
-    result = await db.execute(
-        update(Delivery)
-        .where(
-            col(Delivery.id) == claim.id,
-            col(Delivery.attempts) == claim.attempts,
-            col(Delivery.status) == constants.STATUS_PENDING,
-        )
-        .values(**values)
-        .execution_options(synchronize_session=False)
-    )
-    return result.rowcount == 1  # type: ignore[attr-defined]
+    return await write_many(db, (claim,), **values) == 1
 
 
 async def write_many(db: Any, claims: Sequence[Claim], **values: Any) -> int:
@@ -93,7 +83,13 @@ async def _notes(db: Any, claims: Sequence[Claim]) -> dict[Any, Notification]:
 
 
 async def triage(
-    db: Any, runtime: DeliveryRuntime, claims: Sequence[Claim], now: datetime, stats: Any
+    db: Any,
+    runtime: DeliveryRuntime,
+    claims: Sequence[Claim],
+    now: datetime,
+    stats: Any,
+    *,
+    immediate_per_hour: int | None = None,
 ) -> list[tuple[Claim, Notification, str]]:
     """Skip the unreachable, move the over-cap to the digest; the rest, to send."""
     users = {c.user_id for c in claims}
@@ -102,7 +98,11 @@ async def triage(
     notes = await _notes(db, claims)
     refused = await email_refused(db, {(n.user_id, n.kind) for n in notes.values()})
     recent = await _sent_recently(db, users, now)
-    cap = await tenant_immediate_per_hour(db, tenant, runtime.settings.immediate_per_hour)
+    cap = (
+        immediate_per_hour
+        if immediate_per_hour is not None
+        else await tenant_immediate_per_hour(db, tenant, runtime.settings.immediate_per_hour)
+    )
     skips: dict[str, list[Claim]] = defaultdict(list)
     demotes: list[Claim] = []
     queue: list[tuple[Claim, Notification, str]] = []

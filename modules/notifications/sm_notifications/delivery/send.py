@@ -38,6 +38,7 @@ from typing import Any
 
 from simple_module_core.mailer.mail import MailSender, resolve_mail_sender
 from simple_module_core.runtime.datetimes import utcnow
+from sqlmodel import col
 
 from sm_notifications.core import constants
 from sm_notifications.core.tenancy import bound_tenant
@@ -133,10 +134,11 @@ async def _send_one(
 
 async def _release(db: Any, claims: Sequence[Claim], stats: DeliveryStats) -> None:
     """Hand rows back unsent: due now, the claim's attempt refunded."""
-    at = _wall()
-    for claim in claims:
-        if await write_one(db, claim, attempts=claim.attempts - 1, next_attempt_at=at):
-            stats.released += 1
+    if not claims:
+        return
+    stats.released += await write_many(
+        db, claims, attempts=col(Delivery.attempts) - 1, next_attempt_at=_wall()
+    )
     await db.commit()
 
 
@@ -157,6 +159,7 @@ async def deliver_batch(
     started: float | None = None,
     time_budget: float = constants.BATCH_SECONDS,
     sweep_budget: float | None = None,
+    immediate_per_hour: int | None = None,
 ) -> DeliveryStats:
     """Send claimed ``deliveries``; ``now`` is the claim time (hourly window) and ``started``
     is ``_clock()`` just before the claim. No new send starts once elapsed time reaches
@@ -180,7 +183,9 @@ async def deliver_batch(
     sender = await resolve_mail_sender(db)
     if not getattr(sender, "delivers_email", False):
         return await _skip_all(db, claims, constants.ERR_NO_TRANSPORT, stats)
-    queue = await triage(db, runtime, claims, now, stats)
+    queue = await triage(
+        db, runtime, claims, now, stats, immediate_per_hour=immediate_per_hour
+    )
     for i, (claim, note, address) in enumerate(queue):
         limit = hard_deadline if i == 0 else slice_deadline
         if _clock() - started >= limit:

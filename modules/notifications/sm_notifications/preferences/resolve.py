@@ -15,6 +15,16 @@ if TYPE_CHECKING:  # importing contracts at runtime would cycle back through not
     from sm_notifications.contracts.types import Channel, NotificationKind
 
 
+def _apply_channel_rows(
+    result: dict[str, set[Channel]], rows: Any
+) -> dict[str, set[Channel]]:
+    for key, channel, enabled in rows:
+        if channel not in constants.CHANNELS:
+            continue
+        (result[key].add if enabled else result[key].discard)(cast("Channel", channel))
+    return result
+
+
 async def channels_for(
     db: Any, user_ids: Collection[str], kind: NotificationKind
 ) -> dict[str, set[Channel]]:
@@ -28,11 +38,7 @@ async def channels_for(
             col(Preference.kind) == kind.key, col(Preference.user_id).in_(list(result))
         )
     )
-    for user_id, channel, enabled in rows.all():
-        if channel not in constants.CHANNELS:
-            continue
-        (result[user_id].add if enabled else result[user_id].discard)(cast("Channel", channel))
-    return result
+    return _apply_channel_rows(result, rows.all())
 
 
 async def channels_for_user(
@@ -47,11 +53,7 @@ async def channels_for_user(
             col(Preference.user_id) == user_id, col(Preference.kind).in_(list(result))
         )
     )
-    for kind_key, channel, enabled in rows.all():
-        if channel not in constants.CHANNELS or kind_key not in result:
-            continue
-        (result[kind_key].add if enabled else result[kind_key].discard)(cast("Channel", channel))
-    return result
+    return _apply_channel_rows(result, rows.all())
 
 
 async def email_modes(db: Any, user_ids: Collection[str]) -> dict[str, str]:

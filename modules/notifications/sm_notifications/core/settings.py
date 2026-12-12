@@ -115,11 +115,10 @@ def origin_of(app: Any) -> str:
     return public_origin(settings)
 
 
-def current_origin(app: Any | None = None) -> str:
+def current_origin() -> str:
     """The installed host's public origin, or ``""``."""
-    target = app if app is not None else _live_app
-    if target is not None:
-        return origin_of(target)
+    if _live_app is not None:
+        return origin_of(_live_app)
     return _current.public_origin if _current is not None else ""
 
 

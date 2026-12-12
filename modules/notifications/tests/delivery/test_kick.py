@@ -79,3 +79,34 @@ async def test_rolled_back_savepoint_does_not_suppress_later_kick(db, captured_t
     kick_after_commit(db)
     await db.commit()
     assert [c.name for c in captured_tasks.calls] == [TASK_DELIVER]
+
+
+async def test_unrelated_savepoint_rollback_does_not_duplicate_outer_kick(db, captured_tasks):
+    await _write(db)
+    kick_after_commit(db)
+    try:
+        async with db.begin_nested():
+            await _write(db)
+            raise RuntimeError("abort unrelated savepoint")
+    except RuntimeError:
+        pass
+    await _write(db)
+    kick_after_commit(db)
+    await db.commit()
+    assert [c.name for c in captured_tasks.calls] == [TASK_DELIVER]
+
+
+async def test_sibling_savepoint_rollback_does_not_duplicate_released_kick(db, captured_tasks):
+    async with db.begin_nested():
+        await _write(db)
+        kick_after_commit(db)
+    try:
+        async with db.begin_nested():
+            await _write(db)
+            raise RuntimeError("abort sibling savepoint")
+    except RuntimeError:
+        pass
+    await _write(db)
+    kick_after_commit(db)
+    await db.commit()
+    assert [c.name for c in captured_tasks.calls] == [TASK_DELIVER]
