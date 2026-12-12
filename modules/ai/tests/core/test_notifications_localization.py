@@ -187,8 +187,15 @@ async def test_deduplication_and_long_run_id_digest_preservation(notif_db):
     )
     k_split_a = build_dedupe_key(constants.NOTIFICATION_KIND_JOB_FINISHED, "approval", "a:b", "c")
     k_split_b = build_dedupe_key(constants.NOTIFICATION_KIND_JOB_FINISHED, "approval", "a", "b:c")
+    k_batch_two = build_dedupe_key(
+        constants.NOTIFICATION_KIND_JOB_FINISHED, "approval", "r", "r:a", "r:b"
+    )
+    k_batch_one = build_dedupe_key(
+        constants.NOTIFICATION_KIND_JOB_FINISHED, "approval", "r", "r:a,r:b"
+    )
     assert k_approval != k_completed
     assert k_split_a != k_split_b
+    assert k_batch_two != k_batch_one
 
 
 async def test_worker_env_locale_precedes_db_override(monkeypatch):

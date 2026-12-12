@@ -153,6 +153,17 @@ async def test_registration_conflict_does_not_break_ai(monkeypatch):
     monkeypatch.setattr("sm_notifications.contracts.register_kind", _conflict)
     assert ai_notifications.register_notification_kinds() is False
 
+    real_import = builtins.__import__
+
+    def _broken_import(name: str, *args: Any, **kwargs: Any) -> Any:
+        if name == "sm_notifications.contracts":
+            raise RuntimeError("broken optional package init")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", _broken_import)
+    assert ai_notifications.register_notification_kinds() is False
+    monkeypatch.setattr(builtins, "__import__", real_import)
+
     res = await run_agent(
         make_defn(),
         "still runs",

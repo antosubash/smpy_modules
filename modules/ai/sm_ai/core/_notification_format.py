@@ -203,7 +203,7 @@ def build_title(template_key: str, label: str, *, locale: str) -> str:
 def build_failure_body(error_code: str, *, locale: str) -> str:
     """Return a safe, localized failure description derived strictly from ``error_code``."""
     key = ERROR_BODY_KEYS.get(error_code, ERROR_BODY_KEYS["ai_error"])
-    return clean_text(localized_text(key, locale=locale), MAX_BODY_LEN)
+    return localized_text(key, locale=locale)
 
 
 def build_dedupe_key(kind: str, event: str, *parts: str) -> str:

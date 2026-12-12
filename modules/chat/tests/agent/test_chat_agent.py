@@ -232,6 +232,10 @@ async def test_chat_agent_builds_relative_thread_url_for_long_job_notification(m
         sent.append(kwargs)
         return ["n-1"]
 
+    monkeypatch.delenv("SM_I18N_DEFAULT_LOCALE", raising=False)
+    monkeypatch.delenv("SM_MODULES_ENABLED", raising=False)
+    monkeypatch.setattr("sm_ai.core._notification_format._worker_modules_enabled", lambda: None)
+    monkeypatch.setattr("sm_ai.core._notification_format._worker_default_locale", lambda: None)
     monkeypatch.setattr("sm_ai.core.services._current", None)
     monkeypatch.setattr("sm_notifications.contracts.notify_in_worker", _fake_notify_in_worker)
 

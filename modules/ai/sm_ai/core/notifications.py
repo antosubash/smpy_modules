@@ -51,10 +51,7 @@ def register_notification_kinds() -> bool:
     """Register AI notification kinds when ``simple_module_notifications`` is installed."""
     try:
         from sm_notifications.contracts import NotificationKind, register_kind
-    except ImportError:
-        return False
 
-    try:
         register_kind(
             NotificationKind(
                 key=constants.NOTIFICATION_KIND_JOB_FINISHED,
@@ -69,6 +66,8 @@ def register_notification_kinds() -> bool:
                 label=constants.NOTIFICATION_KIND_JOB_FAILED_LABEL,
             )
         )
+    except ImportError:
+        return False
     except Exception as exc:
         logger.warning(
             "ai.notifications: failed to register notification kinds (%s)",
@@ -108,13 +107,13 @@ def _resolve_link(prep: PreparedRun) -> str | None:
     return None
 
 
-def _approval_occurrence(result: AiRunResult) -> str:
+def _approval_tokens(result: AiRunResult) -> tuple[str, ...]:
     tokens = sorted(
         (item.interrupt_id or item.tool_call_id).strip()
         for item in result.pending_approvals
         if (item.interrupt_id or item.tool_call_id).strip()
     )
-    return ",".join(tokens) if tokens else "pending"
+    return tuple(tokens) if tokens else ("pending",)
 
 
 async def _dispatch_notification(
@@ -204,7 +203,7 @@ async def notify_long_run_finished(
                 constants.NOTIFICATION_KIND_JOB_FINISHED,
                 "approval",
                 prep.run_id,
-                _approval_occurrence(result),
+                *_approval_tokens(result),
             )
 
             def _copy(locale: str) -> tuple[str, str]:
