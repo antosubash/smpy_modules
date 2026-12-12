@@ -16,6 +16,7 @@ from news.models import ArticleTranslationJob
 logger = logging.getLogger(__name__)
 
 _MAX_JOB_ID_LEN = 18
+_MAX_PG_INT32 = 2_147_483_647
 
 
 class TranslationJobPolicy:
@@ -50,7 +51,7 @@ async def authorize_translation_job(
     if key is None or len(key) > _MAX_JOB_ID_LEN or not key.isdigit() or principal.user_id is None:
         return False
     job_id = int(key)
-    if job_id <= 0:
+    if job_id <= 0 or job_id > _MAX_PG_INT32:
         return False
     try:
         tenant = resolve_admin(request)
