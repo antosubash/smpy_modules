@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 import pytest
@@ -256,11 +257,11 @@ async def test_locale_failure_never_breaks_finish_done_and_skips_when_disabled(
     wire_worker, monkeypatch  # noqa: F811
 ) -> None:
     """Formatting/locale failures are isolated; disabled/anonymous runs skip DB locale reads."""
-    locale_calls = 0
+    locale_tids: list[int] = []
+    main_tid = threading.get_ident()
 
     def _boom_locale() -> str | None:
-        nonlocal locale_calls
-        locale_calls += 1
+        locale_tids.append(threading.get_ident())
         raise RuntimeError("locale lookup failed")
 
     monkeypatch.delenv("SM_I18N_DEFAULT_LOCALE", raising=False)
@@ -269,17 +270,26 @@ async def test_locale_failure_never_breaks_finish_done_and_skips_when_disabled(
     # Missing author and disabled notifications must not invoke DB locale lookup at all.
     await make_campaign(wire_worker, name="Anon", created_by=None)
     assert await upkeep.finish_done(wire_worker, now=NOW) == 1
-    assert locale_calls == 0
+    assert locale_tids == []
 
     with monkeypatch.context() as mp:
         mp.setenv("SM_MODULES_ENABLED", '["Settings", "Records", "Newsletter"]')
         await make_campaign(wire_worker, name="Disabled", created_by="u-disabled")
         assert await upkeep.finish_done(wire_worker, now=NOW) == 1
-        assert locale_calls == 0
+        assert locale_tids == []
 
-    # Raising during message formatting must not abort finish_done for subsequent campaigns.
+    # DB locale lookup runs off the event-loop thread and failures never abort finish_done.
     await make_campaign(wire_worker, name="First", created_by="u-1")
     await make_campaign(wire_worker, name="Second", created_by="u-2")
     assert await upkeep.finish_done(wire_worker, now=NOW) == 2
-    assert locale_calls == 2
+    assert len(locale_tids) == 2
+    assert all(tid != main_tid for tid in locale_tids)
+
+    # Formatting failures after locale resolution also never abort finish_done.
+    with monkeypatch.context() as mp:
+        mp.setattr(notif_runtime, "_worker_db_default_locale", lambda: "en")
+        mp.setattr(fmt, "build_title", lambda *_a, **_kw: (_ for _ in ()).throw(ValueError("bad")))
+        await make_campaign(wire_worker, name="Fmt1", created_by="u-3")
+        await make_campaign(wire_worker, name="Fmt2", created_by="u-4")
+        assert await upkeep.finish_done(wire_worker, now=NOW) == 2
     assert await notifications_for(wire_worker, "default") == []

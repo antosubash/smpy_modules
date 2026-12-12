@@ -160,8 +160,7 @@ def _normalize_locale(raw: str | None) -> str:
     return primary if primary in supported else _DEFAULT_LOCALE
 
 
-def notification_locale(locale: str | None = None) -> str:
-    """Resolve the active locale synchronously (falls back to ``en``)."""
+def _static_locale(locale: str | None = None) -> str | None:
     if locale:
         return _normalize_locale(locale)
     live_app = _app_ref() if _app_ref is not None else None
@@ -171,25 +170,19 @@ def notification_locale(locale: str | None = None) -> str:
         if app_loc:
             return _normalize_locale(str(app_loc))
     env_loc = os.environ.get("SM_I18N_DEFAULT_LOCALE")
-    if env_loc:
-        return _normalize_locale(env_loc)
-    return _normalize_locale(_worker_db_default_locale())
+    return _normalize_locale(env_loc) if env_loc else None
+
+
+def notification_locale(locale: str | None = None) -> str:
+    """Resolve the active locale synchronously (falls back to ``en``)."""
+    return _static_locale(locale) or _normalize_locale(_worker_db_default_locale())
 
 
 async def resolve_notification_locale(locale: str | None = None) -> str:
     """Resolve the active locale without blocking the event loop on DB reads."""
-    if locale:
-        return _normalize_locale(locale)
-    live_app = _app_ref() if _app_ref is not None else None
-    if live_app is not None:
-        settings = getattr(getattr(live_app.state, "sm", None), "settings", None)
-        app_loc = getattr(settings, "i18n_default_locale", None)
-        if app_loc:
-            return _normalize_locale(str(app_loc))
-    env_loc = os.environ.get("SM_I18N_DEFAULT_LOCALE")
-    if env_loc:
-        return _normalize_locale(env_loc)
-    return _normalize_locale(await asyncio.to_thread(_worker_db_default_locale))
+    return _static_locale(locale) or _normalize_locale(
+        await asyncio.to_thread(_worker_db_default_locale)
+    )
 
 
 def _lookup(data: dict[str, Any], path: tuple[str, ...]) -> str | None:
