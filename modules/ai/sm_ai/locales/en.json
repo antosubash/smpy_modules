@@ -151,5 +151,9 @@
   },
   "menu": {
     "ai": "AI"
+  },
+  "notifications": {
+    "job_finished": "AI job finished",
+    "job_failed": "AI job failed"
   }
 }

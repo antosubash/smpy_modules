@@ -137,6 +137,7 @@ class AgentDefinition[DepsT]:
     attachment_resolver: AttachmentResolver | None = None
     max_requests: int | None = None
     max_tokens: int | None = None
+    thread_url: Callable[[str], str | None] | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -21,6 +21,7 @@ from simple_module_core.web.admin_surface import AdminSurface
 from simple_module_core.web.menu import MenuItem, MenuRegistry, MenuSection
 
 from sm_ai.core import constants
+from sm_ai.core import notifications as _notifications  # noqa: F401 - register kinds at import time
 
 _VERSION = importlib.metadata.version("simple_module_ai")
 logger = logging.getLogger(__name__)
@@ -38,6 +39,7 @@ class AiModule(ModuleBase):
             menu_group=constants.MENU_GROUP,
         ),
         depends_on=[constants._MODULE_SETTINGS],
+        optional_depends_on=[constants._MODULE_NOTIFICATIONS],
         version=_VERSION,
         i18n_audience="admin",
         # The framework API version (1.0.0) is decoupled from the framework

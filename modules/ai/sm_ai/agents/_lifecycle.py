@@ -71,7 +71,10 @@ class PreparedRun:
     prior_turn_tokens: int = 0
     pending_approval: Mapping[str, Any] | None = None
     agent_id: str = ""
+    agent_title: str = ""
     tier: ModelTier = "chat"
+    notification_link: str | None = None
+    notify_after_seconds: float | None = None
 
 
 async def _build_deps[DepsT](
@@ -127,6 +130,8 @@ async def prepare_execution[DepsT](
     timeout_seconds: float | None,
     run_id: str | None,
     toolsets: Sequence[AbstractToolset[DepsT]] | None = None,
+    notify_after_seconds: float | None = None,
+    notify_link: str | None = None,
 ) -> PreparedRun:
     if isinstance(definition_or_agent, AgentDefinition):
         definition: AgentDefinition[DepsT] | None = definition_or_agent
@@ -217,6 +222,13 @@ async def prepare_execution[DepsT](
             )
         raise
 
+    resolved_link = notify_link
+    if resolved_link is None and thread_id and definition is not None and definition.thread_url:
+        try:
+            resolved_link = definition.thread_url(thread_id)
+        except Exception:
+            resolved_link = None
+
     return PreparedRun(
         agent=agent,
         deps=deps,
@@ -236,5 +248,8 @@ async def prepare_execution[DepsT](
         agent_id=(
             definition.id if definition is not None else str(getattr(agent, "name", None) or "")
         ),
+        agent_title=definition.title if definition is not None else "",
         tier=effective_tier,
+        notification_link=resolved_link,
+        notify_after_seconds=notify_after_seconds,
     )

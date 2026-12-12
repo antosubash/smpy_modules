@@ -151,5 +151,9 @@
   },
   "menu": {
     "ai": "KI"
+  },
+  "notifications": {
+    "job_finished": "KI-Auftrag abgeschlossen",
+    "job_failed": "KI-Auftrag fehlgeschlagen"
   }
 }
