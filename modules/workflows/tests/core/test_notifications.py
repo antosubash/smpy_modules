@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from datetime import timedelta
 from pathlib import Path
@@ -67,9 +68,8 @@ async def test_run_failed_hides_exception_details_and_gates_admin_link(
         return {}
 
     async def _fake_principal(_db, user_id: str, _tenant: str):
-        if user_id == "viewer-1":
-            return SimpleNamespace(permissions=frozenset({c.PERM_VIEW}))
-        return SimpleNamespace(permissions=frozenset())
+        allowed = {c.PERM_VIEW} if user_id == "viewer-1" else set()
+        return SimpleNamespace(has=lambda perm: perm in allowed)
 
     monkeypatch.setattr(recip_mod, "principal_for", _fake_principal)
 
@@ -129,7 +129,7 @@ async def test_sweep_stuck_failure_notifies_initiator(
     monkeypatch.setattr(
         recip_mod,
         "principal_for",
-        lambda _db, _uid, _t: _async_val(SimpleNamespace(permissions=frozenset({c.PERM_VIEW}))),
+        lambda _db, _uid, _t: _async_val(SimpleNamespace(has=lambda perm: perm == c.PERM_VIEW)),
     )
     run_id = await insert_run(
         notif_sf,
@@ -251,3 +251,26 @@ def test_dedupe_key_boundaries(raw_len: int):
         assert len(k1) == raw_len
     else:
         assert len(k1) == 128
+
+
+@pytest.mark.parametrize("block_notifications", [False, True])
+def test_workflows_module_imports_cleanly_in_fresh_process(block_notifications: bool):
+    blocker = (
+        "import sys\n"
+        "class _Block:\n"
+        "    def find_spec(self, name, path=None, target=None):\n"
+        "        if name == 'sm_notifications' or name.startswith('sm_notifications.'):\n"
+        "            raise ModuleNotFoundError(name)\n"
+        "sys.meta_path.insert(0, _Block())\n"
+        if block_notifications
+        else ""
+    )
+    script = (
+        f"{blocker}"
+        "import sm_workflows.module as m\n"
+        "from sm_workflows.core.notifications import notifications_available\n"
+        f"assert notifications_available() is {not block_notifications!r}\n"
+        "assert m.WorkflowsModule is not None\n"
+    )
+    proc = subprocess.run([sys.executable, "-B", "-c", script], capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr

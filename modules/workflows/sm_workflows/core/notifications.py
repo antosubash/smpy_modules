@@ -1,16 +1,15 @@
 """Optional notifications integration for workflow approvals and run failures.
 
 All imports from ``sm_notifications.contracts`` are guarded so ``sm_workflows``
-runs cleanly when ``simple_module_notifications`` is not installed or not
-mounted. Notification failures are logged and swallowed: they never break
-workflow execution.
+runs cleanly when ``simple_module_notifications`` is not installed. Runtime
+notification failures are logged and swallowed: they never break execution.
 """
 
 from __future__ import annotations
 
 import hashlib
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import suppress
 from typing import Any, Final
 from urllib.parse import quote
@@ -21,13 +20,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from sm_workflows.core import constants
-from sm_workflows.core.notification_recipients import (
-    can_view_run,
-    iter_approval_recipient_batches,
-)
-from sm_workflows.core.status import RunStatus
-from sm_workflows.engine import tokens
-from sm_workflows.models import WorkflowRun
+from sm_workflows.core.notification_recipients import can_view_run, iter_approval_recipient_batches
+from sm_workflows.core.status import RunStatus, StepKind, StepStatus
+from sm_workflows.models import WorkflowRun, WorkflowStep, WorkflowToken
 
 __all__ = [
     "notifications_available",
@@ -46,36 +41,30 @@ _MAX_DEDUPE_KEY: Final = 128
 
 
 def _clean(text: str, limit: int) -> str:
-    """Strip NUL bytes and cap length to the notifications contract limit."""
     return text.replace("\0", "")[:limit]
 
 
 def _dedupe_key(*parts: str) -> str:
-    """Build a deterministic dedupe key within the 128-character contract limit."""
     raw = ":".join(parts)
     if len(raw) <= _MAX_DEDUPE_KEY:
         return raw
     digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
-    prefix_len = _MAX_DEDUPE_KEY - len(digest) - 1
-    return f"{raw[:prefix_len]}:{digest}"
+    return f"{raw[: _MAX_DEDUPE_KEY - len(digest) - 1]}:{digest}"
 
 
 def _format_failure_body(run_name: str, error: Mapping[str, Any] | None) -> str:
     """Build a safe failure summary without disclosing raw exception messages."""
     if not error:
         return f"Workflow {run_name} failed."
-    step = error.get("step")
-    code = error.get("code")
+    step, code = error.get("step"), error.get("code")
     prefix = f"Step {step!r} failed" if step else f"Workflow {run_name} failed"
-    if code:
-        return f"{prefix} ({code})."
-    return f"{prefix}."
+    return f"{prefix} ({code})." if code else f"{prefix}."
 
 
 def notifications_available() -> bool:
-    """Return True when ``sm_notifications.contracts`` can be imported."""
+    """Return True when ``sm_notifications.contracts.notify_in_worker`` can be imported."""
     try:
-        from sm_notifications import contracts as _contracts  # noqa: F401
+        from sm_notifications.contracts import notify_in_worker as _notify  # noqa: F401
     except ImportError:
         return False
     return True
@@ -87,21 +76,20 @@ def register_notification_kinds() -> bool:
         from sm_notifications.contracts import NotificationKind, register_kind
     except ImportError:
         return False
-
     try:
-        for kind in (
-            NotificationKind(
-                key=constants.NOTIF_KIND_APPROVAL_REQUESTED,
-                label_key=constants.NOTIF_LABEL_KEY_APPROVAL_REQUESTED,
-                label=constants.NOTIF_LABEL_APPROVAL_REQUESTED,
+        for key, label_key, label in (
+            (
+                constants.NOTIF_KIND_APPROVAL_REQUESTED,
+                constants.NOTIF_LABEL_KEY_APPROVAL_REQUESTED,
+                constants.NOTIF_LABEL_APPROVAL_REQUESTED,
             ),
-            NotificationKind(
-                key=constants.NOTIF_KIND_RUN_FAILED,
-                label_key=constants.NOTIF_LABEL_KEY_RUN_FAILED,
-                label=constants.NOTIF_LABEL_RUN_FAILED,
+            (
+                constants.NOTIF_KIND_RUN_FAILED,
+                constants.NOTIF_LABEL_KEY_RUN_FAILED,
+                constants.NOTIF_LABEL_RUN_FAILED,
             ),
         ):
-            register_kind(kind)
+            register_kind(NotificationKind(key=key, label_key=label_key, label=label))
     except Exception as exc:
         logger.warning("workflows: failed to register notification kinds (%s)", type(exc).__name__)
         return False
@@ -124,7 +112,6 @@ async def _send(
         from sm_notifications.contracts import notify_in_worker
     except ImportError:
         return False
-
     try:
         created = await notify_in_worker(
             tenant_id=tenant_id,
@@ -141,6 +128,47 @@ async def _send(
     return bool(created)
 
 
+async def _open_wait_binding(
+    db: AsyncSession, run_id: str, wait_name: str, occurrence_id: str | None
+) -> tuple[int, str | None, str | None] | None:
+    """Atomically verify the run, waiting step, and bound token are still open and unexpired."""
+    now = utcnow()
+    stmt = (
+        select(
+            col(WorkflowToken.id),
+            col(WorkflowToken.user_id),
+            col(WorkflowToken.role),
+            col(WorkflowStep.output),
+        )
+        .join(WorkflowRun, col(WorkflowRun.id) == col(WorkflowToken.run_id))
+        .join(
+            WorkflowStep,
+            (col(WorkflowStep.run_id) == col(WorkflowToken.run_id))
+            & (col(WorkflowStep.name) == col(WorkflowToken.name)),
+        )
+        .where(
+            col(WorkflowToken.run_id) == run_id,
+            col(WorkflowToken.name) == wait_name,
+            col(WorkflowToken.consumed_at).is_(None),
+            col(WorkflowToken.expires_at) > now,
+            col(WorkflowRun.status) == RunStatus.WAITING.value,
+            (col(WorkflowRun.wake_at).is_(None)) | (col(WorkflowRun.wake_at) > now),
+            col(WorkflowStep.kind) == StepKind.WAIT.value,
+            col(WorkflowStep.status) == StepStatus.WAITING.value,
+        )
+        .limit(1)
+    )
+    row = (await db.execute(stmt)).first()
+    if row is None:
+        return None
+    token_id, user_id, role, step_output = row
+    if (user_id is None and role is None) or (
+        occurrence_id is not None and (step_output or {}).get("wait_id") != occurrence_id
+    ):
+        return None
+    return token_id, user_id, role
+
+
 async def notify_approval_requested(
     db: AsyncSession,
     *,
@@ -151,23 +179,21 @@ async def notify_approval_requested(
     occurrence_id: str,
     user_id: str | None,
     role: str | None,
+    still_open: Callable[[], Awaitable[bool]] | None = None,
 ) -> bool:
     """Notify the assigned approver (or eligible role holders) that a wait is open."""
-    if not notifications_available():
-        return False
-    if user_id is None and role is None:
+    if not notifications_available() or (user_id is None and role is None):
         return False
     sent_any = False
     key = _dedupe_key("workflows:approval", run_id, wait_name, occurrence_id)
     title = f"Approval requested: {run_name}"
     body = f"Workflow {run_name} is waiting for your decision on {wait_name}."
+    batch_idx = 0
     async for batch in iter_approval_recipient_batches(
-        db,
-        tenant_id,
-        user_id=user_id,
-        role=role,
-        batch_size=_MAX_RECIPIENTS,
+        db, tenant_id, user_id=user_id, role=role, batch_size=_MAX_RECIPIENTS
     ):
+        if batch_idx > 0 and still_open is not None and not await still_open():
+            break
         if await _send(
             tenant_id=tenant_id,
             recipients=batch,
@@ -178,6 +204,7 @@ async def notify_approval_requested(
             dedupe_key=key,
         ):
             sent_any = True
+        batch_idx += 1
     return sent_any
 
 
@@ -194,34 +221,32 @@ async def notify_parked_approval(
     if not notifications_available():
         return False
     try:
-        token_row = await tokens.get_token(db, run_id, wait_name)
-        if token_row is None or (token_row.user_id is None and token_row.role is None):
+        binding = await _open_wait_binding(db, run_id, wait_name, occurrence_id)
+        if binding is None:
             await db.rollback()
             return False
-        if token_row.consumed_at is not None or token_row.expires_at <= utcnow():
+        token_id, user_id, role = binding
+
+        async def _check_open() -> bool:
             await db.rollback()
-            return False
-        status = (
-            await db.execute(select(col(WorkflowRun.status)).where(col(WorkflowRun.id) == run_id))
-        ).scalar_one_or_none()
-        if status != RunStatus.WAITING.value:
-            await db.rollback()
-            return False
+            return await _open_wait_binding(db, run_id, wait_name, occurrence_id) is not None
+
         sent = await notify_approval_requested(
             db,
             tenant_id=tenant_id,
             run_id=run_id,
             run_name=run_name,
             wait_name=wait_name,
-            occurrence_id=occurrence_id or str(token_row.id),
-            user_id=token_row.user_id,
-            role=token_row.role,
+            occurrence_id=occurrence_id or str(token_id),
+            user_id=user_id,
+            role=role,
+            still_open=_check_open,
         )
         await db.rollback()
         return sent
     except Exception as exc:
         logger.warning(
-            "workflows: failed to dispatch approval notification for %s/%s (%s)",
+            "workflows: approval dispatch failed for %s/%s (%s)",
             run_id,
             wait_name,
             type(exc).__name__,
@@ -244,9 +269,11 @@ async def notify_run_failed(
     """Notify the run's initiator that the workflow run failed."""
     if not initiator_user_id or not notifications_available():
         return False
-    link: str | None = None
-    if await can_view_run(db, tenant_id, initiator_user_id):
-        link = f"{constants.ADMIN_VIEW_PREFIX}/{quote(run_id, safe='')}"
+    link = (
+        f"{constants.ADMIN_VIEW_PREFIX}/{quote(run_id, safe='')}"
+        if await can_view_run(db, tenant_id, initiator_user_id)
+        else None
+    )
     return await _send(
         tenant_id=tenant_id,
         recipients=[initiator_user_id],

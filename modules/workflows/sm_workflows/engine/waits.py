@@ -25,7 +25,6 @@ from pydantic import ValidationError
 from simple_module_core.runtime.datetimes import utcnow
 
 from sm_workflows.contracts.types import M, WaitTimeout, WorkflowError
-from sm_workflows.core.notifications import notify_parked_approval
 from sm_workflows.core.status import RunStatus, StepKind, StepStatus
 from sm_workflows.engine import store, tokens
 from sm_workflows.engine.suspend import Suspend
@@ -192,15 +191,7 @@ async def _settle(
         await db.rollback()
         return await _deliver(ctx, seq, name, row, stored, deadline, model)
     await ctx.commit(ok)
-    await notify_parked_approval(
-        db,
-        tenant_id=ctx.run.tenant_id,
-        run_id=run_id,
-        run_name=ctx.run.name,
-        wait_name=name,
-        occurrence_id=(stored.output or {}).get("wait_id"),
-    )
-    raise Suspend
+    raise Suspend(wait_name=name, wait_id=(stored.output or {}).get("wait_id"))
 
 
 async def _answered(db: Any, run_id: str, name: str) -> tokens.TokenRow | None:

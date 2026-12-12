@@ -26,7 +26,7 @@ from sm_workflows.contracts.registry import _input_model, get_definition
 from sm_workflows.contracts.serialization import dump_json
 from sm_workflows.contracts.types import WorkflowError
 from sm_workflows.core import tenancy
-from sm_workflows.core.notifications import notify_run_failed
+from sm_workflows.core.notifications import notify_parked_approval, notify_run_failed
 from sm_workflows.core.status import ACTIVE, ErrorCode, RunStatus
 from sm_workflows.core.worker import current_leases
 from sm_workflows.engine import store
@@ -111,6 +111,7 @@ async def _advance(db: AsyncSession, run_id: str, lease_ttl: float) -> AdvanceOu
     held = lease(lease_name(run_id), lease_ttl, blocking=False, backend=current_leases())
     if not await held.acquire():
         return AdvanceOutcome.BUSY
+    parked_wait: tuple[str, str | None] | None = None
     try:
         fence = max(held.fence or 0, run.fence + 1)
         now = utcnow()
@@ -121,9 +122,20 @@ async def _advance(db: AsyncSession, run_id: str, lease_ttl: float) -> AdvanceOu
         steps = [store.record_of(s) for s in await store.load_steps(db, run_id)]
         await db.commit()
         ctx = RunContext(db, run, fence, now, steps, held)
-        return await _execute(ctx)
+        outcome, parked_wait = await _execute(ctx)
     finally:
         await held.release()
+    if parked_wait is not None:
+        wait_name, wait_id = parked_wait
+        await notify_parked_approval(
+            db,
+            tenant_id=run.tenant_id,
+            run_id=run_id,
+            run_name=run.name,
+            wait_name=wait_name,
+            occurrence_id=wait_id,
+        )
+    return outcome
 
 
 def _resolve(run: store.RunSnapshot) -> tuple[Callable[..., Any], Any] | RunFailed:
@@ -142,35 +154,39 @@ def _resolve(run: store.RunSnapshot) -> tuple[Callable[..., Any], Any] | RunFail
     return previous, _input_model(previous)
 
 
-async def _execute(ctx: RunContext) -> AdvanceOutcome:
+async def _execute(ctx: RunContext) -> tuple[AdvanceOutcome, tuple[str, str | None] | None]:
     run = ctx.run
     resolved = _resolve(run)
     if isinstance(resolved, RunFailed):
-        return await _fail(ctx, resolved)
+        return await _fail(ctx, resolved), None
     fn, input_model = resolved
     ctx_token = sm_context.put_many({"workflow_run_id": run.id, "workflow": run.name})
     corr_token = correlation_id.set(validated_correlation_id(run.correlation_id) or "")
     try:
         result = await fn(ctx, input_model.model_validate(run.input))
         output = dump_json(result)
-    except Suspend:
-        return AdvanceOutcome.PROGRESSED if ctx.progressed else AdvanceOutcome.SUSPENDED
+    except Suspend as sig:
+        parked = (sig.wait_name, sig.wait_id) if sig.wait_name is not None else None
+        return (AdvanceOutcome.PROGRESSED if ctx.progressed else AdvanceOutcome.SUSPENDED), parked
     except FenceLost:
         logger.info("workflows: run %s lost its fence mid-advance", run.id)
-        return AdvanceOutcome.BUSY
+        return AdvanceOutcome.BUSY, None
     except RunFailed as failed:
-        return await _fail(ctx, failed)
+        return await _fail(ctx, failed), None
     except WorkflowError as exc:
-        return await _fail(ctx, RunFailed(ErrorCode.STEP_FAILED, str(exc)))
+        return await _fail(ctx, RunFailed(ErrorCode.STEP_FAILED, str(exc))), None
     except Exception as exc:
         await ctx.db.rollback()  # whatever the failed statement left half-done
         message = f"{type(exc).__name__}: {exc}"
-        return await _fail(ctx, RunFailed(ErrorCode.STEP_FAILED, message))
+        return await _fail(ctx, RunFailed(ErrorCode.STEP_FAILED, message)), None
     finally:
         correlation_id.reset(corr_token)
         sm_context.reset(ctx_token)
-    return await _finish(
-        ctx, RunStatus.COMPLETED, AdvanceOutcome.COMPLETED, output=output, attempts=0
+    return (
+        await _finish(
+            ctx, RunStatus.COMPLETED, AdvanceOutcome.COMPLETED, output=output, attempts=0
+        ),
+        None,
     )
 
 

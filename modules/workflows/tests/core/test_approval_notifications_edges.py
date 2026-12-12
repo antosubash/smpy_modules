@@ -84,7 +84,7 @@ async def test_concurrently_consumed_token_skips_stale_notification(
             await other_db.commit()
         return await orig_notify(db, **kwargs)
 
-    monkeypatch.setattr("sm_workflows.engine.waits.notify_parked_approval", _consume_then_notify)
+    monkeypatch.setattr("sm_workflows.engine.advance.notify_parked_approval", _consume_then_notify)
 
     assert await advance_run(notif_sf, started.run_id) is AdvanceOutcome.PROGRESSED
     assert captured_notifications.items == []

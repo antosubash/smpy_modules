@@ -96,8 +96,8 @@ first, 25 per page, each with a note box and Approve/Reject. The answer goes to
 Install the optional extra `simple_module_workflows[notifications]` (or mount
 `simple_module_notifications` alongside `simple_module_workflows`) to enable
 automatic workflow notifications. When `simple_module_notifications` is not
-installed or unavailable, notification calls are logged and skipped without
-affecting workflow execution.
+installed, notification calls are skipped silently; runtime delivery errors
+are logged and swallowed without affecting workflow execution.
 
 | Kind | Recipients | Link | Deduplication |
 | --- | --- | --- | --- |
