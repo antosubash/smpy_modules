@@ -28,18 +28,13 @@ async def test_unread_for_a_session_user(db_state, sf):
 
 
 async def test_shared_prop_is_lazy_until_resolved():
-    called = False
+    from unittest.mock import Mock
 
-    class _SpyDb:
-        def session_factory(self):
-            nonlocal called
-            called = True
-            raise AssertionError("should not be called eagerly")
-
+    spy_db = SimpleNamespace(session_factory=Mock(side_effect=AssertionError("called eagerly")))
     user = SimpleNamespace(id="u1", roles=[], scopes=None)
-    props = notifications_shared_props(_request(_SpyDb(), user))
+    props = notifications_shared_props(_request(spy_db, user))
     assert "notifications" in props and callable(props["notifications"])
-    assert called is False
+    spy_db.session_factory.assert_not_called()
 
 
 async def test_absent_for_anonymous_and_tokens(db_state, sf):

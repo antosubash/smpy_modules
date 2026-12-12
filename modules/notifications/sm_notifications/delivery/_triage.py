@@ -109,15 +109,12 @@ async def triage(
     for claim in claims:
         note = notes.get(claim.notification_id)
         address = found.emails.get(claim.user_id)
-        if note is None or address is None or (note.user_id, note.kind) in refused:
-            code = (
-                constants.ERR_NO_NOTIFICATION
-                if note is None
-                else found.skipped.get(claim.user_id, constants.ERR_NO_USER)
-                if address is None
-                else constants.ERR_EMAIL_OFF
-            )
-            skips[code].append(claim)
+        if note is None:
+            skips[constants.ERR_NO_NOTIFICATION].append(claim)
+        elif address is None:
+            skips[found.skipped.get(claim.user_id, constants.ERR_NO_USER)].append(claim)
+        elif (note.user_id, note.kind) in refused:
+            skips[constants.ERR_EMAIL_OFF].append(claim)
         elif recent[claim.user_id] >= cap and _digestible(note.kind):
             demotes.append(claim)
         else:

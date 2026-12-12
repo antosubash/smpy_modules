@@ -271,10 +271,9 @@ describe('Inbox', () => {
     await act(async () => harness.push(props({ notifications: refreshed, unread: 3 })));
     await flush();
     const titles = Array.from(view.host.querySelectorAll('li')).map((li) => li.textContent ?? '');
-    expect(titles.some((t) => t.includes('Title new'))).toBe(true);
-    expect(titles.some((t) => t.includes('Title a'))).toBe(true);
-    expect(titles.some((t) => t.includes('Title c'))).toBe(true);
-    expect(titles.some((t) => t.includes('Title d'))).toBe(true);
+    for (const expected of ['Title new', 'Title a', 'Title c', 'Title d']) {
+      expect(titles.some((t) => t.includes(expected))).toBe(true);
+    }
     expect(button('Load more', view.host)).not.toBeNull();
     view.unmount();
   });

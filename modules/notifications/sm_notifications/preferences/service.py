@@ -51,10 +51,6 @@ async def read(db: Any, user_id: str) -> dict[str, Any]:
     }
 
 
-def _dialect(db: Any) -> Any:
-    return postgresql if db.sync_session.get_bind().dialect.name == "postgresql" else sqlite
-
-
 async def write(
     db: Any, user_id: str, email_mode: str, choices: dict[str, dict[str, bool]]
 ) -> None:
@@ -64,7 +60,7 @@ async def write(
     ``in_app`` off is stored with ``email`` off too (see :func:`read`).
     """
     tenant = bound_tenant()
-    dialect = _dialect(db)
+    dialect = postgresql if db.sync_session.get_bind().dialect.name == "postgresql" else sqlite
     us_table = UserSettings.__table__
     await db.execute(
         dialect.insert(us_table)
