@@ -59,3 +59,23 @@ def test_settings_defaults():
         7,
         True,
     )
+
+
+async def test_on_startup_warns_when_no_public_origin(caplog, monkeypatch):
+    from types import SimpleNamespace
+
+    from fastapi import FastAPI
+    from sm_notifications.core import settings as st
+    from sm_realtime import contracts as rt
+
+    monkeypatch.setattr(rt, "register_channel", lambda app, spec: None)
+    app = FastAPI()
+    app.state.sm = SimpleNamespace(settings=SimpleNamespace(public_base_url=""), db=None)
+    mod = NotificationsModule()
+    mod.register_settings(app)
+    try:
+        with caplog.at_level("WARNING"):
+            await mod.on_startup(app)
+        assert "no public_base_url" in caplog.text
+    finally:
+        st.reset()

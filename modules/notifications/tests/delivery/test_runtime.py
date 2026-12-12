@@ -177,3 +177,29 @@ async def test_a_live_app_is_used_instead_of_a_headless_one(headless):
 async def test_without_a_live_app_the_headless_one_is_built(headless):
     runtime = await worker_app.delivery_runtime(None)
     assert runtime is not None and len(headless.built) == 1
+
+
+async def test_worker_syncs_settings_and_origin_without_rebuild(headless, monkeypatch):
+    from sm_notifications.core.settings import NotificationsSettings
+
+    origins = ["https://tick1.example.org", "https://tick2.example.org", ""]
+    tick = 0
+
+    async def fake_hydrate(app, db):
+        nonlocal tick
+        tick += 1
+        app.state.sm_notifications.settings = NotificationsSettings(immediate_per_hour=5 + tick)
+        app.state.sm.settings.public_base_url = origins[tick - 1]
+
+    monkeypatch.setattr(worker_app, "_hydrate_default", fake_hydrate)
+    first = await worker_app.worker_runtime(None)
+    assert first is not None and first.public_base_url == "https://tick1.example.org"
+    second = await worker_app.worker_runtime(None)
+    assert second is not None
+    assert len(headless.built) == 1
+    assert second.settings.immediate_per_hour == 7
+    assert second.public_base_url == "https://tick2.example.org"
+    third = await worker_app.worker_runtime(None)
+    assert third is not None
+    assert len(headless.built) == 1
+    assert third.public_base_url == ""

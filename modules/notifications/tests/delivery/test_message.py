@@ -60,3 +60,10 @@ def test_digest_lists_items():
         assert f"T{i}" in msg.text and f"{BASE}/n/{i}" in msg.text
     assert f"{BASE}/notifications/preferences" in msg.text
     assert msg.html is not None and "T2" in msg.html
+
+
+def test_catalogue_locale_accepts_multiple_candidates_and_shipped_only():
+    from sm_notifications.delivery.strings import catalogue_locale
+
+    assert catalogue_locale(None, "fr-FR", "de-AT") == "de"
+    assert catalogue_locale("../etc/passwd", "zz") == "en"

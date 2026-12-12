@@ -33,7 +33,7 @@ role) is reserved: nothing checks it yet.
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `retention_days` | 90 | Days a notification is kept before the prune deletes it |
-| `immediate_per_hour` | 20 | Immediate emails per user per hour; the rest fall to the digest |
+| `immediate_per_hour` | 20 | Immediate emails per user per hour; the rest fall to the digest (can be overridden per tenant via `scope="tenant"`, key `sm_notifications.immediate_per_hour`, integer `>= 1`; invalid or absent values fall back to the host default) |
 | `digest_hour_utc` | 7 | Hour (UTC) the daily digest goes out |
 | `email_enabled` | true | Kill switch for email |
 

@@ -161,3 +161,84 @@ async def test_exact_sweep_cutoff_during_lookup_releases_first_send(sf, monkeypa
     assert stats.sent == 0 and stats.released == 1
     assert await delivery_statuses(sf) == {("t1", "a"): ("pending", 0)}
     assert captured_mail.messages == []
+
+
+@pytest.mark.unbound_tenant
+async def test_hydrates_runtime_once_per_tick_across_tenants(sf, captured_mail):
+    now = utcnow()
+    await seed_due(sf, "t1", "a", now)
+    await seed_due(sf, "t2", "b", now)
+    calls = 0
+    runtime = FakeRuntime({"a": "a@example.com", "b": "b@example.com"})
+
+    async def runtime_for(db):
+        nonlocal calls
+        calls += 1
+        return runtime
+
+    stats = await deliver_due(sf, runtime_for=runtime_for, now=now)
+    assert stats.sent == 2
+    assert calls == 1
+
+
+@pytest.mark.unbound_tenant
+async def test_tenant_cap_lookup_error_isolates_tenant_and_skips_when_email_disabled(
+    sf, captured_mail, monkeypatch
+):
+    from sm_notifications.delivery import tick as tick_mod
+
+    now = utcnow()
+    await seed_due(sf, "t1", "a", now)
+    await seed_due(sf, "t2", "b", now)
+    runtime = FakeRuntime({"a": "a@example.com", "b": "b@example.com"})
+
+    async def flaky_cap(_db, tenant, default):
+        if tenant == "t1":
+            raise RuntimeError("settings table boom")
+        return default
+
+    monkeypatch.setattr(tick_mod, "tenant_immediate_per_hour", flaky_cap)
+
+    async def runtime_for(db):
+        return runtime
+
+    stats = await deliver_due(sf, runtime_for=runtime_for, now=now)
+    assert stats.sent == 1
+    assert await delivery_statuses(sf) == {("t1", "a"): ("pending", 0), ("t2", "b"): ("sent", 1)}
+
+    async def never_called(_db, _tenant, _default):
+        raise AssertionError("should not look up tenant cap when email_enabled is False")
+
+    monkeypatch.setattr(tick_mod, "tenant_immediate_per_hour", never_called)
+    runtime.settings = runtime.settings.model_copy(update={"email_enabled": False})
+    stats = await deliver_due(sf, runtime_for=runtime_for, now=now)
+    assert stats.skipped == 1
+    assert await delivery_statuses(sf) == {
+        ("t1", "a"): ("skipped", 1),
+        ("t2", "b"): ("sent", 1),
+    }
+
+
+@pytest.mark.unbound_tenant
+async def test_slow_tenant_cap_lookup_past_deadline_skips_claim(sf, captured_mail, monkeypatch):
+    from sm_notifications.delivery import send
+    from sm_notifications.delivery import tick as tick_mod
+
+    now = utcnow()
+    await seed_due(sf, "t1", "a", now)
+    clock = [0.0]
+    monkeypatch.setattr(send, "_clock", lambda: clock[0])
+    runtime = FakeRuntime({"a": "a@example.com"})
+
+    async def slow_cap(_db, _tenant, default):
+        clock[0] = 10.0  # exhausts sweep_deadline before claim_batch
+        return default
+
+    monkeypatch.setattr(tick_mod, "tenant_immediate_per_hour", slow_cap)
+
+    async def runtime_for(db):
+        return runtime
+
+    stats = await deliver_due(sf, runtime_for=runtime_for, now=now, time_budget=10.0)
+    assert stats.sent == 0 and stats.released == 0
+    assert await delivery_statuses(sf) == {("t1", "a"): ("pending", 0)}

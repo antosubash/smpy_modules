@@ -54,7 +54,10 @@ async def test_limits(db):
     [
         {"dedupe_key": "k" * 129},
         {"recipients": ["u" * 256]},
+        {"recipients": [""]},
+        {"title": ""},
         {"body": "b" * 2001},
+        {"link": "/" + "a" * 2000},
         {"title": "a\0b"},
         {"body": "a\0b"},
     ],

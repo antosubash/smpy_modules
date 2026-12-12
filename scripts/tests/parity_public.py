@@ -15,13 +15,15 @@ EVENTS = "modules/events/sm_events"
 NEWSLETTER = "modules/newsletter/sm_newsletter"
 
 RECORDS = "modules/records/sm_records"
+NOTIFICATIONS = "modules/notifications/sm_notifications"
 
 PUBLIC_FAMILIES: tuple[Family, ...] = (
     Family(
-        "catalogue reader for server-side strings (records, events)",
+        "catalogue reader for server-side strings (records, events, notifications)",
         (
             Copy(f"{RECORDS}/public_submissions/strings.py", {"sm_records": "sm_pkg"}),
             Copy(f"{EVENTS}/reminders/strings.py", {"sm_events": "sm_pkg"}),
+            Copy(f"{NOTIFICATIONS}/delivery/strings.py", {"sm_notifications": "sm_pkg"}),
         ),
         shared=("FALLBACK", "_flatten", "_catalogue", "_available", "catalogue_locale"),
     ),

@@ -33,19 +33,19 @@ exception class, never an address.
 from __future__ import annotations
 
 import logging
+from collections import defaultdict
 from collections.abc import Collection
 from datetime import datetime, timedelta
 from typing import Any
 
 from simple_module_core.mailer.mail import resolve_mail_sender
 from simple_module_core.runtime.datetimes import utcnow
-from simple_module_db import no_tenant
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col
 
 from sm_notifications.core import constants, tenancy
-from sm_notifications.core.sweep import tenants_where
+from sm_notifications.core.sweep import sweep_tenants
 from sm_notifications.delivery import send
 from sm_notifications.delivery.message import render_digest
 from sm_notifications.delivery.runtime import DeliveryRuntime, RuntimeFor
@@ -222,8 +222,11 @@ async def run_digest(runtime: DeliveryRuntime, db: Any, now: datetime) -> int:
         await db.commit()
         return 0
     found = await runtime.lookup(db, tenant_id=tenancy.bound_tenant(), user_ids=due)
+    skipped_by_code: dict[str, list[str]] = defaultdict(list)
     for user in sorted(set(due) - set(found.emails)):
-        await _skip(db, [user], found.skipped.get(user, constants.ERR_NO_USER))
+        skipped_by_code[found.skipped.get(user, constants.ERR_NO_USER)].append(user)
+    for code, users in skipped_by_code.items():
+        await _skip(db, users, code)
     await db.commit()
     sent = 0
     for user, address in sorted(found.emails.items()):
@@ -247,24 +250,12 @@ async def run_digest(runtime: DeliveryRuntime, db: Any, now: datetime) -> int:
 
 async def digest_due(factory: Any, *, runtime_for: RuntimeFor, now: datetime | None = None) -> int:
     """Run :func:`run_digest` in every tenant with waiting rows; the emails sent."""
-    now = now or _wall()
-    sent = 0
-    with no_tenant():
-        for tenant in await tenants_where(factory, col(Delivery.tenant_id), *_waiting()):
-            if not tenancy.valid_tenant(tenant):
-                logger.warning("notifications: digest skips rows with invalid tenant %r", tenant)
-                continue
-            with tenancy.tenant_scope(tenant):
-                async with factory() as db:
-                    runtime = await runtime_for(db)
-                    if runtime is None:
-                        return sent
-                    try:
-                        sent += await run_digest(runtime, db, now)
-                    except Exception as exc:  # the class only: a message can quote an address
-                        logger.warning(
-                            "notifications: digest failed for tenant %r (%s)",
-                            tenant,
-                            type(exc).__name__,
-                        )
-    return sent
+    at = now or _wall()
+    return await sweep_tenants(
+        factory,
+        column=col(Delivery.tenant_id),
+        where=_waiting(),
+        runtime_for=runtime_for,
+        label="digest",
+        run_tenant=lambda runtime, db: run_digest(runtime, db, at),
+    )

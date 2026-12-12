@@ -22,16 +22,26 @@ async def test_unread_for_a_session_user(db_state, sf):
     await seed(sf, "u1", 3)
     await seed(sf, "u2", 5)
     user = SimpleNamespace(id="u1", roles=[], scopes=None)
-    assert await notifications_shared_props(_request(db_state, user)) == {
-        "notifications": {"unread": 3}
-    }
+    props = notifications_shared_props(_request(db_state, user))
+    assert callable(props["notifications"])
+    assert await props["notifications"]() == {"unread": 3}
+
+
+async def test_shared_prop_is_lazy_until_resolved():
+    from unittest.mock import Mock
+
+    spy_db = SimpleNamespace(session_factory=Mock(side_effect=AssertionError("called eagerly")))
+    user = SimpleNamespace(id="u1", roles=[], scopes=None)
+    props = notifications_shared_props(_request(spy_db, user))
+    assert "notifications" in props and callable(props["notifications"])
+    spy_db.session_factory.assert_not_called()
 
 
 async def test_absent_for_anonymous_and_tokens(db_state, sf):
     await seed(sf, "u1", 3)
-    assert await notifications_shared_props(_request(db_state, None)) == {}
+    assert notifications_shared_props(_request(db_state, None)) == {}
     token = SimpleNamespace(id="u1", roles=[], scopes=["read"])
-    assert await notifications_shared_props(_request(db_state, token)) == {}
+    assert notifications_shared_props(_request(db_state, token)) == {}
 
 
 class _Broken:
@@ -41,7 +51,8 @@ class _Broken:
 
 async def test_any_failure_is_logged_by_class_and_gives_nothing(caplog):
     user = SimpleNamespace(id="u1", roles=[], scopes=None)
-    assert await notifications_shared_props(_request(_Broken(), user)) == {}
+    props = notifications_shared_props(_request(_Broken(), user))
+    assert await props["notifications"]() is None
     assert "RuntimeError" in caplog.text
     assert "secret detail" not in caplog.text
 
@@ -54,4 +65,4 @@ async def test_a_tenant_failure_gives_nothing(db_state, monkeypatch):
 
     monkeypatch.setattr(shared_props, "resolve_admin", refuse)
     user = SimpleNamespace(id="u1", roles=[], scopes=None)
-    assert await notifications_shared_props(_request(db_state, user)) == {}
+    assert notifications_shared_props(_request(db_state, user)) == {}

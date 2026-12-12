@@ -9,7 +9,15 @@ ORIGIN = "https://app.example"
 
 
 @pytest.mark.parametrize(
-    "link", ["/notifications", "/a?b=1", "https://app.example/x", "/a#section", "/a#tab=2"]
+    "link",
+    [
+        "/notifications",
+        "/a?b=1",
+        "https://app.example/x",
+        "/a#section",
+        "/a#tab=2",
+        "/" + "a" * 1999,
+    ],
 )
 def test_accepts(link):
     assert check_link(link, ORIGIN) == link

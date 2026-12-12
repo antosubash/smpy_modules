@@ -25,10 +25,11 @@ from simple_module_db import no_tenant
 from sqlmodel import col
 
 from sm_notifications.core import constants, tenancy
-from sm_notifications.core.sweep import tenants_where
+from sm_notifications.core.settings import tenant_immediate_per_hour
+from sm_notifications.core.sweep import resolve_tick_runtime, valid_tenants_where
 from sm_notifications.delivery import send
 from sm_notifications.delivery.claim import claim_batch, due, release_claimed
-from sm_notifications.delivery.runtime import RuntimeFor
+from sm_notifications.delivery.runtime import DeliveryRuntime, RuntimeFor
 from sm_notifications.delivery.send import DeliveryStats, deliver_batch
 from sm_notifications.models import Delivery
 
@@ -40,21 +41,30 @@ logger = logging.getLogger(__name__)
 async def _deliver_tenant(
     factory: Any,
     tenant: str,
-    runtime_for: RuntimeFor,
+    runtime: DeliveryRuntime,
     row_limit: int,
     tenants_left: int,
     sweep_deadline: float,
-) -> tuple[DeliveryStats | None, int, bool]:
-    """Claim and deliver one tenant's slice.
-
-    Returns ``(stats, claimed_count, failed)``. ``stats`` is ``None`` when
-    ``runtime_for`` returned ``None`` (abort the sweep).
-    """
+    caps: dict[str, int],
+) -> tuple[DeliveryStats, int, bool]:
+    """Claim and deliver one tenant's slice; returns ``(stats, claimed_count, failed)``."""
     with tenancy.tenant_scope(tenant):
         async with factory() as db:
-            runtime = await runtime_for(db)
-            if runtime is None:
-                return None, 0, False
+            if sweep_deadline - send._clock() <= 0:
+                return DeliveryStats(), 0, False
+            if runtime.settings.email_enabled and tenant not in caps:
+                try:
+                    caps[tenant] = await tenant_immediate_per_hour(
+                        db, tenant, runtime.settings.immediate_per_hour
+                    )
+                except Exception as exc:
+                    logger.warning(
+                        "notifications: delivery failed for tenant %r (%s)",
+                        tenant,
+                        type(exc).__name__,
+                    )
+                    await db.rollback()
+                    return DeliveryStats(), 0, True
             # Each tenant's lease starts at its own claim, and its send deadline
             # is measured from the same moment: a tenant reached minutes into
             # the tick never sends past its lease.
@@ -75,6 +85,7 @@ async def _deliver_tenant(
                     started=started,
                     time_budget=remaining / tenants_left,
                     sweep_budget=remaining,
+                    immediate_per_hour=caps.get(tenant),
                 )
                 return stats, len(rows), False
             except Exception as exc:
@@ -106,16 +117,19 @@ async def deliver_due(
     if budget <= 0 or time_budget <= 0:
         return total
     with no_tenant():
-        active: list[str] = []
-        for tenant in await tenants_where(factory, col(Delivery.tenant_id), *due(now)):
-            if tenancy.valid_tenant(tenant):
-                active.append(tenant)
-            else:
-                logger.warning("notifications: delivery skips rows with invalid tenant %r", tenant)
+        active = await valid_tenants_where(
+            factory, col(Delivery.tenant_id), *due(now), label="delivery"
+        )
+        if not active:
+            return total
+        runtime = await resolve_tick_runtime(factory, runtime_for)
+        if runtime is None:
+            return total
         if len(active) > 1:
             offset = int(now.timestamp() // constants.DELIVER_INTERVAL_SECONDS) % len(active)
             active = active[offset:] + active[:offset]
         remaining_rows = budget
+        caps: dict[str, int] = {}
         while active and remaining_rows > 0 and sweep_deadline - send._clock() > 0:
             next_round: list[str] = []
             for idx, tenant in enumerate(active):
@@ -125,10 +139,8 @@ async def deliver_due(
                 left = len(active) - idx
                 row_share = (remaining_rows + left - 1) // left
                 stats, claimed_count, failed = await _deliver_tenant(
-                    factory, tenant, runtime_for, row_share, left, sweep_deadline
+                    factory, tenant, runtime, row_share, left, sweep_deadline, caps
                 )
-                if stats is None:
-                    return total
                 total += stats
                 consumed = claimed_count - stats.released
                 remaining_rows -= consumed

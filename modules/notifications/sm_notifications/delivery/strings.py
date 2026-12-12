@@ -1,9 +1,10 @@
 """Server-side strings for the notification emails, from the module's own catalogue.
 
 The worker has no ``I18nRegistry``, so the strings come straight from
-``locales/<locale>.json`` (the ``email`` section), as events' reminder mail
-reads them. A key a locale lacks falls back to English, and a missing key to
-itself, so a gap is visible, not an error.
+``locales/<locale>.json`` (the ``email`` section), a parity copy of events' and
+records' reader (``scripts/tests/parity_families.py``). A key a locale lacks falls
+back to English, and a missing key to itself, so a gap is visible, not an error.
+Only shipped catalogues are ever looked up.
 """
 
 from __future__ import annotations
@@ -40,12 +41,26 @@ def _catalogue(locale: str) -> dict[str, str]:
         return {}
 
 
-def catalogue_locale(candidate: str | None) -> str:
-    """``candidate`` (or its primary subtag) when a catalogue ships for it, else English."""
-    if isinstance(candidate, str):
+@cache
+def _available() -> frozenset[str]:
+    folder = importlib.resources.files(constants.PACKAGE) / "locales"
+    return frozenset(
+        entry.name.removesuffix(".json")
+        for entry in folder.iterdir()
+        if entry.name.endswith(".json")
+    )
+
+
+def catalogue_locale(*candidates: str | None) -> str:
+    """The first candidate with a shipped catalogue (a primary subtag counts: ``de-at`` is
+    German), else English."""
+    available = _available()
+    for candidate in candidates:
+        if not isinstance(candidate, str):
+            continue
         lowered = candidate.strip().lower()
         for tag in (lowered, lowered.split("-")[0]):
-            if tag.replace("-", "").isalnum() and _catalogue(tag):
+            if tag in available:
                 return tag
     return FALLBACK
 

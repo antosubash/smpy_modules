@@ -10,23 +10,19 @@ are never pruned. :func:`prune_due` runs it in every tenant with expired rows, r
 
 from __future__ import annotations
 
-import logging
 from datetime import datetime, timedelta
 from typing import Any
 
 from simple_module_core.runtime.datetimes import utcnow
-from simple_module_db import no_tenant
 from sqlalchemy import delete, select
 from sqlmodel import col
 
-from sm_notifications.core import constants, tenancy
-from sm_notifications.core.sweep import tenants_where
+from sm_notifications.core import constants
+from sm_notifications.core.sweep import sweep_tenants
 from sm_notifications.delivery.runtime import RuntimeFor
 from sm_notifications.models import Delivery, Notification
 
 __all__ = ["prune", "prune_due"]
-
-logger = logging.getLogger(__name__)
 
 PRUNE_BATCH = constants.PRUNE_BATCH
 """Rows per batch (a module attribute, so tests can shrink it)."""
@@ -69,26 +65,14 @@ async def prune(db: Any, now: datetime, retention_days: int) -> int:
 
 async def prune_due(factory: Any, *, runtime_for: RuntimeFor, now: datetime | None = None) -> int:
     """Run :func:`prune` in every tenant that has something old enough; the rows deleted."""
-    now = now or utcnow()
-    removed = 0
+    at = now or utcnow()
     # A day is the least retention_days allows: every tenant past it is a candidate.
-    expired = col(Notification.created_at) < now - timedelta(days=1)
-    with no_tenant():
-        for tenant in await tenants_where(factory, col(Notification.tenant_id), expired):
-            if not tenancy.valid_tenant(tenant):
-                logger.warning("notifications: prune skips rows with invalid tenant %r", tenant)
-                continue
-            with tenancy.tenant_scope(tenant):
-                async with factory() as db:
-                    runtime = await runtime_for(db)
-                    if runtime is None:
-                        return removed
-                    try:
-                        removed += await prune(db, now, runtime.settings.retention_days)
-                    except Exception as exc:
-                        logger.warning(
-                            "notifications: prune failed for tenant %r (%s)",
-                            tenant,
-                            type(exc).__name__,
-                        )
-    return removed
+    expired = col(Notification.created_at) < at - timedelta(days=1)
+    return await sweep_tenants(
+        factory,
+        column=col(Notification.tenant_id),
+        where=(expired,),
+        runtime_for=runtime_for,
+        label="prune",
+        run_tenant=lambda runtime, db: prune(db, at, runtime.settings.retention_days),
+    )

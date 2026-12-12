@@ -129,9 +129,9 @@ async def _hydrate_default(app: Any, db: Any) -> None:
 
 
 async def _hydrate_services(app: Any, db: Any) -> None:
-    """Hydrate into notifications' own container too: the runtime reads its settings and
-    public origin from the app. Never installed process-wide - in eager mode this runs in
-    the web process, whose installed instance must stay the web app's."""
+    """Hydrate into notifications' own container too: the runtime reads its settings from
+    the app. Never installed process-wide - in eager mode this runs in the web process,
+    whose installed instance must stay the web app's."""
     from sm_notifications.core.settings import attach_services
 
     attach_services(app)  # the container the stored settings hydrate into

@@ -7,6 +7,13 @@ from typing import Any
 
 from pydantic import Field
 from simple_module_core.settings.settings_base import DbBackedSettings
+from simple_module_core.settings.stored_settings import parse_stored_value
+from simple_module_db.queries.stored_settings import (
+    SCOPE_TENANT,
+    Setting,
+    settings_table_exists,
+)
+from sqlalchemy import select
 
 from sm_notifications.core import constants
 
@@ -110,15 +117,42 @@ def origin_of(app: Any) -> str:
 
 def current_origin() -> str:
     """The installed host's public origin, or ``""``."""
+    if _live_app is not None:
+        return origin_of(_live_app)
     return _current.public_origin if _current is not None else ""
 
 
 def current_settings(app: Any | None = None) -> NotificationsSettings:
     """Return the hydrated settings for ``app`` or the installed host."""
-    if app is not None:
-        services = getattr(app.state, constants.PACKAGE, None)
+    target = app if app is not None else _live_app
+    if target is not None:
+        services = getattr(target.state, constants.PACKAGE, None)
         if isinstance(services, NotificationsServices):
             return services.settings
     if _current is not None:
         return _current.settings
     return NotificationsSettings()
+
+
+async def tenant_immediate_per_hour(db: Any, tenant_id: str, default: int) -> int:
+    """Per-tenant override for ``immediate_per_hour`` (``SCOPE_TENANT``), else ``default``."""
+    if not await settings_table_exists(db):
+        return default
+    row = (
+        await db.execute(
+            select(Setting.value, Setting.value_type).where(
+                Setting.scope == SCOPE_TENANT,
+                Setting.scope_id == tenant_id,
+                Setting.key == f"{constants.PACKAGE}.immediate_per_hour",
+            )
+        )
+    ).first()
+    if row is None:
+        return default
+    try:
+        parsed = parse_stored_value(row[0], row[1])
+    except ValueError:
+        return default
+    if isinstance(parsed, int) and not isinstance(parsed, bool) and parsed >= 1:
+        return parsed
+    return default

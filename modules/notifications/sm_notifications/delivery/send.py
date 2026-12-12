@@ -31,23 +31,21 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, NamedTuple
+from typing import Any
 
 from simple_module_core.mailer.mail import MailSender, resolve_mail_sender
 from simple_module_core.runtime.datetimes import utcnow
-from sqlalchemy import func, select, update
 from sqlmodel import col
 
 from sm_notifications.core import constants
 from sm_notifications.core.tenancy import bound_tenant
+from sm_notifications.delivery._triage import Claim, triage, write_many, write_one
 from sm_notifications.delivery.message import render_one
 from sm_notifications.delivery.runtime import DeliveryRuntime
 from sm_notifications.models import Delivery, Notification
-from sm_notifications.preferences.resolve import email_refused
 
 __all__ = ["DeliveryStats", "deliver_batch"]
 
@@ -81,65 +79,12 @@ class DeliveryStats:
         )
 
 
-class _Claim(NamedTuple):
-    id: Any
-    attempts: int
-    user_id: str
-    notification_id: Any
-
-
-async def _write(db: Any, claim: _Claim, **values: Any) -> bool:
-    """Update the row only while it is still this pass's claim; ``True`` when it was."""
-    result = await db.execute(
-        update(Delivery)
-        .where(
-            col(Delivery.id) == claim.id,
-            col(Delivery.attempts) == claim.attempts,
-            col(Delivery.status) == constants.STATUS_PENDING,
-        )
-        .values(**values)
-        .execution_options(synchronize_session=False)
-    )
-    return result.rowcount == 1  # type: ignore[attr-defined]
-
-
-def _after_failure(claim: _Claim, code: str, at: datetime) -> dict[str, Any]:
+def _after_failure(claim: Claim, code: str, at: datetime) -> dict[str, Any]:
     if claim.attempts >= constants.MAX_ATTEMPTS:
         return {"status": constants.STATUS_FAILED, "error_code": code}
     backoff = constants.BACKOFF_MINUTES
     wait = backoff[min(claim.attempts, len(backoff)) - 1]
     return {"error_code": code, "next_attempt_at": at + timedelta(minutes=wait)}
-
-
-def _digestible(kind: str) -> bool:
-    from sm_notifications.contracts.kinds import get_kind
-
-    try:
-        return get_kind(kind).digestible
-    except KeyError:  # not registered in this process: the cap applies
-        return True
-
-
-async def _sent_recently(db: Any, users: set[str], now: datetime) -> Counter[str]:
-    since = now - timedelta(minutes=constants.RATE_WINDOW_MINUTES)
-    rows = await db.execute(
-        select(col(Delivery.user_id), func.count())
-        .where(
-            col(Delivery.channel) == constants.CHANNEL_EMAIL,
-            col(Delivery.status) == constants.STATUS_SENT,
-            col(Delivery.via_digest).is_(False),  # a digest is not an immediate email
-            col(Delivery.sent_at) >= since,
-            col(Delivery.user_id).in_(sorted(users)),
-        )
-        .group_by(col(Delivery.user_id))
-    )
-    return Counter({user: int(n) for user, n in rows.all()})
-
-
-async def _notes(db: Any, claims: Sequence[_Claim]) -> dict[Any, Notification]:
-    ids = sorted({c.notification_id for c in claims}, key=str)
-    found = await db.execute(select(Notification).where(col(Notification.id).in_(ids)))
-    return {n.id: n for n in found.scalars().all()}
 
 
 async def _transport(sender: MailSender, message: Any) -> str | None:
@@ -154,7 +99,7 @@ async def _transport(sender: MailSender, message: Any) -> str | None:
 
 
 async def _send_one(
-    db: Any, sender: MailSender, runtime: DeliveryRuntime, claim: _Claim,
+    db: Any, sender: MailSender, runtime: DeliveryRuntime, claim: Claim,
     note: Notification, address: str, stats: DeliveryStats,
 ) -> None:  # fmt: skip
     try:
@@ -176,7 +121,7 @@ async def _send_one(
         logger.warning(
             "notifications: send %s tenant=%s delivery=%s", code, bound_tenant(), claim.id
         )
-    if not await _write(db, claim, **values):
+    if not await write_one(db, claim, **values):
         logger.warning("notifications: delivery=%s was claimed again meanwhile", claim.id)
     elif code is None:
         stats.sent += 1
@@ -187,59 +132,22 @@ async def _send_one(
     await db.commit()  # right after the send: a retry repeats one email, never more
 
 
-async def _release(db: Any, claims: Sequence[_Claim], stats: DeliveryStats) -> None:
+async def _release(db: Any, claims: Sequence[Claim], stats: DeliveryStats) -> None:
     """Hand rows back unsent: due now, the claim's attempt refunded."""
-    at = _wall()
-    for claim in claims:
-        if await _write(db, claim, attempts=claim.attempts - 1, next_attempt_at=at):
-            stats.released += 1
+    if not claims:
+        return
+    stats.released += await write_many(
+        db, claims, attempts=col(Delivery.attempts) - 1, next_attempt_at=_wall()
+    )
     await db.commit()
 
 
 async def _skip_all(
-    db: Any, claims: Sequence[_Claim], code: str, stats: DeliveryStats
+    db: Any, claims: Sequence[Claim], code: str, stats: DeliveryStats
 ) -> DeliveryStats:
-    for claim in claims:
-        stats.skipped += int(
-            await _write(db, claim, status=constants.STATUS_SKIPPED, error_code=code)
-        )
+    stats.skipped += await write_many(db, claims, status=constants.STATUS_SKIPPED, error_code=code)
     await db.commit()
     return stats
-
-
-async def _triage(
-    db: Any, runtime: DeliveryRuntime, claims: Sequence[_Claim], now: datetime,
-    stats: DeliveryStats,
-) -> list[tuple[_Claim, Notification, str]]:  # fmt: skip
-    """Skip the unreachable, move the over-cap to the digest; the rest, to send."""
-    users = {c.user_id for c in claims}
-    found = await runtime.lookup(db, tenant_id=bound_tenant(), user_ids=users)
-    notes = await _notes(db, claims)
-    refused = await email_refused(db, {(n.user_id, n.kind) for n in notes.values()})
-    recent = await _sent_recently(db, users, now)
-    cap = runtime.settings.immediate_per_hour
-    queue: list[tuple[_Claim, Notification, str]] = []
-    for claim in claims:
-        note = notes.get(claim.notification_id)
-        address = found.emails.get(claim.user_id)
-        if note is None or address is None or (note.user_id, note.kind) in refused:
-            code = (
-                constants.ERR_NO_NOTIFICATION
-                if note is None
-                else found.skipped.get(claim.user_id, constants.ERR_NO_USER)
-                if address is None
-                else constants.ERR_EMAIL_OFF
-            )
-            if await _write(db, claim, status=constants.STATUS_SKIPPED, error_code=code):
-                stats.skipped += 1
-        elif recent[claim.user_id] >= cap and _digestible(note.kind):
-            if await _write(db, claim, status=constants.STATUS_DIGEST):
-                stats.demoted += 1
-        else:
-            recent[claim.user_id] += 1
-            queue.append((claim, note, address))
-    await db.commit()
-    return queue
 
 
 async def deliver_batch(
@@ -251,6 +159,7 @@ async def deliver_batch(
     started: float | None = None,
     time_budget: float = constants.BATCH_SECONDS,
     sweep_budget: float | None = None,
+    immediate_per_hour: int | None = None,
 ) -> DeliveryStats:
     """Send claimed ``deliveries``; ``now`` is the claim time (hourly window) and ``started``
     is ``_clock()`` just before the claim. No new send starts once elapsed time reaches
@@ -268,13 +177,15 @@ async def deliver_batch(
     )
     slice_deadline = min(time_budget, hard_deadline)
     now = now or _wall()
-    claims = [_Claim(r.id, r.attempts, r.user_id, r.notification_id) for r in deliveries]
-    sender = await resolve_mail_sender(db)
+    claims = [Claim(r.id, r.attempts, r.user_id, r.notification_id) for r in deliveries]
     if not runtime.settings.email_enabled:
         return await _skip_all(db, claims, constants.ERR_EMAIL_DISABLED, stats)
+    sender = await resolve_mail_sender(db)
     if not getattr(sender, "delivers_email", False):
         return await _skip_all(db, claims, constants.ERR_NO_TRANSPORT, stats)
-    queue = await _triage(db, runtime, claims, now, stats)
+    queue = await triage(
+        db, runtime, claims, now, stats, immediate_per_hour=immediate_per_hour
+    )
     for i, (claim, note, address) in enumerate(queue):
         limit = hard_deadline if i == 0 else slice_deadline
         if _clock() - started >= limit:

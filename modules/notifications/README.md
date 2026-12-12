@@ -20,7 +20,7 @@ that installs it discovers it on the next start. It depends on
 
 The sidebar shows a "Notifications" entry at `/notifications` for every
 signed-in user. Module settings are stored in the database and edited on the
-framework Settings screen: `retention_days` (90), `immediate_per_hour` (20),
+framework Settings screen: `retention_days` (90), `immediate_per_hour` (20; overridable per tenant via `scope="tenant"` key `sm_notifications.immediate_per_hour`, integer `>= 1`),
 `digest_hour_utc` (7) and `email_enabled` (true). The permission
 `notifications.manage` (mapped to the admin role) is registered but reserved:
 nothing checks it yet, and the Settings screen uses the framework's own
