@@ -24,6 +24,7 @@ from sqlmodel import col
 
 from sm_workflows import api
 from sm_workflows.contracts.types import ResumeResult, Started
+from sm_workflows.core.notifications import LocalNotifier, set_local_notifier
 from sm_workflows.core.status import RunStatus
 from sm_workflows.core.tenancy import DEFAULT_TENANT, tenant_scope
 from sm_workflows.engine import advance_run, store
@@ -61,6 +62,7 @@ class WorkflowTestRunner:
         self._tenant = tenant
         self._queue: list[str] = []
         self._previous: LocalDispatch | None = set_local_dispatch(self._enqueue)
+        self._previous_notifier: LocalNotifier | None = set_local_notifier(self._notify)
         self._open = True
         self.last_started: Started | None = None
 
@@ -69,7 +71,17 @@ class WorkflowTestRunner:
     def close(self) -> None:
         if self._open:
             set_local_dispatch(self._previous)
+            set_local_notifier(self._previous_notifier)
             self._open = False
+
+    async def _notify(self, *, tenant_id: str, **kwargs: Any) -> list[Any]:
+        from sm_notifications.contracts import notify
+
+        with tenant_scope(tenant_id):
+            async with self._sf() as db:
+                created = await notify(db, **kwargs)
+                await db.commit()
+                return list(created)
 
     async def __aenter__(self) -> Self:
         return self

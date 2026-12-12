@@ -112,6 +112,7 @@ async def _advance(db: AsyncSession, run_id: str, lease_ttl: float) -> AdvanceOu
     if not await held.acquire():
         return AdvanceOutcome.BUSY
     parked_wait: tuple[str, str | None] | None = None
+    failed_info: tuple[int, dict[str, Any]] | None = None
     try:
         fence = max(held.fence or 0, run.fence + 1)
         now = utcnow()
@@ -122,7 +123,7 @@ async def _advance(db: AsyncSession, run_id: str, lease_ttl: float) -> AdvanceOu
         steps = [store.record_of(s) for s in await store.load_steps(db, run_id)]
         await db.commit()
         ctx = RunContext(db, run, fence, now, steps, held)
-        outcome, parked_wait = await _execute(ctx)
+        outcome, parked_wait, failed_info = await _execute(ctx)
     finally:
         await held.release()
     if parked_wait is not None:
@@ -134,6 +135,17 @@ async def _advance(db: AsyncSession, run_id: str, lease_ttl: float) -> AdvanceOu
             run_name=run.name,
             wait_name=wait_name,
             occurrence_id=wait_id,
+        )
+    elif failed_info is not None:
+        fail_fence, fail_error = failed_info
+        await notify_run_failed(
+            db,
+            tenant_id=run.tenant_id,
+            run_id=run_id,
+            run_name=run.name,
+            fence=fail_fence,
+            initiator_user_id=run.initiator_user_id,
+            error=fail_error,
         )
     return outcome
 
@@ -154,11 +166,13 @@ def _resolve(run: store.RunSnapshot) -> tuple[Callable[..., Any], Any] | RunFail
     return previous, _input_model(previous)
 
 
-async def _execute(ctx: RunContext) -> tuple[AdvanceOutcome, tuple[str, str | None] | None]:
+async def _execute(
+    ctx: RunContext,
+) -> tuple[AdvanceOutcome, tuple[str, str | None] | None, tuple[int, dict[str, Any]] | None]:
     run = ctx.run
     resolved = _resolve(run)
     if isinstance(resolved, RunFailed):
-        return await _fail(ctx, resolved), None
+        return await _fail(ctx, resolved)
     fn, input_model = resolved
     ctx_token = sm_context.put_many({"workflow_run_id": run.id, "workflow": run.name})
     corr_token = correlation_id.set(validated_correlation_id(run.correlation_id) or "")
@@ -167,18 +181,22 @@ async def _execute(ctx: RunContext) -> tuple[AdvanceOutcome, tuple[str, str | No
         output = dump_json(result)
     except Suspend as sig:
         parked = (sig.wait_name, sig.wait_id) if sig.wait_name is not None else None
-        return (AdvanceOutcome.PROGRESSED if ctx.progressed else AdvanceOutcome.SUSPENDED), parked
+        return (
+            (AdvanceOutcome.PROGRESSED if ctx.progressed else AdvanceOutcome.SUSPENDED),
+            parked,
+            None,
+        )
     except FenceLost:
         logger.info("workflows: run %s lost its fence mid-advance", run.id)
-        return AdvanceOutcome.BUSY, None
+        return AdvanceOutcome.BUSY, None, None
     except RunFailed as failed:
-        return await _fail(ctx, failed), None
+        return await _fail(ctx, failed)
     except WorkflowError as exc:
-        return await _fail(ctx, RunFailed(ErrorCode.STEP_FAILED, str(exc))), None
+        return await _fail(ctx, RunFailed(ErrorCode.STEP_FAILED, str(exc)))
     except Exception as exc:
         await ctx.db.rollback()  # whatever the failed statement left half-done
         message = f"{type(exc).__name__}: {exc}"
-        return await _fail(ctx, RunFailed(ErrorCode.STEP_FAILED, message)), None
+        return await _fail(ctx, RunFailed(ErrorCode.STEP_FAILED, message))
     finally:
         correlation_id.reset(corr_token)
         sm_context.reset(ctx_token)
@@ -187,25 +205,19 @@ async def _execute(ctx: RunContext) -> tuple[AdvanceOutcome, tuple[str, str | No
             ctx, RunStatus.COMPLETED, AdvanceOutcome.COMPLETED, output=output, attempts=0
         ),
         None,
+        None,
     )
 
 
-async def _fail(ctx: RunContext, failed: RunFailed) -> AdvanceOutcome:
+async def _fail(
+    ctx: RunContext, failed: RunFailed
+) -> tuple[AdvanceOutcome, None, tuple[int, dict[str, Any]] | None]:
     """Dead-letter the run (with any step row already written in this transaction)."""
     logger.warning("workflows: run %s (%s) failed: %s", ctx.run.id, ctx.run.name, failed.code.value)
     error = failed.error()
     outcome = await _finish(ctx, RunStatus.FAILED, AdvanceOutcome.FAILED, error=error)
-    if outcome is AdvanceOutcome.FAILED:
-        await notify_run_failed(
-            ctx.db,
-            tenant_id=ctx.run.tenant_id,
-            run_id=ctx.run.id,
-            run_name=ctx.run.name,
-            fence=ctx.fence,
-            initiator_user_id=ctx.run.initiator_user_id,
-            error=error,
-        )
-    return outcome
+    info = (ctx.fence, error) if outcome is AdvanceOutcome.FAILED else None
+    return outcome, None, info
 
 
 async def _finish(

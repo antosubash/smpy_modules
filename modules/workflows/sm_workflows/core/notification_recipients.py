@@ -40,6 +40,8 @@ def _is_single_tenant(db: AsyncSession, tenant_id: str) -> bool:
     try:
         from background_tasks.core import sync_db
 
+        if sync_db.worker_tenancy() is None:
+            return False
         return not bool(getattr(sync_db.engine_tenancy(), "tenant_strict", True))
     except Exception:
         return False
@@ -57,6 +59,20 @@ async def can_view_run(db: AsyncSession | None, tenant_id: str, user_id: str) ->
     return principal is not None and principal.has(constants.PERM_VIEW)
 
 
+def _active_membership_stmt(tenant_id: str) -> Any:
+    from tenants.core.constants import TenantStatus
+    from tenants.models import Membership, Tenant
+
+    return (
+        select(col(Membership.user_id))
+        .join(Tenant, col(Tenant.id) == col(Membership.tenant_id))
+        .where(
+            col(Membership.tenant_id) == tenant_id,
+            col(Tenant.status) == TenantStatus.ACTIVE,
+        )
+    )
+
+
 async def _member_subset(
     db: AsyncSession, tenant_id: str, candidate_ids: Sequence[str]
 ) -> set[str]:
@@ -70,10 +86,7 @@ async def _member_subset(
     try:
         for group in chunked(candidate_ids):
             async with db.begin_nested():
-                stmt = select(col(Membership.user_id)).where(
-                    col(Membership.tenant_id) == tenant_id,
-                    col(Membership.user_id).in_(group),
-                )
+                stmt = _active_membership_stmt(tenant_id).where(col(Membership.user_id).in_(group))
                 members.update((await db.execute(stmt)).scalars().all())
     except Exception as exc:
         logger.warning("workflows: tenant membership lookup failed (%s)", type(exc).__name__)
@@ -132,12 +145,8 @@ async def _user_has_role(db: AsyncSession, tenant_id: str, user_id: str, role: s
         try:
             async with db.begin_nested():
                 stmt = (
-                    select(col(Membership.user_id))
-                    .where(
-                        col(Membership.tenant_id) == tenant_id,
-                        col(Membership.user_id) == user_id,
-                        col(Membership.role) == trole,
-                    )
+                    _active_membership_stmt(tenant_id)
+                    .where(col(Membership.user_id) == user_id, col(Membership.role) == trole)
                     .limit(1)
                 )
                 found = (await db.execute(stmt)).scalar_one_or_none()
@@ -182,8 +191,8 @@ async def _iter_tenant_role_batches(
         try:
             async with db.begin_nested():
                 stmt = (
-                    select(col(Membership.user_id))
-                    .where(col(Membership.tenant_id) == tenant_id, col(Membership.role) == trole)
+                    _active_membership_stmt(tenant_id)
+                    .where(col(Membership.role) == trole)
                     .order_by(col(Membership.user_id))
                     .limit(batch_size)
                 )

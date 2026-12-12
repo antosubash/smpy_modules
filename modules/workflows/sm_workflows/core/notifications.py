@@ -19,17 +19,19 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
-from sm_workflows.core import constants
+from sm_workflows.core import constants as c
 from sm_workflows.core.notification_recipients import can_view_run, iter_approval_recipient_batches
 from sm_workflows.core.status import RunStatus, StepKind, StepStatus
 from sm_workflows.models import WorkflowRun, WorkflowStep, WorkflowToken
 
 __all__ = [
+    "LocalNotifier",
     "notifications_available",
     "notify_approval_requested",
     "notify_parked_approval",
     "notify_run_failed",
     "register_notification_kinds",
+    "set_local_notifier",
 ]
 
 logger = logging.getLogger(__name__)
@@ -38,6 +40,16 @@ _MAX_RECIPIENTS: Final = 500
 _MAX_TITLE: Final = 200
 _MAX_BODY: Final = 2000
 _MAX_DEDUPE_KEY: Final = 128
+
+LocalNotifier = Callable[..., Awaitable[Sequence[Any]]]
+_local_notifier: LocalNotifier | None = None
+
+
+def set_local_notifier(fn: LocalNotifier | None) -> LocalNotifier | None:
+    """Route workflow notifications through ``fn`` in-process (used by ``WorkflowTestRunner``)."""
+    global _local_notifier
+    previous, _local_notifier = _local_notifier, fn
+    return previous
 
 
 def _clean(text: str, limit: int) -> str:
@@ -76,19 +88,16 @@ def register_notification_kinds() -> bool:
         from sm_notifications.contracts import NotificationKind, register_kind
     except ImportError:
         return False
+    kinds = (
+        (
+            c.NOTIF_KIND_APPROVAL_REQUESTED,
+            c.NOTIF_LABEL_KEY_APPROVAL_REQUESTED,
+            c.NOTIF_LABEL_APPROVAL_REQUESTED,
+        ),
+        (c.NOTIF_KIND_RUN_FAILED, c.NOTIF_LABEL_KEY_RUN_FAILED, c.NOTIF_LABEL_RUN_FAILED),
+    )
     try:
-        for key, label_key, label in (
-            (
-                constants.NOTIF_KIND_APPROVAL_REQUESTED,
-                constants.NOTIF_LABEL_KEY_APPROVAL_REQUESTED,
-                constants.NOTIF_LABEL_APPROVAL_REQUESTED,
-            ),
-            (
-                constants.NOTIF_KIND_RUN_FAILED,
-                constants.NOTIF_LABEL_KEY_RUN_FAILED,
-                constants.NOTIF_LABEL_RUN_FAILED,
-            ),
-        ):
+        for key, label_key, label in kinds:
             register_kind(NotificationKind(key=key, label_key=label_key, label=label))
     except Exception as exc:
         logger.warning("workflows: failed to register notification kinds (%s)", type(exc).__name__)
@@ -108,12 +117,14 @@ async def _send(
 ) -> bool:
     if not recipients:
         return False
+    sender = _local_notifier
+    if sender is None:
+        try:
+            from sm_notifications.contracts import notify_in_worker as sender
+        except ImportError:
+            return False
     try:
-        from sm_notifications.contracts import notify_in_worker
-    except ImportError:
-        return False
-    try:
-        created = await notify_in_worker(
+        created = await sender(
             tenant_id=tenant_id,
             recipients=recipients,
             kind=kind,
@@ -133,13 +144,13 @@ async def _open_wait_binding(
 ) -> tuple[int, str | None, str | None] | None:
     """Atomically verify the run, waiting step, and bound token are still open and unexpired."""
     now = utcnow()
+    t_id, t_user, t_role = (
+        col(WorkflowToken.id),
+        col(WorkflowToken.user_id),
+        col(WorkflowToken.role),
+    )
     stmt = (
-        select(
-            col(WorkflowToken.id),
-            col(WorkflowToken.user_id),
-            col(WorkflowToken.role),
-            col(WorkflowStep.output),
-        )
+        select(t_id, t_user, t_role, col(WorkflowStep.output))
         .join(WorkflowRun, col(WorkflowRun.id) == col(WorkflowToken.run_id))
         .join(
             WorkflowStep,
@@ -188,23 +199,21 @@ async def notify_approval_requested(
     key = _dedupe_key("workflows:approval", run_id, wait_name, occurrence_id)
     title = f"Approval requested: {run_name}"
     body = f"Workflow {run_name} is waiting for your decision on {wait_name}."
-    batch_idx = 0
     async for batch in iter_approval_recipient_batches(
         db, tenant_id, user_id=user_id, role=role, batch_size=_MAX_RECIPIENTS
     ):
-        if batch_idx > 0 and still_open is not None and not await still_open():
+        if still_open is not None and not await still_open():
             break
         if await _send(
             tenant_id=tenant_id,
             recipients=batch,
-            kind=constants.NOTIF_KIND_APPROVAL_REQUESTED,
+            kind=c.NOTIF_KIND_APPROVAL_REQUESTED,
             title=title,
             body=body,
-            link=constants.INBOX_VIEW_PATH,
+            link=c.INBOX_VIEW_PATH,
             dedupe_key=key,
         ):
             sent_any = True
-        batch_idx += 1
     return sent_any
 
 
@@ -270,14 +279,14 @@ async def notify_run_failed(
     if not initiator_user_id or not notifications_available():
         return False
     link = (
-        f"{constants.ADMIN_VIEW_PREFIX}/{quote(run_id, safe='')}"
+        f"{c.ADMIN_VIEW_PREFIX}/{quote(run_id, safe='')}"
         if await can_view_run(db, tenant_id, initiator_user_id)
         else None
     )
     return await _send(
         tenant_id=tenant_id,
         recipients=[initiator_user_id],
-        kind=constants.NOTIF_KIND_RUN_FAILED,
+        kind=c.NOTIF_KIND_RUN_FAILED,
         title=f"Workflow failed: {run_name}",
         body=_format_failure_body(run_name, error),
         link=link,
