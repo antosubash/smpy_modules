@@ -43,13 +43,15 @@ const english: Record<string, string> = flatten(en, NAMESPACE, {});
 export type TranslateParams = Record<string, unknown>;
 export type Translate = (key: string, params?: TranslateParams) => string;
 
-export function useT(): { t: Translate } {
-  const { t } = useFrameworkT();
+export function useT(): { t: Translate; locale: string | undefined } {
+  const { t, i18n } = useFrameworkT();
+  const locale = i18n?.language || undefined;
   return useMemo(
     () => ({
       t: (key: string, params?: TranslateParams) =>
         t(key, { defaultValue: english[key] ?? key, ...params }),
+      locale,
     }),
-    [t],
+    [t, locale],
   );
 }

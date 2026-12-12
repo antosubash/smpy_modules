@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@simple-module-py/ui/c
 import { keys, useT } from '../utils/i18n';
 import type { FailedDelivery } from '../utils/types';
 
-function formatTimestamp(iso: string, locale: string): string {
+function formatTimestamp(iso: string, locale: string | undefined): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return new Intl.DateTimeFormat(locale, {
