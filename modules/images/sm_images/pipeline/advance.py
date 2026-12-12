@@ -153,7 +153,7 @@ async def _processed(db: Any, runtime: Runtime, tenant: str, image_id: uuid.UUID
     from sm_images.map.schedule import changed
 
     await changed(db, collection_id, image_id=image_id, runtime=runtime, tenant=tenant)
-    await schedule_collection_processed_notification(db, tenant, collection_id)
+    schedule_collection_processed_notification(db, runtime, tenant, collection_id)
     bus = runtime.bus()
     if bus is None:
         return

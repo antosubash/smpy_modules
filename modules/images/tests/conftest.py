@@ -81,16 +81,15 @@ def _reset_pipeline_runtime(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _notifications_off(request, monkeypatch):
-    """Unrelated images tests have no notifications tables; prevent ``notify_in_worker``
-    from opening the host's default database."""
+    """Unrelated images tests have no notifications tables; prevent notification
+    hooks from querying or opening the host's default database."""
     if request.node.get_closest_marker("notifications") is not None:
         return
-    from sm_images.core import notifications
+    from sm_images.core.notifications import hooks as notif_hooks
+    from sm_images.core.notifications import runtime as notif_runtime
 
-    async def _noop(**_kwargs: Any) -> list[Any]:
-        return []
-
-    monkeypatch.setattr(notifications, "_notify_in_worker", _noop)
+    monkeypatch.setattr(notif_runtime, "notifications_available", lambda: False)
+    monkeypatch.setattr(notif_hooks, "notifications_available", lambda: False)
 
 
 @pytest.fixture(autouse=True)

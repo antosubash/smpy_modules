@@ -116,6 +116,10 @@ async def finish(
         await notify_import_terminal(
             runtime, tenant, job_id, generation, completed=False, error_code=code
         )
+    elif status == JobStatus.CANCELLED:
+        from sm_images.core.notifications import notify_collection_processed
+
+        await notify_collection_processed(runtime, tenant, collection_id)
     return True
 
 

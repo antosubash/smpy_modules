@@ -684,6 +684,31 @@
   },
   "notifications": {
     "processing_finished": "Bildverarbeitung abgeschlossen",
-    "processing_failed": "Bildverarbeitung fehlgeschlagen"
+    "processing_failed": "Bildverarbeitung fehlgeschlagen",
+    "fallback_collection": "Sammlung",
+    "image_one": "{count} Bild",
+    "image_other": "{count} Bilder",
+    "duplicate_one": "{count} Duplikat",
+    "duplicate_other": "{count} Duplikate",
+    "proc_finished_title": "Bildverarbeitung für {name} abgeschlossen",
+    "proc_finished_body_one": "{count} Bild wurde verarbeitet.",
+    "proc_finished_body_other": "{count} Bilder wurden verarbeitet.",
+    "proc_failed_title": "Bildverarbeitung für {name} fehlgeschlagen",
+    "proc_failed_body": "{failed} von {total} fehlgeschlagen.",
+    "import_finished_title": "Bildimport für {name} abgeschlossen",
+    "import_finished_body": "{imported} importiert.",
+    "import_duplicates_skipped": "{duplicates} übersprungen.",
+    "import_errors_title": "Bildimport für {name} mit Fehlern abgeschlossen",
+    "import_errors_body": "{imported} importiert; {failed} fehlgeschlagen.",
+    "import_failed_title": "Bildimport für {name} fehlgeschlagen",
+    "import_failed_body": "Import fehlgeschlagen.",
+    "import_failed_body_code": "Import fehlgeschlagen ({code}).",
+    "regroup_finished_title": "Neugruppierung für {name} abgeschlossen",
+    "regroup_finished_body": "{scanned} geprüft; {assigned} zugewiesen.",
+    "regroup_preview_title": "Vorschau der Neugruppierung für {name} abgeschlossen",
+    "regroup_preview_body": "Vorschau hat {scanned} geprüft; {assigned} würden zugewiesen.",
+    "regroup_failed_title": "Neugruppierung für {name} fehlgeschlagen",
+    "regroup_failed_body": "Neugruppierung fehlgeschlagen.",
+    "regroup_failed_body_code": "Neugruppierung fehlgeschlagen ({code})."
   }
 }

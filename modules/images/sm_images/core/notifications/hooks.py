@@ -2,29 +2,36 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import uuid
 from functools import partial
-from typing import Any, Final
+from typing import Any
 
-from simple_module_db import finalize_session
 from simple_module_db.engine.callbacks import register_on_commit
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlmodel import col
 
-from sm_images.core.notifications import (
-    KIND_PROCESSING_FAILED,
-    KIND_PROCESSING_FINISHED,
+from sm_images.core.notifications.format import (
+    format_collection_batch,
+    format_import_terminal,
+    format_regroup_terminal,
+)
+from sm_images.core.notifications.queries import collect_batch_state, fetch_one
+from sm_images.core.notifications.runtime import (
     collection_link,
-    plural,
+    localized_text,
+    notifications_available,
+    resolve_notification_locale,
     send_safe,
 )
-from sm_images.models import Collection, Image, ImportJob, RegroupJob, StepRun
-from sm_images.models.enums import JobStatus, StepStatus
+from sm_images.models import Collection, ImportJob, RegroupJob
+from sm_images.models.enums import JobStatus
 from sm_images.models.regroup_job import COMPLETED as REGROUP_COMPLETED
 from sm_images.models.regroup_job import FAILED as REGROUP_FAILED
 
 __all__ = [
+    "notify_collection_processed",
     "notify_import_terminal",
     "notify_regroup_terminal",
     "schedule_collection_processed_notification",
@@ -32,98 +39,67 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
-_ACTIVE_IMPORTS: Final = (
-    JobStatus.PENDING,
-    JobStatus.STAGING,
-    JobStatus.RUNNING,
-    JobStatus.RESETTING,
-)
 
-
-async def _fetch_one(runtime: Any, stmt: Any, label: str, job_id: uuid.UUID) -> Any | None:
-    try:
-        async with runtime.session_factory() as db:
-            row = (await db.execute(stmt)).first()
-            await finalize_session(db)
-        return row
-    except Exception:
-        logger.warning("images.notifications.%s_lookup_failed job=%s", label, job_id, exc_info=True)
+def _resolve_target(
+    actor: str | None,
+    owner_id: str | None,
+    coll_name: str | None,
+    *,
+    locale: str,
+) -> tuple[str, str] | None:
+    recipient = str(actor or "").strip() or str(owner_id or "").strip()
+    if not recipient:
         return None
+    fallback = localized_text("notifications", "fallback_collection", locale=locale)
+    name = str(coll_name or "").strip() or fallback
+    return recipient, name
 
 
-async def schedule_collection_processed_notification(
-    db: Any, tenant: str, collection_id: uuid.UUID
+def schedule_collection_processed_notification(
+    db: Any, runtime: Any, tenant: str, collection_id: uuid.UUID
 ) -> None:
-    """Queue a collection-level notification after commit once no unprocessed images remain."""
-    live = (
-        col(Image.collection_id) == collection_id,
-        col(Image.tenant_id) == tenant,
-        col(Image.is_deleted).is_(False),
-    )
-    unprocessed = select(col(Image.id)).where(
-        *live, col(Image.processed_generation) < col(Image.processing_generation)
-    )
-    if (await db.execute(unprocessed.limit(1))).first() is not None:
+    """Queue a post-commit collection notification check when notifications are active."""
+    if not notifications_available():
         return
-    active_import = select(col(ImportJob.id)).where(
-        col(ImportJob.collection_id) == collection_id,
-        col(ImportJob.tenant_id) == tenant,
-        col(ImportJob.status).in_(_ACTIVE_IMPORTS),
-    )
-    if (await db.execute(active_import.limit(1))).first() is not None:
-        return
-    coll = (
-        await db.execute(
-            select(col(Collection.name), col(Collection.owner_id)).where(
-                col(Collection.id) == collection_id,
-                col(Collection.tenant_id) == tenant,
-                col(Collection.is_deleted).is_(False),
-            )
-        )
-    ).first()
-    if coll is None or not str(coll[1] or "").strip():
-        return
-    name, owner_id = str(coll[0] or "").strip() or "collection", str(coll[1]).strip()
-
-    agg = (
-        await db.execute(
-            select(
-                func.count(col(Image.id)),
-                func.coalesce(func.sum(col(Image.processed_generation)), 0),
-            ).where(*live)
-        )
-    ).one()
-    total, gen_sum = int(agg[0] or 0), int(agg[1] or 0)
-    if total <= 0:
-        return
-
-    failed_stmt = (
-        select(func.count(func.distinct(col(Image.id))))
-        .join(StepRun, col(StepRun.image_id) == col(Image.id))
-        .where(*live, col(StepRun.tenant_id) == tenant, col(StepRun.status) == StepStatus.FAILED)
-    )
-    failed = int((await db.execute(failed_stmt)).scalar_one() or 0)
-    if failed > 0:
-        kind = KIND_PROCESSING_FAILED
-        title = f"Image processing failed for {name}"
-        body = f"{plural(failed, 'image', 'images')} of {total} failed processing."
-    else:
-        kind = KIND_PROCESSING_FINISHED
-        title = f"Image processing finished for {name}"
-        body = f"{plural(total, 'image', 'images')} finished processing."
-
     register_on_commit(
         db,
-        partial(
-            send_safe,
-            tenant_id=tenant,
-            recipient=owner_id,
-            kind=kind,
-            title=title,
-            body=body,
-            link=collection_link(collection_id),
-            dedupe_key=f"images:proc:{collection_id}:{gen_sum}",
-        ),
+        partial(notify_collection_processed, runtime, tenant, collection_id),
+    )
+
+
+async def notify_collection_processed(runtime: Any, tenant: str, collection_id: uuid.UUID) -> None:
+    """Check in an isolated post-commit session whether processing settled, then notify."""
+    if not notifications_available():
+        return
+    try:
+        state = await collect_batch_state(runtime, tenant, collection_id)
+    except Exception:
+        logger.warning(
+            "images.notifications.collection_lookup_failed collection=%s",
+            collection_id,
+            exc_info=True,
+        )
+        return
+    if state is None:
+        return
+    coll_name, owner_id, total, gen_sum, max_run_id, max_ts, failed = state
+    locale = await resolve_notification_locale()
+    target = _resolve_target(None, owner_id, coll_name, locale=locale)
+    if target is None:
+        return
+    recipient, name = target
+    kind, title, body = format_collection_batch(name, total, failed, locale=locale)
+    digest = hashlib.sha256(
+        f"{total}:{gen_sum}:{max_run_id}:{max_ts}:{failed}".encode()
+    ).hexdigest()[:16]
+    await send_safe(
+        tenant_id=tenant,
+        recipient=recipient,
+        kind=kind,
+        title=title,
+        body=body,
+        link=collection_link(collection_id),
+        dedupe_key=f"images:proc:{collection_id}:{digest}",
     )
 
 
@@ -136,7 +112,10 @@ async def notify_import_terminal(
     completed: bool,
     error_code: str | None = None,
 ) -> None:
-    """Notify the job starter (or collection owner) after an import job finishes or fails."""
+    """Notify the current run's actor (or collection owner) after an import finishes or fails."""
+    if not notifications_available():
+        return
+    expected_status = JobStatus.COMPLETED if completed else JobStatus.FAILED
     stmt = (
         select(
             col(ImportJob.collection_id),
@@ -152,40 +131,40 @@ async def notify_import_terminal(
             (col(Collection.id) == col(ImportJob.collection_id))
             & (col(Collection.tenant_id) == tenant),
         )
-        .where(col(ImportJob.id) == job_id, col(ImportJob.tenant_id) == tenant)
+        .where(
+            col(ImportJob.id) == job_id,
+            col(ImportJob.tenant_id) == tenant,
+            col(ImportJob.generation) == generation,
+            col(ImportJob.status) == expected_status,
+        )
     )
-    row = await _fetch_one(runtime, stmt, "import", job_id)
+    row = await fetch_one(runtime, stmt, "import", job_id)
     if row is None:
         return
     cid, run_as, done_n, dup_n, fail_n, coll_name, owner_id = row
-    recipient = str(run_as or "").strip() or str(owner_id or "").strip()
-    if not recipient:
-        return
-    name = str(coll_name or "").strip() or "collection"
-    if not completed:
-        kind, suffix = KIND_PROCESSING_FAILED, "failed"
-        title = f"Image import failed for {name}"
-        body = f"Import failed ({error_code})." if error_code else "Import failed."
-    elif int(fail_n or 0) > 0:
-        kind, suffix = KIND_PROCESSING_FAILED, "completed"
-        title = f"Image import finished with errors for {name}"
-        body = f"Imported {plural(int(done_n or 0), 'image', 'images')}; {int(fail_n)} failed."
-    else:
-        kind, suffix = KIND_PROCESSING_FINISHED, "completed"
-        title = f"Image import finished for {name}"
-        parts = [f"Imported {plural(int(done_n or 0), 'image', 'images')}."]
-        if int(dup_n or 0) > 0:
-            parts.append(f"{plural(int(dup_n), 'duplicate', 'duplicates')} skipped.")
-        body = " ".join(parts)
-    await send_safe(
-        tenant_id=tenant,
-        recipient=recipient,
-        kind=kind,
-        title=title,
-        body=body,
-        link=collection_link(cid),
-        dedupe_key=f"images:import:{job_id}:g{generation}:{suffix}",
-    )
+    locale = await resolve_notification_locale()
+    target = _resolve_target(run_as, owner_id, coll_name, locale=locale)
+    if target is not None:
+        recipient, name = target
+        kind, suffix, title, body = format_import_terminal(
+            name,
+            completed=completed,
+            done_n=int(done_n or 0),
+            dup_n=int(dup_n or 0),
+            fail_n=int(fail_n or 0),
+            error_code=error_code,
+            locale=locale,
+        )
+        await send_safe(
+            tenant_id=tenant,
+            recipient=recipient,
+            kind=kind,
+            title=title,
+            body=body,
+            link=collection_link(cid),
+            dedupe_key=f"images:import:{job_id}:g{generation}:{suffix}",
+        )
+    await notify_collection_processed(runtime, tenant, cid)
 
 
 async def notify_regroup_terminal(
@@ -197,8 +176,8 @@ async def notify_regroup_terminal(
     status: str,
     error_code: str | None = None,
 ) -> None:
-    """Notify the job starter (or collection owner) after a regroup job completes or fails."""
-    if status not in (REGROUP_COMPLETED, REGROUP_FAILED):
+    """Notify the current run's actor (or collection owner) after a regroup completes or fails."""
+    if status not in (REGROUP_COMPLETED, REGROUP_FAILED) or not notifications_available():
         return
     stmt = (
         select(
@@ -206,6 +185,7 @@ async def notify_regroup_terminal(
             col(RegroupJob.run_as),
             col(RegroupJob.assigned),
             col(RegroupJob.scanned),
+            col(RegroupJob.dry_run),
             col(Collection.name),
             col(Collection.owner_id),
         )
@@ -214,27 +194,31 @@ async def notify_regroup_terminal(
             (col(Collection.id) == col(RegroupJob.collection_id))
             & (col(Collection.tenant_id) == tenant),
         )
-        .where(col(RegroupJob.id) == job_id, col(RegroupJob.tenant_id) == tenant)
+        .where(
+            col(RegroupJob.id) == job_id,
+            col(RegroupJob.tenant_id) == tenant,
+            col(RegroupJob.generation) == generation,
+            col(RegroupJob.status) == status,
+        )
     )
-    row = await _fetch_one(runtime, stmt, "regroup", job_id)
+    row = await fetch_one(runtime, stmt, "regroup", job_id)
     if row is None:
         return
-    cid, run_as, assigned, scanned, coll_name, owner_id = row
-    recipient = str(run_as or "").strip() or str(owner_id or "").strip()
-    if not recipient:
+    cid, run_as, assigned, scanned, dry_run, coll_name, owner_id = row
+    locale = await resolve_notification_locale()
+    target = _resolve_target(run_as, owner_id, coll_name, locale=locale)
+    if target is None:
         return
-    name = str(coll_name or "").strip() or "collection"
-    if status == REGROUP_COMPLETED:
-        kind = KIND_PROCESSING_FINISHED
-        title = f"Image regroup finished for {name}"
-        body = (
-            f"Scanned {plural(int(scanned or 0), 'image', 'images')}; "
-            f"assigned {int(assigned or 0)}."
-        )
-    else:
-        kind = KIND_PROCESSING_FAILED
-        title = f"Image regroup failed for {name}"
-        body = f"Regroup failed ({error_code})." if error_code else "Regroup failed."
+    recipient, name = target
+    kind, title, body = format_regroup_terminal(
+        name,
+        completed=status == REGROUP_COMPLETED,
+        dry_run=bool(dry_run),
+        scanned=int(scanned or 0),
+        assigned=int(assigned or 0),
+        error_code=error_code,
+        locale=locale,
+    )
     await send_safe(
         tenant_id=tenant,
         recipient=recipient,

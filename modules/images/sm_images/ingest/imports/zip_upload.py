@@ -218,6 +218,7 @@ async def fail_upload(
     if await jobs.returning_one(runtime, stmt) is not None:
         await terminal.release_staging(runtime, tenant, row.id, row.generation)
         from sm_images.core import constants, live
+        from sm_images.core.notifications import notify_import_terminal
 
         if via_web:
             await live.broadcast_collection(
@@ -227,6 +228,9 @@ async def fail_upload(
             live.broadcast_collection_sync(
                 row.collection_id, event=constants.REALTIME_EVENT_IMPORT, tenant_id=tenant
             )
+        await notify_import_terminal(
+            runtime, tenant, row.id, row.generation, completed=False, error_code=code
+        )
 
 
 async def seal(
