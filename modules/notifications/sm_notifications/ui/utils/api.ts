@@ -7,6 +7,7 @@ import type { NotificationsPage, Preferences, PreferencesBody } from './types';
 const API_BASE = '/api/notifications';
 export const INBOX_URL = '/notifications';
 export const PREFERENCES_URL = '/notifications/preferences';
+export const ADMIN_DELIVERIES_URL = '/admin/notifications/deliveries';
 
 export function listNotifications(
   unreadOnly: boolean,
@@ -33,4 +34,11 @@ export function getPreferences(): Promise<ApiResult<Preferences>> {
 
 export function savePreferences(body: PreferencesBody): Promise<ApiResult<Preferences>> {
   return apiFetch<Preferences>(`${API_BASE}/preferences`, { method: 'PUT', json: body });
+}
+
+export function retryDelivery(id: string): Promise<ApiResult<{ id: string; status: string }>> {
+  return apiFetch<{ id: string; status: string }>(
+    `${API_BASE}/admin/deliveries/${encodeURIComponent(id)}/retry`,
+    { method: 'POST' },
+  );
 }

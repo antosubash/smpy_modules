@@ -21,11 +21,15 @@ def test_module_is_discovered_by_entry_point():
 def test_permission_group_maps_manage_to_admin():
     registry = PermissionRegistry()
     NotificationsModule().register_permissions(registry)
+    assert c.PERM_VIEW == "notifications.view"
     assert c.PERM_MANAGE == "notifications.manage"
+    assert c.PERM_VIEW in registry.all_permissions
     assert c.PERM_MANAGE in registry.all_permissions
     admin = set(registry.get_permissions_for_roles([c.ROLE_ADMIN], registry.role_map))
+    assert grants(admin, c.PERM_VIEW)
     assert grants(admin, c.PERM_MANAGE)
     editor = set(registry.get_permissions_for_roles(["editor"], registry.role_map))
+    assert not grants(editor, c.PERM_VIEW)
     assert not grants(editor, c.PERM_MANAGE)
 
 
@@ -39,16 +43,31 @@ def test_sidebar_entry_is_for_any_signed_in_user():
     assert not items[0].roles
 
 
+def test_admin_sidebar_entry_requires_view_permission():
+    from simple_module_core.web.menu import MenuSection
+
+    menu = MenuRegistry()
+    NotificationsModule().register_menu_items(menu)
+    items = [i for i in menu.all_items if i.url == "/admin/notifications/deliveries"]
+    assert len(items) == 1
+    assert items[0].section == MenuSection.ADMIN_SIDEBAR
+    assert items[0].permissions == [c.PERM_VIEW]
+    assert items[0].group == c.MENU_ADMIN_GROUP
+
+
 def test_wire_names_are_stable():
     assert c.PACKAGE == "sm_notifications"
     assert c.LOCALE_NAMESPACE == "notifications"
     assert c.ROUTE_PREFIX_API == "/api/notifications"
     assert c.VIEW_PREFIX == "/notifications"
+    assert c.ADMIN_VIEW_PREFIX == "/admin/notifications"
+    assert c.ADMIN_DELIVERIES_URL == "/admin/notifications/deliveries"
     assert (c.QUEUE, c.TASK_DELIVER) == ("notifications", "notifications.deliver")
     assert (c.TASK_DIGEST, c.TASK_PRUNE) == ("notifications.digest", "notifications.prune")
     assert c.CHANNEL_NAME == "notifications"
     assert c.PAGE_INBOX == "Notifications/Inbox"
     assert c.PAGE_PREFERENCES == "Notifications/Preferences"
+    assert c.PAGE_DELIVERIES == "Notifications/Deliveries"
 
 
 def test_settings_defaults():

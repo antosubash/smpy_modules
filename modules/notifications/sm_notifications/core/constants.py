@@ -28,6 +28,10 @@ DEPENDS_ON: Final[tuple[str, ...]] = (
 ROUTE_PREFIX_API: Final = "/api/notifications"
 VIEW_PREFIX: Final = "/notifications"
 VIEW_URL: Final = VIEW_PREFIX
+ADMIN_VIEW_PREFIX: Final = "/admin/notifications"
+ADMIN_DELIVERIES_PATH: Final = "/deliveries"
+ADMIN_DELIVERIES_URL: Final = f"{ADMIN_VIEW_PREFIX}{ADMIN_DELIVERIES_PATH}"
+ADMIN_API_DELIVERIES_PREFIX: Final = "/admin/deliveries"
 
 MENU_KEY: Final = "notifications.inbox"
 MENU_LABEL: Final = "Notifications"
@@ -35,10 +39,18 @@ MENU_LABEL_KEY: Final = "notifications.menu.notifications"
 MENU_ICON: Final = "bell"
 MENU_ORDER: Final = 12  # after the framework Dashboard (10), before the Assistant (15)
 
+MENU_ADMIN_KEY: Final = "notifications.deliveries"
+MENU_ADMIN_LABEL: Final = "Notification deliveries"
+MENU_ADMIN_LABEL_KEY: Final = "notifications.menu.deliveries"
+MENU_ADMIN_GROUP: Final = "system"
+MENU_ADMIN_ICON: Final = "bell"
+MENU_ADMIN_ORDER: Final = 520  # after Workflows (500), before Realtime (530)
+
 PERM_GROUP: Final = "Notifications"
 PERM_GROUP_KEY: Final = "notifications.permission_group"
+PERM_VIEW: Final = "notifications.view"
 PERM_MANAGE: Final = "notifications.manage"
-PERMISSIONS: Final = (PERM_MANAGE,)
+PERMISSIONS: Final = (PERM_VIEW, PERM_MANAGE)
 
 ROLE_ADMIN: Final = "admin"
 DEFAULT_ADMIN_ROLES: Final = (ROLE_ADMIN,)
@@ -71,8 +83,12 @@ CURSOR_SEP: Final = "|"
 
 PAGE_INBOX: Final = "Notifications/Inbox"
 PAGE_PREFERENCES: Final = "Notifications/Preferences"
+PAGE_DELIVERIES: Final = "Notifications/Deliveries"
 
 NOT_FOUND_DETAIL: Final = "Not found"
+NOT_FAILED_DETAIL: Final = "Only failed deliveries can be retried"
+DASHBOARD_FAILURE_LIMIT: Final = 50
+ERR_UNKNOWN: Final = "unknown"
 
 # Setting defaults.
 DEFAULT_RETENTION_DAYS: Final = 90

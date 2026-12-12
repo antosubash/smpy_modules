@@ -27,8 +27,10 @@ and demos, not production.
 ## Settings
 
 Edited on the framework Settings screen, under the framework's own settings
-permission. The module's `notifications.manage` permission (mapped to the admin
-role) is reserved: nothing checks it yet.
+permission. The module defines `notifications.view` (read-only access to the
+admin delivery dashboard at `/admin/notifications/deliveries`) and
+`notifications.manage` (retry failed deliveries; both are mapped to the `admin`
+role by default).
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
