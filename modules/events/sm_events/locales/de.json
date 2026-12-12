@@ -1177,7 +1177,7 @@
       "occurrence_reinstated": "Ein Termin von {title} findet wieder statt.",
       "occurrence_restored": "Ein Termin von {title} wurde auf die ursprüngliche Zeit zurückgesetzt.",
       "cancelled_title": "Veranstaltung abgesagt: {title}",
-      "occurrence_cancelled_title": "Termin abgesagt: {title} ({date})",
+      "occurrence_cancelled_title": "Termin abgesagt ({date}): {title}",
       "cancelled_body": "{title} wurde abgesagt.",
       "occurrence_cancelled": "Ein Termin von {title} wurde abgesagt.",
       "field_schedule": "Termin",

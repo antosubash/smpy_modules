@@ -155,6 +155,7 @@ include = [
     "modules/news/news/integrations/search_source.py",
     "modules/images/sm_images/core/search_source.py",
     "modules/events/sm_events/core/_notification_format.py",
+    "modules/events/sm_events/core/_notification_runtime.py",
     "modules/events/sm_events/core/notification_recipients.py",
     "modules/events/sm_events/core/notifications.py",
     "modules/events/sm_events/core/search_source.py",

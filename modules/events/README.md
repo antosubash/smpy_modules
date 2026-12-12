@@ -67,7 +67,8 @@ Events registers three notification kinds with `simple_module_notifications`:
   registrations omit `user_id`), deduplicated per inserted seat.
 - `events.event_changed` (digestible) — sent to eligible followers when a published event's
   schedule, location, or texts change, when a cancelled event is reinstated, or when a recurring
-  occurrence is moved or its cancelled/moved override is cleared.
+  occurrence on an active series is moved or an override clear reinstates it or restores a changed
+  schedule.
 - `events.event_cancelled` (non-digestible) — sent to eligible followers when a published event
   or recurring occurrence is cancelled.
 

@@ -1177,7 +1177,7 @@
       "occurrence_reinstated": "An occurrence of {title} has been reinstated.",
       "occurrence_restored": "An occurrence of {title} was restored to its original schedule.",
       "cancelled_title": "Event cancelled: {title}",
-      "occurrence_cancelled_title": "Occurrence cancelled: {title} ({date})",
+      "occurrence_cancelled_title": "Occurrence cancelled ({date}): {title}",
       "cancelled_body": "{title} has been cancelled.",
       "occurrence_cancelled": "An occurrence of {title} has been cancelled.",
       "field_schedule": "schedule",

@@ -10,11 +10,9 @@ the caller's transaction commits.
 from __future__ import annotations
 
 import logging
-import weakref
 from collections import defaultdict
 from collections.abc import Sequence
 from datetime import datetime
-from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,6 +21,11 @@ from sqlmodel import col
 from sm_events.content.texts import texts_of
 from sm_events.core import _notification_format as fmt
 from sm_events.core import constants, locales
+from sm_events.core._notification_runtime import (
+    configure_app,
+    notifications_available,
+    register_notification_kinds,
+)
 from sm_events.core.notification_recipients import iter_eligible_follower_batches
 from sm_events.core.tenancy import bound_tenant, tenant_scope
 from sm_events.core.user_ids import canonical_user_id
@@ -41,49 +44,6 @@ __all__ = [
 ]
 
 logger = logging.getLogger(__name__)
-_app_ref: weakref.ref[Any] | None = None
-
-
-def configure_app(app: Any | None) -> None:
-    """Bind the live FastAPI app (weakref) so unmounted Notifications can be detected."""
-    global _app_ref
-    _app_ref = weakref.ref(app) if app is not None else None
-
-
-def notifications_available() -> bool:
-    """True when ``simple_module_notifications`` is importable and mounted (if an app is booted)."""
-    live_app = _app_ref() if _app_ref is not None else None
-    if live_app is not None:
-        modules = getattr(getattr(live_app.state, "sm", None), "modules", None)
-        if modules is not None and not any(
-            getattr(getattr(m, "meta", None), "name", None) == constants.MODULE_NOTIFICATIONS
-            for m in modules
-        ):
-            return False
-    try:
-        from sm_notifications.contracts import notify as _notify  # noqa: F401
-    except ImportError:
-        return False
-    return True
-
-
-def register_notification_kinds() -> bool:
-    """Register event notification kinds when ``sm_notifications`` is installed."""
-    try:
-        from sm_notifications.contracts import NotificationKind, register_kind
-    except ImportError:
-        return False
-    try:
-        for key, label_key, label, digestible in constants.NOTIF_KIND_SPECS:
-            register_kind(
-                NotificationKind(key=key, label_key=label_key, label=label, digestible=digestible)
-            )
-    except Exception as exc:
-        logger.warning(
-            "events.notifications: failed to register notification kinds (%s)", type(exc).__name__
-        )
-        return False
-    return True
 
 
 async def _send(

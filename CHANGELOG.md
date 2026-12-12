@@ -13,8 +13,9 @@ name the module they affect.
   kinds (`events.registration_confirmed`, `events.event_changed` [digestible],
   and `events.event_cancelled`) with English and German labels and message copy.
   Updating key details (schedule, location, texts, or reinstatement) or
-  cancelling a published event or occurrence—including clearing a cancelled or
-  moved occurrence override—notifies eligible followers in bounded 500-recipient
+  cancelling a published event or occurrence—including clearing an override on
+  an active series when it reinstates a cancelled occurrence or restores a
+  changed schedule—notifies eligible followers in bounded 500-recipient
   keyset batches, verifying active account status, tenant membership,
   `events.view`, and current `visible_events()` access per recipient and
   rendering localized titles, bodies, and links in each follower's locale.

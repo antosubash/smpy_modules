@@ -235,8 +235,16 @@ async def test_clearing_override_on_cancelled_series_and_coordinate_patch(
         ),
     )
     rows = {r.user_id: r for r in (await notif_db.execute(select(Notification))).scalars().all()}
-    assert rows["alice"].title == f"Occurrence cancelled: Team Sync ({occ.date().isoformat()})"
-    assert rows["hans"].title == f"Termin abgesagt: Team-Abstimmung ({occ.date().isoformat()})"
+    assert rows["alice"].title == f"Occurrence cancelled ({occ.date().isoformat()}): Team Sync"
+    assert rows["hans"].title == f"Termin abgesagt ({occ.date().isoformat()}): Team-Abstimmung"
+    for loc in ("en", "de"):
+        long_t = fmt.clean(
+            fmt.follower_title(
+                "cancelled_title", "X" * 300, event=event, locale=loc, original_start=occ
+            ),
+            fmt.MAX_TITLE,
+        )
+        assert occ.date().isoformat() in long_t and len(long_t) == fmt.MAX_TITLE
 
     await notif_db.refresh(event)
     await update_event(
