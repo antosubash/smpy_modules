@@ -59,11 +59,7 @@ RuntimeFor = Callable[[Any], Awaitable[DeliveryRuntime | None]]
 """How a sweep gets the runtime for a session; ``None`` when the host could not be built."""
 
 
-def _reason(user: DirectoryUser | None) -> str | None:
-    if user is None:
-        return constants.ERR_NO_USER
-    if not user.is_active:
-        return constants.ERR_INACTIVE
+def _email_reason(user: DirectoryUser) -> str | None:
     if user.email_verified is False:  # None: the provider does not track it (Keycloak)
         return constants.ERR_UNVERIFIED
     if not user.email:
@@ -106,20 +102,24 @@ class _AppRuntime:
             return Lookup()
         found = await get_user_directory(self.app).get_many(db, ids)
         skipped: dict[str, str] = {}
-        candidates: list[str] = []
+        active: list[str] = []
         for user_id in ids:
-            reason = _reason(found.get(user_id))
-            if reason is None:
-                candidates.append(user_id)
+            user = found.get(user_id)
+            if user is None:
+                skipped[user_id] = constants.ERR_NO_USER
+            elif not user.is_active:
+                skipped[user_id] = constants.ERR_INACTIVE
             else:
-                skipped[user_id] = reason
-        members = await self._members(db, tenant_id, candidates) if candidates else set()
+                active.append(user_id)
+        members = await self._members(db, tenant_id, active) if active else set()
         emails: dict[str, str] = {}
-        for user_id in candidates:
-            if user_id in members:
-                emails[user_id] = found[user_id].email
-            else:
+        for user_id in active:
+            if user_id not in members:
                 skipped[user_id] = constants.ERR_NOT_MEMBER
+            elif (reason := _email_reason(found[user_id])) is not None:
+                skipped[user_id] = reason
+            else:
+                emails[user_id] = found[user_id].email
         return Lookup(emails=emails, skipped=skipped)
 
 

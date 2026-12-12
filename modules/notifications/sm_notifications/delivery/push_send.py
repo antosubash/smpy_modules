@@ -44,11 +44,16 @@ def _load_vapid(runtime: DeliveryRuntime) -> tuple[ec.EllipticCurvePrivateKey, s
     settings = runtime.settings
     if not push_configured(settings):
         return None
+    prev_provider = crypto._secret_provider
+    prev_attached = crypto._attached
+    temporarily_bound = False
+    if not crypto.has_secret_provider() and runtime.signing_secret:
+        crypto.set_secret_provider(lambda: runtime.signing_secret)
+        temporarily_bound = True
     try:
         raw_private = crypto.decrypt_value(
             settings.vapid_private_key or "",
-            field="vapid_private_key",
-            secret=runtime.signing_secret,
+            "vapid_private_key",
         )
         private_key = load_vapid_private_key(raw_private)
         subject = validate_vapid_subject(settings.vapid_subject)
@@ -57,6 +62,10 @@ def _load_vapid(runtime: DeliveryRuntime) -> tuple[ec.EllipticCurvePrivateKey, s
             "notifications: push VAPID config unreadable (%s)", type(exc).__name__
         )
         return None
+    finally:
+        if temporarily_bound:
+            crypto._secret_provider = prev_provider
+            crypto._attached = prev_attached
     return private_key, settings.vapid_public_key.strip(), subject
 
 
@@ -140,6 +149,9 @@ async def _send_one_push(
     stats: Any,
     *,
     wall: Callable[[], datetime],
+    clock: Callable[[], float],
+    started: float,
+    hard_deadline: float,
 ) -> None:
     private_key, public_key, subject = vapid
     payload = build_push_payload(note, runtime.public_base_url)
@@ -148,6 +160,10 @@ async def _send_one_push(
     transient_code: str | None = None
 
     for sub in subs:
+        remaining = hard_deadline - (clock() - started)
+        if remaining <= 0:
+            transient_code = constants.ERR_SEND_TIMEOUT
+            break
         outcome = await _send_push(
             endpoint=sub.endpoint,
             p256dh=sub.p256dh,
@@ -156,6 +172,7 @@ async def _send_one_push(
             vapid_private_key=private_key,
             vapid_public_key=public_key,
             vapid_subject=subject,
+            timeout=min(constants.SEND_TIMEOUT_SECONDS, remaining),
         )
         if outcome is PushStatus.SENT:
             sent_ids.append(sub.id)
@@ -260,4 +277,16 @@ async def deliver_push_batch(
             )
             await db.commit()
             break
-        await _send_one_push(db, runtime, vapid, claim, note, subs, stats, wall=wall)
+        await _send_one_push(
+            db,
+            runtime,
+            vapid,
+            claim,
+            note,
+            subs,
+            stats,
+            wall=wall,
+            clock=clock,
+            started=started,
+            hard_deadline=hard_deadline,
+        )

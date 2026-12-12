@@ -15,6 +15,7 @@ import httpx
 from cryptography.hazmat.primitives.asymmetric import ec
 
 from sm_notifications.core import constants
+from sm_notifications.delivery.message import absolute
 from sm_notifications.delivery.push_crypto import encrypt_payload, vapid_headers
 from sm_notifications.models import Notification
 
@@ -80,21 +81,17 @@ async def _resolve_host_ips(host: str, port: int) -> list[str]:
 
 
 Resolver = Callable[[str, int], Awaitable[list[str]]]
-_dns_resolver: Resolver = _resolve_host_ips
 
 
 async def ensure_public_endpoint(url: str, *, resolver: Resolver | None = None) -> None:
     """Verify ``url`` is valid and every DNS-resolved IP is globally routable."""
-    validate_push_endpoint(url)
-    parts = urlsplit(url)
+    cleaned = validate_push_endpoint(url)
+    parts = urlsplit(cleaned)
     host = (parts.hostname or "").rstrip(".")
-    literal = _parse_literal_ip(host)
-    if literal is not None:
-        if not _is_public_ip(literal):
-            raise ValueError("endpoint IP address must be public")
+    if _parse_literal_ip(host) is not None:
         return
     port = parts.port or 443
-    resolve = resolver or _dns_resolver
+    resolve = resolver or _resolve_host_ips
     addrs = await resolve(host, port)
     if not addrs:
         raise ValueError("endpoint hostname did not resolve")
@@ -104,13 +101,20 @@ async def ensure_public_endpoint(url: str, *, resolver: Resolver | None = None) 
             raise ValueError("endpoint resolved to a non-public IP address")
 
 
-def _resolve_link(link: str | None, public_base_url: str) -> str | None:
-    if not link:
-        return None
-    if link.startswith(("http://", "https://")):
-        return link
-    base = public_base_url.rstrip("/")
-    return f"{base}{link}" if base else link
+def _encode_payload(data: dict[str, Any]) -> bytes:
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def _trim_field(data: dict[str, Any], field: str, *, empty: Any) -> bytes:
+    encoded = _encode_payload(data)
+    text = str(data[field] or "")
+    while text and len(encoded) > constants.PUSH_PAYLOAD_MAX_BYTES:
+        excess = len(encoded) - constants.PUSH_PAYLOAD_MAX_BYTES
+        step = max(1, min(len(text), max(16, excess // 2)))
+        text = text[: len(text) - step]
+        data[field] = f"{text}…" if text else empty
+        encoded = _encode_payload(data)
+    return encoded
 
 
 def build_push_payload(note: Notification, public_base_url: str) -> bytes:
@@ -120,18 +124,18 @@ def build_push_payload(note: Notification, public_base_url: str) -> bytes:
         "kind": note.kind,
         "title": note.title,
         "body": note.body,
-        "link": _resolve_link(note.link, public_base_url),
+        "link": absolute(public_base_url, note.link) if note.link else None,
     }
-    encoded = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    encoded = _encode_payload(data)
     if len(encoded) <= constants.PUSH_PAYLOAD_MAX_BYTES:
         return encoded
     if data["body"]:
-        # Trim body to fit within the Web Push payload budget.
-        body = str(data["body"])
-        while body and len(encoded) > constants.PUSH_PAYLOAD_MAX_BYTES:
-            body = body[: max(0, len(body) - 128)]
-            data["body"] = f"{body}…" if body else None
-            encoded = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        encoded = _trim_field(data, "body", empty=None)
+    if len(encoded) > constants.PUSH_PAYLOAD_MAX_BYTES and data["link"]:
+        data["link"] = None
+        encoded = _encode_payload(data)
+    if len(encoded) > constants.PUSH_PAYLOAD_MAX_BYTES and data["title"]:
+        encoded = _trim_field(data, "title", empty="")
     return encoded
 
 
@@ -144,12 +148,17 @@ async def send_push(
     vapid_private_key: ec.EllipticCurvePrivateKey,
     vapid_public_key: str,
     vapid_subject: str,
+    timeout: float = constants.SEND_TIMEOUT_SECONDS,
     client: httpx.AsyncClient | None = None,
     resolver: Resolver | None = None,
 ) -> PushStatus:
     """Encrypt and POST one Web Push message; never raises on HTTP/network errors."""
     try:
-        await ensure_public_endpoint(endpoint, resolver=resolver)
+        await asyncio.wait_for(
+            ensure_public_endpoint(endpoint, resolver=resolver), timeout=timeout
+        )
+    except TimeoutError:
+        return PushStatus.TIMEOUT
     except ValueError:
         return PushStatus.REJECTED
     except OSError:
@@ -164,15 +173,13 @@ async def send_push(
     }
 
     async def _post(http: httpx.AsyncClient) -> httpx.Response:
-        return await http.post(endpoint, content=ciphertext, headers=headers)
+        return await http.post(endpoint, content=ciphertext, headers=headers, timeout=timeout)
 
     try:
         if client is not None:
             response = await _post(client)
         else:
-            async with httpx.AsyncClient(
-                follow_redirects=False, timeout=constants.SEND_TIMEOUT_SECONDS
-            ) as http:
+            async with httpx.AsyncClient(follow_redirects=False, timeout=timeout) as http:
                 response = await _post(http)
     except httpx.TimeoutException:
         return PushStatus.TIMEOUT

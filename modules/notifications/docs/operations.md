@@ -80,18 +80,23 @@ headers in your SMTP / relay configuration.
 ## Web Push delivery (VAPID)
 
 When `push_enabled = true` and `vapid_public_key`, `vapid_private_key` (sealed as
-`enc:v2:` under the host's `secret_key`), and `vapid_subject` are configured,
+`enc:v2:` under the host's `secret_key` and supported by
+`scripts/reencrypt_secrets.py`), and `vapid_subject` are configured,
 `notify()` also enqueues `channel="push"` rows on the existing `notifications`
 delivery queue for recipients who have push enabled for that kind and at least one
-active device subscription (`POST /api/notifications/push/subscriptions`).
+active device subscription (`POST /api/notifications/push/subscriptions`). The
+module serves a push service worker at `/notifications/sw.js` (with
+`Service-Worker-Allowed: /`) that `PushDeviceControl` registers on demand.
 
-Push delivery shares the same hourly cap (`immediate_per_hour`, per-tenant
-overridable) and live preference check (`push_off`), skips over-cap rows with
-`cap_exceeded`, encrypts payloads per RFC 8291 (`aes128gcm`) with RFC 8292 VAPID
-ES256 headers, rejects non-HTTPS or private/loopback endpoints (including DNS
-rebinding checks at send time), automatically prunes stale subscriptions on HTTP
-`404`/`410`, and retries transient `429`/`5xx`/timeout errors with the existing
-1/5/15/60 minute backoff.
+Push delivery uses the same `immediate_per_hour` setting (counted independently
+per channel, per-tenant overridable) and live preference check (`push_off`), skips
+over-cap rows with `cap_exceeded`, encrypts payloads per RFC 8291 (`aes128gcm`)
+with RFC 8292 VAPID ES256 headers, rejects non-HTTPS or private/loopback endpoints
+(including DNS rebinding checks at send time), automatically prunes stale
+subscriptions on HTTP `404`/`410`, and retries transient `429`/`5xx`/timeout
+errors with the existing 1/5/15/60 minute backoff. Because each notification has
+one `push` delivery row, a row is marked `sent` once at least one active
+subscription accepts it (and stale subscriptions are still pruned on that pass).
 
 ## Digest
 

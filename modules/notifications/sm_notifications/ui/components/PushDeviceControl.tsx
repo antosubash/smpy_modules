@@ -3,7 +3,7 @@
 import { Button } from '@simple-module-py/ui/components/ui/button';
 import { useEffect, useState } from 'react';
 
-import { getPushConfig, subscribePush, unsubscribePush } from '../utils/api';
+import { listPushSubscriptions, PUSH_SW_URL, subscribePush, unsubscribePush } from '../utils/api';
 import { keys, useT } from '../utils/i18n';
 
 interface Props {
@@ -31,6 +31,19 @@ function browserSupportsPush(): boolean {
   );
 }
 
+async function existingRegistration(): Promise<ServiceWorkerRegistration | undefined> {
+  return (
+    (await navigator.serviceWorker.getRegistration(PUSH_SW_URL)) ??
+    (await navigator.serviceWorker.getRegistration())
+  );
+}
+
+async function ensureRegistration(): Promise<ServiceWorkerRegistration> {
+  const existing = await existingRegistration();
+  if (existing) return existing;
+  return navigator.serviceWorker.register(PUSH_SW_URL, { scope: '/' });
+}
+
 export function PushDeviceControl({ pushAvailable, vapidPublicKey }: Props) {
   const { t } = useT();
   const copy = keys.notifications.preferences;
@@ -45,11 +58,18 @@ export function PushDeviceControl({ pushAvailable, vapidPublicKey }: Props) {
     let live = true;
     void (async () => {
       try {
-        const [reg, cfg] = await Promise.all([navigator.serviceWorker.ready, getPushConfig()]);
-        const sub = await reg.pushManager.getSubscription();
+        const [reg, subsRes] = await Promise.all([existingRegistration(), listPushSubscriptions()]);
+        const browserSub = reg ? await reg.pushManager.getSubscription() : null;
         if (!live) return;
-        setSubscribed(sub !== null);
-        if (cfg.ok) setCount(cfg.data.subscriptions_count);
+        if (subsRes.ok) {
+          const items = subsRes.data.items;
+          setCount(items.length);
+          const matched =
+            browserSub !== null && items.some((item) => item.endpoint === browserSub.endpoint);
+          setSubscribed(matched);
+        } else {
+          setSubscribed(false);
+        }
       } catch {
         // Ignore service-worker readiness errors on initial probe.
       }
@@ -58,6 +78,11 @@ export function PushDeviceControl({ pushAvailable, vapidPublicKey }: Props) {
       live = false;
     };
   }, [pushAvailable, supported]);
+
+  async function refreshCount(): Promise<void> {
+    const subsRes = await listPushSubscriptions();
+    if (subsRes.ok) setCount(subsRes.data.items.length);
+  }
 
   async function enable() {
     if (busy || !vapidPublicKey) return;
@@ -69,11 +94,13 @@ export function PushDeviceControl({ pushAvailable, vapidPublicKey }: Props) {
         setError(t(copy.push_permission_denied));
         return;
       }
-      const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: base64UrlToUint8Array(vapidPublicKey),
-      });
+      const reg = await ensureRegistration();
+      const sub =
+        (await reg.pushManager.getSubscription()) ??
+        (await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: base64UrlToUint8Array(vapidPublicKey),
+        }));
       const json = sub.toJSON();
       if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
         setError(t(copy.push_failed));
@@ -85,7 +112,7 @@ export function PushDeviceControl({ pushAvailable, vapidPublicKey }: Props) {
       });
       if (res.ok) {
         setSubscribed(true);
-        setCount((prev) => prev + 1);
+        await refreshCount();
       } else {
         setError(res.detail ?? t(copy.push_failed));
       }
@@ -101,8 +128,8 @@ export function PushDeviceControl({ pushAvailable, vapidPublicKey }: Props) {
     setBusy(true);
     setError(null);
     try {
-      const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.getSubscription();
+      const reg = await existingRegistration();
+      const sub = reg ? await reg.pushManager.getSubscription() : null;
       if (sub) {
         const res = await unsubscribePush(sub.endpoint);
         if (!res.ok) {
@@ -112,7 +139,7 @@ export function PushDeviceControl({ pushAvailable, vapidPublicKey }: Props) {
         await sub.unsubscribe();
       }
       setSubscribed(false);
-      setCount((prev) => Math.max(0, prev - 1));
+      await refreshCount();
     } catch {
       setError(t(copy.push_failed));
     } finally {

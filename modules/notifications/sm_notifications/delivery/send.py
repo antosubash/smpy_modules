@@ -1,6 +1,9 @@
-"""Send a claimed batch of email rows (one tenant, already committed as claimed).
+"""Send a claimed batch of delivery rows (email and push, one tenant, already claimed).
 
-For each row, in order:
+The batch is partitioned by channel: email rows follow steps 1-4 below, and
+push rows are handed to :func:`sm_notifications.delivery.push_send.deliver_push_batch`.
+
+For each email row, in order:
 
 1. **skipped** for the whole batch when ``email_enabled`` is off (``email_disabled``: the
    admin kill switch, read at send time, so rows written before it was turned off never go

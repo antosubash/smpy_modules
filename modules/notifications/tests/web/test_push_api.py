@@ -136,3 +136,21 @@ async def test_auth_and_csrf_enforced(csrf_client):
         SUBS_URL, json=_sub_payload("c1"), headers={**A, "X-CSRF-Token": token}
     )
     assert res.status_code == 201
+
+
+async def test_service_worker_endpoint_and_field_length_boundaries(client):
+    sw = await client.get(constants.PUSH_SW_URL)
+    assert sw.status_code == 200
+    assert "javascript" in sw.headers["content-type"]
+    assert sw.headers["service-worker-allowed"] == "/"
+    assert "showNotification" in sw.text
+
+    over_ep = {**_sub_payload("ep"), "endpoint": "https://push.example.com/" + ("a" * 2048)}
+    assert (await client.post(SUBS_URL, json=over_ep, headers=A)).status_code == 422
+
+    over_key = _sub_payload("k")
+    over_key["keys"]["p256dh"] = "A" * (constants.PUSH_KEY_LEN + 1)
+    assert (await client.post(SUBS_URL, json=over_key, headers=A)).status_code == 422
+
+    over_ua = {**_sub_payload("ua"), "user_agent": "x" * (constants.PUSH_UA_LEN + 1)}
+    assert (await client.post(SUBS_URL, json=over_ua, headers=A)).status_code == 422

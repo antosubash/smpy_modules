@@ -186,4 +186,58 @@ describe('Preferences', () => {
     expect(view.host.textContent).toContain('does not support push notifications');
     view.unmount();
   });
+
+  it('reconciles browser subscription against server list without hanging on missing SW', async () => {
+    const fakeSub = {
+      endpoint: 'https://push.example.com/sub/orphan',
+      toJSON: () => ({
+        endpoint: 'https://push.example.com/sub/orphan',
+        keys: { p256dh: 'p256dh-val', auth: 'auth-val' },
+      }),
+      unsubscribe: vi.fn().mockResolvedValue(true),
+    };
+    const fakeReg = {
+      pushManager: {
+        getSubscription: vi.fn().mockResolvedValue(fakeSub),
+        subscribe: vi.fn().mockResolvedValue(fakeSub),
+      },
+    };
+    const origSW = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
+    const origPM = Object.getOwnPropertyDescriptor(window, 'PushManager');
+    const origNotif = Object.getOwnPropertyDescriptor(window, 'Notification');
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        getRegistration: vi.fn().mockResolvedValue(fakeReg),
+        register: vi.fn().mockResolvedValue(fakeReg),
+      },
+    });
+    Object.defineProperty(window, 'PushManager', { configurable: true, value: () => {} });
+    Object.defineProperty(window, 'Notification', {
+      configurable: true,
+      value: { requestPermission: vi.fn().mockResolvedValue('granted') },
+    });
+    try {
+      stubFetch({
+        'GET /api/notifications/preferences': [
+          200,
+          data({ push_available: true, vapid_public_key: 'BTestKey' }),
+        ],
+        // Server does NOT have the browser's orphaned endpoint -> stays disabled so user can retry.
+        'GET /api/notifications/push/subscriptions': [200, { items: [] }],
+      });
+      const view = await mount(<Preferences />);
+      await flush();
+      expect(view.host.textContent).toContain('Enable on this device');
+      expect(view.host.textContent).toContain('Not enabled on this device (0 subscribed)');
+      view.unmount();
+    } finally {
+      if (origSW) Object.defineProperty(navigator, 'serviceWorker', origSW);
+      else delete (navigator as unknown as Record<string, unknown>).serviceWorker;
+      if (origPM) Object.defineProperty(window, 'PushManager', origPM);
+      else delete (window as unknown as Record<string, unknown>).PushManager;
+      if (origNotif) Object.defineProperty(window, 'Notification', origNotif);
+      else delete (window as unknown as Record<string, unknown>).Notification;
+    }
+  });
 });

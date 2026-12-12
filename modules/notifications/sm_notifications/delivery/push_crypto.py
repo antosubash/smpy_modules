@@ -120,9 +120,16 @@ def vapid_headers(
     """Build the RFC 8292 ``Authorization: vapid t=..., k=...`` header."""
     sub = validate_vapid_subject(subject)
     parts = urlsplit(endpoint)
-    if parts.scheme != "https" or not parts.netloc:
+    host = (parts.hostname or "").rstrip(".").lower()
+    if parts.scheme != "https" or not host:
         raise ValueError("push endpoint must be an https URL")
-    aud = f"{parts.scheme}://{parts.netloc}"
+    host_label = f"[{host}]" if ":" in host else host
+    port = parts.port
+    aud = (
+        f"https://{host_label}:{port}"
+        if port is not None and port != 443
+        else f"https://{host_label}"
+    )
     issued = int(time.time()) if now is None else int(now)
     exp = issued + min(max(1, ttl_seconds), _MAX_VAPID_TTL)
     claims_b64 = b64u_encode(

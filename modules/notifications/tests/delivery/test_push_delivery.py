@@ -19,13 +19,13 @@ from sm_notifications.delivery.push_crypto import (
 )
 from sm_notifications.delivery.push_transport import PushStatus
 from sm_notifications.delivery.send import deliver_batch
-from sm_notifications.models import Delivery, Notification, PushSubscription
+from sm_notifications.models import Delivery, PushSubscription
 from sm_notifications.models.push_subscription import endpoint_hash
 from sm_notifications.preferences import service as pref_service
 from sqlalchemy import select
 from sqlmodel import col
 
-from tests.delivery.support import FakeRuntime
+from tests.delivery.support import FakeRuntime, add_pending
 
 
 def _make_sub(user_id: str, suffix: str) -> PushSubscription:
@@ -41,34 +41,27 @@ def _make_sub(user_id: str, suffix: str) -> PushSubscription:
     )
 
 
-def _vapid_runtime(emails: dict[str, str], *, enabled: bool = True) -> FakeRuntime:
+def _vapid_runtime(emails: dict[str, str], *, skipped: dict[str, str] | None = None) -> FakeRuntime:
     pub, priv = generate_vapid_keypair()
-    rt = FakeRuntime(emails)
+    rt = FakeRuntime(emails, skipped=skipped)
+    prev = crypto._secret_provider
+    crypto.set_secret_provider(lambda: rt.signing_secret)
+    try:
+        sealed = crypto.encrypt_value(priv)
+    finally:
+        crypto._secret_provider = prev
     rt.settings = settings.NotificationsSettings(
         email_enabled=True,
-        push_enabled=enabled,
+        push_enabled=True,
         vapid_public_key=pub,
-        vapid_private_key=crypto.encrypt_value(priv, secret=rt.signing_secret),
+        vapid_private_key=sealed,
         vapid_subject="mailto:ops@example.com",
     )
     return rt
 
 
-async def _add_push_delivery(db, user_id: str, *, kind: str = "demo.k", at=None) -> Delivery:
-    note = Notification(user_id=user_id, kind=kind, title="Ping", body="Hello", link="/inbox")
-    db.add(note)
-    await db.flush()
-    row = Delivery(
-        notification_id=note.id,
-        user_id=user_id,
-        channel=constants.CHANNEL_PUSH,
-        status=constants.STATUS_PENDING,
-    )
-    if at is not None:
-        row.next_attempt_at = at
-    db.add(row)
-    await db.flush()
-    return row
+async def _add_push_delivery(db, user_id: str, *, at) -> Delivery:
+    return await add_pending(db, user_id, channel=constants.CHANNEL_PUSH, at=at)
 
 
 async def test_notify_enqueues_push_only_when_configured_subscribed_and_enabled(db):

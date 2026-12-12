@@ -102,9 +102,10 @@ Unlike `SM_SECRET_KEY` there is no database fallback: previous keys exist only w
 
    A host built from the published modules, without this repo's `scripts/`,
    re-enters each credential instead: the AI page, billing's connection screen,
-   newsletter's SMTP password, and records' CAPTCHA secret on the Settings
-   screen; events' subscription addresses are re-entered in each calendar's
-   Subscriptions dialog. A save always writes the current format under the current key.
+   newsletter's SMTP password, notifications' VAPID private key, and records'
+   CAPTCHA secret on the Settings screen; events' subscription addresses are
+   re-entered in each calendar's Subscriptions dialog. A save always writes
+   the current format under the current key.
 
 5. **Restart** again, so no process holds a value it decrypted before step 4.
 
@@ -119,9 +120,11 @@ Unlike `SM_SECRET_KEY` there is no database fallback: previous keys exist only w
 7. **When removing a retired key, remove it everywhere and restart.**
    Anything the script did not re-encrypt is now unreadable: the modules say so
    (ai's `AiKeyUnreadableError`, billing's `BillingKeyUnreadableError`,
-   newsletter's `smtp_password_unreadable`, records' `503 captcha_unavailable`,
-   events' subscription `url_unreadable`, which disables that subscription until
-   its address is entered again), naming the field, never the value.
+   newsletter's `smtp_password_unreadable`, notifications'
+   `NotificationsKeyUnreadableError` / skipped `push_not_configured`, records'
+   `503 captcha_unavailable`, events' subscription `url_unreadable`, which
+   disables that subscription until its address is entered again), naming the
+   field, never the value.
 
 ## Formats
 

@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import uuid
+from hashlib import sha256
 from typing import Any
 
 from simple_module_core.runtime.datetimes import utcnow
 from simple_module_db import mark_written
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import col
 
 from sm_notifications.core import constants
@@ -31,6 +33,37 @@ async def count_for_user(db: Any, user_id: str) -> int:
     return int(total or 0)
 
 
+def _serialize(row: PushSubscription) -> dict[str, Any]:
+    """Serialize one subscription without exposing key material."""
+    return {
+        "id": str(row.id),
+        "endpoint": row.endpoint,
+        "user_agent": row.user_agent,
+        "created_at": row.created_at.isoformat(),
+        "last_used_at": row.last_used_at.isoformat() if row.last_used_at else None,
+    }
+
+
+async def _lock_user(db: Any, user_id: str) -> None:
+    """Serialize one user's push subscription writes on Postgres."""
+    if db.get_bind().dialect.name != "postgresql":
+        return
+    digest = sha256(f"notifications.push_subs:{bound_tenant()}:{user_id}".encode()).digest()
+    key = int.from_bytes(digest[:8], "big", signed=True)
+    await db.execute(select(func.pg_advisory_xact_lock(key)))
+
+
+async def _find_by_hash(db: Any, user_id: str, ep_hash: str) -> PushSubscription | None:
+    return (
+        await db.execute(
+            select(PushSubscription).where(
+                col(PushSubscription.user_id) == user_id,
+                col(PushSubscription.endpoint_hash) == ep_hash,
+            )
+        )
+    ).scalar_one_or_none()
+
+
 async def list_for_user(db: Any, user_id: str) -> list[dict[str, Any]]:
     """Return ``user_id``'s subscriptions in the bound tenant (never exposing key material)."""
     rows = (
@@ -40,16 +73,7 @@ async def list_for_user(db: Any, user_id: str) -> list[dict[str, Any]]:
             .order_by(col(PushSubscription.created_at).desc(), col(PushSubscription.id).desc())
         )
     ).scalars().all()
-    return [
-        {
-            "id": str(row.id),
-            "endpoint": row.endpoint,
-            "user_agent": row.user_agent,
-            "created_at": row.created_at.isoformat(),
-            "last_used_at": row.last_used_at.isoformat() if row.last_used_at else None,
-        }
-        for row in rows
-    ]
+    return [_serialize(row) for row in rows]
 
 
 async def upsert_subscription(
@@ -68,30 +92,10 @@ async def upsert_subscription(
     ua = (user_agent or "").strip()[: constants.PUSH_UA_LEN] or None
     now = utcnow()
 
-    existing = (
-        await db.execute(
-            select(PushSubscription).where(
-                col(PushSubscription.user_id) == user_id,
-                col(PushSubscription.endpoint_hash) == ep_hash,
-            )
-        )
-    ).scalar_one_or_none()
-
+    await _lock_user(db, user_id)
+    existing = await _find_by_hash(db, user_id, ep_hash)
     if existing is not None:
-        existing.endpoint = clean_endpoint
-        existing.p256dh = p256dh.strip()
-        existing.auth = auth.strip()
-        if ua is not None:
-            existing.user_agent = ua
-        existing.last_used_at = now
-        await db.flush()
-        return {
-            "id": str(existing.id),
-            "endpoint": existing.endpoint,
-            "user_agent": existing.user_agent,
-            "created_at": existing.created_at.isoformat(),
-            "last_used_at": existing.last_used_at.isoformat() if existing.last_used_at else None,
-        }
+        return await _update_existing(db, existing, clean_endpoint, p256dh, auth, ua, now)
 
     current_count = await count_for_user(db, user_id)
     if current_count >= constants.MAX_PUSH_SUBSCRIPTIONS_PER_USER:
@@ -109,15 +113,35 @@ async def upsert_subscription(
         user_agent=ua,
         created_at=now,
     )
-    db.add(sub)
+    try:
+        async with db.begin_nested():
+            db.add(sub)
+            await db.flush()
+    except IntegrityError:
+        existing = await _find_by_hash(db, user_id, ep_hash)
+        if existing is None:
+            raise
+        return await _update_existing(db, existing, clean_endpoint, p256dh, auth, ua, now)
+    return _serialize(sub)
+
+
+async def _update_existing(
+    db: Any,
+    existing: PushSubscription,
+    clean_endpoint: str,
+    p256dh: str,
+    auth: str,
+    ua: str | None,
+    now: Any,
+) -> dict[str, Any]:
+    existing.endpoint = clean_endpoint
+    existing.p256dh = p256dh.strip()
+    existing.auth = auth.strip()
+    if ua is not None:
+        existing.user_agent = ua
+    existing.last_used_at = now
     await db.flush()
-    return {
-        "id": str(sub.id),
-        "endpoint": sub.endpoint,
-        "user_agent": sub.user_agent,
-        "created_at": sub.created_at.isoformat(),
-        "last_used_at": None,
-    }
+    return _serialize(existing)
 
 
 async def _delete_where(db: Any, *criteria: Any) -> bool:

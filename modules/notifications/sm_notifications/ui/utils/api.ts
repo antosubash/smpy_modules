@@ -13,6 +13,7 @@ import type {
 const API_BASE = '/api/notifications';
 export const INBOX_URL = '/notifications';
 export const PREFERENCES_URL = '/notifications/preferences';
+export const PUSH_SW_URL = '/notifications/sw.js';
 
 export function listNotifications(
   unreadOnly: boolean,
@@ -43,6 +44,14 @@ export function savePreferences(body: PreferencesBody): Promise<ApiResult<Prefer
 
 export function getPushConfig(): Promise<ApiResult<PushConfig>> {
   return apiFetch<PushConfig>(`${API_BASE}/push/config`);
+}
+
+export function listPushSubscriptions(): Promise<
+  ApiResult<{ items: Array<{ id: string; endpoint: string }> }>
+> {
+  return apiFetch<{ items: Array<{ id: string; endpoint: string }> }>(
+    `${API_BASE}/push/subscriptions`,
+  );
 }
 
 export function subscribePush(

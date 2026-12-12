@@ -55,12 +55,13 @@ class NotificationsModule(ModuleBase):
             ),
         )
 
+        from sm_notifications.core.tokens import host_secret
+
         app_ref = weakref.ref(app)
 
         def _live_secret() -> str:
             live = app_ref()
-            sm = getattr(getattr(live, "state", None), "sm", None)
-            return getattr(getattr(sm, "settings", None), "secret_key", "") or ""
+            return host_secret(live) if live is not None else ""
 
         crypto.attach_app(_live_secret, lambda: app_ref() is not None)
 
@@ -131,9 +132,10 @@ class NotificationsModule(ModuleBase):
         view_router.include_router(unsubscribe)
 
     def register_public_routes(self, registry: PublicRouteRegistry) -> None:
-        """One-click email unsubscribe links are anonymous GET/POST endpoints."""
+        """One-click email unsubscribe links and the push service worker are public."""
         for method, rate in _UNSUBSCRIBE_RATES.items():
             registry.add_prefix(constants.UNSUBSCRIBE_PREFIX, methods={method}, rate=rate)
+        registry.add_prefix(constants.PUSH_SW_URL, methods={"GET"})
 
     def register_rate_limits(self, registry: RateLimitRegistry) -> None:
         """Apply the same per-IP rate limits to signed-in and anonymous unsubscribe requests."""

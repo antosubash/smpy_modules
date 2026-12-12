@@ -20,6 +20,7 @@ BILLING = "modules/billing/sm_billing/core/crypto.py"
 NEWSLETTER = "modules/newsletter/sm_newsletter/core/crypto.py"
 RECORDS = "modules/records/sm_records/core/crypto.py"
 EVENTS = "modules/events/sm_events/core/crypto.py"
+NOTIFICATIONS = "modules/notifications/sm_notifications/core/crypto.py"
 
 _AI_MESSAGES = (
     "SM_SECRET_KEY is not set — the AI module needs it to encrypt stored provider keys.",
@@ -80,6 +81,23 @@ CRYPTO_FAMILIES: tuple[Family, ...] = (
                     "on the Settings screen to encrypt it.",
                 ),
             ),
+            Copy(
+                NOTIFICATIONS,
+                own={
+                    "NotificationsKeyUnreadableError": "See billing's BillingKeyUnreadableError.",
+                    "NotificationsKeyUnreadableError.__init__": (
+                        "See NotificationsKeyUnreadableError."
+                    ),
+                },
+                messages=(
+                    "The app has no secret_key — the notifications module needs it to encrypt "
+                    "stored VAPID secrets.",
+                    "Notifications setting %r is stored in the v1 format; run "
+                    "scripts/reencrypt_secrets.py or re-save it on the Settings screen.",
+                    "Notifications setting %r is stored unencrypted; re-save it "
+                    "on the Settings screen to encrypt it.",
+                ),
+            ),
         ),
         shared=(
             "ENC_V1",
@@ -111,7 +129,7 @@ CRYPTO_FAMILIES: tuple[Family, ...] = (
     ),
     Family(
         "stored-secret crypto: sealed-field provider liveness",
-        (Copy(BILLING), Copy(RECORDS)),
+        (Copy(BILLING), Copy(RECORDS), Copy(NOTIFICATIONS)),
         shared=("_attached", "attach_app", "has_secret_provider"),
     ),
     Family(

@@ -28,6 +28,8 @@ DEPENDS_ON: Final[tuple[str, ...]] = (
 ROUTE_PREFIX_API: Final = "/api/notifications"
 VIEW_PREFIX: Final = "/notifications"
 VIEW_URL: Final = VIEW_PREFIX
+PUSH_SW_PATH: Final = "/sw.js"
+PUSH_SW_URL: Final = f"{VIEW_PREFIX}{PUSH_SW_PATH}"
 ADMIN_VIEW_PREFIX: Final = "/admin/notifications"
 ADMIN_DELIVERIES_PATH: Final = "/deliveries"
 ADMIN_DELIVERIES_URL: Final = f"{ADMIN_VIEW_PREFIX}{ADMIN_DELIVERIES_PATH}"
@@ -218,7 +220,7 @@ ERR_NO_SUBSCRIPTIONS: Final = "no_subscriptions"
 ERR_CAP_EXCEEDED: Final = "cap_exceeded"
 """The recipient already reached ``immediate_per_hour`` push deliveries in the last hour."""
 ERR_PUSH_REJECTED: Final = "push_rejected"
-"""The push service rejected the request with a non-transient 4xx status."""
+"""The push service rejected the request with a non-transient status."""
 
 # The daily digest and the prune.
 DIGEST_MAX_ITEMS: Final = 50

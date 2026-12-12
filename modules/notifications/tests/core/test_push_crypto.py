@@ -66,7 +66,9 @@ def _decrypt_rfc8291(
 
 
 def test_sealed_vapid_private_key_round_trip_and_rotation(monkeypatch):
-    crypto.reset_warnings()
+    crypto._warned_plaintext.clear()
+    crypto._warned_v1.clear()
+    prev = crypto._secret_provider
     crypto.set_secret_provider(lambda: "current-secret-key")
     try:
         settings = NotificationsSettings(vapid_private_key="raw-vapid-scalar")
@@ -74,19 +76,23 @@ def test_sealed_vapid_private_key_round_trip_and_rotation(monkeypatch):
         sealed = dumped["vapid_private_key"]
         assert sealed.startswith(crypto.ENC_V2)
         assert "raw-vapid-scalar" not in sealed
-        assert crypto.decrypt_value(sealed) == "raw-vapid-scalar"
+        assert crypto.decrypt_value(sealed, "vapid_private_key") == "raw-vapid-scalar"
 
         # Rotate key: old secret moves to SM_SECRET_KEY_PREVIOUS.
         crypto.set_secret_provider(lambda: "new-secret-key")
         monkeypatch.setenv(PREVIOUS_ENV, "current-secret-key")
-        assert crypto.decrypt_value(sealed) == "raw-vapid-scalar"
+        assert crypto.decrypt_value(sealed, "vapid_private_key") == "raw-vapid-scalar"
+        rotated = crypto.reencrypt_value(sealed, "vapid_private_key")
+        assert rotated is not None and rotated.startswith(crypto.ENC_V2)
 
-        # Without previous key, decryption fails closed.
+        # Without previous key, rotated value opens with new secret alone; old sealed fails closed.
         monkeypatch.delenv(PREVIOUS_ENV, raising=False)
+        assert crypto.decrypt_value(rotated, "vapid_private_key") == "raw-vapid-scalar"
+        assert crypto.reencrypt_value(rotated, "vapid_private_key") is None
         with pytest.raises(crypto.NotificationsKeyUnreadableError):
-            crypto.decrypt_value(sealed)
+            crypto.decrypt_value(sealed, "vapid_private_key")
     finally:
-        crypto.set_secret_provider(None)
+        crypto._secret_provider = prev
 
 
 def test_vapid_jwt_signature_verifies_for_raw_and_pem_keys():
@@ -173,3 +179,42 @@ async def test_ensure_public_endpoint_blocks_dns_rebinding():
         await ensure_public_endpoint("https://push.example.com/sub/1", resolver=_private_dns)
 
     await ensure_public_endpoint("https://push.example.com/sub/1", resolver=_public_dns)
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "expected_aud"),
+    [
+        ("https://FCM.GoogleAPIs.com/fcm/send/1", "https://fcm.googleapis.com"),
+        ("https://push.example.com:443/sub/1", "https://push.example.com"),
+        ("https://push.example.com:8443/sub/1", "https://push.example.com:8443"),
+        ("https://[2001:db8::1]/sub/1", "https://[2001:db8::1]"),
+        ("https://[2001:db8::1]:8443/sub/1", "https://[2001:db8::1]:8443"),
+    ],
+)
+def test_vapid_aud_origin_normalization(endpoint: str, expected_aud: str):
+    pub_b64, priv_b64 = generate_vapid_keypair()
+    headers = vapid_headers(
+        endpoint,
+        "mailto:ops@example.com",
+        load_vapid_private_key(priv_b64),
+        pub_b64,
+        now=1_700_000_000,
+    )
+    jwt_str = headers["Authorization"].removeprefix("vapid t=").split(", ")[0]
+    claims = json.loads(b64u_decode(jwt_str.split(".")[1]))
+    assert claims["aud"] == expected_aud
+
+
+def test_vapid_ttl_is_clamped_to_bounds():
+    pub_b64, priv_b64 = generate_vapid_keypair()
+    key = load_vapid_private_key(priv_b64)
+    low = vapid_headers(
+        "https://push.example.com/1", "mailto:a@b.c", key, pub_b64, ttl_seconds=0, now=100
+    )
+    high = vapid_headers(
+        "https://push.example.com/1", "mailto:a@b.c", key, pub_b64, ttl_seconds=999_999, now=100
+    )
+    low_exp = json.loads(b64u_decode(low["Authorization"].split("t=")[1].split(".")[1]))["exp"]
+    high_exp = json.loads(b64u_decode(high["Authorization"].split("t=")[1].split(".")[1]))["exp"]
+    assert low_exp == 101
+    assert high_exp == 100 + 24 * 3600

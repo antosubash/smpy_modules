@@ -24,7 +24,7 @@ optional fallback string shown when `label_key` has no translation in the
 active or host default locale catalogue. The preferences grid resolves the label
 in order: active locale translation of `label_key`, host default-locale
 translation of `label_key`, then `label`, then `key`. `default_channels`
-(both channels by default) is the starting preference. `digestible=False` marks
+(`in_app`, `email`, and `push` by default) is the starting preference. `digestible=False` marks
 a kind that is always sent immediately and bypasses the hourly cap; it still
 respects a user's "no email".
 
@@ -49,9 +49,9 @@ await notify(
   commit; on a rollback nothing is sent.
 - **Recipients are user ids** (1-255 characters), at most 500 per call. A UUID-shaped
   id is stored in its canonical form (lowercase, hyphenated), the one the inbox matches. A
-  recipient with the `in_app` channel off for the kind gets nothing, email
-  included: the preferences page greys out a kind's email box while its in-app
-  box is off, and the API stores `email=false` for it.
+  recipient with the `in_app` channel off for the kind gets nothing, email and push
+  included: the preferences page greys out a kind's email and push boxes while its in-app
+  box is off, and the API stores `email=false` and `push=false` for it.
 - **Limits**: a title of 1-200 characters and a body of at most 2000, neither
   with a NUL character; a `dedupe_key` of at most 128. A breach is `ValueError`.
 - **`dedupe_key`**: a recipient who already has a notification with the key is
