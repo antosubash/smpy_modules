@@ -8,7 +8,6 @@ from typing import Any
 from fastapi import FastAPI, Request
 from simple_module_core.access.resources import ACTION_VIEW, ResourcePrincipal
 from simple_module_db.engine.callbacks import register_on_commit
-from simple_module_hosting.pipeline.tenancy import single_tenant_id
 from sqlalchemy import false
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -84,13 +83,6 @@ def register_realtime_channel(app: FastAPI) -> bool:
     return True
 
 
-def _publish_tenant(subject: str, app: FastAPI | None) -> str:
-    """Resolve the realtime publish tenant for ``subject``."""
-    if app is not None and subjects.kind(subject) == c.SUBJECT_MODE_USER:
-        return single_tenant_id(app)
-    return subjects.tenant_of(subject)
-
-
 async def broadcast_subscription_updated(
     subject: str,
     *,
@@ -115,5 +107,5 @@ def notify_subscription_after_commit(
     app: FastAPI | None = None,
 ) -> None:
     """Broadcast a billing invalidation once ``db`` commits (nothing on rollback)."""
-    tenant_id = _publish_tenant(subject, app)
+    tenant_id = subjects.host_tenant(subject, app)
     register_on_commit(db, partial(broadcast_subscription_updated, subject, tenant_id=tenant_id))

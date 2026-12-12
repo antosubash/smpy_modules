@@ -147,7 +147,7 @@ async def apply_snapshot(
     await db.flush()
     await _follow_period_end(db, tenant_id, sub)
     await apply_lifecycle(db, app, sub)
-    await notify_subscription_change(db, app, sub, previous=previous)
+    await notify_subscription_change(db, app, sub, previous=previous, provider_status=snap.status)
     notify_subscription_after_commit(db, sub.tenant_id, app=app)
     return sub
 

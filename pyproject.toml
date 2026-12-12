@@ -84,6 +84,8 @@ include = [
     "modules/ai/sm_ai/web/shared_props.py",
     "modules/analytics/sm_analytics/core/chat_provider.py",
     "modules/analytics/sm_analytics/reporting/summary.py",
+    "modules/billing/sm_billing/core/_notification_format.py",
+    "modules/billing/sm_billing/core/notification_recipients.py",
     "modules/billing/sm_billing/core/notifications.py",
     "modules/billing/sm_billing/core/realtime.py",
     "modules/events/sm_events/core/chat_provider.py",

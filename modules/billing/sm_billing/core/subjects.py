@@ -12,6 +12,7 @@ import uuid
 from typing import Any
 
 from simple_module_db.scoping.tenancy import DEFAULT_TENANT_ID
+from simple_module_hosting.pipeline.tenancy import single_tenant_id
 from sqlalchemy import String, cast, literal, select
 from tenants.models import Tenant
 from users.models import User
@@ -31,6 +32,7 @@ from sm_billing.subscriptions.lifecycle import is_multi_tenant
 
 __all__ = [
     "SubjectKind",
+    "host_tenant",
     "kind",
     "subject_for_tenant",
     "subject_for_user",
@@ -38,6 +40,13 @@ __all__ = [
     "tenant_of",
     "user_uuid",
 ]
+
+
+def host_tenant(subject: str, app: Any | None) -> str:
+    """Resolve the host tenant scope for ``subject`` (maps user subjects to single-tenant id)."""
+    if app is not None and kind(subject) == c.SUBJECT_MODE_USER:
+        return single_tenant_id(app)
+    return tenant_of(subject)
 
 
 def for_request(request: Any) -> str:

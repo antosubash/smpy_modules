@@ -35,6 +35,9 @@ setup, reconcile, the usage sweeper, troubleshooting) and
 
 ```bash
 pip install simple_module_billing
+# optional extras:
+pip install "simple_module_billing[realtime]"       # live SSE subscription updates
+pip install "simple_module_billing[notifications]"  # payment-failed & ending notifications
 ```
 
 The package depends on `simple_module_tenants>=0.0.36` and `fastapi>=0.121`
