@@ -85,15 +85,23 @@ export function useImportJobs(
   const polling = enabled && jobs.some(isActive);
   const inFlightRef = useRef(false);
   const pendingRef = useRef(false);
-  const mountedRef = useRef(true);
+  const coalesceEpochRef = useRef(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset coalescing state when collection or enabled changes
   useEffect(() => {
-    mountedRef.current = true;
+    const epoch = ++coalesceEpochRef.current;
+    inFlightRef.current = false;
+    pendingRef.current = false;
     return () => {
-      mountedRef.current = false;
+      if (coalesceEpochRef.current === epoch) {
+        coalesceEpochRef.current += 1;
+        inFlightRef.current = false;
+        pendingRef.current = false;
+      }
     };
-  }, []);
+  }, [collectionId, enabled]);
 
   const coalescedReload = useCallback(() => {
+    const epoch = coalesceEpochRef.current;
     if (inFlightRef.current) {
       pendingRef.current = true;
       return;
@@ -101,8 +109,9 @@ export function useImportJobs(
     inFlightRef.current = true;
     pendingRef.current = false;
     void reload().finally(() => {
+      if (coalesceEpochRef.current !== epoch) return;
       inFlightRef.current = false;
-      if (pendingRef.current && mountedRef.current) {
+      if (pendingRef.current) {
         pendingRef.current = false;
         coalescedReload();
       }

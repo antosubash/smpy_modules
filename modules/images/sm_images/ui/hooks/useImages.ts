@@ -34,17 +34,25 @@ export function useImages(collectionId: string): Gallery {
   const { reload } = list;
   const inFlightRef = useRef(false);
   const pendingRef = useRef(false);
-  const mountedRef = useRef(true);
+  const coalesceEpochRef = useRef(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset coalescing state when collection or filter changes
   useEffect(() => {
-    mountedRef.current = true;
+    const epoch = ++coalesceEpochRef.current;
+    inFlightRef.current = false;
+    pendingRef.current = false;
     return () => {
-      mountedRef.current = false;
+      if (coalesceEpochRef.current === epoch) {
+        coalesceEpochRef.current += 1;
+        inFlightRef.current = false;
+        pendingRef.current = false;
+      }
     };
-  }, []);
+  }, [collectionId, filter]);
 
   // Coalesce high-volume pipeline events into one in-flight read + one trailing
   // refresh so rapid events never continuously supersede `useCursorList`.
   const coalescedReload = useCallback(() => {
+    const epoch = coalesceEpochRef.current;
     if (inFlightRef.current) {
       pendingRef.current = true;
       return;
@@ -52,8 +60,9 @@ export function useImages(collectionId: string): Gallery {
     inFlightRef.current = true;
     pendingRef.current = false;
     void reload().finally(() => {
+      if (coalesceEpochRef.current !== epoch) return;
       inFlightRef.current = false;
-      if (pendingRef.current && mountedRef.current) {
+      if (pendingRef.current) {
         pendingRef.current = false;
         coalescedReload();
       }
