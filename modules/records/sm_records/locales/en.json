@@ -1045,5 +1045,8 @@
       "loading": "Loading...",
       "gone": "This event is no longer available."
     }
+  },
+  "notifications": {
+    "assigned_changed": "Assigned record updated"
   }
 }

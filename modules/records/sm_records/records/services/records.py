@@ -22,7 +22,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_records.core import events
+from sm_records.core import events, notifications
 
 # Re-exported: which language a create writes in is locale policy, and lives
 # with the rest of it in :mod:`sm_records.core.locales`.
@@ -254,4 +254,7 @@ async def update_record(
         previous=snapshot(record, previous_data),
     )
     events.emit(db, partial(events.updated, rtype, record, status_before=status_before))
+    await notifications.notify_assigned_record_changed(
+        db, rtype, record, actor=actor, status_before=status_before
+    )
     return record

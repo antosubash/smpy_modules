@@ -19,7 +19,7 @@ from simple_module_core.web.health import HealthRegistry
 from simple_module_core.web.menu import MenuItem, MenuRegistry, MenuSection
 from simple_module_core.web.public_routes import PublicRouteRegistry
 
-from sm_records.core import constants
+from sm_records.core import constants, notifications
 from sm_records.public_submissions._module_submissions import SubmissionHooks
 
 if TYPE_CHECKING:
@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 # of truth. The lockstep release bump edits pyproject only; a hardcoded string
 # here would silently fall behind it.
 _VERSION = importlib.metadata.version(constants.DISTRIBUTION)
+notifications.register_notification_kinds()
 
 
 class RecordsModule(SubmissionHooks, ModuleBase):
@@ -37,7 +38,7 @@ class RecordsModule(SubmissionHooks, ModuleBase):
         route_prefix=constants.ROUTE_PREFIX_API,
         view_prefix=constants.VIEW_PREFIX,
         depends_on=[constants._MODULE_SETTINGS],
-        optional_depends_on=[constants._MODULE_REALTIME],
+        optional_depends_on=[constants._MODULE_REALTIME, constants._MODULE_NOTIFICATIONS],
         version=_VERSION,
         # The framework API version (1.0.0) is decoupled from the framework
         # package version (0.0.x) — this range is correct as written.

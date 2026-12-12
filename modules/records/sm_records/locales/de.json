@@ -1045,5 +1045,8 @@
       "loading": "Wird geladen ...",
       "gone": "Diese Veranstaltung ist nicht mehr verfügbar."
     }
+  },
+  "notifications": {
+    "assigned_changed": "Zugewiesener Datensatz aktualisiert"
   }
 }

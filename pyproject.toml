@@ -103,6 +103,7 @@ include = [
     "modules/pagebuilder/pagebuilder/content/chat_provider.py",
     "modules/pagebuilder/pagebuilder/core/live.py",
     "modules/records/sm_records/core/live.py",
+    "modules/records/sm_records/core/notifications.py",
     "modules/events/sm_events/integrations/pagebuilder.py",
     "modules/records/sm_records/events_extensions.py",
     "modules/records/sm_records/integrations/events",
