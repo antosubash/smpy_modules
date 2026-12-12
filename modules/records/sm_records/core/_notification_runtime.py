@@ -117,6 +117,10 @@ def register_notification_kinds() -> bool:
     return True
 
 
+def _norm(raw: str | None) -> str | None:
+    return raw.replace("_", "-") if isinstance(raw, str) else None
+
+
 def notification_locale(locale: str | None = None, *, db: AsyncSession | None = None) -> str:
     """Resolve the notification locale from explicit value or live app settings."""
     app_loc: str | None = None
@@ -126,18 +130,18 @@ def notification_locale(locale: str | None = None, *, db: AsyncSession | None = 
         raw = getattr(settings, "i18n_default_locale", None)
         if raw:
             app_loc = str(raw)
-    return strings.catalogue_locale(locale, app_loc)
+    return strings.catalogue_locale(_norm(locale), _norm(app_loc))
 
 
 def localized_text(key: str, *, locale: str | None = None, **params: Any) -> str:
     """Format ``records.notifications.messages.<key>`` with ``en`` fallback."""
-    lang = strings.catalogue_locale(locale)
+    lang = strings.catalogue_locale(_norm(locale))
     return strings.text(key, lang, section="notifications.messages", **params)
 
 
 def localized_status(status: str, *, locale: str | None = None) -> str:
     """Resolve a localized label for ``RecordStatus`` value ``status``."""
-    lang = strings.catalogue_locale(locale)
+    lang = strings.catalogue_locale(_norm(locale))
     resolved = strings.text(status, lang, section="notifications.statuses")
     return status if resolved == f"notifications.statuses.{status}" else resolved
 

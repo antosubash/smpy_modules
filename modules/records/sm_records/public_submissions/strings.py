@@ -60,7 +60,7 @@ def catalogue_locale(*candidates: str | None) -> str:
     for candidate in candidates:
         if not isinstance(candidate, str):
             continue
-        lowered = candidate.strip().lower().replace("_", "-")
+        lowered = candidate.strip().lower()
         for tag in (lowered, lowered.split("-")[0]):
             if tag in available:
                 return tag
