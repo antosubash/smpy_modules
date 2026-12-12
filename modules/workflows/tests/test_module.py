@@ -53,3 +53,4 @@ def test_constants_match_the_plan():
 def test_meta_is_admin_audience():
     assert WorkflowsModule.meta.name == c.MODULE_NAME
     assert WorkflowsModule.meta.i18n_audience == "admin"
+    assert c._MODULE_NOTIFICATIONS in WorkflowsModule.meta.optional_depends_on

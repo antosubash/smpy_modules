@@ -24,6 +24,7 @@ from sqlmodel import col
 
 from sm_workflows import api
 from sm_workflows.contracts.types import ResumeResult, Started
+from sm_workflows.core.notifications import local_notifier
 from sm_workflows.core.status import RunStatus
 from sm_workflows.core.tenancy import DEFAULT_TENANT, tenant_scope
 from sm_workflows.engine import advance_run, store
@@ -71,6 +72,15 @@ class WorkflowTestRunner:
             set_local_dispatch(self._previous)
             self._open = False
 
+    async def _notify(self, *, tenant_id: str, **kwargs: Any) -> list[Any]:
+        from sm_notifications.contracts import notify
+
+        with tenant_scope(tenant_id):
+            async with self._sf() as db:
+                created = await notify(db, **kwargs)
+                await db.commit()
+                return list(created)
+
     async def __aenter__(self) -> Self:
         return self
 
@@ -115,15 +125,16 @@ class WorkflowTestRunner:
     async def run_until_idle(self, run_id: str | None = None, *, max_rounds: int = 50) -> RunStatus:
         """Advance every queued run, sweep, repeat until nothing is left to do;
         returns the status of ``run_id`` (default: the last run started)."""
-        for _ in range(max_rounds):
-            if not self._queue:
-                await sweep(self._sf)
+        with local_notifier(self._notify):
+            for _ in range(max_rounds):
                 if not self._queue:
-                    return await self.status(run_id)
-            batch = list(dict.fromkeys(self._queue))
-            self._queue.clear()
-            for queued in batch:
-                await advance_run(self._sf, queued)
+                    await sweep(self._sf)
+                    if not self._queue:
+                        return await self.status(run_id)
+                batch = list(dict.fromkeys(self._queue))
+                self._queue.clear()
+                for queued in batch:
+                    await advance_run(self._sf, queued)
         raise RunNotIdle(f"runs still had work after {max_rounds} rounds")
 
     async def advance(self, run_id: str | None = None, **delta: float) -> RunStatus:

@@ -41,7 +41,11 @@ async def approval(run: Run, data: Input) -> dict:
   `token()`'s raw string (`/admin/workflows/approve?t=...`). Prefix the host's
   public origin to email it. The approver must be signed in, and the page shows
   the request only when the token's `user_id`/`role` binding allows them; see
-  [operations](operations.md#approval-page).
+  [operations](operations.md#approval-page). When `simple_module_notifications`
+  is installed (`simple_module_workflows[notifications]`), parking a bound wait
+  also sends an automatic `workflows.approval_requested` notification linking to
+  `/admin/workflows/inbox` — separate from any explicit `notify` step or email a
+  workflow author writes.
 
 ### Entry-point group
 

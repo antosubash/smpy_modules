@@ -20,6 +20,11 @@ class Suspend(EngineSignal):
     """The run is parked (sleeping, waiting, or backing off a failed step); its
     state is already committed."""
 
+    def __init__(self, *, wait_name: str | None = None, wait_id: str | None = None) -> None:
+        super().__init__()
+        self.wait_name = wait_name
+        self.wait_id = wait_id
+
 
 class FenceLost(EngineSignal):
     """A fenced write matched no row: another advance (or a cancel) owns the run now."""

@@ -17,6 +17,7 @@ summary in its output, and the run waits for a valid answer.
 from __future__ import annotations
 
 import logging
+import uuid
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final
 
@@ -137,7 +138,10 @@ async def wait_for(ctx: RunContext, name: str, *, model: type[M], timeout: timed
             name,
             StepKind.WAIT,
             StepStatus.WAITING,
-            output={"deadline": deadline.isoformat() if deadline else None},
+            output={
+                "deadline": deadline.isoformat() if deadline else None,
+                "wait_id": uuid.uuid4().hex,
+            },
         )
         if row is None:  # implicit token, so resume_by_name can reach this wait
             await tokens.create_token(
@@ -187,7 +191,7 @@ async def _settle(
         await db.rollback()
         return await _deliver(ctx, seq, name, row, stored, deadline, model)
     await ctx.commit(ok)
-    raise Suspend
+    raise Suspend(wait_name=name, wait_id=(stored.output or {}).get("wait_id"))
 
 
 async def _answered(db: Any, run_id: str, name: str) -> tokens.TokenRow | None:
@@ -241,7 +245,12 @@ async def _reject(
     exc: ValidationError,
 ) -> StepRecord:
     """Refuse a payload ``model`` cannot parse: reopen the token and keep waiting."""
-    output = {"deadline": deadline.isoformat() if deadline else None, "rejected": _summary(exc)}
+    wait_id = (stored.output or {}).get("wait_id") if stored is not None else None
+    output = {
+        "deadline": deadline.isoformat() if deadline else None,
+        "wait_id": wait_id or uuid.uuid4().hex,
+        "rejected": _summary(exc),
+    }
     # The step write is fenced and takes the run's lock before the token's.
     stored = await ctx.record(
         seq, name, StepKind.WAIT, StepStatus.WAITING, output=output, existing=stored

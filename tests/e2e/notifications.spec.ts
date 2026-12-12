@@ -36,10 +36,10 @@ test.describe('Notifications', () => {
         },
         { timeout: 60_000 },
       )
-      .toBe(1);
+      .toBe(2);
 
     await page.goto('/notifications');
-    await expect(page.getByRole('heading', { name: 'Notifications (1 unread)' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Notifications (2 unread)' })).toBeVisible();
     const item = page.locator('a[data-item]', { hasText: TITLE });
     await expect(item).toHaveAttribute('data-unread', 'true');
 
@@ -48,7 +48,7 @@ test.describe('Notifications', () => {
     await expect(page.getByRole('heading', { name: 'demo.approval' })).toBeVisible();
 
     await page.goto('/notifications');
-    await expect(page.getByRole('heading', { name: 'Notifications', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Notifications (1 unread)' })).toBeVisible();
     await expect(page.locator('a[data-item]', { hasText: TITLE })).toHaveAttribute(
       'data-unread',
       'false',

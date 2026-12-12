@@ -14,6 +14,7 @@ from simple_module_core.runtime.schedule import ScheduleRegistry
 from simple_module_core.web.menu import MenuItem, MenuRegistry, MenuSection
 
 from sm_workflows.core import constants
+from sm_workflows.core import notifications as _notifications  # noqa: F401 - register kinds at import time
 
 _VERSION = importlib.metadata.version(constants.DISTRIBUTION)
 
@@ -24,6 +25,7 @@ class WorkflowsModule(ModuleBase):
         route_prefix=constants.ROUTE_PREFIX_API,
         view_prefix=constants.ADMIN_VIEW_PREFIX,
         depends_on=list(constants.DEPENDS_ON),
+        optional_depends_on=list(constants.OPTIONAL_DEPENDS_ON),
         version=_VERSION,
         i18n_audience="admin",
         requires_framework=">=1.0,<2.0",

@@ -16,7 +16,17 @@ MODULE_NAME: Final = "Workflows"
 BASE_NAME: Final = "workflows"
 LOCALE_NAMESPACE: Final = "workflows"
 
+_MODULE_NOTIFICATIONS: Final = "Notifications"
 DEPENDS_ON: Final[tuple[str, ...]] = ()
+OPTIONAL_DEPENDS_ON: Final[tuple[str, ...]] = (_MODULE_NOTIFICATIONS,)
+
+# Optional notifications integration (registered at import time when installed).
+NOTIF_KIND_APPROVAL_REQUESTED: Final = "workflows.approval_requested"
+NOTIF_LABEL_KEY_APPROVAL_REQUESTED: Final = "workflows.notifications.approval_requested"
+NOTIF_LABEL_APPROVAL_REQUESTED: Final = "Approval requested"
+NOTIF_KIND_RUN_FAILED: Final = "workflows.run_failed"
+NOTIF_LABEL_KEY_RUN_FAILED: Final = "workflows.notifications.run_failed"
+NOTIF_LABEL_RUN_FAILED: Final = "Workflow run failed"
 
 # Celery: one queue, two tasks (an advance per run, the sweep watchdog).
 QUEUE: Final = "workflows"
