@@ -48,9 +48,11 @@ describe('the ai catalogue', () => {
     // Call sites alias a section (`const c = keys.ai.card;`) as well as
     // spelling the full path, so match either `keys.ai.<s>.<n>` or `.<n>`
     // reached through the section alias.
-    // `menu.*` and `notifications.*` are read on the server — MenuItem
-    // label_keys in module.py and NotificationKind label_keys in
-    // core/notifications.py — not by any .tsx.
+    // `menu.*` keys are referenced by MenuItem.label_key in module.py;
+    // `notifications.*` keys are either NotificationKind.label_key values
+    // resolved dynamically by sm_notifications' PreferencesGrid.tsx or
+    // server-rendered message templates in core/_notification_format.py
+    // (exact key parity is verified in Python).
     const orphans = Object.keys(CATALOGUE).filter((key) => {
       if (key.startsWith('menu.') || key.startsWith('notifications.')) return false;
       const [section, name] = key.split('.');
@@ -64,7 +66,9 @@ describe('the ai catalogue', () => {
 
   it('fills every placeholder it declares', () => {
     const missing: string[] = [];
-    for (const value of Object.values(CATALOGUE)) {
+    for (const [key, value] of Object.entries(CATALOGUE)) {
+      // Server-rendered notification templates interpolate `{label}` in Python.
+      if (key.startsWith('notifications.')) continue;
       for (const match of value.matchAll(/\{(\w+)\}/g)) {
         if (!new RegExp(`\\b${match[1]}\\b`).test(SOURCE)) missing.push(match[1]);
       }

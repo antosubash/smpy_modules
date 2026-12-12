@@ -7,17 +7,43 @@ and web processes share the same kind metadata. All calls are guarded against
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from sm_ai.core import constants, tenancy
+from sm_ai.core import constants, services, tenancy
+from sm_ai.core._notification_format import (
+    MAX_BODY_LEN,
+    MAX_TITLE_LEN,
+    build_dedupe_key,
+    build_failure_body,
+    build_title,
+    clean_text,
+    configure_app,
+    localized_text,
+    notifications_available,
+    resolve_notification_locale,
+    sanitize_link,
+)
+
+if TYPE_CHECKING:
+    from sm_ai.agents._lifecycle import PreparedRun
+    from sm_ai.agents.types import AgentRuntimeError, AiRequestContext, AiRunResult
+
+__all__ = [
+    "configure_app",
+    "notifications_available",
+    "notify_long_run_failed",
+    "notify_long_run_finished",
+    "register_notification_kinds",
+]
 
 logger = logging.getLogger(__name__)
 
-_MAX_TITLE_LEN = 200
-_MAX_BODY_LEN = 2000
-_MAX_DEDUPE_LEN = 128
+# Upper bound on best-effort notification I/O so stalled DB/worker writes never
+# block completed runs or streaming terminal events indefinitely.
+_DISPATCH_TIMEOUT_SECONDS = 5.0
 
 
 def register_notification_kinds() -> bool:
@@ -27,38 +53,28 @@ def register_notification_kinds() -> bool:
     except ImportError:
         return False
 
-    register_kind(
-        NotificationKind(
-            key=constants.NOTIFICATION_KIND_JOB_FINISHED,
-            label_key=constants.NOTIFICATION_KIND_JOB_FINISHED_LABEL_KEY,
-            label=constants.NOTIFICATION_KIND_JOB_FINISHED_LABEL,
+    try:
+        register_kind(
+            NotificationKind(
+                key=constants.NOTIFICATION_KIND_JOB_FINISHED,
+                label_key=constants.NOTIFICATION_KIND_JOB_FINISHED_LABEL_KEY,
+                label=constants.NOTIFICATION_KIND_JOB_FINISHED_LABEL,
+            )
         )
-    )
-    register_kind(
-        NotificationKind(
-            key=constants.NOTIFICATION_KIND_JOB_FAILED,
-            label_key=constants.NOTIFICATION_KIND_JOB_FAILED_LABEL_KEY,
-            label=constants.NOTIFICATION_KIND_JOB_FAILED_LABEL,
+        register_kind(
+            NotificationKind(
+                key=constants.NOTIFICATION_KIND_JOB_FAILED,
+                label_key=constants.NOTIFICATION_KIND_JOB_FAILED_LABEL_KEY,
+                label=constants.NOTIFICATION_KIND_JOB_FAILED_LABEL,
+            )
         )
-    )
+    except Exception as exc:
+        logger.warning(
+            "ai.notifications: failed to register notification kinds (%s)",
+            type(exc).__name__,
+        )
+        return False
     return True
-
-
-def _sanitize_link(link: str | None) -> str | None:
-    """Accept only relative paths starting with a single ``/``; drop unsafe values."""
-    if not isinstance(link, str):
-        return None
-    cleaned = link.strip()
-    if not cleaned or not cleaned.startswith("/") or cleaned.startswith("//"):
-        return None
-    if "://" in cleaned or any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
-        return None
-    return cleaned
-
-
-def _clamp(value: str, limit: int) -> str:
-    cleaned = value.replace("\0", "").strip()
-    return cleaned[:limit] if len(cleaned) > limit else cleaned
 
 
 def _should_notify(started: float, notify_after_seconds: float | None) -> bool:
@@ -73,14 +89,20 @@ def _should_notify(started: float, notify_after_seconds: float | None) -> bool:
     return elapsed >= threshold
 
 
-def _agent_label(prep: Any) -> str:
-    title = str(getattr(prep, "agent_title", "") or "").strip()
+def _agent_label(prep: PreparedRun) -> str:
+    title = prep.agent_title.strip()
     if title:
         return title
-    agent_id = str(getattr(prep, "agent_id", "") or "").strip()
-    if agent_id:
-        return agent_id
-    return "AI job"
+    return prep.agent_id.strip()
+
+
+def _approval_occurrence(result: AiRunResult) -> str:
+    tokens = sorted(
+        (item.interrupt_id or item.tool_call_id).strip()
+        for item in result.pending_approvals
+        if (item.interrupt_id or item.tool_call_id).strip()
+    )
+    return ",".join(tokens) if tokens else "pending"
 
 
 async def _dispatch_notification(
@@ -92,12 +114,11 @@ async def _dispatch_notification(
     body: str | None,
     link: str | None,
     dedupe_key: str,
-    session_factory: Any = None,
 ) -> bool:
     recipient = user_id.strip() if isinstance(user_id, str) else ""
-    if not recipient:
+    if not recipient or not tenancy.valid_tenant(tenant_id):
         return False
-    if not tenancy.valid_tenant(tenant_id):
+    if not notifications_available():
         return False
 
     try:
@@ -105,20 +126,15 @@ async def _dispatch_notification(
     except ImportError:
         return False
 
-    safe_title = _clamp(title, _MAX_TITLE_LEN)
+    safe_title = clean_text(title, MAX_TITLE_LEN)
     if not safe_title:
         return False
-    safe_body = _clamp(body, _MAX_BODY_LEN) if body is not None else None
-    safe_link = _sanitize_link(link)
-    safe_dedupe = _clamp(dedupe_key, _MAX_DEDUPE_LEN) or None
+    safe_body = clean_text(body, MAX_BODY_LEN) if body is not None else None
+    safe_link = sanitize_link(link)
+    safe_dedupe = dedupe_key or None
 
-    try:
-        from sm_ai.core import services
-
-        register_notification_kinds()
-        factory: Any = (
-            session_factory if callable(session_factory) else services.current_session_factory()
-        )
+    async def _send() -> bool:
+        factory: Any = services.current_session_factory()
         if callable(factory):
             with tenancy.tenant_scope(tenant_id):
                 session_cm: Any = factory()
@@ -144,6 +160,12 @@ async def _dispatch_notification(
             dedupe_key=safe_dedupe,
         )
         return bool(created)
+
+    try:
+        return await asyncio.wait_for(_send(), timeout=_DISPATCH_TIMEOUT_SECONDS)
+    except TimeoutError:
+        logger.warning("ai.notifications: timed out sending %s notification", kind)
+        return False
     except Exception as exc:
         logger.warning(
             "ai.notifications: failed to send %s notification (%s)",
@@ -154,61 +176,63 @@ async def _dispatch_notification(
 
 
 async def notify_long_run_finished(
-    prep: Any,
+    prep: PreparedRun,
     *,
-    result: Any,
-    context: Any,
+    result: AiRunResult,
+    context: AiRequestContext,
     started: float,
-    session_factory: Any = None,
 ) -> bool:
     """Notify the initiating user when a long-running AI job finishes or pauses for approval."""
-    if not _should_notify(started, getattr(prep, "notify_after_seconds", None)):
+    if not _should_notify(started, prep.notify_after_seconds):
         return False
+    locale = resolve_notification_locale(context.request_metadata)
     label = _agent_label(prep)
-    if getattr(result, "status", None) == "awaiting_approval":
-        title = f"{label} is waiting for approval"
-        body = "Your AI job paused and needs your approval to continue."
+    if result.status == "awaiting_approval":
+        title = build_title("approval_title", label, locale=locale)
+        body = localized_text("approval_body", locale=locale)
+        dedupe_key = build_dedupe_key(
+            constants.NOTIFICATION_KIND_JOB_FINISHED,
+            "approval",
+            prep.run_id,
+            _approval_occurrence(result),
+        )
     else:
-        title = f"{label} finished"
-        body = "Your AI job has finished."
-    run_id = str(getattr(prep, "run_id", "") or "")
+        title = build_title("finished_title", label, locale=locale)
+        body = localized_text("finished_body", locale=locale)
+        dedupe_key = build_dedupe_key(constants.NOTIFICATION_KIND_JOB_FINISHED, prep.run_id)
     return await _dispatch_notification(
-        tenant_id=str(getattr(context, "tenant_id", "") or ""),
-        user_id=str(getattr(context, "user_id", "") or ""),
+        tenant_id=context.tenant_id,
+        user_id=context.user_id,
         kind=constants.NOTIFICATION_KIND_JOB_FINISHED,
         title=title,
         body=body,
-        link=getattr(prep, "notification_link", None),
-        dedupe_key=f"{constants.NOTIFICATION_KIND_JOB_FINISHED}:{run_id}",
-        session_factory=session_factory,
+        link=prep.notification_link,
+        dedupe_key=dedupe_key,
     )
 
 
 async def notify_long_run_failed(
-    prep: Any,
+    prep: PreparedRun,
     *,
-    err: Any,
-    context: Any,
+    err: AgentRuntimeError,
+    context: AiRequestContext,
     started: float,
-    session_factory: Any = None,
 ) -> bool:
     """Notify the initiating user when a long-running AI job fails (excluding cancellation)."""
-    if getattr(err, "code", None) == "cancelled":
+    if err.code == "cancelled":
         return False
-    if not _should_notify(started, getattr(prep, "notify_after_seconds", None)):
+    if not _should_notify(started, prep.notify_after_seconds):
         return False
+    locale = resolve_notification_locale(context.request_metadata)
     label = _agent_label(prep)
-    detail = str(getattr(err, "message", "") or "").strip()
-    run_id = str(getattr(prep, "run_id", "") or "")
     return await _dispatch_notification(
-        tenant_id=str(getattr(context, "tenant_id", "") or ""),
-        user_id=str(getattr(context, "user_id", "") or ""),
+        tenant_id=context.tenant_id,
+        user_id=context.user_id,
         kind=constants.NOTIFICATION_KIND_JOB_FAILED,
-        title=f"{label} failed",
-        body=detail or "Your AI job could not be completed.",
-        link=getattr(prep, "notification_link", None),
-        dedupe_key=f"{constants.NOTIFICATION_KIND_JOB_FAILED}:{run_id}",
-        session_factory=session_factory,
+        title=build_title("failed_title", label, locale=locale),
+        body=build_failure_body(err.code, locale=locale),
+        link=prep.notification_link,
+        dedupe_key=build_dedupe_key(constants.NOTIFICATION_KIND_JOB_FAILED, prep.run_id),
     )
 
 

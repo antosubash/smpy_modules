@@ -103,11 +103,12 @@ class AiModule(ModuleBase):
         """
         from simple_module_hosting.frontend.shared_props import register_inertia_shared_provider
 
-        from sm_ai.core import services, tenancy
+        from sm_ai.core import notifications, services, tenancy
         from sm_ai.metering import requests as metering
         from sm_ai.web.shared_props import ai_shared_props
 
         tenancy.configure(app)
+        notifications.configure_app(app)
         db = getattr(getattr(app.state, "sm", None), "db", None)
         if (session_class := getattr(db, "sync_session_class", None)) is not None:
             tenancy.install_guard(session_class)

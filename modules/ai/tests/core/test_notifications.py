@@ -2,122 +2,43 @@
 
 from __future__ import annotations
 
-import importlib
 import json
 from pathlib import Path
-from types import SimpleNamespace
-from typing import Any
 
-import pytest_asyncio
-from pydantic_ai import Agent, DeferredToolRequests, ModelMessage, ModelResponse, TextPart
+import pytest
+from pydantic_ai import Agent, DeferredToolRequests, RunContext
+from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
-from simple_module_db import init_db
-from simple_module_db.models.listeners import attach_session_listeners
 from sm_ai.agents.runtime import run_agent, stream_agent
-from sm_ai.agents.types import AgentDefinition, AgentRuntimeError, AiRequestContext
-from sm_ai.core import constants, services
+from sm_ai.agents.types import (
+    AgentDefinition,
+    AgentRuntimeError,
+    ApprovalDecision,
+    PendingApprovalItem,
+)
+from sm_ai.core import constants
 from sm_ai.core import notifications as ai_notifications
-from sm_ai.core.settings import AiSettings
-from sm_ai.core.tenancy import install_guard, tenant_scope
-from sm_ai.models import Base as AiBase
+from sm_ai.core._notification_format import (
+    EXPECTED_CATALOGUE_KEYS,
+)
 from sm_ai.module import AiModule
 from sm_notifications.contracts import get_kind
-from sm_notifications.models import Base as NotifBase
-from sm_notifications.models import Notification
 from sm_notifications.module import NotificationsModule
-from sqlalchemy import select
+
+from ._notification_helpers import all_notifications, failing_model, make_ctx, make_defn, text_model
 
 _LOCALES_DIR = Path(__file__).resolve().parents[2] / "sm_ai" / "locales"
 
 
-def _resolve_dotted(catalogue: dict[str, Any], key: str) -> str | None:
-    node: Any = catalogue
-    for part in key.split("."):
-        if not isinstance(node, dict) or part not in node:
-            return None
-        node = node[part]
-    return node if isinstance(node, str) else None
-
-
-@pytest_asyncio.fixture
-async def notif_db(tmp_path, monkeypatch):
-    """Isolated async SQLite DB with notifications tables and eager-kick suppressed."""
-    db_path = tmp_path / "ai_notif.db"
-    state = init_db(f"sqlite+aiosqlite:///{db_path}")
-    attach_session_listeners(state.sync_session_class)
-    install_guard(state.sync_session_class)
-    async with state.engine.begin() as conn:
-        await conn.run_sync(AiBase.metadata.create_all)
-        await conn.run_sync(NotifBase.metadata.create_all)
-    notify_mod = importlib.import_module("sm_notifications.contracts.notify")
-    monkeypatch.setattr(notify_mod, "kick_after_commit", lambda _db: None)
-    monkeypatch.setattr(notify_mod.live, "after_commit", lambda _db, _users: None)
-    svc = services.AiServices(settings=AiSettings())
-    svc.session_factory = state.session_factory
-    prev = services._current
-    services.install(svc)
-    try:
-        yield state.session_factory
-    finally:
-        services._current = prev
-        await state.engine.dispose()
-
-
-def _text_model(reply: str = "done") -> FunctionModel:
-    def _fn(_messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
-        return ModelResponse(parts=[TextPart(reply)])
-
-    async def _stream_fn(_messages: list[ModelMessage], _info: AgentInfo):
-        yield reply
-
-    return FunctionModel(_fn, stream_function=_stream_fn)
-
-
-def _failing_model(message: str = "provider exploded") -> FunctionModel:
-    def _fn(_messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
-        raise RuntimeError(message)
-
-    async def _stream_fn(_messages: list[ModelMessage], _info: AgentInfo):
-        if False:  # pragma: no cover - make async generator
-            yield ""
-        raise RuntimeError(message)
-
-    return FunctionModel(_fn, stream_function=_stream_fn)
-
-
-def _defn(
-    agent_id: str = "demo.agent",
-    title: str = "Demo Agent",
-    *,
-    thread_url: Any = None,
-) -> AgentDefinition[None]:
-    return AgentDefinition(
-        id=agent_id,
-        title=title,
-        agent=Agent(deps_type=None),
-        deps_factory=lambda _ctx: None,
-        thread_url=thread_url,
-    )
-
-
-def _ctx(*, tenant_id: str = "default", user_id: str = "user-1") -> AiRequestContext:
-    return AiRequestContext(tenant_id=tenant_id, user_id=user_id)
-
-
-async def _all_notifications(factory: Any, tenant_id: str) -> list[Notification]:
-    with tenant_scope(tenant_id):
-        async with factory() as db:
-            rows = await db.execute(select(Notification))
-            return list(rows.scalars().all())
-
-
-def test_import_time_kind_registration_and_locale_keys():
-    """Kinds are registered at import time and every label_key exists in en & de."""
+def test_import_time_kind_registration_and_catalogue_parity():
+    """Kinds are already registered at import time and locale keys match code exactly."""
     assert NotificationsModule().meta.name in AiModule().meta.optional_depends_on
-    assert ai_notifications.register_notification_kinds() is True
 
+    # Verify import-time registration BEFORE calling register_notification_kinds().
     en = json.loads((_LOCALES_DIR / "en.json").read_text(encoding="utf-8"))
     de = json.loads((_LOCALES_DIR / "de.json").read_text(encoding="utf-8"))
+    assert set(en["notifications"]) == EXPECTED_CATALOGUE_KEYS
+    assert set(de["notifications"]) == EXPECTED_CATALOGUE_KEYS
 
     for key, expected_label_key in (
         (
@@ -132,25 +53,27 @@ def test_import_time_kind_registration_and_locale_keys():
         kind = get_kind(key)
         assert kind.label_key == expected_label_key
         assert kind.label
-        assert expected_label_key.startswith(f"{constants.LOCALE_NAMESPACE}.")
-        rel_key = expected_label_key.removeprefix(f"{constants.LOCALE_NAMESPACE}.")
-        assert _resolve_dotted(en, rel_key)
-        assert _resolve_dotted(de, rel_key)
+        rel_leaf = expected_label_key.removeprefix(f"{constants.LOCALE_NAMESPACE}.notifications.")
+        assert en["notifications"][rel_leaf]
+        assert de["notifications"][rel_leaf]
+
+    # Repeated registration is idempotent.
+    assert ai_notifications.register_notification_kinds() is True
 
 
 async def test_run_agent_notifies_on_long_completion_with_relative_link(notif_db):
-    defn = _defn(thread_url=lambda tid: f"/chat/?thread={tid}")
+    defn = make_defn(thread_url=lambda tid: f"/chat/?thread={tid}")
     result = await run_agent(
         defn,
         "summarise this",
-        context=_ctx(user_id="user-42"),
+        context=make_ctx(user_id="user-42"),
         thread_id="th-9",
-        model=_text_model("summary"),
+        model=text_model("summary"),
         run_id="run-finish-1",
         notify_after_seconds=0.0,
     )
     assert result.status == "completed"
-    rows = await _all_notifications(notif_db, "default")
+    rows = await all_notifications(notif_db, "default")
     assert len(rows) == 1
     assert rows[0].user_id == "user-42"
     assert rows[0].kind == constants.NOTIFICATION_KIND_JOB_FINISHED
@@ -160,15 +83,15 @@ async def test_run_agent_notifies_on_long_completion_with_relative_link(notif_db
 
 
 async def test_stream_agent_notifies_on_long_completion_and_failure(notif_db):
-    defn = _defn(title="Workspace Assistant", thread_url=lambda tid: f"/chat/?thread={tid}")
+    defn = make_defn(title="Workspace Assistant", thread_url=lambda tid: f"/chat/?thread={tid}")
     chunks = [
         c
         async for c in stream_agent(
             defn,
             "hello",
-            context=_ctx(user_id="user-7"),
+            context=make_ctx(user_id="user-7"),
             thread_id="th-stream",
-            model=_text_model("ok"),
+            model=text_model("ok"),
             run_id="run-stream-ok",
             notify_after_seconds=0.0,
         )
@@ -180,16 +103,16 @@ async def test_stream_agent_notifies_on_long_completion_and_failure(notif_db):
         async for c in stream_agent(
             defn,
             "boom",
-            context=_ctx(user_id="user-7"),
+            context=make_ctx(user_id="user-7"),
             thread_id="th-stream",
-            model=_failing_model("upstream timeout"),
+            model=failing_model(RuntimeError("upstream timeout")),
             run_id="run-stream-fail",
             notify_after_seconds=0.0,
         )
     ]
     assert any(c.get("type") == "RUN_ERROR" for c in err_chunks)
 
-    rows = await _all_notifications(notif_db, "default")
+    rows = await all_notifications(notif_db, "default")
     by_kind = {r.kind: r for r in rows}
     assert set(by_kind) == {
         constants.NOTIFICATION_KIND_JOB_FINISHED,
@@ -197,70 +120,124 @@ async def test_stream_agent_notifies_on_long_completion_and_failure(notif_db):
     }
     assert by_kind[constants.NOTIFICATION_KIND_JOB_FINISHED].link == "/chat/?thread=th-stream"
     assert by_kind[constants.NOTIFICATION_KIND_JOB_FAILED].title == "Workspace Assistant failed"
-    assert by_kind[constants.NOTIFICATION_KIND_JOB_FAILED].body == "Agent execution failed."
+    assert (
+        by_kind[constants.NOTIFICATION_KIND_JOB_FAILED].body
+        == "Your AI job could not be completed."
+    )
     assert by_kind[constants.NOTIFICATION_KIND_JOB_FAILED].link == "/chat/?thread=th-stream"
 
 
-async def test_short_run_and_disabled_threshold_do_not_notify(notif_db):
-    defn = _defn()
-    await run_agent(defn, "quick", context=_ctx(), model=_text_model(), run_id="run-short")
+async def test_short_run_disabled_and_exact_30s_threshold(notif_db, monkeypatch):
+    defn = make_defn()
+    await run_agent(defn, "quick", context=make_ctx(), model=text_model(), run_id="run-short")
     await run_agent(
         defn,
         "disabled",
-        context=_ctx(),
-        model=_text_model(),
+        context=make_ctx(),
+        model=text_model(),
         run_id="run-disabled",
         notify_after_seconds=-1.0,
     )
-    assert await _all_notifications(notif_db, "default") == []
+    assert await all_notifications(notif_db, "default") == []
+
+    # Exact 30.0s default boundary qualifies.
+    monkeypatch.setattr(ai_notifications.time, "monotonic", lambda: 130.0)
+    assert ai_notifications._should_notify(100.0, None) is True
+    assert ai_notifications._should_notify(100.001, None) is False
 
 
 async def test_cancelled_error_does_not_notify(notif_db):
-    prep = SimpleNamespace(
-        run_id="run-cancel-1",
-        agent_id="demo.agent",
-        agent_title="Demo Agent",
-        notification_link="/chat/?thread=t1",
-        notify_after_seconds=0.0,
-    )
-    err = AgentRuntimeError("cancelled", "Cancelled by user")
-    sent = await ai_notifications.notify_long_run_failed(
-        prep, err=err, context=_ctx(), started=0.0
-    )
-    assert sent is False
-    assert await _all_notifications(notif_db, "default") == []
-
-
-async def test_awaiting_approval_notifies_with_approval_title(notif_db):
-    prep = SimpleNamespace(
-        run_id="run-hitl-1",
-        agent_id="demo.agent",
-        agent_title="Workspace Assistant",
-        notification_link="/chat/?thread=t-hitl",
-        notify_after_seconds=0.0,
-    )
-    result = SimpleNamespace(status="awaiting_approval", output=DeferredToolRequests())
-    sent = await ai_notifications.notify_long_run_finished(
-        prep, result=result, context=_ctx(user_id="user-hitl"), started=0.0
-    )
-    assert sent is True
-    rows = await _all_notifications(notif_db, "default")
-    assert len(rows) == 1
-    assert rows[0].title == "Workspace Assistant is waiting for approval"
-    assert rows[0].link == "/chat/?thread=t-hitl"
-
-
-async def test_deduplication_by_run_id(notif_db):
-    defn = _defn()
-    for _ in range(2):
+    defn = make_defn()
+    with pytest.raises(AgentRuntimeError, match="Cancelled"):
         await run_agent(
             defn,
-            "repeat",
-            context=_ctx(user_id="user-dup"),
-            model=_text_model(),
-            run_id="same-run-id",
+            "cancel",
+            context=make_ctx(),
+            model=failing_model(AgentRuntimeError("cancelled", "Cancelled by user")),
+            run_id="run-cancel-1",
             notify_after_seconds=0.0,
         )
-    rows = await _all_notifications(notif_db, "default")
-    assert len(rows) == 1
-    assert rows[0].dedupe_key == f"{constants.NOTIFICATION_KIND_JOB_FINISHED}:same-run-id"
+    assert await all_notifications(notif_db, "default") == []
+
+
+async def test_approval_pause_and_resume_with_same_run_id_both_notify(notif_db):
+    agent: Agent[None, str | DeferredToolRequests] = Agent(
+        deps_type=None, output_type=[str, DeferredToolRequests]
+    )
+
+    @agent.tool(requires_approval=True)
+    async def publish(_ctx: RunContext[None], title: str) -> str:
+        return f"published:{title}"
+
+    def _model(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
+        if len(messages) == 1:
+            return ModelResponse(
+                parts=[ToolCallPart("publish", {"title": "News"}, tool_call_id="tc-1")]
+            )
+        return ModelResponse(parts=[TextPart("Published.")])
+
+    defn = AgentDefinition(
+        id="hitl.agent",
+        title="Workspace Assistant",
+        agent=agent,
+        deps_factory=lambda _ctx: None,
+    )
+    ctx = make_ctx(user_id="user-hitl")
+    paused = await run_agent(
+        defn,
+        "publish",
+        context=ctx,
+        model=FunctionModel(_model),
+        run_id="shared-hitl-run",
+        notify_after_seconds=0.0,
+    )
+    assert paused.status == "awaiting_approval"
+    assert paused.pending_approvals == (
+        PendingApprovalItem(
+            interrupt_id="shared-hitl-run:tc-1",
+            tool_call_id="tc-1",
+            tool_name="publish",
+            args={"title": "News"},
+        ),
+    )
+
+    # Duplicate delivery of the exact same approval pause is deduplicated.
+    await run_agent(
+        defn,
+        "publish",
+        context=ctx,
+        model=FunctionModel(_model),
+        run_id="shared-hitl-run",
+        notify_after_seconds=0.0,
+    )
+
+    # Resuming with the SAME explicit run_id still emits the completion notification.
+    item = paused.pending_approvals[0]
+    resumed = await run_agent(
+        defn,
+        None,
+        context=ctx,
+        model=FunctionModel(_model),
+        run_id="shared-hitl-run",
+        pending_approvals={
+            "run_id": paused.run_id,
+            "approvals": [
+                {
+                    "tool_call_id": item.tool_call_id,
+                    "tool_name": item.tool_name,
+                    "args": item.args,
+                }
+            ],
+        },
+        resume=ApprovalDecision(run_id="shared-hitl-run", decisions={"tc-1": True}),
+        message_history=paused.all_messages,
+        notify_after_seconds=0.0,
+    )
+    assert resumed.status == "completed"
+    rows = await all_notifications(notif_db, "default")
+    assert len(rows) == 2
+    assert {r.title for r in rows} == {
+        "Workspace Assistant is waiting for approval",
+        "Workspace Assistant finished",
+    }
+    assert len({r.dedupe_key for r in rows}) == 2
