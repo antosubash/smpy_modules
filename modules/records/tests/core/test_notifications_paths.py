@@ -204,8 +204,9 @@ async def test_concurrent_apps_isolate_mount_state_and_locale(monkeypatch: pytes
     allow_all_viewers(monkeypatch)
     state_a = await make_sqlite_db_state()
     state_b = await make_sqlite_db_state()
+    state_c = await make_sqlite_db_state()
     try:
-        for st in (state_a, state_b):
+        for st in (state_a, state_b, state_c):
             async with st.engine.begin() as conn:
                 await conn.run_sync(NotificationsBase.metadata.create_all)
 
@@ -225,8 +226,12 @@ async def test_concurrent_apps_isolate_mount_state_and_locale(monkeypatch: pytes
         notifications.configure_app(app_de)
         notifications.configure_app(app_off)
 
-        async with state_a.session_factory() as db_a, state_b.session_factory() as db_b:
-            for s in (db_a, db_b):
+        async with (
+            state_a.session_factory() as db_a,
+            state_b.session_factory() as db_b,
+            state_c.session_factory() as db_c,
+        ):
+            for s in (db_a, db_b, db_c):
                 s.info[PRINCIPALS_KEY] = SimpleNamespace(multi_tenant=False)
             ta = await mk_type(
                 db_a, "doc", [{"key": "t", "type": "text", "label": "T"}], display_field="t"
@@ -234,25 +239,38 @@ async def test_concurrent_apps_isolate_mount_state_and_locale(monkeypatch: pytes
             tb = await mk_type(
                 db_b, "doc", [{"key": "t", "type": "text", "label": "T"}], display_field="t"
             )
+            tc = await mk_type(
+                db_c, "doc", [{"key": "t", "type": "text", "label": "T"}], display_field="t"
+            )
             ra = await create_record(
                 db_a, ta, data={"t": "Hallo"}, settings=RecordsSettings(), actor="u1"
             )
             rb = await create_record(
                 db_b, tb, data={"t": "Hello"}, settings=RecordsSettings(), actor="u1"
             )
+            rc = await create_record(
+                db_c, tc, data={"t": "Worker"}, settings=RecordsSettings(), actor="u1"
+            )
             await upd(db_a, ta, ra, {"t": "Hallo 2"}, actor="u2")
             await upd(db_b, tb, rb, {"t": "Hello 2"}, actor="u2")
+            await upd(db_c, tc, rc, {"t": "Worker 2"}, actor="u2")
             await db_a.commit()
             await db_b.commit()
+            await db_c.commit()
             rows_a = (await db_a.execute(select(Notification))).scalars().all()
             rows_b = (await db_b.execute(select(Notification))).scalars().all()
+            rows_c = (await db_c.execute(select(Notification))).scalars().all()
             assert len(rows_a) == 1
             assert "aktualisiert" in rows_a[0].title
             assert rows_b == []
+            # Unregistered engine C must NOT inherit app_off's disabled state or app_de's locale.
+            assert len(rows_c) == 1
+            assert "updated" in rows_c[0].title
     finally:
         notifications.configure_app(None)
         await state_a.engine.dispose()
         await state_b.engine.dispose()
+        await state_c.engine.dispose()
 
 
 async def test_missing_principal_registry_short_circuits_cleanly():

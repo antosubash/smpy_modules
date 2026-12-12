@@ -152,7 +152,7 @@ async def notify_assigned_record_changed(
     candidates = assigned_recipients(record, exclude_actor=actor)
     if not candidates:
         return []
-    recipients = await filter_authorized_recipients(db, rtype, candidates)
+    recipients = await filter_authorized_recipients(db, rtype, record, candidates)
     if not recipients:
         return []
     try:

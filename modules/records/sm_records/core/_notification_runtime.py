@@ -3,27 +3,21 @@
 from __future__ import annotations
 
 import contextlib
-import importlib.resources
-import json
 import logging
-import os
 import weakref
 from collections.abc import Mapping, Sequence
-from functools import lru_cache
-from typing import Any, Final
+from typing import Any
 
 from simple_module_core.access.principals import PRINCIPALS_KEY
 from simple_module_core.access.resources import ACTION_VIEW
 from simple_module_core.access.user_directory import chunked
 from simple_module_db import principal_for
-from simple_module_db.scoping.query_filter import engine_policy
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlmodel import col
 
 from sm_records.core import constants
 from sm_records.core.tenancy import DEFAULT_TENANT, bound_tenant
-from sm_records.models import RecordType
+from sm_records.models import Record, RecordType
+from sm_records.public_submissions import strings
 
 __all__ = [
     "configure_app",
@@ -36,9 +30,6 @@ __all__ = [
 ]
 
 logger = logging.getLogger(__name__)
-_DEFAULT_LOCALE: Final = "en"
-_SUPPORTED_LOCALES: Final[frozenset[str]] = frozenset({"en", "de"})
-_FRAMEWORK_PRINCIPAL_FOR: Final = principal_for
 _app_ref: weakref.ref[Any] | None = None
 _apps_by_bind: weakref.WeakKeyDictionary[Any, weakref.ref[Any]] = weakref.WeakKeyDictionary()
 
@@ -81,6 +72,8 @@ def _live_app(db: AsyncSession | None = None) -> Any | None:
             ref = _apps_by_bind.get(bind_engine)
             if ref is not None:
                 return ref()
+            if _apps_by_bind:
+                return None
     return _app_ref() if _app_ref is not None else None
 
 
@@ -124,58 +117,29 @@ def register_notification_kinds() -> bool:
     return True
 
 
-def _normalize_locale(raw: str | None) -> str:
-    if not raw:
-        return _DEFAULT_LOCALE
-    code = raw.strip().lower().replace("_", "-").split("-")[0]
-    return code if code in _SUPPORTED_LOCALES else _DEFAULT_LOCALE
-
-
 def notification_locale(locale: str | None = None, *, db: AsyncSession | None = None) -> str:
-    """Resolve the notification locale from explicit value, live app settings, or env."""
-    if locale:
-        return _normalize_locale(locale)
+    """Resolve the notification locale from explicit value or live app settings."""
+    app_loc: str | None = None
     live_app = _live_app(db)
     if live_app is not None:
         settings = getattr(getattr(live_app.state, "sm", None), "settings", None)
-        app_loc = getattr(settings, "i18n_default_locale", None)
-        if app_loc:
-            return _normalize_locale(str(app_loc))
-    return _normalize_locale(os.environ.get("SM_I18N_DEFAULT_LOCALE"))
-
-
-@lru_cache(maxsize=4)
-def _catalogue(lang: str) -> dict[str, Any]:
-    path = importlib.resources.files("sm_records") / "locales" / f"{lang}.json"
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (FileNotFoundError, OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
-def _lookup(data: dict[str, Any], path: tuple[str, ...]) -> str | None:
-    node: Any = data
-    for part in path:
-        if not isinstance(node, dict):
-            return None
-        node = node.get(part)
-    return node if isinstance(node, str) else None
+        raw = getattr(settings, "i18n_default_locale", None)
+        if raw:
+            app_loc = str(raw)
+    return strings.catalogue_locale(locale, app_loc)
 
 
 def localized_text(key: str, *, locale: str | None = None, **params: Any) -> str:
     """Format ``records.notifications.messages.<key>`` with ``en`` fallback."""
-    lang = notification_locale(locale)
-    path = ("notifications", "messages", key)
-    template = _lookup(_catalogue(lang), path) or _lookup(_catalogue(_DEFAULT_LOCALE), path) or key
-    return template.format(**params) if params else template
+    lang = strings.catalogue_locale(locale)
+    return strings.text(key, lang, section="notifications.messages", **params)
 
 
 def localized_status(status: str, *, locale: str | None = None) -> str:
     """Resolve a localized label for ``RecordStatus`` value ``status``."""
-    lang = notification_locale(locale)
-    path = ("notifications", "statuses", status)
-    return _lookup(_catalogue(lang), path) or _lookup(_catalogue(_DEFAULT_LOCALE), path) or status
+    lang = strings.catalogue_locale(locale)
+    resolved = strings.text(status, lang, section="notifications.statuses")
+    return status if resolved == f"notifications.statuses.{status}" else resolved
 
 
 def _role_map(db: AsyncSession | None = None) -> Mapping[str, Any] | None:
@@ -187,17 +151,9 @@ def _role_map(db: AsyncSession | None = None) -> Mapping[str, Any] | None:
     return registry.role_map if registry is not None else None
 
 
-def _is_single_tenant(db: AsyncSession, tenant_id: str) -> bool:
+def _is_single_tenant(registry: Any, tenant_id: str) -> bool:
     """Return True only when single-tenant mode is positively established for ``default``."""
-    if tenant_id != DEFAULT_TENANT:
-        return False
-    registry = db.info.get(PRINCIPALS_KEY)
-    if registry is not None:
-        return not bool(getattr(registry, "multi_tenant", True))
-    policy = engine_policy(db.sync_session)
-    if policy is not None:
-        return not bool(getattr(policy, "tenant_strict", True))
-    return False
+    return tenant_id == DEFAULT_TENANT and not bool(getattr(registry, "multi_tenant", True))
 
 
 async def _filter_active_directory_users(
@@ -225,56 +181,63 @@ async def _filter_active_directory_users(
     return active
 
 
-async def _member_subset(
-    db: AsyncSession, tenant_id: str, candidate_ids: Sequence[str]
-) -> set[str]:
-    if not candidate_ids:
-        return set()
-    try:
-        from tenants.core.constants import TenantStatus
-        from tenants.models import Membership, Tenant
-    except ImportError:
-        return set()
-    members: set[str] = set()
-    try:
-        for group in chunked(candidate_ids):
+async def _filter_tenant_members(
+    db: AsyncSession, registry: Any, tenant_id: str, candidate_ids: Sequence[str]
+) -> list[str]:
+    """Verify tenant is active and candidates are members via the configured registry providers."""
+    tenant_active = getattr(registry, "tenant_active", None)
+    if tenant_active is not None:
+        try:
             async with db.begin_nested():
-                stmt = (
-                    select(col(Membership.user_id))
-                    .join(Tenant, col(Tenant.id) == col(Membership.tenant_id))
-                    .where(
-                        col(Membership.tenant_id) == tenant_id,
-                        col(Tenant.status) == TenantStatus.ACTIVE,
-                        col(Membership.user_id).in_(group),
-                    )
-                )
-                members.update((await db.execute(stmt)).scalars().all())
-    except Exception as exc:
-        logger.warning(
-            "records.notifications: tenant membership lookup failed (%s)", type(exc).__name__
-        )
-        return set()
+                if not await tenant_active(db, tenant_id):
+                    return []
+        except Exception as exc:
+            logger.warning(
+                "records.notifications: tenant active check failed (%s)", type(exc).__name__
+            )
+            return []
+    membership_role = getattr(registry, "membership_role", None)
+    if membership_role is None:
+        return []
+    members: list[str] = []
+    for uid in candidate_ids:
+        try:
+            async with db.begin_nested():
+                role = await membership_role(db, uid, tenant_id)
+        except Exception as exc:
+            logger.warning(
+                "records.notifications: tenant membership lookup failed (%s)", type(exc).__name__
+            )
+            continue
+        if role is not None:
+            members.append(uid)
     return members
 
 
 async def filter_authorized_recipients(
     db: AsyncSession,
     rtype: RecordType,
+    record: Record,
     candidates: Sequence[str],
 ) -> list[str]:
-    """Fail-closed check: active directory account, tenant member, and record access."""
+    """Fail-closed check: tenant match, active directory account, membership, and record access."""
     if not candidates:
         return []
-    registry = db.info.get(PRINCIPALS_KEY)
-    if registry is None and principal_for is _FRAMEWORK_PRINCIPAL_FOR:
+    tenant_id = bound_tenant()
+    rtype_tenant = getattr(rtype, "tenant_id", None)
+    record_tenant = getattr(record, "tenant_id", None)
+    if (rtype_tenant is not None and rtype_tenant != tenant_id) or (
+        record_tenant is not None and record_tenant != tenant_id
+    ):
         return []
-    tenant_id = getattr(rtype, "tenant_id", None) or bound_tenant()
+    registry = db.info.get(PRINCIPALS_KEY)
+    if registry is None:
+        return []
     active = await _filter_active_directory_users(db, registry, candidates)
     if not active:
         return []
-    if not _is_single_tenant(db, tenant_id):
-        members = await _member_subset(db, tenant_id, active)
-        active = [uid for uid in active if uid in members]
+    if not _is_single_tenant(registry, tenant_id):
+        active = await _filter_tenant_members(db, registry, tenant_id, active)
         if not active:
             return []
     # Lazy import breaks the module-load cycle:

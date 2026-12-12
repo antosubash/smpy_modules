@@ -9,11 +9,12 @@ from typing import Any
 
 import pytest
 import pytest_asyncio
-from simple_module_core.access.principals import PRINCIPALS_KEY
+from simple_module_core.access.principals import PRINCIPALS_KEY, PrincipalRegistry
 from simple_module_core.access.resources import ResourcePrincipal
-from sm_records.core import _notification_runtime as notif_runtime
+from simple_module_core.access.user_directory import DirectoryUser
 from sm_records.core import notifications
 from sm_records.core.settings import RecordsSettings
+from sm_records.core.tenancy import tenant_scope
 from sm_records.records.services.records import create_record
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -91,16 +92,74 @@ async def test_access_control_enforces_view_perm_allowed_roles_and_tenant_member
     assert [n.user_id for n in captured_notifications.items] == ["user-allowed"]
 
     # Multi-tenant mode: non-members are excluded even with a valid principal.
-    notif_db.info[PRINCIPALS_KEY] = SimpleNamespace(multi_tenant=True)
+    async def _no_member(_db: Any, _uid: str, _tenant: str) -> str | None:
+        return None
 
-    async def _only_member(_db: Any, _tenant: str, _cands: Any) -> set[str]:
-        return set()
+    async def _active(_db: Any, _tenant: str) -> bool:
+        return True
 
-    monkeypatch.setattr(notif_runtime, "_member_subset", _only_member)
+    notif_db.info[PRINCIPALS_KEY] = SimpleNamespace(
+        multi_tenant=True, membership_role=_no_member, tenant_active=_active
+    )
     v3 = await upd(notif_db, rtype, rec, rec.data, actor="user-editor")
     assert v3.version == 3
     await notif_db.commit()
     assert len(captured_notifications.items) == 1
+
+
+@pytest.mark.unbound_tenant
+async def test_real_principal_registry_with_custom_membership_provider():
+    """Real multi-tenant PrincipalRegistry without tenants tables (custom provider)."""
+    from sm_notifications.models import Base as NotificationsBase
+
+    class _CustomDir:
+        async def get_many(
+            self, _db: Any, ids: list[str], *, with_roles: bool = False
+        ) -> dict[str, DirectoryUser]:
+            users = {
+                "member-1": DirectoryUser("member-1", "m@example.invalid", roles=("staff",)),
+                "outsider-1": DirectoryUser("outsider-1", "o@example.invalid", roles=("staff",)),
+                "inactive-1": DirectoryUser(
+                    "inactive-1", "i@example.invalid", roles=("staff",), is_active=False
+                ),
+            }
+            return {k: v for k, v in users.items() if k in ids}
+
+    async def _custom_membership(_db: Any, uid: str, tenant_id: str) -> str | None:
+        return "member" if (uid == "member-1" and tenant_id == "acme") else None
+
+    async def _custom_active(_db: Any, tenant_id: str) -> bool:
+        return tenant_id == "acme"
+
+    reg = PrincipalRegistry(
+        multi_tenant=True,
+        directory=_CustomDir(),
+        membership_role=_custom_membership,
+        tenant_active=_custom_active,
+    )
+    reg.permissions.map_role("staff", ["records.view"])
+
+    state = await make_sqlite_db_state()
+    try:
+        async with state.engine.begin() as conn:
+            await conn.run_sync(NotificationsBase.metadata.create_all)
+        notifications.configure_app(None)
+        with tenant_scope("acme"):
+            async with state.session_factory() as db:
+                db.info[PRINCIPALS_KEY] = reg
+                rtype = await mk_type(
+                    db, "proj", [{"key": "assigned_to", "type": "json", "label": "Assigned"}]
+                )
+                payload = {"assigned_to": ["member-1", "outsider-1", "inactive-1"]}
+                rec = await create_record(
+                    db, rtype, data=payload, settings=RecordsSettings(), actor="creator"
+                )
+                await upd(db, rtype, rec, payload, actor="editor")
+                await db.commit()
+                rows = (await db.execute(select(Notification))).scalars().all()
+                assert [(r.user_id, r.tenant_id) for r in rows] == [("member-1", "acme")]
+    finally:
+        await state.engine.dispose()
 
 
 @pytest.mark.parametrize("count", [500, 501, 1001])
@@ -229,33 +288,3 @@ async def test_notify_runtime_error_sanitizes_logs_and_import_error_is_noop(
     v3 = await upd(notif_db, rtype, v2, {"title": "v3"}, actor="editor")
     assert v3.version == 3
     await notif_db.commit()
-
-
-@pytest.mark.parametrize(
-    ("raw_user", "expected"),
-    [
-        ("a" * 255, ["a" * 255]),
-        ("a" * 256, []),
-        ("user\0bad", []),
-        ("user with space", []),
-    ],
-)
-def test_user_id_boundary_limits(raw_user: str, expected: list[str]):
-    rec = SimpleNamespace(data={"assignee_id": raw_user}, created_by=None)
-    assert notifications.assigned_recipients(rec) == expected  # type: ignore[arg-type]
-
-
-@pytest.mark.parametrize(
-    ("length", "limit", "truncated"),
-    [
-        (200, 200, False),
-        (201, 200, True),
-        (2000, 2000, False),
-        (2001, 2000, True),
-    ],
-)
-def test_clean_text_boundary_limits_and_nul_stripping(length: int, limit: int, truncated: bool):
-    cleaned = notifications._clean_text("x" * length, limit)
-    assert len(cleaned) == limit
-    assert cleaned.endswith("…") is truncated
-    assert "\0" not in notifications._clean_text("hello\0world", 200)

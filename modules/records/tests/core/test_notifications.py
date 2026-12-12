@@ -10,7 +10,6 @@ from typing import Any
 import pytest
 import pytest_asyncio
 from simple_module_core.access.principals import PRINCIPALS_KEY
-from sm_records.core import _notification_runtime as notif_runtime
 from sm_records.core import constants, notifications
 from sm_records.core.settings import RecordsSettings
 from sm_records.core.tenancy import tenant_scope
@@ -221,19 +220,43 @@ async def test_deduplication_and_reimport_after_purge(notif_db: AsyncSession):
 
 
 @pytest.mark.unbound_tenant
-async def test_tenant_isolation(db_state, monkeypatch: pytest.MonkeyPatch):
+async def test_tenant_isolation_and_cross_tenant_mismatch(
+    db_state, monkeypatch: pytest.MonkeyPatch
+):
     allow_all_viewers(monkeypatch)
-    monkeypatch.setattr(notif_runtime, "_member_subset", _always_member)
+
+    async def _member_role(_db: AsyncSession, _uid: str, tenant_id: str) -> str | None:
+        return "member" if tenant_id == "alpha" else None
+
+    async def _tenant_active(_db: AsyncSession, _tenant_id: str) -> bool:
+        return True
+
     async with db_state.engine.begin() as conn:
         await conn.run_sync(NotificationsBase.metadata.create_all)
     with tenant_scope("alpha"):
         async with db_state.session_factory() as db:
-            db.info[PRINCIPALS_KEY] = SimpleNamespace(multi_tenant=True)
+            db.info[PRINCIPALS_KEY] = SimpleNamespace(
+                multi_tenant=True, membership_role=_member_role, tenant_active=_tenant_active
+            )
             rtype = await mk_type(db, "issue", [{"key": "title", "type": "text", "label": "Title"}])
             rec = await create_record(
                 db, rtype, data={"title": "Alpha"}, settings=RecordsSettings(), actor="user-owner"
             )
-            await upd(db, rtype, rec, {"title": "Alpha updated"}, actor="user-editor")
+            v2 = await upd(db, rtype, rec, {"title": "Alpha updated"}, actor="user-editor")
+            await db.commit()
+
+    # Invoking notify for an alpha record under beta scope must fail closed.
+    with tenant_scope("beta"):
+        async with db_state.session_factory() as db:
+            db.info[PRINCIPALS_KEY] = SimpleNamespace(
+                multi_tenant=True, membership_role=_member_role, tenant_active=_tenant_active
+            )
+            assert (
+                await notifications.notify_assigned_record_changed(
+                    db, rtype, v2, actor="user-editor"
+                )
+                == []
+            )
             await db.commit()
 
     with tenant_scope("alpha"):
@@ -246,5 +269,26 @@ async def test_tenant_isolation(db_state, monkeypatch: pytest.MonkeyPatch):
             assert (await db.execute(select(Notification))).scalars().all() == []
 
 
-async def _always_member(_db: AsyncSession, _tenant_id: str, candidates: Any) -> set[str]:
-    return set(candidates)
+@pytest.mark.parametrize(
+    ("raw_user", "expected"),
+    [
+        ("a" * 255, ["a" * 255]),
+        ("a" * 256, []),
+        ("user\0bad", []),
+        ("user with space", []),
+    ],
+)
+def test_user_id_boundary_limits(raw_user: str, expected: list[str]):
+    rec = SimpleNamespace(data={"assignee_id": raw_user}, created_by=None)
+    assert notifications.assigned_recipients(rec) == expected  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("length", "limit", "truncated"),
+    [(200, 200, False), (201, 200, True), (2000, 2000, False), (2001, 2000, True)],
+)
+def test_clean_text_boundary_limits_and_nul_stripping(length: int, limit: int, truncated: bool):
+    cleaned = notifications._clean_text("x" * length, limit)
+    assert len(cleaned) == limit
+    assert cleaned.endswith("…") is truncated
+    assert "\0" not in notifications._clean_text("hello\0world", 200)
