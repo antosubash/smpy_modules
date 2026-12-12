@@ -79,7 +79,7 @@ async def test_run_agent_notifies_on_long_completion_with_relative_link(notif_db
     assert rows[0].kind == constants.NOTIFICATION_KIND_JOB_FINISHED
     assert rows[0].title == "Demo Agent finished"
     assert rows[0].link == "/chat/?thread=th-9"
-    assert rows[0].dedupe_key == f"{constants.NOTIFICATION_KIND_JOB_FINISHED}:run-finish-1"
+    assert rows[0].dedupe_key == "ai.job_finished:completed:run-finish-1"
 
 
 async def test_stream_agent_notifies_on_long_completion_and_failure(notif_db):
@@ -128,17 +128,39 @@ async def test_stream_agent_notifies_on_long_completion_and_failure(notif_db):
 
 
 async def test_short_run_disabled_and_exact_30s_threshold(notif_db, monkeypatch):
-    defn = make_defn()
-    await run_agent(defn, "quick", context=make_ctx(), model=text_model(), run_id="run-short")
+    url_calls = 0
+
+    def _counting_url(tid: str) -> str:
+        nonlocal url_calls
+        url_calls += 1
+        return f"/chat/?thread={tid}"
+
+    defn = make_defn(thread_url=_counting_url)
+    await run_agent(
+        defn, "quick", context=make_ctx(), thread_id="t-1", model=text_model(), run_id="run-short"
+    )
     await run_agent(
         defn,
         "disabled",
         context=make_ctx(),
+        thread_id="t-1",
         model=text_model(),
         run_id="run-disabled",
         notify_after_seconds=-1.0,
     )
     assert await all_notifications(notif_db, "default") == []
+    assert url_calls == 0
+
+    await run_agent(
+        defn,
+        "qualifying",
+        context=make_ctx(),
+        thread_id="t-1",
+        model=text_model(),
+        run_id="run-ok-url",
+        notify_after_seconds=0.0,
+    )
+    assert url_calls == 1
 
     # Exact 30.0s default boundary qualifies.
     monkeypatch.setattr(ai_notifications.time, "monotonic", lambda: 130.0)

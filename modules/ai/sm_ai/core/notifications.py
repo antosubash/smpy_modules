@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from sm_ai.core import constants, services, tenancy
@@ -41,8 +42,8 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
-# Upper bound on best-effort notification I/O so stalled DB/worker writes never
-# block completed runs or streaming terminal events indefinitely.
+# Upper bound on best-effort notification work (locale resolution + DB/worker I/O)
+# so stalled writes never block completed runs or streaming terminal events indefinitely.
 _DISPATCH_TIMEOUT_SECONDS = 5.0
 
 
@@ -96,6 +97,17 @@ def _agent_label(prep: PreparedRun) -> str:
     return prep.agent_id.strip()
 
 
+def _resolve_link(prep: PreparedRun) -> str | None:
+    if prep.notification_link is not None:
+        return sanitize_link(prep.notification_link)
+    if prep.thread_id and prep.thread_url_builder is not None:
+        try:
+            return sanitize_link(prep.thread_url_builder(prep.thread_id))
+        except Exception:
+            return None
+    return None
+
+
 def _approval_occurrence(result: AiRunResult) -> str:
     tokens = sorted(
         (item.interrupt_id or item.tool_call_id).strip()
@@ -106,17 +118,15 @@ def _approval_occurrence(result: AiRunResult) -> str:
 
 
 async def _dispatch_notification(
+    prep: PreparedRun,
     *,
-    tenant_id: str,
-    user_id: str,
+    context: AiRequestContext,
     kind: str,
-    title: str,
-    body: str | None,
-    link: str | None,
     dedupe_key: str,
+    build_copy: Callable[[str], tuple[str, str]],
 ) -> bool:
-    recipient = user_id.strip() if isinstance(user_id, str) else ""
-    if not recipient or not tenancy.valid_tenant(tenant_id):
+    recipient = context.user_id.strip() if isinstance(context.user_id, str) else ""
+    if not recipient or not tenancy.valid_tenant(context.tenant_id):
         return False
     if not notifications_available():
         return False
@@ -126,17 +136,19 @@ async def _dispatch_notification(
     except ImportError:
         return False
 
-    safe_title = clean_text(title, MAX_TITLE_LEN)
-    if not safe_title:
-        return False
-    safe_body = clean_text(body, MAX_BODY_LEN) if body is not None else None
-    safe_link = sanitize_link(link)
-    safe_dedupe = dedupe_key or None
+    async def _prepare_and_send() -> bool:
+        locale = await resolve_notification_locale(context.request_metadata)
+        raw_title, raw_body = build_copy(locale)
+        safe_title = clean_text(raw_title, MAX_TITLE_LEN)
+        if not safe_title:
+            return False
+        safe_body = clean_text(raw_body, MAX_BODY_LEN)
+        safe_link = _resolve_link(prep)
+        safe_dedupe = dedupe_key or None
 
-    async def _send() -> bool:
         factory: Any = services.current_session_factory()
         if callable(factory):
-            with tenancy.tenant_scope(tenant_id):
+            with tenancy.tenant_scope(context.tenant_id):
                 session_cm: Any = factory()
                 async with session_cm as db:
                     created = await notify(
@@ -151,7 +163,7 @@ async def _dispatch_notification(
                     await db.commit()
             return bool(created)
         created = await notify_in_worker(
-            tenant_id=tenant_id,
+            tenant_id=context.tenant_id,
             recipients=[recipient],
             kind=kind,
             title=safe_title,
@@ -162,7 +174,7 @@ async def _dispatch_notification(
         return bool(created)
 
     try:
-        return await asyncio.wait_for(_send(), timeout=_DISPATCH_TIMEOUT_SECONDS)
+        return await asyncio.wait_for(_prepare_and_send(), timeout=_DISPATCH_TIMEOUT_SECONDS)
     except TimeoutError:
         logger.warning("ai.notifications: timed out sending %s notification", kind)
         return False
@@ -183,32 +195,47 @@ async def notify_long_run_finished(
     started: float,
 ) -> bool:
     """Notify the initiating user when a long-running AI job finishes or pauses for approval."""
-    if not _should_notify(started, prep.notify_after_seconds):
-        return False
-    locale = resolve_notification_locale(context.request_metadata)
-    label = _agent_label(prep)
-    if result.status == "awaiting_approval":
-        title = build_title("approval_title", label, locale=locale)
-        body = localized_text("approval_body", locale=locale)
-        dedupe_key = build_dedupe_key(
-            constants.NOTIFICATION_KIND_JOB_FINISHED,
-            "approval",
-            prep.run_id,
-            _approval_occurrence(result),
+    try:
+        if not _should_notify(started, prep.notify_after_seconds):
+            return False
+        label = _agent_label(prep)
+        if result.status == "awaiting_approval":
+            dedupe_key = build_dedupe_key(
+                constants.NOTIFICATION_KIND_JOB_FINISHED,
+                "approval",
+                prep.run_id,
+                _approval_occurrence(result),
+            )
+
+            def _copy(locale: str) -> tuple[str, str]:
+                return (
+                    build_title("approval_title", label, locale=locale),
+                    localized_text("approval_body", locale=locale),
+                )
+        else:
+            dedupe_key = build_dedupe_key(
+                constants.NOTIFICATION_KIND_JOB_FINISHED, "completed", prep.run_id
+            )
+
+            def _copy(locale: str) -> tuple[str, str]:
+                return (
+                    build_title("finished_title", label, locale=locale),
+                    localized_text("finished_body", locale=locale),
+                )
+
+        return await _dispatch_notification(
+            prep,
+            context=context,
+            kind=constants.NOTIFICATION_KIND_JOB_FINISHED,
+            dedupe_key=dedupe_key,
+            build_copy=_copy,
         )
-    else:
-        title = build_title("finished_title", label, locale=locale)
-        body = localized_text("finished_body", locale=locale)
-        dedupe_key = build_dedupe_key(constants.NOTIFICATION_KIND_JOB_FINISHED, prep.run_id)
-    return await _dispatch_notification(
-        tenant_id=context.tenant_id,
-        user_id=context.user_id,
-        kind=constants.NOTIFICATION_KIND_JOB_FINISHED,
-        title=title,
-        body=body,
-        link=prep.notification_link,
-        dedupe_key=dedupe_key,
-    )
+    except Exception as exc:
+        logger.warning(
+            "ai.notifications: failed preparing finished notification (%s)",
+            type(exc).__name__,
+        )
+        return False
 
 
 async def notify_long_run_failed(
@@ -219,21 +246,29 @@ async def notify_long_run_failed(
     started: float,
 ) -> bool:
     """Notify the initiating user when a long-running AI job fails (excluding cancellation)."""
-    if err.code == "cancelled":
+    try:
+        if err.code == "cancelled":
+            return False
+        if not _should_notify(started, prep.notify_after_seconds):
+            return False
+        label = _agent_label(prep)
+        dedupe_key = build_dedupe_key(constants.NOTIFICATION_KIND_JOB_FAILED, "failed", prep.run_id)
+        return await _dispatch_notification(
+            prep,
+            context=context,
+            kind=constants.NOTIFICATION_KIND_JOB_FAILED,
+            dedupe_key=dedupe_key,
+            build_copy=lambda locale: (
+                build_title("failed_title", label, locale=locale),
+                build_failure_body(err.code, locale=locale),
+            ),
+        )
+    except Exception as exc:
+        logger.warning(
+            "ai.notifications: failed preparing failed notification (%s)",
+            type(exc).__name__,
+        )
         return False
-    if not _should_notify(started, prep.notify_after_seconds):
-        return False
-    locale = resolve_notification_locale(context.request_metadata)
-    label = _agent_label(prep)
-    return await _dispatch_notification(
-        tenant_id=context.tenant_id,
-        user_id=context.user_id,
-        kind=constants.NOTIFICATION_KIND_JOB_FAILED,
-        title=build_title("failed_title", label, locale=locale),
-        body=build_failure_body(err.code, locale=locale),
-        link=prep.notification_link,
-        dedupe_key=build_dedupe_key(constants.NOTIFICATION_KIND_JOB_FAILED, prep.run_id),
-    )
 
 
 # Register kinds at import time so both web processes and Celery workers know them.

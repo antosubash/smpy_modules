@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import inspect
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -73,7 +73,9 @@ class PreparedRun:
     agent_id: str = ""
     agent_title: str = ""
     tier: ModelTier = "chat"
+    thread_id: str | None = None
     notification_link: str | None = None
+    thread_url_builder: Callable[[str], str | None] | None = None
     notify_after_seconds: float | None = None
 
 
@@ -222,13 +224,6 @@ async def prepare_execution[DepsT](
             )
         raise
 
-    resolved_link = notify_link
-    if resolved_link is None and thread_id and definition is not None and definition.thread_url:
-        try:
-            resolved_link = definition.thread_url(thread_id)
-        except Exception:
-            resolved_link = None
-
     return PreparedRun(
         agent=agent,
         deps=deps,
@@ -250,6 +245,8 @@ async def prepare_execution[DepsT](
         ),
         agent_title=definition.title if definition is not None else "",
         tier=effective_tier,
-        notification_link=resolved_link,
+        thread_id=thread_id,
+        notification_link=notify_link,
+        thread_url_builder=definition.thread_url if definition is not None else None,
         notify_after_seconds=notify_after_seconds,
     )

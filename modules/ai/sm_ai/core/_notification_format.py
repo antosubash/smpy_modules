@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
+import os
 import weakref
 from collections.abc import Mapping
 from functools import cache
@@ -84,17 +86,19 @@ def _worker_modules_enabled() -> list[str] | None:
         return None
 
 
-def _worker_db_default_locale() -> str | None:
+def _worker_default_locale() -> str | None:
+    """Resolve host default locale in a worker (env -> .env -> DB overrides -> default)."""
     try:
         from background_tasks.core import sync_db
         from simple_module_hosting.config._preapp_config import (
             apply_host_overrides,
             load_host_overrides,
         )
+        from simple_module_hosting.config.host_settings import HostSettings
 
         overrides = load_host_overrides(sync_db.async_database_url(), strict=False)
         stored = apply_host_overrides(overrides)
-        value = stored.get("i18n_default_locale")
+        value = HostSettings(**stored).i18n_default_locale
         return str(value) if isinstance(value, str) and value.strip() else None
     except Exception:
         return None
@@ -131,8 +135,7 @@ def _normalize_locale(raw: object) -> str | None:
     return code if code in SUPPORTED_LOCALES else None
 
 
-def resolve_notification_locale(request_metadata: Mapping[str, Any] | None = None) -> str:
-    """Pick a supported notification locale from request metadata, live host, or worker DB."""
+def _static_locale(request_metadata: Mapping[str, Any] | None = None) -> str | None:
     if isinstance(request_metadata, Mapping):
         req_locale = _normalize_locale(request_metadata.get("locale"))
         if req_locale is not None:
@@ -144,12 +147,18 @@ def resolve_notification_locale(request_metadata: Mapping[str, Any] | None = Non
         app_locale = _normalize_locale(getattr(sm_settings, "i18n_default_locale", None))
         if app_locale is not None:
             return app_locale
-    else:
-        worker_locale = _normalize_locale(_worker_db_default_locale())
-        if worker_locale is not None:
-            return worker_locale
+        return DEFAULT_LOCALE
 
-    return DEFAULT_LOCALE
+    return _normalize_locale(os.environ.get("SM_I18N_DEFAULT_LOCALE"))
+
+
+async def resolve_notification_locale(request_metadata: Mapping[str, Any] | None = None) -> str:
+    """Resolve notification locale without blocking the event loop on worker DB reads."""
+    static = _static_locale(request_metadata)
+    if static is not None:
+        return static
+    worker_locale = _normalize_locale(await asyncio.to_thread(_worker_default_locale))
+    return worker_locale or DEFAULT_LOCALE
 
 
 @cache
@@ -197,13 +206,18 @@ def build_failure_body(error_code: str, *, locale: str) -> str:
     return clean_text(localized_text(key, locale=locale), MAX_BODY_LEN)
 
 
-def build_dedupe_key(*parts: str) -> str:
-    """Join ``parts`` with ``:`` and hash oversized keys so distinct suffixes never collide."""
-    raw = ":".join(part.replace("\0", "").strip() for part in parts if part)
-    if len(raw) <= MAX_DEDUPE_LEN:
-        return raw
-    digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
-    return f"{raw[: MAX_DEDUPE_LEN - len(digest) - 1]}:{digest}"
+def build_dedupe_key(kind: str, event: str, *parts: str) -> str:
+    """Build an unambiguous, <=128-char deduplication key for ``(kind, event, *parts)``."""
+    cleaned = [part.replace("\0", "").strip() for part in parts]
+    prefix = f"{kind}:{event}"
+    if all(p and ":" not in p for p in cleaned):
+        raw = ":".join([prefix, *cleaned])
+        if len(raw) <= MAX_DEDUPE_LEN:
+            return raw
+    payload = json.dumps([kind, event, *cleaned], separators=(",", ":"), ensure_ascii=True)
+    digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:32]
+    head = ":".join([prefix, *(p.replace(":", "_") for p in cleaned if p)])
+    return f"{head[: MAX_DEDUPE_LEN - len(digest) - 1]}:{digest}"
 
 
 def sanitize_link(link: str | None) -> str | None:

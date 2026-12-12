@@ -72,12 +72,15 @@ async def test_localized_german_english_and_fallback_notifications(notif_db):
     rows = await all_notifications(notif_db, "default")
     by_dedupe = {r.dedupe_key: r for r in rows}
 
-    assert by_dedupe["ai.job_finished:run-de-ok"].title == "Chat Assistant abgeschlossen"
-    assert by_dedupe["ai.job_finished:run-de-ok"].body == "Ihr KI-Auftrag wurde abgeschlossen."
-    assert by_dedupe["ai.job_failed:run-de-fail"].title == "Chat Assistant fehlgeschlagen"
-    assert "Kontingent" in (by_dedupe["ai.job_failed:run-de-fail"].body or "")
-    assert by_dedupe["ai.job_finished:run-fr-fallback"].title == "AI job finished"
-    assert by_dedupe["ai.job_finished:run-host-de"].title == "KI-Auftrag abgeschlossen"
+    assert by_dedupe["ai.job_finished:completed:run-de-ok"].title == "Chat Assistant abgeschlossen"
+    assert (
+        by_dedupe["ai.job_finished:completed:run-de-ok"].body
+        == "Ihr KI-Auftrag wurde abgeschlossen."
+    )
+    assert by_dedupe["ai.job_failed:failed:run-de-fail"].title == "Chat Assistant fehlgeschlagen"
+    assert "Kontingent" in (by_dedupe["ai.job_failed:failed:run-de-fail"].body or "")
+    assert by_dedupe["ai.job_finished:completed:run-fr-fallback"].title == "AI job finished"
+    assert by_dedupe["ai.job_finished:completed:run-host-de"].title == "KI-Auftrag abgeschlossen"
 
 
 def test_title_truncation_preserves_outcome_suffix_and_cleans_nul():
@@ -166,9 +169,61 @@ async def test_deduplication_and_long_run_id_digest_preservation(notif_db):
     assert len(keys) == 2
     assert all(k is not None and len(k) <= MAX_DEDUPE_LEN for k in keys)
 
-    exact = "x" * (MAX_DEDUPE_LEN - len(constants.NOTIFICATION_KIND_JOB_FINISHED) - 1)
-    assert len(build_dedupe_key(constants.NOTIFICATION_KIND_JOB_FINISHED, exact)) == MAX_DEDUPE_LEN
+    exact_prefix = f"{constants.NOTIFICATION_KIND_JOB_FINISHED}:completed:"
+    exact = "x" * (MAX_DEDUPE_LEN - len(exact_prefix))
     assert (
-        build_dedupe_key(constants.NOTIFICATION_KIND_JOB_FINISHED, exact)
-        == f"{constants.NOTIFICATION_KIND_JOB_FINISHED}:{exact}"
+        len(build_dedupe_key(constants.NOTIFICATION_KIND_JOB_FINISHED, "completed", exact))
+        == MAX_DEDUPE_LEN
     )
+    assert (
+        build_dedupe_key(constants.NOTIFICATION_KIND_JOB_FINISHED, "completed", exact)
+        == f"{exact_prefix}{exact}"
+    )
+
+    # Approval and completion keys never collide even with crafted colon-containing run IDs.
+    k_approval = build_dedupe_key(constants.NOTIFICATION_KIND_JOB_FINISHED, "approval", "r", "r:tc")
+    k_completed = build_dedupe_key(
+        constants.NOTIFICATION_KIND_JOB_FINISHED, "completed", "approval:r:r:tc"
+    )
+    k_split_a = build_dedupe_key(constants.NOTIFICATION_KIND_JOB_FINISHED, "approval", "a:b", "c")
+    k_split_b = build_dedupe_key(constants.NOTIFICATION_KIND_JOB_FINISHED, "approval", "a", "b:c")
+    assert k_approval != k_completed
+    assert k_split_a != k_split_b
+
+
+async def test_worker_env_locale_precedes_db_override(monkeypatch):
+    sent: list[dict[str, object]] = []
+
+    async def _fake_worker(**kwargs: object) -> list[str]:
+        sent.append(kwargs)
+        return ["w-1"]
+
+    ai_notifications.configure_app(None)
+    prev = services._current
+    services._current = None
+    monkeypatch.setenv("SM_I18N_DEFAULT_LOCALE", "de")
+    monkeypatch.setattr("sm_notifications.contracts.notify_in_worker", _fake_worker)
+    try:
+        await run_agent(
+            make_defn(title="Worker Bot"),
+            "ok",
+            context=make_ctx(),
+            model=text_model(),
+            run_id="run-env-de-ok",
+            notify_after_seconds=0.0,
+        )
+        with pytest.raises(AgentRuntimeError):
+            await run_agent(
+                make_defn(title="Worker Bot"),
+                "fail",
+                context=make_ctx(),
+                model=failing_model(AgentRuntimeError("ai_error", "boom")),
+                run_id="run-env-de-fail",
+                notify_after_seconds=0.0,
+            )
+    finally:
+        services._current = prev
+
+    assert len(sent) == 2
+    assert sent[0]["title"] == "Worker Bot abgeschlossen"
+    assert sent[1]["title"] == "Worker Bot fehlgeschlagen"

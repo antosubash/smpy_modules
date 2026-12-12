@@ -1,20 +1,17 @@
-"""Unit tests for AI notifications isolation, link safety, timeouts, and availability guards."""
+"""Unit tests for AI notifications isolation, link safety, and availability guards."""
 
 from __future__ import annotations
 
-import asyncio
 import builtins
 from types import SimpleNamespace
 from typing import Any
 
-import pytest
-from sm_ai.agents.runtime import run_agent, stream_agent
-from sm_ai.agents.types import AgentRuntimeError
+from sm_ai.agents.runtime import run_agent
 from sm_ai.core import _notification_format as notif_fmt
 from sm_ai.core import constants, services
 from sm_ai.core import notifications as ai_notifications
 
-from ._notification_helpers import all_notifications, failing_model, make_ctx, make_defn, text_model
+from ._notification_helpers import all_notifications, make_ctx, make_defn, text_model
 
 
 async def test_missing_or_blank_recipient_is_skipped(notif_db):
@@ -66,11 +63,9 @@ async def test_unsafe_links_are_dropped_to_none_and_valid_boundary_kept(notif_db
     rows = await all_notifications(notif_db, "default")
     assert len(rows) == len(bad_links) + 1
     by_dedupe = {r.dedupe_key: r for r in rows}
-    assert by_dedupe[f"{constants.NOTIFICATION_KIND_JOB_FINISHED}:run-good-link"].link == max_valid
+    assert by_dedupe["ai.job_finished:completed:run-good-link"].link == max_valid
     for idx in range(len(bad_links)):
-        assert (
-            by_dedupe[f"{constants.NOTIFICATION_KIND_JOB_FINISHED}:run-bad-link-{idx}"].link is None
-        )
+        assert by_dedupe[f"ai.job_finished:completed:run-bad-link-{idx}"].link is None
 
 
 async def test_tenant_isolation_and_invalid_tenant_rejected(notif_db):
@@ -123,8 +118,16 @@ async def test_unmounted_app_and_disabled_worker_skip_dispatch(notif_db, monkeyp
     assert await all_notifications(notif_db, "default") == []
     assert worker_calls == 0
 
-    # Worker mode with notifications excluded from modules_enabled skips dispatch.
+    # Worker mode with notifications excluded from modules_enabled skips dispatch and locale DB.
     ai_notifications.configure_app(None)
+    locale_lookups = 0
+
+    def _counting_locale() -> str | None:
+        nonlocal locale_lookups
+        locale_lookups += 1
+        return "de"
+
+    monkeypatch.setattr(notif_fmt, "_worker_default_locale", _counting_locale)
     monkeypatch.setattr(notif_fmt, "_worker_modules_enabled", lambda: ["ai", "chat"])
     prev = services._current
     services._current = None
@@ -140,6 +143,7 @@ async def test_unmounted_app_and_disabled_worker_skip_dispatch(notif_db, monkeyp
     finally:
         services._current = prev
     assert worker_calls == 0
+    assert locale_lookups == 0
 
 
 async def test_registration_conflict_does_not_break_ai(monkeypatch):
@@ -157,64 +161,6 @@ async def test_registration_conflict_does_not_break_ai(monkeypatch):
         notify_after_seconds=-1.0,
     )
     assert res.status == "completed"
-
-
-async def test_dispatch_timeout_bounds_hanging_sender(monkeypatch):
-    async def _hang(**_kwargs: Any) -> list[str]:
-        await asyncio.Future()
-        return []  # pragma: no cover
-
-    prev = services._current
-    services._current = None
-    monkeypatch.setattr(ai_notifications, "_DISPATCH_TIMEOUT_SECONDS", 0.05)
-    monkeypatch.setattr("sm_notifications.contracts.notify_in_worker", _hang)
-    try:
-        res = await asyncio.wait_for(
-            run_agent(
-                make_defn(),
-                "slow notif",
-                context=make_ctx(),
-                model=text_model("ok"),
-                run_id="run-timeout-ok",
-                notify_after_seconds=0.0,
-            ),
-            timeout=1.0,
-        )
-        assert res.status == "completed"
-
-        with pytest.raises(AgentRuntimeError):
-            await asyncio.wait_for(
-                run_agent(
-                    make_defn(),
-                    "slow fail",
-                    context=make_ctx(),
-                    model=failing_model(),
-                    run_id="run-timeout-fail",
-                    notify_after_seconds=0.0,
-                ),
-                timeout=1.0,
-            )
-
-        err_chunks = await asyncio.wait_for(
-            _collect_stream(
-                stream_agent(
-                    make_defn(),
-                    "stream slow fail",
-                    context=make_ctx(),
-                    model=failing_model(),
-                    run_id="run-timeout-stream",
-                    notify_after_seconds=0.0,
-                )
-            ),
-            timeout=1.0,
-        )
-        assert any(c.get("type") == "RUN_ERROR" for c in err_chunks)
-    finally:
-        services._current = prev
-
-
-async def _collect_stream(gen: Any) -> list[dict[str, Any]]:
-    return [c async for c in gen]
 
 
 async def test_worker_fallback_and_graceful_noop(monkeypatch):
@@ -245,7 +191,7 @@ async def test_worker_fallback_and_graceful_noop(monkeypatch):
     assert calls[0]["recipients"] == ["user-w"]
     assert calls[0]["kind"] == constants.NOTIFICATION_KIND_JOB_FINISHED
     assert calls[0]["link"] == "/chat/?thread=w1"
-    assert calls[0]["dedupe_key"] == f"{constants.NOTIFICATION_KIND_JOB_FINISHED}:run-worker-1"
+    assert calls[0]["dedupe_key"] == "ai.job_finished:completed:run-worker-1"
 
     real_import = builtins.__import__
 

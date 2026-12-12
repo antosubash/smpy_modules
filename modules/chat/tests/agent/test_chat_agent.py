@@ -258,4 +258,4 @@ async def test_chat_agent_builds_relative_thread_url_for_long_job_notification(m
     assert sent[0]["recipients"] == ["user-chat"]
     assert sent[0]["kind"] == "ai.job_finished"
     assert sent[0]["link"] == "/chat/?thread=thread-42"
-    assert sent[0]["dedupe_key"] == "ai.job_finished:chat-run-1"
+    assert sent[0]["dedupe_key"] == "ai.job_finished:completed:chat-run-1"
