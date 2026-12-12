@@ -52,12 +52,7 @@ async def authorize_billing(
     key: str | None,
 ) -> bool:
     """Authorize a browser SSE subscription to ``billing.subscription:<subject>``."""
-    if (
-        key is None
-        or not key
-        or len(key) > c.MAX_REALTIME_KEY_LEN
-        or principal.user_id is None
-    ):
+    if not key or len(key) > c.MAX_REALTIME_KEY_LEN or principal.user_id is None:
         return False
     sm = getattr(request.app.state, "sm", None)
     db_state = getattr(sm, "db", None)
