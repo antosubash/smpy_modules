@@ -1160,5 +1160,10 @@
     "diff_builtin_open": "On this site, no seat limit",
     "loading_providers": "Loading registration options...",
     "capacity_warning": "Some dates already have more registrations than this capacity (the most: {taken} on {date}; capacity {capacity}). You can still save: nobody is removed, but no one new can register there until seats free up."
+  },
+  "notifications": {
+    "registration_confirmed": "Registration confirmed",
+    "event_changed": "Event changed",
+    "event_cancelled": "Event cancelled"
   }
 }

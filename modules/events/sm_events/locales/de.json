@@ -1160,5 +1160,10 @@
     "diff_builtin_open": "Auf dieser Website, ohne Begrenzung",
     "loading_providers": "Anmeldeoptionen werden geladen ...",
     "capacity_warning": "Mindestens ein Termin hat bereits mehr Anmeldungen als diese Platzzahl ({taken} am {date}, Plätze {capacity}). Sie können trotzdem speichern: Niemand wird entfernt, aber dort kann sich niemand Neues anmelden, bis Plätze frei werden."
+  },
+  "notifications": {
+    "registration_confirmed": "Anmeldung bestätigt",
+    "event_changed": "Veranstaltung geändert",
+    "event_cancelled": "Veranstaltung abgesagt"
   }
 }

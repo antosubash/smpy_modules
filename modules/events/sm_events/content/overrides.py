@@ -26,6 +26,7 @@ from sm_events.content import bus, notices, revisions
 from sm_events.content.guard import Unchanged, claim
 from sm_events.core.access.events import load_event, require
 from sm_events.core.errors import NotAnOccurrence, NotFound, NotRecurring
+from sm_events.core.notifications import notify_event_cancelled, notify_event_changed
 from sm_events.models import Event, OccurrenceOverride, OverrideKind
 from sm_events.web.schemas.overrides import OverrideIn
 
@@ -130,8 +131,14 @@ async def _write(
                     event, original_start=original, old=before, new=(span.starts_at, span.ends_at)
                 ),
             )
+            if notices.is_live(event):
+                await notify_event_changed(
+                    db, event=event, changed={"times"}, original_start=original
+                )
         elif data.kind == OverrideKind.CANCELLED.value and not was_cancelled:
             bus.emit(db, notices.cancelled(event, original_start=original))
+            if notices.is_live(event):
+                await notify_event_cancelled(db, event=event, original_start=original)
         elif data.kind == OverrideKind.SKIPPED.value:
             bus.emit(db, notices.skipped(event, original_start=original))
         if was_cancelled and data.kind != OverrideKind.CANCELLED.value:

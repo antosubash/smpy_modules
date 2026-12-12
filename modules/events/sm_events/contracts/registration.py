@@ -133,6 +133,7 @@ async def admit(
     admin: bool = False,
     now: datetime | None = None,
     locale: str | None = None,
+    user_id: str | None = None,
 ) -> Admission:
     """Give ``holder`` one seat at one occurrence, or refuse with ``registration_full``,
     ``registration_closed`` or ``event_unavailable``. Never oversells, idempotent per holder, and
@@ -151,6 +152,7 @@ async def admit(
             admin=admin,
             now=now,
             locale=locale,
+            user_id=user_id,
         ),
     )
 

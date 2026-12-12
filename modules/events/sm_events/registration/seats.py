@@ -38,6 +38,7 @@ from sqlalchemy import delete, select, update
 
 from sm_events.core import constants
 from sm_events.core.clock import utcnow
+from sm_events.core.notifications import notify_registration_confirmed
 from sm_events.core.tenancy import tenant_scope
 from sm_events.registration import args
 from sm_events.registration.availability import Found, RegistrationEvent, lookup
@@ -92,6 +93,7 @@ async def admit(
     admin: bool = False,
     now: datetime | None = None,
     locale: str | None = None,
+    user_id: str | None = None,
 ) -> Admission:
     """Give ``holder`` a seat at one occurrence, or say why not. Idempotent per holder: one that
     already holds a seat *here* is admitted again and counted once; one seated elsewhere is refused
@@ -161,4 +163,16 @@ async def admit(
                 await db.execute(delete(SEAT).where(SEAT.c.id == inserted))
                 return _refused(constants.REGISTRATION_FULL)
         event = None if lang is None else await build_event(db, found.event, found.occurrence, lang)
+        if inserted is not None and user_id:
+            await notify_registration_confirmed(
+                db,
+                tenant_id=tenant,
+                event=found.event,
+                occurrence_key=key,
+                holder=seat_holder,
+                user_id=user_id,
+                title=event.title if event is not None else None,
+                page_path=event.page_path if event is not None else None,
+                when_text=event.when_text if event is not None else None,
+            )
         return Admission(True, None, event)
