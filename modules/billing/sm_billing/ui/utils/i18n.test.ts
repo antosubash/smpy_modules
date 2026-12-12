@@ -90,11 +90,12 @@ describe('the billing catalogue', () => {
     // A plural entry is reached through its stem, which is what `t(key,
     // {count})` takes — `_one` is never named at a call site.
     const referenced = referencedKeys();
-    // `menu.*` is read on the server — each MenuItem's label_key/group_key
-    // in module.py — not by any .tsx; host/tests/test_menu_labels.py checks
-    // every one of those resolves.
+    // `menu.*` and `notifications.*` are read on the server — MenuItem
+    // label_key/group_key in module.py, NotificationKind.label_key, and
+    // server-rendered notification copy — not by any .tsx file.
     const orphans = CATALOGUE.filter(
-      (key) => !key.startsWith('menu.') && !referenced.has(stem(key)),
+      (key) =>
+        !key.startsWith('menu.') && !key.startsWith('notifications.') && !referenced.has(stem(key)),
     );
     expect(orphans).toEqual([]);
   });
