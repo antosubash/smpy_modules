@@ -231,6 +231,7 @@ async def test_single_tenant_fallback_uses_active_enabled_admin_role_only(
         await finalize_session(session)
     unpaid_note = captured_notifications.for_user(admin_uid)[-1]
     assert unpaid_note.title == "Custom billing alert"
+    assert unpaid_note.link == c.ADMIN_MENU_URL
     assert "default plan" in (unpaid_note.body or "").lower()
 
 

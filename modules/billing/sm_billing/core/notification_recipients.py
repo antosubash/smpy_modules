@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from simple_module_core.access.user_directory import chunked, parse_user_ids
@@ -24,6 +25,14 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class ResolvedRecipients:
+    """Eligible user IDs and the appropriate billing link for those recipients."""
+
+    user_ids: list[str]
+    link: str
 
 
 async def _filter_eligible_owners(db: AsyncSession, candidate_ids: Sequence[str]) -> list[str]:
@@ -46,8 +55,8 @@ async def _filter_eligible_owners(db: AsyncSession, candidate_ids: Sequence[str]
     return [uid for uid in candidate_ids if uid not in blocked_ids]
 
 
-async def resolve_recipients(db: AsyncSession, app: FastAPI, subject: str) -> list[str]:
-    """Resolve eligible user IDs to notify for ``subject``.
+async def resolve_recipients(db: AsyncSession, app: FastAPI, subject: str) -> ResolvedRecipients:
+    """Resolve eligible user IDs and target link to notify for ``subject``.
 
     All database reads run inside savepoints so statement failures never abort
     the caller's billing transaction.
@@ -55,12 +64,12 @@ async def resolve_recipients(db: AsyncSession, app: FastAPI, subject: str) -> li
     if subjects.kind(subject) == c.SUBJECT_MODE_USER:
         uid = subjects.user_uuid(subject)
         if uid is None:
-            return []
+            return ResolvedRecipients([], c.MENU_URL)
         async with db.begin_nested():
             user = await db.get(User, uid)
         if user is None or not user.is_active or user.disabled_at is not None:
-            return []
-        return [str(uid)]
+            return ResolvedRecipients([], c.MENU_URL)
+        return ResolvedRecipients([str(uid)], c.MENU_URL)
 
     async with db.begin_nested():
         owner_rows = (
@@ -79,13 +88,14 @@ async def resolve_recipients(db: AsyncSession, app: FastAPI, subject: str) -> li
     if candidates:
         eligible = await _filter_eligible_owners(db, candidates)
         if eligible:
-            return eligible
+            return ResolvedRecipients(eligible, c.MENU_URL)
 
     # Single-tenant hosts often have no ``tenants_membership`` rows for ``"default"``;
-    # fall back to active, enabled Admin-role holders (matching ``users.core.administrators``).
+    # fall back to active, enabled Admin-role holders (matching ``users.core.administrators``)
+    # and link them to the admin billing screen rather than the tenant-scoped page.
     # Never fall back in multi-tenant mode.
     if subject != DEFAULT_TENANT_ID or is_multi_tenant(app):
-        return []
+        return ResolvedRecipients([], c.MENU_URL)
 
     admin_role_users = (
         select(col(UserRole.user_id))
@@ -106,4 +116,4 @@ async def resolve_recipients(db: AsyncSession, app: FastAPI, subject: str) -> li
             .scalars()
             .all()
         )
-    return [str(uid) for uid in admin_rows]
+    return ResolvedRecipients([str(uid) for uid in admin_rows], c.ADMIN_MENU_URL)

@@ -16,10 +16,12 @@ name the module they affect.
   into `past_due` or `unpaid` (excluding `paused`), scheduling cancellation at
   period end (including rescheduling the ending date), or transitioning into
   `canceled` (excluding abandoned `incomplete_expired` checkouts) notifies
-  eligible recipients with a link to `/billing/`: active/enabled organisation
-  owners in multi-tenant mode, active/enabled `Admin`-role holders as the
-  single-tenant fallback when no `default` owner exists, or the active/enabled
-  subscribed user under the single-tenant scope in user mode. Notifications run
+  eligible recipients: active/enabled local organisation owners and external
+  owner IDs without local user rows in multi-tenant mode (linking to
+  `/billing/`), active/enabled `Admin`-role holders as the single-tenant
+  fallback when no eligible `default` owner remains (linking to
+  `/admin/billing/plans`), or the active/enabled subscribed user under the
+  single-tenant scope in user mode (linking to `/billing/`). Notifications run
   in bounded 500-recipient batches inside protective savepoints with isolated
   error handling, deduplicate across webhook retries and reconcile passes, and
   degrade cleanly to a no-op when `simple_module_notifications` is uninstalled

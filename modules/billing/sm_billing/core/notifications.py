@@ -13,8 +13,10 @@ from simple_module_db import tenant_context
 from sm_billing.core import constants as c
 from sm_billing.core import subjects
 from sm_billing.core._notification_format import (
+    NotificationPayload,
     Transitions,
-    build_payloads,
+    build_ending_payload,
+    build_payment_failed_payload,
     localized_text,
     notification_locale,
 )
@@ -158,29 +160,46 @@ async def notify_subscription_change(
         return
 
     try:
-        recipients = await resolve_recipients(db, app, sub.tenant_id)
-        if not recipients:
+        resolved = await resolve_recipients(db, app, sub.tenant_id)
+        if not resolved.user_ids:
             return
         locale = notification_locale(app)
-        plan_name = (
-            await _plan_name(db, app, sub.plan_id, locale=locale)
-            if transitions.needs_plan_name
-            else ""
-        )
-        payloads = build_payloads(
-            app, sub, transitions=transitions, plan_name=plan_name, locale=locale
-        )
     except Exception:
         logger.warning(
-            "billing: failed to prepare subscription notification for %s",
+            "billing: failed to resolve notification recipients for %s",
             sub.tenant_id,
             exc_info=True,
         )
         return
 
+    payloads: list[NotificationPayload] = []
+    if transitions.payment_failed:
+        try:
+            payloads.append(build_payment_failed_payload(app, sub, locale=locale))
+        except Exception:
+            logger.warning(
+                "billing: failed to prepare payment_failed notification for %s",
+                sub.tenant_id,
+                exc_info=True,
+            )
+    if transitions.needs_plan_name:
+        try:
+            plan_name = await _plan_name(db, app, sub.plan_id, locale=locale)
+            payloads.append(
+                build_ending_payload(
+                    app, sub, canceled=transitions.canceled, plan_name=plan_name, locale=locale
+                )
+            )
+        except Exception:
+            logger.warning(
+                "billing: failed to prepare subscription_ending notification for %s",
+                sub.tenant_id,
+                exc_info=True,
+            )
+
     notif_tenant = subjects.host_tenant(sub.tenant_id, app)
     for payload in payloads:
-        for batch in chunked(recipients, _MAX_RECIPIENTS):
+        for batch in chunked(resolved.user_ids, _MAX_RECIPIENTS):
             try:
                 async with db.begin_nested():
                     with tenant_context(notif_tenant):
@@ -190,7 +209,7 @@ async def notify_subscription_change(
                             kind=payload.kind,
                             title=payload.title,
                             body=payload.body,
-                            link=c.MENU_URL,
+                            link=resolved.link,
                             dedupe_key=payload.dedupe_key,
                         )
             except Exception:

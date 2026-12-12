@@ -170,6 +170,24 @@ async def test_one_failed_payload_does_not_suppress_other_independent_notice(
     assert len(notes) == 1
     assert notes[0].kind == c.NOTIF_KIND_SUBSCRIPTION_ENDING
 
+    # Plan lookup failure while preparing ending notice must not suppress payment_failed.
+    async def _fail_plan(*args, **kwargs):
+        raise RuntimeError("plan lookup failed")
+
+    monkeypatch.setattr("sm_notifications.contracts.notify", real_notify)
+    monkeypatch.setattr("sm_billing.core.notifications._plan_name", _fail_plan)
+    async with app.state.sm.db.session_factory() as session:
+        await apply_snapshot(
+            session,
+            app,
+            notif_snap(tenant_id, sub_id="sub_part_2", status="unpaid", cancel_at_period_end=True),
+            provider="stripe",
+        )
+        await finalize_session(session)
+    assert any(
+        n.kind == c.NOTIF_KIND_PAYMENT_FAILED for n in captured_notifications.for_user(owner_id)
+    )
+
 
 def test_dedupe_key_boundaries_and_hashing():
     period_end = datetime(2026, 12, 1, tzinfo=UTC)
