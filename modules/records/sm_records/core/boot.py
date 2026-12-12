@@ -231,3 +231,6 @@ async def startup(module: Any, app: FastAPI) -> None:
 
     await type_permissions.refresh(module, force=True)
     module.register_search_sources(app)
+    from sm_records.core import live
+
+    live.register_realtime_channel(app)

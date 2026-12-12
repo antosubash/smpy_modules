@@ -45,7 +45,7 @@ from time import perf_counter
 from sqlalchemy import inspect
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sm_records.core import events
+from sm_records.core import events, live
 from sm_records.core.settings import RecordsSettings
 from sm_records.models import Record, RecordType
 from sm_records.records.services import _payload
@@ -240,4 +240,6 @@ async def import_records(
                 report(options, Tally(total=tally.total, skipped=tally.skipped), errors, started),
                 f"import refused: {failure.error.detail}",
             ) from failure.error
+        if tally.created + tally.updated > 0:
+            live.notify_import_after_commit(db, rtype.key, tenant_id=rtype.tenant_id)
         return report(options, tally, errors, started)

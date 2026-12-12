@@ -20,6 +20,7 @@
  * the one property the endpoint was written for.
  */
 
+import { realtimeHeaders } from '@simple-module-py/realtime';
 import { ApiError, handleUnauthorized, messageFor, offlineError, parseBody } from './api-net';
 import { csrfHeaders } from './csrf';
 import type { Translate } from './i18n';
@@ -173,7 +174,7 @@ export async function importRecords(
     response = await fetch(`${BASE}/types/${encodeURIComponent(typeKey)}/records/import`, {
       method: 'POST',
       credentials: 'same-origin',
-      headers: csrfHeaders('POST'),
+      headers: { ...realtimeHeaders(), ...csrfHeaders('POST') },
       body,
     });
   } catch {
