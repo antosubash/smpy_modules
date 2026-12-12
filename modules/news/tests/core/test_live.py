@@ -79,9 +79,29 @@ async def test_authorize_translation_job_checks_key_perm_existence_and_tenant() 
             assert await live.authorize_translation_job(acme_req, editor, None) is False  # type: ignore[arg-type]
             assert await live.authorize_translation_job(acme_req, editor, "not-an-int") is False  # type: ignore[arg-type]
             assert await live.authorize_translation_job(acme_req, editor, "0") is False  # type: ignore[arg-type]
+            assert await live.authorize_translation_job(acme_req, editor, "2147483647") is False  # type: ignore[arg-type]
+            assert await live.authorize_translation_job(acme_req, editor, "2147483648") is False  # type: ignore[arg-type]
             assert await live.authorize_translation_job(acme_req, editor, "9" * 18) is False  # type: ignore[arg-type]
             assert await live.authorize_translation_job(acme_req, editor, "9" * 19) is False  # type: ignore[arg-type]
             assert await live.authorize_translation_job(acme_req, editor, "999999") is False  # type: ignore[arg-type]
+
+            # Exact int32 boundary: 2147483647 reaches DB lookup; 2147483648 rejects before DB.
+            opened = 0
+
+            def _counting_session():
+                nonlocal opened
+                opened += 1
+                return db_state.session_factory()
+
+            counting_req = _fake_request(
+                SimpleNamespace(session_factory=_counting_session),
+                tenant_id="acme",
+                tenancy_mode=TenancyMode.MULTI,
+            )
+            assert await live.authorize_translation_job(counting_req, editor, "2147483648") is False  # type: ignore[arg-type]
+            assert opened == 0
+            assert await live.authorize_translation_job(counting_req, editor, "2147483647") is False  # type: ignore[arg-type]
+            assert opened == 1
             assert await live.authorize_translation_job(acme_req, anon, job_id) is False  # type: ignore[arg-type]
             assert await live.authorize_translation_job(acme_req, viewer, job_id) is False  # type: ignore[arg-type]
             assert await live.authorize_translation_job(beta_req, editor, job_id) is False  # type: ignore[arg-type]
