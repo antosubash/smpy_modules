@@ -132,6 +132,7 @@ async def set_tags(
                 expected_version=record.version,
                 data={**_ordinary(rtype, record), TAGS: tags},
                 settings=settings,
+                notify=False,
             )
             return rtype, written
         except Conflict:

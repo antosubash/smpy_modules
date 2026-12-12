@@ -60,6 +60,7 @@ type write (:func:`sm_records.web.menu.mark_dirty`)."""
 #: ``register_settings`` runs — the host topo-sorts modules on this field.
 _MODULE_SETTINGS: Final = "Settings"
 _MODULE_REALTIME: Final = "realtime"
+_MODULE_NOTIFICATIONS: Final = "Notifications"
 
 REALTIME_CHANNEL: Final = "records.type"
 REALTIME_RECORDS_CHANNEL: Final = "records.records"
@@ -67,6 +68,11 @@ REALTIME_EVENT_REINDEXED: Final = "reindexed"
 REALTIME_EVENT_IMPORTED: Final = "imported"
 REALTIME_REINDEX_ONLY: Final = ("type",)
 REALTIME_IMPORT_ONLY: Final = ("records",)
+
+NOTIFICATION_KIND_ASSIGNED_CHANGED: Final = "records.assigned_changed"
+NOTIFICATION_LABEL_KEY_ASSIGNED_CHANGED: Final = "records.notifications.assigned_changed"
+NOTIFICATION_LABEL_ASSIGNED_CHANGED: Final = "Assigned record updated"
+NOTIFICATION_ASSIGNEE_FIELDS: Final[tuple[str, ...]] = ("assignee_id", "assigned_to", "owner_id")
 
 PERM_GROUP: Final = "records"
 PERM_VIEW: Final = "records.view"

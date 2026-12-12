@@ -22,6 +22,7 @@ from typing import Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from sm_records.core import notifications
 from sm_records.core.settings import RecordsSettings
 from sm_records.models import Record, RecordType, RevisionEvent, tables_for
 from sm_records.records.index.reduce import snapshot
@@ -140,6 +141,7 @@ async def apply_set_null(
         resolve_type_id=await type_resolver(db),
         previous=snapshot(ref.record, previous_data),
     )
+    await notifications.notify_assigned_record_changed(db, ref.rtype, ref.record, actor=actor)
 
 
 async def plan_delete(

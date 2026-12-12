@@ -1045,5 +1045,17 @@
       "loading": "Wird geladen ...",
       "gone": "Diese Veranstaltung ist nicht mehr verfügbar."
     }
+  },
+  "notifications": {
+    "assigned_changed": "Zugewiesener Datensatz aktualisiert",
+    "messages": {
+      "title": "{type_label} aktualisiert: {label}",
+      "status_changed": "Status von {before} auf {after} geändert (Version {version}).",
+      "version_saved": "Version {version} wurde gespeichert."
+    },
+    "statuses": {
+      "draft": "Entwurf",
+      "published": "Veröffentlicht"
+    }
   }
 }

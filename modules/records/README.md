@@ -33,6 +33,8 @@ The rest of this file is the long-form reference. Start with
 
 ```bash
 pip install simple_module_records
+# With optional assigned-record notifications:
+pip install "simple_module_records[notifications]"
 ```
 
 Add `simple_module_records` to your host's dependencies; for an in-repo
@@ -677,6 +679,36 @@ them too. To erase one person, filter each form or list by their address
 broad on purpose: set the type's `allowed_roles` to decide who can read
 submissions — the card warns while it is empty. The notification email is the
 one place field values leave the database.
+
+## Notifications (optional)
+
+Install `simple_module_records[notifications]` and mount `NotificationsModule`
+to notify assignees automatically when another actor updates a record.
+
+- **Registered kind:** `records.assigned_changed` (registered at import time
+  with English and German labels and localized title/body templates).
+- **Recipient resolution:** reads `assignee_id`, `assigned_to`, and `owner_id`
+  from `record.data` (single user ID or list/tuple of user IDs); falls back to
+  `record.created_by` when none of those fields yield a valid ID. Self-updates
+  (compared in canonical UUID form when applicable) are always skipped.
+- **Access control:** every candidate is verified fail-closed against active
+  account status, tenant membership (in multi-tenant mode), `records.view`, and
+  the type's `allowed_roles` / `records.type.<key>` rules before delivery.
+- **Coverage & suppression:** covers ordinary updates, status changes, bulk
+  updates, revision restores, host-configured import updates (including CLI
+  imports run with `--app`; standalone CLI imports without a principal registry
+  skip notifications), and `on_delete=set_null` referrer rewrites. Internal
+  public-submission bookkeeping (delivery marks, spam verdicts, subscription
+  transitions, and subscriber list sync) suppresses assignment notifications.
+  For public-submission types, ordinary admin-edit notifications use the opaque
+  record UUID instead of `display_title` so submitted field values never leave
+  the database via notifications.
+- **Batching, deduplication & resilience:** recipients are sent in bounded
+  500-recipient batches inside protective savepoints, deduplicated per record
+  incarnation and version (`(type, uuid, id, created_at, version)`). When
+  `simple_module_notifications` is uninstalled, unmounted on the booted app, or
+  unavailable, notification writes degrade to a no-op without breaking the
+  record update and without logging record contents or recipient IDs.
 
 ## Permissions
 
