@@ -60,5 +60,6 @@ async def billing_page(
             "csrf_token": get_csrf_token(request),
             "checkout": request.query_params.get("checkout", ""),
             "subject_mode": subjects.subject_mode(request.app),
+            "subject": ctx.tenant_id,
         },
     )

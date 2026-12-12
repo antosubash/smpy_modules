@@ -17,6 +17,7 @@ from sqlalchemy import select
 
 from sm_billing.core import subjects
 from sm_billing.core.constants import ENTITLED_STATUSES, STRIPE_STATUS_MAP, SubscriptionStatus
+from sm_billing.core.realtime import notify_subscription_after_commit
 from sm_billing.metering.sql import extend_rollups
 from sm_billing.models import Customer, Subscription
 from sm_billing.plans.service import PlanService
@@ -144,6 +145,7 @@ async def apply_snapshot(
     await db.flush()
     await _follow_period_end(db, tenant_id, sub)
     await apply_lifecycle(db, app, sub)
+    notify_subscription_after_commit(db, sub.tenant_id)
     return sub
 
 

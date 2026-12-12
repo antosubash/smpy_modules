@@ -41,6 +41,9 @@ async def run(app: FastAPI) -> None:
     services.stored_seen = {f: getattr(services.settings, f) for f in live.FOLLOWED_FIELDS}
     start_reconcile(app)
     start_usage_sweeper(app)
+    from sm_billing.core import realtime
+
+    realtime.register_realtime_channel(app)
 
 
 def install_usage(app: FastAPI) -> None:
