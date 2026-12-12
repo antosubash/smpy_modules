@@ -17,6 +17,7 @@ from sqlalchemy import select
 
 from sm_billing.core import subjects
 from sm_billing.core.constants import ENTITLED_STATUSES, STRIPE_STATUS_MAP, SubscriptionStatus
+from sm_billing.core.notifications import SubscriptionState, notify_subscription_change
 from sm_billing.core.realtime import notify_subscription_after_commit
 from sm_billing.metering.sql import extend_rollups
 from sm_billing.models import Customer, Subscription
@@ -124,6 +125,7 @@ async def apply_snapshot(
     else:
         raise SyncError("unknown_price", snap.price_id or "(none)")
 
+    previous = SubscriptionState.from_subscription(sub)
     await _link_customer(db, tenant_id, snap.customer_id, provider)
     if sub is None:
         sub = Subscription(tenant_id=tenant_id, plan_id=plan_id)
@@ -145,6 +147,7 @@ async def apply_snapshot(
     await db.flush()
     await _follow_period_end(db, tenant_id, sub)
     await apply_lifecycle(db, app, sub)
+    await notify_subscription_change(db, app, sub, previous=previous)
     notify_subscription_after_commit(db, sub.tenant_id, app=app)
     return sub
 

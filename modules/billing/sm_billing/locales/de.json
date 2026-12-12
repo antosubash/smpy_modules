@@ -413,5 +413,9 @@
   },
   "menu": {
     "billing": "Abrechnung"
+  },
+  "notifications": {
+    "payment_failed": "Zahlung fehlgeschlagen",
+    "subscription_ending": "Abonnement läuft aus"
   }
 }

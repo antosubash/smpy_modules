@@ -413,5 +413,9 @@
   },
   "menu": {
     "billing": "Billing"
+  },
+  "notifications": {
+    "payment_failed": "Payment failed",
+    "subscription_ending": "Subscription ending"
   }
 }

@@ -44,6 +44,8 @@ billing = "sm_billing.cli:app"
 dev = ["pytest>=8.0", "pytest-asyncio>=0.24", "simple_module_test>=0.0.36,<0.1"]
 # floor: 0.0.21 - realtime channel registry, broadcast, and useRealtime first ship in 0.0.21.
 realtime = ["simple_module_realtime>=0.0.21,<0.1"]
+# floor: 0.0.21 - notifications kind registry and notify contract first ship in 0.0.21.
+notifications = ["simple_module_notifications>=0.0.21,<0.1"]
 
 [build-system]
 requires = ["hatchling"]
@@ -75,3 +77,4 @@ asyncio_default_fixture_loop_scope = "function"
 
 [tool.uv.sources]
 simple_module_realtime = { workspace = true }
+simple_module_notifications = { workspace = true }
