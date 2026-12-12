@@ -179,3 +179,41 @@ async def test_hydrates_runtime_once_per_tick_across_tenants(sf, captured_mail):
     stats = await deliver_due(sf, runtime_for=runtime_for, now=now)
     assert stats.sent == 2
     assert calls == 1
+
+
+@pytest.mark.unbound_tenant
+async def test_tenant_cap_lookup_error_isolates_tenant_and_skips_when_email_disabled(
+    sf, captured_mail, monkeypatch
+):
+    from sm_notifications.delivery import tick as tick_mod
+
+    now = utcnow()
+    await seed_due(sf, "t1", "a", now)
+    await seed_due(sf, "t2", "b", now)
+    runtime = FakeRuntime({"a": "a@example.com", "b": "b@example.com"})
+
+    async def flaky_cap(_db, tenant, default):
+        if tenant == "t1":
+            raise RuntimeError("settings table boom")
+        return default
+
+    monkeypatch.setattr(tick_mod, "tenant_immediate_per_hour", flaky_cap)
+
+    async def runtime_for(db):
+        return runtime
+
+    stats = await deliver_due(sf, runtime_for=runtime_for, now=now)
+    assert stats.sent == 1
+    assert await delivery_statuses(sf) == {("t1", "a"): ("pending", 0), ("t2", "b"): ("sent", 1)}
+
+    async def never_called(_db, _tenant, _default):
+        raise AssertionError("should not look up tenant cap when email_enabled is False")
+
+    monkeypatch.setattr(tick_mod, "tenant_immediate_per_hour", never_called)
+    runtime.settings = runtime.settings.model_copy(update={"email_enabled": False})
+    stats = await deliver_due(sf, runtime_for=runtime_for, now=now)
+    assert stats.skipped == 1
+    assert await delivery_statuses(sf) == {
+        ("t1", "a"): ("skipped", 1),
+        ("t2", "b"): ("sent", 1),
+    }

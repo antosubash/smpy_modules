@@ -57,10 +57,19 @@ async def _deliver_tenant(
             remaining = sweep_deadline - started
             if remaining <= 0:
                 return DeliveryStats(), 0, False
-            if tenant not in caps:
-                caps[tenant] = await tenant_immediate_per_hour(
-                    db, tenant, runtime.settings.immediate_per_hour
-                )
+            if runtime.settings.email_enabled and tenant not in caps:
+                try:
+                    caps[tenant] = await tenant_immediate_per_hour(
+                        db, tenant, runtime.settings.immediate_per_hour
+                    )
+                except Exception as exc:
+                    logger.warning(
+                        "notifications: delivery failed for tenant %r (%s)",
+                        tenant,
+                        type(exc).__name__,
+                    )
+                    await db.rollback()
+                    return DeliveryStats(), 0, True
             claimed_at = send._wall()
             rows = await claim_batch(db, claimed_at, limit=row_limit)
             await db.commit()
@@ -74,7 +83,7 @@ async def _deliver_tenant(
                     started=started,
                     time_budget=remaining / tenants_left,
                     sweep_budget=remaining,
-                    immediate_per_hour=caps[tenant],
+                    immediate_per_hour=caps.get(tenant),
                 )
                 return stats, len(rows), False
             except Exception as exc:

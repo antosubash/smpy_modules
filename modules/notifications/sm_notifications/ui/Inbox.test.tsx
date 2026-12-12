@@ -250,31 +250,4 @@ describe('Inbox', () => {
     expect(button('Mark all read', empty.host)?.disabled).toBe(true);
     empty.unmount();
   });
-
-  it('keeps loaded pages when a live reload arrives', async () => {
-    stubFetch({
-      'GET /api/notifications?cursor=c1': [
-        200,
-        { items: [note('c'), note('d')], next_cursor: 'c2' },
-      ],
-    });
-    const view = await mount(<Harness />);
-    await act(async () =>
-      harness.push(
-        props({ notifications: { items: [note('a'), note('b')], next_cursor: 'c1' }, unread: 2 }),
-      ),
-    );
-    await click(button('Load more', view.host));
-    await flush();
-    expect(view.host.textContent).toContain('Title d');
-    const refreshed = { items: [note('new'), note('a')], next_cursor: 'c0' };
-    await act(async () => harness.push(props({ notifications: refreshed, unread: 3 })));
-    await flush();
-    const titles = Array.from(view.host.querySelectorAll('li')).map((li) => li.textContent ?? '');
-    for (const expected of ['Title new', 'Title a', 'Title b', 'Title c', 'Title d']) {
-      expect(titles.some((t) => t.includes(expected))).toBe(true);
-    }
-    expect(button('Load more', view.host)).not.toBeNull();
-    view.unmount();
-  });
 });

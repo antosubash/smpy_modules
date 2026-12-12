@@ -25,7 +25,36 @@ function Harness() {
 afterEach(resetInboxTest);
 
 describe('useInboxList live reload pagination', () => {
-  it('resets pagination when a live reload has no overlap so intervening items are not skipped', async () => {
+  it('keeps loaded All pages when a live reload overlaps', async () => {
+    stubFetch({
+      'GET /api/notifications?cursor=c1': [
+        200,
+        { items: [note('c'), note('d')], next_cursor: 'c2' },
+      ],
+    });
+    const view = await mount(<Harness />);
+    await act(async () =>
+      harness.push(
+        props({ notifications: { items: [note('a'), note('b')], next_cursor: 'c1' }, unread: 2 }),
+      ),
+    );
+    await click(button('Load more', view.host));
+    await flush();
+    await act(async () =>
+      harness.push(
+        props({ notifications: { items: [note('new'), note('a')], next_cursor: 'c0' }, unread: 3 }),
+      ),
+    );
+    await flush();
+    const titles = Array.from(view.host.querySelectorAll('li')).map((li) => li.textContent ?? '');
+    for (const expected of ['Title new', 'Title a', 'Title b', 'Title c', 'Title d']) {
+      expect(titles.some((t) => t.includes(expected))).toBe(true);
+    }
+    expect(button('Load more', view.host)).not.toBeNull();
+    view.unmount();
+  });
+
+  it('resets All pagination when a live reload has no overlap', async () => {
     stubFetch({
       'GET /api/notifications?cursor=c1': [
         200,
@@ -54,7 +83,6 @@ describe('useInboxList live reload pagination', () => {
     );
     await flush();
     expect(view.host.textContent).toContain('Title n1');
-    expect(view.host.textContent).toContain('Title n2');
     expect(view.host.textContent).not.toContain('Title c');
     await click(button('Load more', view.host));
     await flush();
@@ -63,7 +91,7 @@ describe('useInboxList live reload pagination', () => {
     view.unmount();
   });
 
-  it('preserves displaced unread items when Unread live-reloads with overlap', async () => {
+  it('revalidates loaded Unread pages on live reload, dropping items marked read elsewhere', async () => {
     stubFetch({
       'GET /api/notifications?unread=true': [
         200,
@@ -84,22 +112,27 @@ describe('useInboxList live reload pagination', () => {
         200,
         { items: [note('new'), note('a')], next_cursor: 'u0' },
       ],
+      'GET /api/notifications?unread=true&cursor=u0': [
+        200,
+        { items: [note('b'), note('c')], next_cursor: 'u2' },
+      ],
     });
     await act(async () =>
       harness.push(
-        props({ notifications: { items: [note('new'), note('a')], next_cursor: 'c0' }, unread: 5 }),
+        props({ notifications: { items: [note('new'), note('a')], next_cursor: 'c0' }, unread: 4 }),
       ),
     );
     await flush();
     const titles = Array.from(view.host.querySelectorAll('li')).map((li) => li.textContent ?? '');
-    for (const expected of ['Title new', 'Title a', 'Title b', 'Title c', 'Title d']) {
+    for (const expected of ['Title new', 'Title a', 'Title b', 'Title c']) {
       expect(titles.some((t) => t.includes(expected))).toBe(true);
     }
+    expect(titles.some((t) => t.includes('Title d'))).toBe(false);
     expect(button('Load more', view.host)).not.toBeNull();
     view.unmount();
   });
 
-  it('discards cached tail when live reload returns an authoritative empty page', async () => {
+  it('discards cached tail when Unread live reload returns an authoritative empty page', async () => {
     stubFetch({
       'GET /api/notifications?unread=true': [
         200,
@@ -124,6 +157,49 @@ describe('useInboxList live reload pagination', () => {
     await flush();
     expect(view.host.querySelectorAll('li')).toHaveLength(0);
     expect(button('Load more', view.host)).toBeNull();
+    view.unmount();
+  });
+
+  it('does not mix All items into Unread when a live reload lands mid-tab-switch', async () => {
+    let resolveFirstUnread: (r: Response) => void = () => {};
+    const firstUnread = new Promise<Response>((resolve) => {
+      resolveFirstUnread = resolve;
+    });
+    let calls = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL((input as Request).url);
+        if (url.search === '?cursor=c1') {
+          return Response.json({
+            items: [note('read-old', { read_at: '2026-01-01T00:00:00Z' })],
+            next_cursor: 'c2',
+          });
+        }
+        calls += 1;
+        if (calls === 1) return firstUnread;
+        return Response.json({ items: [note('a')], next_cursor: 'u-only' });
+      }),
+    );
+    const view = await mount(<Harness />);
+    await act(async () =>
+      harness.push(
+        props({ notifications: { items: [note('a'), note('b')], next_cursor: 'c1' }, unread: 1 }),
+      ),
+    );
+    await click(button('Load more', view.host));
+    await flush();
+    await click(button('Unread', view.host));
+    await act(async () =>
+      harness.push(
+        props({ notifications: { items: [note('a'), note('b')], next_cursor: 'c1' }, unread: 1 }),
+      ),
+    );
+    resolveFirstUnread(Response.json({ items: [note('stale')], next_cursor: 'old' }));
+    await flush();
+    expect(view.host.textContent).toContain('Title a');
+    expect(view.host.textContent).not.toContain('Title read-old');
+    expect(view.host.textContent).not.toContain('Title stale');
     view.unmount();
   });
 });

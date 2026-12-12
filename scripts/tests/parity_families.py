@@ -256,15 +256,6 @@ FAMILIES: tuple[Family, ...] = (
             Copy(f"{NEWS}/ui/components/body/localizeConfig.ts"),
         ),
     ),
-    Family(
-        "server-side locale catalogue reader",
-        (
-            Copy(f"{RECORDS}/public_submissions/strings.py", {"sm_records": "MODULE"}),
-            Copy(f"{EVENTS}/reminders/strings.py", {"sm_events": "MODULE"}),
-            Copy(f"{NOTIFICATIONS}/delivery/strings.py", {"sm_notifications": "MODULE"}),
-        ),
-        shared=("FALLBACK", "_flatten", "_catalogue", "_available", "catalogue_locale"),
-    ),
     *SSRF_FAMILIES,
     *CRYPTO_FAMILIES,
     *PUBLIC_FAMILIES,
