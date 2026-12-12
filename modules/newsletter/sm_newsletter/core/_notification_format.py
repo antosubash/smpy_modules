@@ -56,13 +56,31 @@ def sent_body(
     )
 
 
-def failed_body(*, reason_code: str | None, unsuccessful_count: int, locale: str) -> str:
+def failed_body(
+    *,
+    reason_code: str | None,
+    unsuccessful_count: int,
+    recipient_count: int | None = None,
+    locale: str,
+) -> str:
     """Build a localized failure or pause body for ``newsletter.campaign_failed``."""
     if reason_code is not None:
         reason = pause_reason_text(reason_code, locale=locale)
         if reason is not None:
             return localized_text("notifications", "paused_body", locale=locale, reason=reason)
         return localized_text("notifications", "paused_body_fallback", locale=locale)
+    if (
+        unsuccessful_count > 0
+        and recipient_count is not None
+        and recipient_count > unsuccessful_count
+    ):
+        return localized_text(
+            "notifications",
+            "failed_body_partial_zero_sent",
+            locale=locale,
+            unsuccessful=unsuccessful_count,
+            total=recipient_count,
+        )
     if unsuccessful_count == 1:
         return localized_text("notifications", "failed_body_one", locale=locale)
     if unsuccessful_count > 1:

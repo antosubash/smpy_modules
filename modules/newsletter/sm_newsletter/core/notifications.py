@@ -20,7 +20,6 @@ from sm_newsletter.core import _notification_format as fmt
 from sm_newsletter.core import constants
 from sm_newsletter.core._notification_runtime import (
     SessionFactory,
-    author_can_view_campaign,
     check_author_access_in_worker,
     configure_app,
     notification_locale,
@@ -57,12 +56,11 @@ async def _send_in_worker(
     dedupe_key: str,
     list_type_key: str | None = None,
     session_factory: SessionFactory | None = None,
-    access_verified: bool = False,
 ) -> bool:
     recipient = author_id.strip() if author_id else ""
     if not recipient or not notifications_available():
         return False
-    if not access_verified and not await check_author_access_in_worker(
+    if not await check_author_access_in_worker(
         tenant_id=tenant_id,
         campaign_id=campaign_id,
         author_id=recipient,
@@ -138,12 +136,12 @@ async def notify_campaign_failed(
     author_id: str | None,
     revision: int,
     reason_code: str | None = None,
+    recipient_count: int | None = None,
     failed_count: int = 0,
     bounced_count: int = 0,
     list_type_key: str | None = None,
     session_factory: SessionFactory | None = None,
     locale: str | None = None,
-    _access_verified: bool = False,
 ) -> bool:
     """Notify a campaign's author that sending failed or paused due to an error."""
     lang = notification_locale(locale)
@@ -156,13 +154,13 @@ async def notify_campaign_failed(
         body=fmt.failed_body(
             reason_code=reason_code,
             unsuccessful_count=failed_count + bounced_count,
+            recipient_count=recipient_count,
             locale=lang,
         ),
         link=campaign_editor_link(campaign_id),
         dedupe_key=f"newsletter:campaign:{campaign_id}:failed:{revision}",
         list_type_key=list_type_key,
         session_factory=session_factory,
-        access_verified=_access_verified,
     )
 
 
@@ -181,7 +179,7 @@ async def notify_campaign_finished(
     session_factory: SessionFactory | None = None,
     locale: str | None = None,
 ) -> bool:
-    """Notify the author on finish: ``failed`` if all failed/bounced, else ``sent``."""
+    """Notify on finish: ``failed`` if none sent with failures/bounces, else ``sent``."""
     if sent_count == 0 and (failed_count + bounced_count) > 0:
         return await notify_campaign_failed(
             tenant_id=tenant_id,
@@ -189,6 +187,7 @@ async def notify_campaign_finished(
             name=name,
             author_id=author_id,
             revision=revision,
+            recipient_count=recipient_count,
             failed_count=failed_count,
             bounced_count=bounced_count,
             list_type_key=list_type_key,
@@ -235,26 +234,18 @@ async def schedule_campaign_failed_notification(
                     )
                 )
             ).first()
-            if row is None:
-                return
-            name, created_by, revision, list_type_key = row
-            recipient = created_by.strip() if created_by else ""
-            if not recipient:
-                return
-            if not await author_can_view_campaign(
-                session,
-                tenant_id=tenant_id,
-                campaign_id=campaign_id,
-                author_id=recipient,
-                list_type_key=str(list_type_key),
-            ):
-                return
     except Exception as exc:
         logger.warning(
             "newsletter.notifications: could not prepare pause notification for campaign %s (%s)",
             campaign_id,
             type(exc).__name__,
         )
+        return
+    if row is None:
+        return
+    name, created_by, revision, list_type_key = row
+    recipient = created_by.strip() if created_by else ""
+    if not recipient:
         return
 
     async def _deliver() -> None:
@@ -266,7 +257,6 @@ async def schedule_campaign_failed_notification(
             revision=int(revision),
             reason_code=reason_code,
             list_type_key=str(list_type_key),
-            _access_verified=True,
         )
 
     register_on_commit(session, _deliver)

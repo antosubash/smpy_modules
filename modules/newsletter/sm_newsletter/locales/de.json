@@ -848,6 +848,7 @@
     "failed_title": "Kampagne fehlgeschlagen: {name}",
     "failed_body_one": "Zustellung für 1 Empfänger fehlgeschlagen.",
     "failed_body_other": "Zustellung für alle {unsuccessful} Empfänger fehlgeschlagen.",
+    "failed_body_partial_zero_sent": "Zustellung für {unsuccessful} von {total} Empfängern fehlgeschlagen (keine gesendet).",
     "failed_body_generic": "Kampagnenversand fehlgeschlagen.",
     "paused_body": "Versand pausiert: {reason}.",
     "paused_body_fallback": "Versand wegen eines Zustellfehlers pausiert."

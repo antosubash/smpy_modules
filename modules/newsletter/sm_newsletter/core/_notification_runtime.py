@@ -52,8 +52,33 @@ def configure_app(app: Any | None) -> None:
         _app_ref = None
 
 
+def _worker_modules_enabled() -> list[str] | None:
+    try:
+        from simple_module_hosting.config.bootstrap_settings import BootstrapSettings
+
+        return BootstrapSettings().modules_enabled
+    except Exception:
+        return None
+
+
+def _worker_db_default_locale() -> str | None:
+    try:
+        from background_tasks.core import sync_db
+        from simple_module_hosting.config._preapp_config import (
+            apply_host_overrides,
+            load_host_overrides,
+        )
+
+        overrides = load_host_overrides(sync_db.async_database_url(), strict=False)
+        stored = apply_host_overrides(overrides)
+        value = stored.get("i18n_default_locale")
+        return str(value) if isinstance(value, str) and value.strip() else None
+    except Exception:
+        return None
+
+
 def notifications_available() -> bool:
-    """True when ``simple_module_notifications`` is importable and mounted (if an app is booted)."""
+    """True when ``simple_module_notifications`` is importable and enabled for this host."""
     live_app = _app_ref() if _app_ref is not None else None
     if live_app is not None:
         modules = getattr(getattr(live_app.state, "sm", None), "modules", None)
@@ -62,6 +87,13 @@ def notifications_available() -> bool:
             for m in modules
         ):
             return False
+    else:
+        enabled = _worker_modules_enabled()
+        if enabled is not None:
+            allowed = {item.strip().lower() for item in enabled}
+            name = constants._MODULE_NOTIFICATIONS.lower()
+            if name not in allowed and f"ep:{name}" not in allowed:
+                return False
     try:
         from sm_notifications.contracts import notify_in_worker as _notify  # noqa: F401
     except ImportError:
@@ -136,7 +168,10 @@ def notification_locale(locale: str | None = None) -> str:
         app_loc = getattr(settings, "i18n_default_locale", None)
         if app_loc:
             return _normalize_locale(str(app_loc))
-    return _normalize_locale(os.environ.get("SM_I18N_DEFAULT_LOCALE"))
+    env_loc = os.environ.get("SM_I18N_DEFAULT_LOCALE")
+    if env_loc:
+        return _normalize_locale(env_loc)
+    return _normalize_locale(_worker_db_default_locale())
 
 
 def _lookup(data: dict[str, Any], path: tuple[str, ...]) -> str | None:

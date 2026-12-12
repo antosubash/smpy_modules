@@ -19,11 +19,11 @@ name the module they affect.
   `/admin/newsletter/campaigns/{id}/report` (or `/admin/newsletter/campaigns/{id}`
   on failure). Automated delivery or freeze pauses notify the author post-commit
   inside savepoint-isolated preparation, while manual pauses stay silent.
-  Delivery verifies current `newsletter.view` and list visibility through
-  `principal_for` and `can_read_campaign_list` (fail-closed), deduplicates
-  completion per campaign and failures per `(campaign_id, revision)`, and
-  degrades cleanly when `simple_module_notifications` is absent, unmounted, or
-  unavailable.
+  Delivery verifies current `newsletter.view` and list visibility post-commit
+  through `principal_for` and `can_read_campaign_list` (fail-closed, so pauses
+  caused by a missing or inaccessible list stay silent), deduplicates completion
+  per campaign and failures per `(campaign_id, revision)`, and degrades cleanly
+  when `simple_module_notifications` is absent, disabled, or unavailable.
 - **events: automatic registration, change, and cancellation notifications** (#573).
   `simple_module_events` adds an optional `notifications` Python extra
   (`simple_module_notifications>=0.0.21,<0.1`) and registers three notification

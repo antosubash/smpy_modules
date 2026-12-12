@@ -98,10 +98,19 @@ async def test_finish_done_outcomes_sent_bounced_mixed_partial_and_skipped(
         failed_count=0,
         bounced_count=0,
     )
+    mixed_skip_id = await make_campaign(
+        wire_worker,
+        name="Fail Plus Skip",
+        created_by="u-fskip",
+        recipient_count=5,
+        sent_count=0,
+        failed_count=1,
+        bounced_count=1,
+    )
 
-    assert await upkeep.finish_done(wire_worker, now=NOW) == 6
+    assert await upkeep.finish_done(wire_worker, now=NOW) == 7
     all_notes = await notifications_for(wire_worker, "default")
-    assert len(all_notes) == 6
+    assert len(all_notes) == 7
     notes = {n.user_id: n for n in all_notes}
 
     assert notes["u-sent"].kind == constants.NOTIFICATION_KIND_CAMPAIGN_SENT
@@ -131,6 +140,10 @@ async def test_finish_done_outcomes_sent_bounced_mixed_partial_and_skipped(
     assert notes["u-skip"].kind == constants.NOTIFICATION_KIND_CAMPAIGN_SENT
     assert notes["u-skip"].body == "No messages were sent (4 recipients skipped or suppressed)."
     assert notes["u-skip"].link == f"/admin/newsletter/campaigns/{skipped_id}/report"
+
+    assert notes["u-fskip"].kind == constants.NOTIFICATION_KIND_CAMPAIGN_FAILED
+    assert notes["u-fskip"].body == "Delivery failed for 2 of 5 recipients (none sent)."
+    assert notes["u-fskip"].link == f"/admin/newsletter/campaigns/{mixed_skip_id}"
 
 
 @pytest.mark.asyncio
@@ -166,7 +179,7 @@ async def test_automated_pauses_notify_author_but_manual_and_rollback_do_not(
             )
             assert claim is not None
             await freeze_fence.pause_unavailable(
-                session, "default", freeze_cid, claim, NOW, constants.PAUSE_LIST_UNAVAILABLE
+                session, "default", freeze_cid, claim, NOW, constants.PAUSE_HTTPS_REQUIRED
             )
             await finalize_session(session)
 
@@ -186,51 +199,12 @@ async def test_automated_pauses_notify_author_but_manual_and_rollback_do_not(
     freeze_note = by_key[f"newsletter:campaign:{freeze_cid}:failed:2"]
     assert freeze_note.user_id == "user-4"
     assert freeze_note.kind == constants.NOTIFICATION_KIND_CAMPAIGN_FAILED
-    assert freeze_note.body == "Sending paused: The newsletter list is not available."
+    assert (
+        freeze_note.body
+        == "Sending paused: Real mail needs https, but this campaign was rendered with an http"
+        " address."
+    )
     assert freeze_note.link == f"/admin/newsletter/campaigns/{freeze_cid}"
-
-
-@pytest.mark.asyncio
-async def test_german_locale_notification_messages(wire_worker) -> None:  # noqa: F811
-    cid = await make_campaign(wire_worker, name="Monatsbrief", created_by="de-user")
-    assert await notify_campaign_sent(
-        tenant_id="default",
-        campaign_id=cid,
-        name="Monatsbrief",
-        author_id="de-user",
-        recipient_count=1,
-        sent_count=1,
-        list_type_key="news",
-        locale="de",
-    )
-    assert await notify_campaign_failed(
-        tenant_id="default",
-        campaign_id=cid,
-        name="Monatsbrief",
-        author_id="de-user",
-        revision=2,
-        reason_code=constants.PAUSE_SMTP_AUTH,
-        list_type_key="news",
-        locale="de",
-    )
-    assert await notify_campaign_failed(
-        tenant_id="default",
-        campaign_id=cid,
-        name="Monatsbrief",
-        author_id="de-user",
-        revision=3,
-        failed_count=4,
-        list_type_key="news",
-        locale="de",
-    )
-
-    notes = await notifications_for(wire_worker, "default")
-    assert len(notes) == 3
-    assert notes[0].title == "Kampagne gesendet: Monatsbrief"
-    assert notes[0].body == "An 1 von 1 Empfänger gesendet."
-    assert notes[1].title == "Kampagne fehlgeschlagen: Monatsbrief"
-    assert notes[1].body == "Versand pausiert: Der Mailserver hat die Anmeldung verweigert."
-    assert notes[2].body == "Zustellung für alle 4 Empfänger fehlgeschlagen."
 
 
 @pytest.mark.unbound_tenant

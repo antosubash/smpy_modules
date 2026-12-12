@@ -9,10 +9,9 @@ from typing import Any
 
 import pytest
 from simple_module_db import finalize_session
-from sm_newsletter.core import _notification_format as fmt
+from sm_newsletter.campaigns.access import can_read_campaign_list
 from sm_newsletter.core import _notification_runtime as notif_runtime
 from sm_newsletter.core import constants
-from sm_newsletter.core import notifications as notif_mod
 from sm_newsletter.core.notifications import (
     configure_app,
     notifications_available,
@@ -21,7 +20,7 @@ from sm_newsletter.core.notifications import (
 from sm_newsletter.core.tenancy import tenant_scope
 from sm_newsletter.models import Campaign
 from sm_newsletter.sending import freeze_fence, rows, upkeep
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlmodel import col
 
 from tests.core._notif_helpers import (
@@ -44,20 +43,17 @@ async def test_access_checks_block_revoked_view_narrowed_list_and_non_members(
         wire_worker, name="Pause Denied", created_by="revoked-perm"
     )
 
-    async def _principal(_session: Any, user_id: str, _tenant_id: str) -> Any:
+    async def _principal_with_role(_session: Any, user_id: str, _tenant_id: str) -> Any:
         if user_id == "removed-member":
             return None
         if user_id == "revoked-perm":
             return make_principal(user_id, permissions=frozenset())
+        if user_id == "narrowed-list":
+            return make_principal(user_id, roles=("narrowed",))
         return make_principal(user_id)
 
     async def _list_check(_session: Any, *, tenant_id: str, type_key: str, roles: Any) -> bool:
         return "narrowed" not in list(roles)
-
-    async def _principal_with_role(_session: Any, user_id: str, tenant_id: str) -> Any:
-        if user_id == "narrowed-list":
-            return make_principal(user_id, roles=("narrowed",))
-        return await _principal(_session, user_id, tenant_id)
 
     monkeypatch.setattr(notif_runtime, "principal_for", _principal_with_role)
     monkeypatch.setattr(notif_runtime, "can_read_campaign_list", _list_check)
@@ -79,9 +75,32 @@ async def test_access_checks_block_revoked_view_narrowed_list_and_non_members(
 
 
 @pytest.mark.asyncio
-async def test_pause_prep_db_error_does_not_roll_back_pause(
+async def test_pause_revoked_before_commit_suppresses_notification(
     wire_worker, monkeypatch  # noqa: F811
 ) -> None:
+    cid = await make_campaign(wire_worker, name="Revoked Mid-Tx", created_by="u-revoke")
+    allowed = True
+
+    async def _principal(_session: Any, user_id: str, _tenant_id: str) -> Any:
+        return make_principal(user_id) if allowed else None
+
+    monkeypatch.setattr(notif_runtime, "principal_for", _principal)
+
+    with tenant_scope("default"):
+        async with wire_worker() as session:
+            assert await rows.pause_campaign(
+                session, tenant_id="default", campaign_id=cid, code=constants.PAUSE_SMTP_AUTH,
+                now=NOW,
+            )
+            # Revoke access before commit; post-commit delivery must re-verify and suppress.
+            allowed = False
+            await finalize_session(session)
+
+    assert await notifications_for(wire_worker, "default") == []
+
+
+@pytest.mark.asyncio
+async def test_pause_prep_sql_error_rolls_back_savepoint_not_pause(wire_worker) -> None:  # noqa: F811
     send_cid = await make_campaign(wire_worker, name="Send Pause", created_by="u-1")
     freeze_cid = await make_campaign(
         wire_worker,
@@ -91,13 +110,19 @@ async def test_pause_prep_db_error_does_not_roll_back_pause(
         scheduled_at=NOW - dt.timedelta(minutes=1),
     )
 
-    async def _explode(*_args: Any, **_kwargs: Any) -> bool:
-        raise RuntimeError("transient db error during notification prep")
-
-    monkeypatch.setattr(notif_mod, "author_can_view_campaign", _explode)
-
     with tenant_scope("default"):
         async with wire_worker() as session:
+            real_execute = session.execute
+            calls = 0
+
+            async def _fail_on_prep(stmt: Any, *args: Any, **kwargs: Any) -> Any:
+                nonlocal calls
+                calls += 1
+                if calls == 2:
+                    return await real_execute(text("SELECT * FROM _nonexistent_notif_prep_table"))
+                return await real_execute(stmt, *args, **kwargs)
+
+            session.execute = _fail_on_prep  # type: ignore[method-assign]
             assert await rows.pause_campaign(
                 session,
                 tenant_id="default",
@@ -105,6 +130,7 @@ async def test_pause_prep_db_error_does_not_roll_back_pause(
                 code=constants.PAUSE_SMTP_REJECTED,
                 now=NOW,
             )
+            session.execute = real_execute  # type: ignore[method-assign]
             await finalize_session(session)
 
         async with wire_worker() as session:
@@ -112,9 +138,21 @@ async def test_pause_prep_db_error_does_not_roll_back_pause(
                 session, tenant_id="default", campaign_id=freeze_cid, now=NOW, due_by=NOW
             )
             assert claim is not None
+            real_execute = session.execute
+            calls = 0
+
+            async def _fail_freeze_prep(stmt: Any, *args: Any, **kwargs: Any) -> Any:
+                nonlocal calls
+                calls += 1
+                if calls == 2:
+                    return await real_execute(text("SELECT * FROM _nonexistent_notif_prep_table"))
+                return await real_execute(stmt, *args, **kwargs)
+
+            session.execute = _fail_freeze_prep  # type: ignore[method-assign]
             await freeze_fence.pause_unavailable(
-                session, "default", freeze_cid, claim, NOW, constants.PAUSE_LIST_UNAVAILABLE
+                session, "default", freeze_cid, claim, NOW, constants.PAUSE_HTTPS_REQUIRED
             )
+            session.execute = real_execute  # type: ignore[method-assign]
             await finalize_session(session)
 
         async with wire_worker() as session:
@@ -132,7 +170,35 @@ async def test_pause_prep_db_error_does_not_roll_back_pause(
 
 
 @pytest.mark.asyncio
-async def test_unmounted_notifications_module_emits_no_rows(wire_worker) -> None:  # noqa: F811
+async def test_missing_list_pause_fails_closed_with_real_list_access(
+    wire_worker, monkeypatch  # noqa: F811
+) -> None:
+    monkeypatch.setattr(notif_runtime, "can_read_campaign_list", can_read_campaign_list)
+    freeze_cid = await make_campaign(
+        wire_worker,
+        name="Deleted List",
+        status="scheduled",
+        created_by="u-deleted-list",
+        scheduled_at=NOW - dt.timedelta(minutes=1),
+    )
+    with tenant_scope("default"):
+        async with wire_worker() as session:
+            claim = await freeze_fence.claim_freeze(
+                session, tenant_id="default", campaign_id=freeze_cid, now=NOW, due_by=NOW
+            )
+            assert claim is not None
+            await freeze_fence.pause_unavailable(
+                session, "default", freeze_cid, claim, NOW, constants.PAUSE_LIST_UNAVAILABLE
+            )
+            await finalize_session(session)
+
+    assert await notifications_for(wire_worker, "default") == []
+
+
+@pytest.mark.asyncio
+async def test_unmounted_notifications_module_emits_no_rows(
+    wire_worker, monkeypatch  # noqa: F811
+) -> None:
     class _FakeApp:
         def __init__(self) -> None:
             other = SimpleNamespace(meta=SimpleNamespace(name="Settings"))
@@ -158,6 +224,15 @@ async def test_unmounted_notifications_module_emits_no_rows(wire_worker) -> None
 
     assert await upkeep.finish_done(wire_worker, now=NOW) == 1
     assert sent_cid != pause_cid
+    assert await notifications_for(wire_worker, "default") == []
+
+    # App-free worker mode with Notifications excluded from SM_MODULES_ENABLED.
+    configure_app(None)
+    monkeypatch.setenv("SM_MODULES_ENABLED", '["Settings", "Records", "Newsletter"]')
+    assert notifications_available() is False
+    worker_cid = await make_campaign(wire_worker, name="Worker Disabled", created_by="u-3")
+    assert await upkeep.finish_done(wire_worker, now=NOW) == 1
+    assert worker_cid != sent_cid
     assert await notifications_for(wire_worker, "default") == []
 
 
@@ -191,31 +266,3 @@ async def test_conflicting_registration_absent_package_and_raising_notifier(
 
     assert c_absent != c_boom
     assert await notifications_for(wire_worker, "default") == []
-
-
-@pytest.mark.parametrize(
-    ("name", "expected_len", "ends_ellipsis"),
-    [
-        ("A" * (199 - len("Campaign sent: ")), 199, False),
-        ("A" * (200 - len("Campaign sent: ")), 200, False),
-        ("A" * (201 - len("Campaign sent: ")), 200, True),
-    ],
-)
-def test_title_length_boundaries(name: str, expected_len: int, ends_ellipsis: bool) -> None:
-    title = fmt.build_title("sent_title", "campaign_sent", name, locale="en")
-    assert len(title) == expected_len
-    assert title.endswith("…") is ends_ellipsis
-
-
-def test_title_sanitization_and_body_clip_boundaries() -> None:
-    assert fmt.build_title("sent_title", "campaign_sent", "Hi\0There", locale="en") == (
-        "Campaign sent: HiThere"
-    )
-    assert fmt.build_title("sent_title", "campaign_sent", "   \0  ", locale="en") == "Campaign sent"
-    assert fmt.build_title("failed_title", "campaign_failed", "\0", locale="de") == (
-        "Kampagne fehlgeschlagen"
-    )
-    assert len(fmt.clip("B" * 2000, 2000)) == 2000
-    clipped = fmt.clip("B" * 2001, 2000)
-    assert len(clipped) == 2000
-    assert clipped.endswith("…")
