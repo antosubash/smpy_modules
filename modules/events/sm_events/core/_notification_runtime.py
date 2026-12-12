@@ -15,9 +15,15 @@ _app_ref: weakref.ref[Any] | None = None
 
 
 def configure_app(app: Any | None) -> None:
-    """Bind the live FastAPI app (weakref) so unmounted Notifications can be detected."""
+    """Bind the live FastAPI app (weakref when supported) so unmounted Notifications is detected."""
     global _app_ref
-    _app_ref = weakref.ref(app) if app is not None else None
+    if app is None:
+        _app_ref = None
+        return
+    try:
+        _app_ref = weakref.ref(app)
+    except TypeError:
+        _app_ref = None
 
 
 def notifications_available() -> bool:
