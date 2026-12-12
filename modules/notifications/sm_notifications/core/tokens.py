@@ -1,0 +1,229 @@
+"""Signed, short-lived, single-purpose tokens for RFC 8058 email unsubscribe links.
+
+Each token binds ``(tenant_id, user_id, scope, expires_at)`` under an HMAC-SHA256
+subkey derived from the host's runtime ``secret_key`` with a dedicated purpose string.
+The secret is never persisted by the notifications module, and ``parse`` checks the MAC
+in constant time before decoding the payload or touching the database.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import logging
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+from typing import Any, Final
+
+from simple_module_core.runtime.datetimes import utcnow
+
+from sm_notifications.core import constants
+from sm_notifications.core.tenancy import valid_tenant
+
+__all__ = [
+    "DEFAULT_PURPOSE",
+    "MAX_TOKEN",
+    "TokenStatus",
+    "UnsubscribeClaims",
+    "VerifyResult",
+    "host_secret",
+    "parse",
+    "sign",
+    "unsubscribe_link",
+    "unsubscribe_url",
+    "verify",
+]
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_PURPOSE: Final = "sm_notifications:unsubscribe:v1"
+MAX_TOKEN: Final = 1024
+
+_warned_no_secret = False
+
+
+class TokenStatus(StrEnum):
+    VALID = "valid"
+    EXPIRED = "expired"
+    INVALID = "invalid"
+
+
+@dataclass(frozen=True)
+class UnsubscribeClaims:
+    tenant_id: str
+    user_id: str
+    scope: str
+    expires_at: int
+
+
+@dataclass(frozen=True)
+class VerifyResult:
+    status: TokenStatus
+    claims: UnsubscribeClaims | None = None
+
+
+def _subkey(secret: str, purpose: str) -> bytes:
+    return hmac.new(secret.encode("utf-8"), purpose.encode("ascii"), hashlib.sha256).digest()
+
+
+def _mac(secret: str, payload_b64: str, *, purpose: str) -> str:
+    digest = hmac.new(
+        _subkey(secret, purpose), payload_b64.encode("ascii"), hashlib.sha256
+    ).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+
+
+def _valid_scope(scope: object) -> bool:
+    if not isinstance(scope, str) or not scope:
+        return False
+    return scope == constants.UNSUBSCRIBE_SCOPE_ALL or len(scope) <= constants.KIND_LEN
+
+
+def _valid_user_id(user_id: object) -> bool:
+    return isinstance(user_id, str) and 0 < len(user_id) <= constants.USER_ID_LEN
+
+
+def sign(
+    secret: str,
+    *,
+    tenant_id: str,
+    user_id: str,
+    scope: str,
+    now: datetime | None = None,
+    ttl_seconds: int = constants.UNSUBSCRIBE_TOKEN_TTL_SECONDS,
+    purpose: str = DEFAULT_PURPOSE,
+) -> str:
+    """Mint a signed one-click unsubscribe token for ``(tenant_id, user_id, scope)``."""
+    if not secret:
+        raise ValueError("an unsubscribe token needs a secret")
+    if not valid_tenant(tenant_id):
+        raise ValueError("invalid tenant")
+    if not _valid_user_id(user_id):
+        raise ValueError("invalid user_id")
+    if not _valid_scope(scope):
+        raise ValueError("invalid unsubscribe scope")
+    if ttl_seconds <= 0:
+        raise ValueError("ttl_seconds must be positive")
+    exp = int((now or utcnow()).timestamp()) + ttl_seconds
+    raw = json.dumps(
+        {"e": exp, "k": scope, "t": tenant_id, "u": user_id},
+        separators=(",", ":"),
+        sort_keys=True,
+    ).encode("utf-8")
+    payload_b64 = base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+    return f"{payload_b64}.{_mac(secret, payload_b64, purpose=purpose)}"
+
+
+def _decode_claims(payload_b64: str) -> UnsubscribeClaims | None:
+    padding = "=" * (-len(payload_b64) % 4)
+    try:
+        raw = base64.urlsafe_b64decode(f"{payload_b64}{padding}".encode("ascii"))
+        data = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if not isinstance(data, dict) or set(data) != {"e", "k", "t", "u"}:
+        return None
+    tenant_id, user_id, scope, exp = data["t"], data["u"], data["k"], data["e"]
+    if not (
+        valid_tenant(tenant_id)
+        and _valid_user_id(user_id)
+        and _valid_scope(scope)
+        and isinstance(exp, int)
+        and not isinstance(exp, bool)
+    ):
+        return None
+    return UnsubscribeClaims(tenant_id=tenant_id, user_id=user_id, scope=scope, expires_at=exp)
+
+
+def parse(
+    secret: str,
+    token: object,
+    *,
+    now: datetime | None = None,
+    purpose: str = DEFAULT_PURPOSE,
+) -> VerifyResult:
+    """Verify ``token`` without raising. Checks the MAC before decoding JSON."""
+    if not secret or not isinstance(token, str) or not token.isascii() or len(token) > MAX_TOKEN:
+        return VerifyResult(TokenStatus.INVALID)
+    parts = token.split(".")
+    if len(parts) != 2 or not parts[0] or not parts[1]:
+        return VerifyResult(TokenStatus.INVALID)
+    payload_b64, mac = parts
+    expected = _mac(secret, payload_b64, purpose=purpose)
+    if not hmac.compare_digest(expected, mac):
+        return VerifyResult(TokenStatus.INVALID)
+    claims = _decode_claims(payload_b64)
+    if claims is None:
+        return VerifyResult(TokenStatus.INVALID)
+    current_ts = int((now or utcnow()).timestamp())
+    if claims.expires_at <= current_ts:
+        return VerifyResult(TokenStatus.EXPIRED, claims)
+    return VerifyResult(TokenStatus.VALID, claims)
+
+
+def host_secret(app: Any) -> str:
+    """The host's runtime ``secret_key``, or ``""`` when unavailable (never persisted)."""
+    try:
+        return str(app.state.sm.settings.secret_key or "")
+    except AttributeError:
+        return ""
+
+
+def verify(
+    app: Any,
+    token: str,
+    *,
+    resolved_tenant: str | None,
+    now: datetime | None = None,
+    purpose: str = DEFAULT_PURPOSE,
+) -> VerifyResult:
+    """Verify ``token`` against ``app``'s runtime secret and any host-resolved tenant.
+
+    A tenant mismatch is always ``INVALID`` (even when the token is also expired) so
+    a foreign tenant's expired link is never distinguishable from a forged token.
+    """
+    global _warned_no_secret
+    secret = host_secret(app)
+    if not secret:
+        if not _warned_no_secret:
+            _warned_no_secret = True
+            logger.error("notifications: no host secret_key; unsubscribe links are refused")
+        return VerifyResult(TokenStatus.INVALID)
+    result = parse(secret, token, now=now, purpose=purpose)
+    if result.claims is None:
+        return VerifyResult(TokenStatus.INVALID)
+    if resolved_tenant is not None and resolved_tenant != result.claims.tenant_id:
+        return VerifyResult(TokenStatus.INVALID)
+    if result.status is TokenStatus.EXPIRED:
+        return VerifyResult(TokenStatus.EXPIRED)
+    return result
+
+
+def unsubscribe_url(public_base: str, token: str) -> str:
+    """Absolute one-click unsubscribe URL, or ``""`` if ``public_base`` is not http(s)."""
+    base = public_base.strip().rstrip("/")
+    if not base.startswith(("http://", "https://")):
+        return ""
+    return f"{base}{constants.UNSUBSCRIBE_PREFIX}{token}"
+
+
+def unsubscribe_link(
+    runtime: Any,
+    *,
+    tenant_id: str,
+    user_id: str,
+    scope: str,
+    now: datetime | None = None,
+) -> str | None:
+    """Build a signed absolute unsubscribe URL for ``runtime``, or ``None`` if unavailable."""
+    base = str(getattr(runtime, "public_base_url", "") or "").strip()
+    if not base.startswith(("http://", "https://")):
+        return None
+    secret = str(getattr(runtime, "signing_secret", "") or "")
+    if not secret:
+        return None
+    token = sign(secret, tenant_id=tenant_id, user_id=user_id, scope=scope, now=now)
+    return unsubscribe_url(base, token) or None

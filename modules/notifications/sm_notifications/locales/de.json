@@ -9,7 +9,17 @@
     "manage": "Benachrichtigungseinstellungen ändern",
     "digest_subject": "Ihre Benachrichtigungen: {count} neu",
     "digest_intro": "Das ist seit Ihrer letzten Zusammenfassung passiert.",
-    "digest_more": "Und {count} weitere in Ihrem Posteingang."
+    "digest_more": "Und {count} weitere in Ihrem Posteingang.",
+    "unsubscribe": {
+      "title": "Benachrichtigungs-E-Mails abbestellen",
+      "intro_kind": "Keine E-Mail-Benachrichtigungen dieser Art mehr erhalten.",
+      "intro_all": "Keine Benachrichtigungs-E-Mails mehr erhalten.",
+      "button": "Abbestellen",
+      "done": "Sie erhalten diese Benachrichtigungs-E-Mails nicht mehr.",
+      "invalid": "Dieser Abmeldelink ist ungültig.",
+      "expired": "Dieser Abmeldelink ist abgelaufen.",
+      "error": "Ihre Benachrichtigungseinstellungen konnten nicht aktualisiert werden. Bitte versuchen Sie es erneut."
+    }
   },
   "page": {
     "inbox_title": "Benachrichtigungen",

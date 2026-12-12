@@ -101,3 +101,53 @@ async def write(
         )
     mark_written(db)  # Core DML: the ORM never sees it
     await db.flush()
+
+
+async def disable_email(db: Any, user_id: str, kind: str | None = None) -> None:
+    """Turn email off for ``user_id``: one ``kind`` or all kinds when ``kind`` is ``None``/``*``.
+
+    Upserts only the targeted setting (``UserSettings.email_mode = "off"`` for all kinds,
+    or ``Preference(channel="email", enabled=False)`` for one kind) without touching
+    ``in_app`` or unrelated kinds. Idempotent.
+    """
+    tenant = bound_tenant()
+    dialect = postgresql if db.sync_session.get_bind().dialect.name == "postgresql" else sqlite
+    if kind is None or kind == constants.UNSUBSCRIBE_SCOPE_ALL:
+        us_table = UserSettings.__table__
+        await db.execute(
+            dialect.insert(us_table)
+            .values(
+                id=uuid.uuid4(),
+                tenant_id=tenant,
+                user_id=user_id,
+                email_mode=constants.EMAIL_MODE_OFF,
+            )
+            .on_conflict_do_update(
+                index_elements=[us_table.c.tenant_id, us_table.c.user_id],
+                set_={"email_mode": constants.EMAIL_MODE_OFF},
+            )
+        )
+    else:
+        pref_table = Preference.__table__
+        await db.execute(
+            dialect.insert(pref_table)
+            .values(
+                id=uuid.uuid4(),
+                tenant_id=tenant,
+                user_id=user_id,
+                kind=kind,
+                channel=constants.CHANNEL_EMAIL,
+                enabled=False,
+            )
+            .on_conflict_do_update(
+                index_elements=[
+                    pref_table.c.tenant_id,
+                    pref_table.c.user_id,
+                    pref_table.c.kind,
+                    pref_table.c.channel,
+                ],
+                set_={"enabled": False},
+            )
+        )
+    mark_written(db)  # Core DML: the ORM never sees it
+    await db.flush()

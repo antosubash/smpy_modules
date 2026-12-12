@@ -12,11 +12,14 @@ from simple_module_core.access.permissions import PermissionRegistry
 from simple_module_core.eventing.events import EventBus
 from simple_module_core.modules.module import ModuleBase, ModuleMeta
 from simple_module_core.web.menu import MenuItem, MenuRegistry, MenuSection
+from simple_module_core.web.public_routes import PublicRouteRegistry
+from simple_module_core.web.rate_limit import RateLimitRegistry, RateLimitRule
 
 from sm_notifications.core import constants
 
 _VERSION = importlib.metadata.version(constants.DISTRIBUTION)
 logger = logging.getLogger(__name__)
+_UNSUBSCRIBE_RATES = {"GET": "60/minute", "POST": "300/minute"}
 
 
 class NotificationsModule(ModuleBase):
@@ -82,6 +85,7 @@ class NotificationsModule(ModuleBase):
         from sm_notifications.web.endpoints.inbox_api import router as inbox
         from sm_notifications.web.endpoints.inbox_api import write_router as inbox_writes
         from sm_notifications.web.endpoints.preferences_api import router as preferences
+        from sm_notifications.web.endpoints.unsubscribe import router as unsubscribe
         from sm_notifications.web.endpoints.views import router as views
 
         # Static paths first: ``/preferences`` must not be read as a ``{note_id}``.
@@ -90,6 +94,20 @@ class NotificationsModule(ModuleBase):
         api_router.include_router(inbox)
         api_router.include_router(inbox_writes, dependencies=[Depends(RequiresCsrf())])
         view_router.include_router(views)
+        view_router.include_router(unsubscribe)
+
+    def register_public_routes(self, registry: PublicRouteRegistry) -> None:
+        """One-click email unsubscribe links are anonymous GET/POST endpoints."""
+        for method, rate in _UNSUBSCRIBE_RATES.items():
+            registry.add_prefix(constants.UNSUBSCRIBE_PREFIX, methods={method}, rate=rate)
+
+    def register_rate_limits(self, registry: RateLimitRegistry) -> None:
+        """Apply the same per-IP rate limits to signed-in and anonymous unsubscribe requests."""
+        for method, rate in _UNSUBSCRIBE_RATES.items():
+            registry.add_prefix(
+                constants.UNSUBSCRIBE_PREFIX,
+                RateLimitRule(rate, key="ip", methods=frozenset({method})),
+            )
 
     def register_event_handlers(self, bus: EventBus, app: FastAPI | None = None) -> None:
         """A deleted user's or tenant's rows go with them (web process only: the handlers

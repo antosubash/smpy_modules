@@ -53,6 +53,15 @@ hourly cap. The recipient's preferences are read again at send time: a row whose
 recipient has since set email to "off", or turned the kind's email or in-app
 channel off, is skipped with `email_off`, so a queued or retrying row stops.
 
+When `public_base_url` is configured, each outgoing email carries RFC 8058
+`List-Unsubscribe` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`
+headers pointing at `/notifications/unsubscribe/{token}` (single-notification
+emails opt out of that notification kind; daily digests opt out of all
+notification emails). Tokens are signed with an HMAC-SHA256 subkey derived at
+runtime from the host's `secret_key` (never persisted), expire after 14 days,
+and do not log the user in or set session cookies. `GET` renders a confirmation
+form without mutating state; `POST` applies the opt-out without CSRF or auth.
+
 ## Digest
 
 A user in "once a day" mode gets one email per window, starting at

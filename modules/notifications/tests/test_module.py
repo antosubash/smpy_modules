@@ -79,3 +79,20 @@ async def test_on_startup_warns_when_no_public_origin(caplog, monkeypatch):
         assert "no public_base_url" in caplog.text
     finally:
         st.reset()
+
+
+def test_unsubscribe_route_is_registered_public_and_rate_limited():
+    from simple_module_core.web.public_routes import PublicRouteRegistry
+    from simple_module_core.web.rate_limit import RateLimitRegistry
+
+    mod = NotificationsModule()
+    pub = PublicRouteRegistry()
+    mod.register_public_routes(pub)
+    assert pub.matches("GET", f"{c.UNSUBSCRIBE_PREFIX}abc")
+    assert pub.matches("POST", f"{c.UNSUBSCRIBE_PREFIX}abc")
+    assert not pub.matches("DELETE", f"{c.UNSUBSCRIBE_PREFIX}abc")
+
+    limits = RateLimitRegistry()
+    mod.register_rate_limits(limits)
+    assert limits.match("GET", f"{c.UNSUBSCRIBE_PREFIX}abc") is not None
+    assert limits.match("POST", f"{c.UNSUBSCRIBE_PREFIX}abc") is not None

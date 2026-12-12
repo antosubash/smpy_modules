@@ -34,12 +34,19 @@ class FakeRuntime:
     """A runtime whose directory is a dict: ``user -> address``, plus fixed skip codes."""
 
     def __init__(
-        self, emails: dict[str, str], skipped: dict[str, str] | None = None, locale: str = "en"
+        self,
+        emails: dict[str, str],
+        skipped: dict[str, str] | None = None,
+        locale: str = "en",
+        *,
+        public_base_url: str = BASE,
+        signing_secret: str = "test-notifications-secret",
     ) -> None:
         self.emails = emails
         self.skipped = skipped or {}
-        self.public_base_url = BASE
+        self.public_base_url = public_base_url
         self.locale = locale
+        self.signing_secret = signing_secret
         self.settings = NotificationsSettings()
         self.asked: list[tuple[str, set[str]]] = []
 
