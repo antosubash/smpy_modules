@@ -838,6 +838,18 @@
   },
   "notifications": {
     "campaign_sent": "Campaign sent",
-    "campaign_failed": "Campaign failed"
+    "campaign_failed": "Campaign failed",
+    "sent_title": "Campaign sent: {name}",
+    "sent_body_one": "Sent to {sent} of 1 recipient.",
+    "sent_body_other": "Sent to {sent} of {total} recipients.",
+    "sent_body_with_failures": "Sent to {sent} of {total} recipients ({unsuccessful} failed).",
+    "sent_body_none_delivered": "No messages were sent ({total} recipients skipped or suppressed).",
+    "sent_body_none_delivered_zero": "No messages were sent (0 eligible recipients).",
+    "failed_title": "Campaign failed: {name}",
+    "failed_body_one": "Delivery failed for 1 recipient.",
+    "failed_body_other": "Delivery failed for all {unsuccessful} recipients.",
+    "failed_body_generic": "Campaign delivery failed.",
+    "paused_body": "Sending paused: {reason}.",
+    "paused_body_fallback": "Sending paused due to a delivery error."
   }
 }

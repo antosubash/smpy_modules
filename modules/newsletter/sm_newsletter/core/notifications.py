@@ -16,12 +16,25 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
+from sm_newsletter.core import _notification_format as fmt
 from sm_newsletter.core import constants
+from sm_newsletter.core._notification_runtime import (
+    SessionFactory,
+    author_can_view_campaign,
+    check_author_access_in_worker,
+    configure_app,
+    notification_locale,
+    notifications_available,
+    register_notification_kinds,
+)
+from sm_newsletter.core.links import campaign_editor_link, campaign_report_link
 from sm_newsletter.models import Campaign
 
 __all__ = [
     "campaign_editor_link",
     "campaign_report_link",
+    "configure_app",
+    "notifications_available",
     "notify_campaign_failed",
     "notify_campaign_finished",
     "notify_campaign_sent",
@@ -31,88 +44,43 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
-_MAX_TITLE = 200
-_MAX_BODY = 2000
-
-_PAUSE_DESCRIPTIONS: dict[str, str] = {
-    constants.PAUSE_SMTP_REJECTED: "Sending paused: the mail server rejected the messages.",
-    constants.PAUSE_SMTP_AUTH: "Sending paused: the mail server refused the login.",
-    constants.PAUSE_KEILA_AUTH: "Sending paused: Keila rejected the API key.",
-    constants.PAUSE_KEILA_UNAVAILABLE: "Sending paused: Keila is not configured or unavailable.",
-    constants.PAUSE_LIST_UNAVAILABLE: "Sending paused: the newsletter list is not available.",
-    constants.PAUSE_HTTPS_REQUIRED: (
-        "Sending paused: real mail requires https, but this campaign was rendered with an http"
-        " address."
-    ),
-    constants.PAUSE_AUDIENCE_UNAVAILABLE: "Sending paused: the audience is no longer available.",
-}
-
-
-def campaign_editor_link(campaign_id: int) -> str:
-    """Relative admin link to a campaign's editor and sending panel."""
-    return f"{constants.VIEW_PREFIX}/campaigns/{campaign_id}"
-
-
-def campaign_report_link(campaign_id: int) -> str:
-    """Relative admin link to a campaign's delivery report."""
-    return f"{constants.VIEW_PREFIX}/campaigns/{campaign_id}/report"
-
-
-def _clip(text: str, limit: int) -> str:
-    cleaned = text.replace("\0", "").strip()
-    if len(cleaned) <= limit:
-        return cleaned
-    return cleaned[: limit - 1].rstrip() + "…"
-
-
-def register_notification_kinds() -> bool:
-    """Register newsletter notification kinds when ``simple_module_notifications`` is installed."""
-    try:
-        from sm_notifications.contracts import NotificationKind, register_kind
-    except ImportError:
-        return False
-    register_kind(
-        NotificationKind(
-            key=constants.NOTIFICATION_KIND_CAMPAIGN_SENT,
-            label_key=constants.NOTIFICATION_LABEL_KEY_CAMPAIGN_SENT,
-            label=constants.NOTIFICATION_LABEL_CAMPAIGN_SENT,
-        )
-    )
-    register_kind(
-        NotificationKind(
-            key=constants.NOTIFICATION_KIND_CAMPAIGN_FAILED,
-            label_key=constants.NOTIFICATION_LABEL_KEY_CAMPAIGN_FAILED,
-            label=constants.NOTIFICATION_LABEL_CAMPAIGN_FAILED,
-        )
-    )
-    return True
-
 
 async def _send_in_worker(
     *,
     tenant_id: str,
+    campaign_id: int,
     author_id: str | None,
     kind: str,
     title: str,
     body: str,
     link: str,
     dedupe_key: str,
+    list_type_key: str | None = None,
+    session_factory: SessionFactory | None = None,
+    access_verified: bool = False,
 ) -> bool:
     recipient = author_id.strip() if author_id else ""
-    if not recipient:
+    if not recipient or not notifications_available():
+        return False
+    if not access_verified and not await check_author_access_in_worker(
+        tenant_id=tenant_id,
+        campaign_id=campaign_id,
+        author_id=recipient,
+        list_type_key=list_type_key,
+        session_factory=session_factory,
+    ):
         return False
     try:
         from sm_notifications.contracts import notify_in_worker
     except ImportError:
         return False
-    register_notification_kinds()
     try:
         created = await notify_in_worker(
             tenant_id=tenant_id,
             recipients=[recipient],
             kind=kind,
-            title=_clip(title, _MAX_TITLE),
-            body=_clip(body, _MAX_BODY),
+            title=title,
+            body=fmt.clip(body, fmt.MAX_BODY),
             link=link,
             dedupe_key=dedupe_key,
         )
@@ -136,26 +104,29 @@ async def notify_campaign_sent(
     recipient_count: int,
     sent_count: int,
     failed_count: int = 0,
+    bounced_count: int = 0,
+    list_type_key: str | None = None,
+    session_factory: SessionFactory | None = None,
+    locale: str | None = None,
 ) -> bool:
     """Notify a campaign's author that delivery finished."""
-    clean_name = name.replace("\0", "").strip()
-    title = f"Campaign sent: {clean_name}" if clean_name else "Campaign sent"
-    if failed_count > 0:
-        body = (
-            f"Sent to {sent_count} of {recipient_count} recipients ({failed_count} failed)."
-        )
-    elif recipient_count == 1:
-        body = f"Sent to {sent_count} of 1 recipient."
-    else:
-        body = f"Sent to {sent_count} of {recipient_count} recipients."
+    lang = notification_locale(locale)
     return await _send_in_worker(
         tenant_id=tenant_id,
+        campaign_id=campaign_id,
         author_id=author_id,
         kind=constants.NOTIFICATION_KIND_CAMPAIGN_SENT,
-        title=title,
-        body=body,
+        title=fmt.build_title("sent_title", "campaign_sent", name, locale=lang),
+        body=fmt.sent_body(
+            recipient_count=recipient_count,
+            sent_count=sent_count,
+            unsuccessful_count=failed_count + bounced_count,
+            locale=lang,
+        ),
         link=campaign_report_link(campaign_id),
         dedupe_key=f"newsletter:campaign:{campaign_id}:sent",
+        list_type_key=list_type_key,
+        session_factory=session_factory,
     )
 
 
@@ -168,28 +139,30 @@ async def notify_campaign_failed(
     revision: int,
     reason_code: str | None = None,
     failed_count: int = 0,
+    bounced_count: int = 0,
+    list_type_key: str | None = None,
+    session_factory: SessionFactory | None = None,
+    locale: str | None = None,
+    _access_verified: bool = False,
 ) -> bool:
     """Notify a campaign's author that sending failed or paused due to an error."""
-    clean_name = name.replace("\0", "").strip()
-    title = f"Campaign failed: {clean_name}" if clean_name else "Campaign failed"
-    if reason_code is not None:
-        body = _PAUSE_DESCRIPTIONS.get(
-            reason_code, "Sending paused due to a delivery error."
-        )
-    elif failed_count == 1:
-        body = "Delivery failed for 1 recipient."
-    elif failed_count > 1:
-        body = f"Delivery failed for all {failed_count} recipients."
-    else:
-        body = "Campaign delivery failed."
+    lang = notification_locale(locale)
     return await _send_in_worker(
         tenant_id=tenant_id,
+        campaign_id=campaign_id,
         author_id=author_id,
         kind=constants.NOTIFICATION_KIND_CAMPAIGN_FAILED,
-        title=title,
-        body=body,
+        title=fmt.build_title("failed_title", "campaign_failed", name, locale=lang),
+        body=fmt.failed_body(
+            reason_code=reason_code,
+            unsuccessful_count=failed_count + bounced_count,
+            locale=lang,
+        ),
         link=campaign_editor_link(campaign_id),
         dedupe_key=f"newsletter:campaign:{campaign_id}:failed:{revision}",
+        list_type_key=list_type_key,
+        session_factory=session_factory,
+        access_verified=_access_verified,
     )
 
 
@@ -203,9 +176,13 @@ async def notify_campaign_finished(
     recipient_count: int,
     sent_count: int,
     failed_count: int,
+    bounced_count: int = 0,
+    list_type_key: str | None = None,
+    session_factory: SessionFactory | None = None,
+    locale: str | None = None,
 ) -> bool:
-    """Notify the author once a campaign finishes: ``failed`` if all failed, else ``sent``."""
-    if sent_count == 0 and failed_count > 0:
+    """Notify the author on finish: ``failed`` if all failed/bounced, else ``sent``."""
+    if sent_count == 0 and (failed_count + bounced_count) > 0:
         return await notify_campaign_failed(
             tenant_id=tenant_id,
             campaign_id=campaign_id,
@@ -213,6 +190,10 @@ async def notify_campaign_finished(
             author_id=author_id,
             revision=revision,
             failed_count=failed_count,
+            bounced_count=bounced_count,
+            list_type_key=list_type_key,
+            session_factory=session_factory,
+            locale=locale,
         )
     return await notify_campaign_sent(
         tenant_id=tenant_id,
@@ -222,6 +203,10 @@ async def notify_campaign_finished(
         recipient_count=recipient_count,
         sent_count=sent_count,
         failed_count=failed_count,
+        bounced_count=bounced_count,
+        list_type_key=list_type_key,
+        session_factory=session_factory,
+        locale=locale,
     )
 
 
@@ -233,38 +218,60 @@ async def schedule_campaign_failed_notification(
     reason_code: str,
 ) -> None:
     """Queue a post-commit failure notification for an automated campaign pause."""
-    if reason_code == constants.PAUSE_MANUAL:
+    if reason_code == constants.PAUSE_MANUAL or not notifications_available():
         return
-    row = (
-        await session.execute(
-            select(
-                col(Campaign.name),
-                col(Campaign.created_by),
-                col(Campaign.revision),
-            ).where(
-                col(Campaign.id) == campaign_id,
-                col(Campaign.tenant_id) == tenant_id,
-            )
+    try:
+        async with session.begin_nested():
+            row = (
+                await session.execute(
+                    select(
+                        col(Campaign.name),
+                        col(Campaign.created_by),
+                        col(Campaign.revision),
+                        col(Campaign.list_type_key),
+                    ).where(
+                        col(Campaign.id) == campaign_id,
+                        col(Campaign.tenant_id) == tenant_id,
+                    )
+                )
+            ).first()
+            if row is None:
+                return
+            name, created_by, revision, list_type_key = row
+            recipient = created_by.strip() if created_by else ""
+            if not recipient:
+                return
+            if not await author_can_view_campaign(
+                session,
+                tenant_id=tenant_id,
+                campaign_id=campaign_id,
+                author_id=recipient,
+                list_type_key=str(list_type_key),
+            ):
+                return
+    except Exception as exc:
+        logger.warning(
+            "newsletter.notifications: could not prepare pause notification for campaign %s (%s)",
+            campaign_id,
+            type(exc).__name__,
         )
-    ).first()
-    if row is None:
         return
-    name, created_by, revision = row
-    if not (created_by and created_by.strip()):
-        return
+
     async def _deliver() -> None:
         await notify_campaign_failed(
             tenant_id=tenant_id,
             campaign_id=campaign_id,
             name=str(name),
-            author_id=created_by,
+            author_id=recipient,
             revision=int(revision),
             reason_code=reason_code,
+            list_type_key=str(list_type_key),
+            _access_verified=True,
         )
 
     register_on_commit(session, _deliver)
 
 
-# Register at import time (never in on_startup) so both web and worker processes
+# Register once at import time (never in on_startup) so both web and worker processes
 # know newsletter's notification kinds as soon as this module is imported.
 register_notification_kinds()

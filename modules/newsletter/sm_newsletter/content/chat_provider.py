@@ -26,6 +26,7 @@ from sm_newsletter.content._chat_helpers import (
 from sm_newsletter.content.blocks import BLOCK_TYPES
 from sm_newsletter.core import constants
 from sm_newsletter.core.errors import NewsletterError
+from sm_newsletter.core.links import campaign_editor_link
 from sm_newsletter.core.tenancy import tenant_scope
 from sm_newsletter.models import Campaign
 from sm_newsletter.web.schemas.campaigns import CampaignCreate
@@ -68,10 +69,6 @@ def _clamp_limit(limit: int, default: int) -> int:
     return default if limit <= 0 else min(limit, _MAX_LIMIT)
 
 
-def _campaign_admin_url(campaign_id: int | None) -> str:
-    return f"{constants.VIEW_PREFIX}/campaigns/{campaign_id}"
-
-
 def _serialize_campaign(campaign: Campaign) -> dict[str, Any]:
     return {
         "id": str(campaign.id),
@@ -80,7 +77,7 @@ def _serialize_campaign(campaign: Campaign) -> dict[str, Any]:
         "preheader": campaign.preheader,
         "status": campaign.status,
         "updated_at": campaign.updated_at.isoformat() if campaign.updated_at else None,
-        "admin_url": _campaign_admin_url(campaign.id),
+        "admin_url": campaign_editor_link(campaign.id),
     }
 
 
@@ -192,7 +189,7 @@ def build_chat_provider() -> ChatProvider:
             "subject": campaign.subject,
             "preheader": campaign.preheader,
             "status": "draft",
-            "admin_url": _campaign_admin_url(campaign.id),
+            "admin_url": campaign_editor_link(campaign.id),
         }
 
     read_policy = ToolPolicy(permissions=(constants.PERM_VIEW,))

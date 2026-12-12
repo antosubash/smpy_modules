@@ -184,6 +184,8 @@ async def finish_done(factory: SessionFactory, *, now: datetime) -> int:
                 _CAMPAIGN.c.recipient_count,
                 _CAMPAIGN.c.sent_count,
                 _CAMPAIGN.c.failed_count,
+                _CAMPAIGN.c.bounced_count,
+                _CAMPAIGN.c.list_type_key,
             )
         )
         with tenant_scope(tenant):
@@ -193,7 +195,16 @@ async def finish_done(factory: SessionFactory, *, now: datetime) -> int:
                 await finalize_session(session)
         if row is not None:
             finished += 1
-            name, created_by, revision, recipient_count, sent_count, failed_count = row
+            (
+                name,
+                created_by,
+                revision,
+                recipient_count,
+                sent_count,
+                failed_count,
+                bounced_count,
+                list_type_key,
+            ) = row
             await notify_campaign_finished(
                 tenant_id=tenant,
                 campaign_id=campaign_id,
@@ -203,6 +214,9 @@ async def finish_done(factory: SessionFactory, *, now: datetime) -> int:
                 recipient_count=int(recipient_count),
                 sent_count=int(sent_count),
                 failed_count=int(failed_count),
+                bounced_count=int(bounced_count),
+                list_type_key=str(list_type_key),
+                session_factory=factory,
             )
     return finished
 

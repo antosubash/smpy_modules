@@ -43,8 +43,11 @@ workspace = true
 
 The module needs the framework's `settings` and `background_tasks` modules and
 `simple_module_records`. The `news`, `pagebuilder` and `events` extras add article, page and event
-cards to the editor; without them those blocks are hidden. Migrations live in the consuming host (`make
-migration`), never in the wheel.
+cards to the editor; without them those blocks are hidden. The optional `notifications` extra
+(`simple_module_notifications`) notifies a campaign's author when sending finishes or pauses due
+to an error (manual pauses stay silent), checking current `newsletter.view` and list access and
+degrading cleanly when notifications is absent or unmounted. Migrations live in the consuming host
+(`make migration`), never in the wheel.
 
 ## Usage
 

@@ -838,6 +838,18 @@
   },
   "notifications": {
     "campaign_sent": "Kampagne gesendet",
-    "campaign_failed": "Kampagne fehlgeschlagen"
+    "campaign_failed": "Kampagne fehlgeschlagen",
+    "sent_title": "Kampagne gesendet: {name}",
+    "sent_body_one": "An {sent} von 1 Empfänger gesendet.",
+    "sent_body_other": "An {sent} von {total} Empfängern gesendet.",
+    "sent_body_with_failures": "An {sent} von {total} Empfängern gesendet ({unsuccessful} fehlgeschlagen).",
+    "sent_body_none_delivered": "Es wurden keine Nachrichten gesendet ({total} Empfänger übersprungen oder unterdrückt).",
+    "sent_body_none_delivered_zero": "Es wurden keine Nachrichten gesendet (0 berechtigte Empfänger).",
+    "failed_title": "Kampagne fehlgeschlagen: {name}",
+    "failed_body_one": "Zustellung für 1 Empfänger fehlgeschlagen.",
+    "failed_body_other": "Zustellung für alle {unsuccessful} Empfänger fehlgeschlagen.",
+    "failed_body_generic": "Kampagnenversand fehlgeschlagen.",
+    "paused_body": "Versand pausiert: {reason}.",
+    "paused_body_fallback": "Versand wegen eines Zustellfehlers pausiert."
   }
 }

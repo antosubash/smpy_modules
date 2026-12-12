@@ -11,6 +11,7 @@ from uuid import uuid4
 from sm_records.contracts.newsletter import CallerRoles
 
 from sm_newsletter.campaigns import drafts
+from sm_newsletter.campaigns.access import caller_roles_from_permissions
 from sm_newsletter.content.blocks import dump_body, parse_body
 from sm_newsletter.core import constants
 from sm_newsletter.core.errors import NewsletterError
@@ -23,8 +24,6 @@ if TYPE_CHECKING:
 _MAX_BODY_CHARS = 3_000
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"\s+")
-_TYPE_PERM_PREFIX = "records.type."
-_WILDCARD_PERMS = frozenset({"*", "records.*", "records.type.*"})
 _CAMPAIGN_PATH_RE = re.compile(
     rf"^{re.escape(constants.VIEW_PREFIX)}/campaigns/(\d+)(?:/(?:report|edit))?/?$"
 )
@@ -32,14 +31,7 @@ _CAMPAIGN_PATH_RE = re.compile(
 
 def caller_roles_for(ai_ctx: AiRequestContext) -> CallerRoles:
     """Build ``CallerRoles`` from ``AiRequestContext`` with wildcard parity."""
-    if "admin" in ai_ctx.roles or any(p in _WILDCARD_PERMS for p in ai_ctx.permissions):
-        return CallerRoles(list(ai_ctx.roles))
-    granted = [
-        p[len(_TYPE_PERM_PREFIX) :]
-        for p in ai_ctx.permissions
-        if p.startswith(_TYPE_PERM_PREFIX) and len(p) > len(_TYPE_PERM_PREFIX)
-    ]
-    return CallerRoles(list(ai_ctx.roles), granted=granted)
+    return caller_roles_from_permissions(ai_ctx.roles, ai_ctx.permissions)
 
 
 def extract_plain_body(blocks: list[Any] | None) -> str:
