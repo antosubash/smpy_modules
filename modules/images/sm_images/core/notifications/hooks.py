@@ -132,6 +132,7 @@ async def notify_import_terminal(
     *,
     completed: bool,
     error_code: str | None = None,
+    collection_id: uuid.UUID | None = None,
 ) -> None:
     """Notify the current run's actor (or collection owner) after an import finishes or fails."""
     if not notifications_available():
@@ -161,6 +162,10 @@ async def notify_import_terminal(
     )
     row = await fetch_one(runtime, stmt, "import", job_id)
     if row is None:
+        if collection_id is not None:
+            await _notify_collection_processed(
+                runtime, tenant, collection_id, available_checked=True
+            )
         return
     cid, run_as, done_n, dup_n, fail_n, coll_name, owner_id = row
     locale = await resolve_notification_locale()

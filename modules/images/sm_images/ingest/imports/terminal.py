@@ -76,7 +76,9 @@ async def try_complete(runtime: Runtime, tenant: str, job_id: uuid.UUID, generat
     live.broadcast_collection_sync(
         found[1], event=constants.REALTIME_EVENT_IMPORT, tenant_id=tenant
     )
-    await notify_import_terminal(runtime, tenant, job_id, int(found[0]), completed=True)
+    await notify_import_terminal(
+        runtime, tenant, job_id, int(found[0]), completed=True, collection_id=found[1]
+    )
     return True
 
 
@@ -114,7 +116,13 @@ async def finish(
         from sm_images.core.notifications import notify_import_terminal
 
         await notify_import_terminal(
-            runtime, tenant, job_id, generation, completed=False, error_code=code
+            runtime,
+            tenant,
+            job_id,
+            generation,
+            completed=False,
+            error_code=code,
+            collection_id=collection_id,
         )
     elif status == JobStatus.CANCELLED:
         from sm_images.core.notifications import notify_collection_processed

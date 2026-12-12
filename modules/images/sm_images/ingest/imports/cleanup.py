@@ -42,7 +42,8 @@ SWEEP_CAP: Final = 200
 
 async def delete_job(runtime: Runtime, tenant: str, job_id: uuid.UUID) -> None:
     row = await get(runtime, tenant, job_id)
-    collection_id, was_active = row.collection_id, row.status in CLAIMABLE
+    collection_id = row.collection_id
+    was_active = row.status in (*CLAIMABLE, JobStatus.PAUSED)
     if row.status is JobStatus.UPLOADING:
         from sm_images.ingest.imports.zip_abort import abort_upload
 

@@ -19,8 +19,8 @@ from sm_images.core.notifications import (
 from sm_images.core.notifications import hooks as notif_hooks
 from sm_images.core.tenancy import tenant_scope
 from sm_images.ingest.imports import terminal as import_terminal
-from sm_images.models import Collection, Image, ImportJob, StepRun
-from sm_images.models.enums import ImportKind, JobStatus, StepStatus
+from sm_images.models import Collection, Image, ImportJob, Prompt, StepRun
+from sm_images.models.enums import ImportKind, JobStatus, PromptScope, StepStatus
 from sm_images.module import ImagesModule
 from sm_notifications.contracts import all_kinds
 from sm_notifications.module import NotificationsModule
@@ -202,6 +202,32 @@ async def test_disabled_prompt_failure_does_not_mark_collection_failed(notif_pip
     rows = await all_notifs(notif_pipe)
     assert len(rows) == 1
     assert rows[0].kind == KIND_PROCESSING_FINISHED
+
+
+async def test_auto_run_prompt_failure_marks_collection_failed(notif_pipe):
+    ok_step = Scripted("acme.ok")
+    use_steps(ok_step)
+    coll = await make_collection(
+        notif_pipe, owner_id="owner-ar", name="AutoRun Set", steps={"acme.ok": {"enabled": True}}
+    )
+    img = await notif_pipe.image(coll)
+    async with notif_pipe.db_state.session_factory() as db:
+        prompt = Prompt(
+            collection_id=coll.id,
+            name="Auto Check",
+            scope=PromptScope.IMAGE,
+            instruction="Check image",
+            auto_run=True,
+        )
+        db.add(prompt)
+        await db.flush()
+        db.add(StepRun(image_id=img, step=f"prompt:{prompt.id}", status=StepStatus.FAILED))
+        await finalize_session(db)
+    await notif_pipe.run(img)
+
+    rows = await all_notifs(notif_pipe)
+    assert len(rows) == 1
+    assert rows[0].kind == KIND_PROCESSING_FAILED
 
 
 async def test_lookup_db_error_never_rolls_back_image_processing(notif_pipe, monkeypatch):

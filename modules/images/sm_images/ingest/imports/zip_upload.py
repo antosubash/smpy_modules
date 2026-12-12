@@ -229,7 +229,13 @@ async def fail_upload(
                 row.collection_id, event=constants.REALTIME_EVENT_IMPORT, tenant_id=tenant
             )
         await notify_import_terminal(
-            runtime, tenant, row.id, row.generation, completed=False, error_code=code
+            runtime,
+            tenant,
+            row.id,
+            row.generation,
+            completed=False,
+            error_code=code,
+            collection_id=row.collection_id,
         )
 
 
