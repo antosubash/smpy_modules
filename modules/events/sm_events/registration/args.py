@@ -25,6 +25,7 @@ __all__ = [
     "occurrence_key",
     "parse_stamp",
     "text",
+    "user_id",
 ]
 
 _UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
@@ -83,6 +84,16 @@ def holders(values: Any, *, maximum: int) -> list[str]:
     if not 1 <= len(values) <= maximum:
         raise ValueError(f"holders must hold 1 to {maximum} ids")
     return list(dict.fromkeys(holder(v) for v in values))
+
+
+def user_id(value: Any) -> str | None:
+    """Optional authenticated recipient id: reject non-strings, blanks, and edge whitespace."""
+    if value is None:
+        return None
+    raw = text(value, "user_id", maximum=constants.REGISTRATION_HOLDER_MAX)
+    if raw != raw.strip():
+        raise ValueError("user_id must not have leading or trailing whitespace")
+    return canonical_user_id(raw)
 
 
 def bounded_int(value: Any, name: str, *, low: int, high: int) -> int:

@@ -7,6 +7,26 @@ name the module they affect.
 
 ### Changed
 
+- **events: automatic registration, change, and cancellation notifications** (#573).
+  `simple_module_events` adds an optional `notifications` Python extra
+  (`simple_module_notifications>=0.0.21,<0.1`) and registers three notification
+  kinds (`events.registration_confirmed`, `events.event_changed` [digestible],
+  and `events.event_cancelled`) with English and German labels and message copy.
+  Updating key details (schedule, location, texts, or reinstatement) or
+  cancelling a published event or occurrence—including clearing an override on
+  an active series when it reinstates a cancelled occurrence or restores a
+  changed schedule—notifies eligible followers in bounded 500-recipient
+  keyset batches, verifying active account status, tenant membership,
+  `events.view`, and current `visible_events()` access per recipient and
+  rendering localized titles, bodies, and links in each follower's locale.
+  Bulk `.ics` imports and import previews suppress notifications. The
+  registration contract `sm_events.contracts.registration.admit()` adds an
+  optional, validated `user_id` parameter for authenticated registration
+  providers (anonymous public registrations omit it) to send
+  `events.registration_confirmed` notifications deduplicated per inserted seat.
+  All notification database reads and writes run inside savepoints (with
+  external email/live delivery after commit) and degrade cleanly when
+  `simple_module_notifications` is absent or not mounted.
 - **notifications: Web Push delivery channel (VAPID)** (#570). Added an opt-in
   Web Push delivery channel (`channel="push"`) to `simple_module_notifications`:
   DB-backed VAPID settings (`push_enabled`, `vapid_public_key`, sealed

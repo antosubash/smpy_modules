@@ -133,11 +133,15 @@ async def admit(
     admin: bool = False,
     now: datetime | None = None,
     locale: str | None = None,
+    user_id: str | None = None,
 ) -> Admission:
     """Give ``holder`` one seat at one occurrence, or refuse with ``registration_full``,
     ``registration_closed`` or ``event_unavailable``. Never oversells, idempotent per holder, and
     its seat exists exactly when the caller's transaction commits. ``admin=True`` skips the window
-    and "already started" (a restore), never availability, cancellation or capacity."""
+    and "already started" (a restore), never availability, cancellation or capacity. Pass
+    ``user_id`` (optional, for authenticated registration providers) to send an
+    ``events.registration_confirmed`` notification when ``simple_module_notifications`` is
+    installed and mounted; anonymous registrations omit ``user_id``."""
     return await _guarded(
         db,
         lambda: _seats.admit(
@@ -151,6 +155,7 @@ async def admit(
             admin=admin,
             now=now,
             locale=locale,
+            user_id=user_id,
         ),
     )
 

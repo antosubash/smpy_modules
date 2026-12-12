@@ -6,6 +6,7 @@ from __future__ import annotations
 from sm_events.core.constants.extensions import *  # noqa: F403 - plugins (PR 6)
 from sm_events.core.constants.feed_tokens import *  # noqa: F403 - private feed links (PR 5)
 from sm_events.core.constants.imports import *  # noqa: F403 - the .ics import (PR 5)
+from sm_events.core.constants.notifications import *  # noqa: F403 - notifications (#573)
 
 # The public surface's names live in ``public.py`` and are re-exported here, so every
 # ``constants.X`` keeps working.

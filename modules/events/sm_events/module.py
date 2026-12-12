@@ -17,6 +17,7 @@ from simple_module_core.web.menu import MenuRegistry
 from simple_module_core.web.rate_limit import RateLimitRegistry, RateLimitRule
 
 from sm_events.core import constants
+from sm_events.core import notifications as _notifications
 
 # Read from installed package metadata so pyproject.toml is the single source
 # of truth. The lockstep release bump edits pyproject only.
@@ -29,6 +30,7 @@ class EventsModule(ModuleBase):
         route_prefix=constants.ROUTE_PREFIX_API,
         view_prefix=constants.VIEW_PREFIX,
         depends_on=list(constants.DEPENDS_ON),
+        optional_depends_on=list(constants.OPTIONAL_DEPENDS_ON),
         version=_VERSION,
         i18n_audience="admin",
         # The framework API version (1.0.0) is decoupled from the framework
@@ -102,6 +104,7 @@ class EventsModule(ModuleBase):
 
         register_chat_provider_if_installed(app)
         self.register_search_sources(app)
+        _notifications.configure_app(app)
 
     def register_search_sources(self, app: FastAPI) -> None:
         from sm_events.core.search_source import register_search_source_if_installed

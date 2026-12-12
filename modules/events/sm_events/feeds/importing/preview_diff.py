@@ -47,6 +47,7 @@ async def is_unchanged(db: Any, actor: str, row: EventImportItem, locales: tuple
                 patch,
                 locales,
                 after=lambda ev: _replace_overrides(db, ev, mapped.overrides),
+                send_notifications=False,
             )
         except Unchanged:
             same = True

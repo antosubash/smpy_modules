@@ -238,6 +238,7 @@ async def _update(db: Any, imp, item, mapped: MappedEvent, locales) -> Written:
             locales,
             note=f"import #{imp.id}",
             after=lambda ev: _replace_overrides(db, ev, mapped.overrides),
+            send_notifications=False,
         )
     except Unchanged:
         await db.refresh(event)

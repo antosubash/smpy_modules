@@ -24,6 +24,7 @@ from sm_events.content.types import validate_extra
 from sm_events.core import constants
 from sm_events.core.errors import InvalidParent, UnknownType
 from sm_events.core.errors_extensions import TypeNotInstalled
+from sm_events.core.notifications import notify_event_cancelled, notify_event_changed
 from sm_events.core.search_sync import enqueue_event_upsert
 from sm_events.models import Calendar, Event
 from sm_events.models.enums import EventStatus
@@ -159,6 +160,7 @@ async def apply_patch(
     note: str | None = None,
     after: Callable[[Event], Awaitable[bool]] | None = None,
     viewer: Any = None,
+    send_notifications: bool = True,
 ) -> None:
     """Everything :func:`update_event` does after the rights check. Raises :class:`Unchanged`
     (the savepoint rolled back) when nothing changes. ``note`` is added to the history row,
@@ -231,4 +233,11 @@ async def apply_patch(
         bus.emit(db, *specific)
         if not any(specific):  # a write a specific event covers announces only that one
             bus.emit(db, notices.updated(event, names))
+        if send_notifications and notices.is_live(event):
+            if event.cancelled and not was_cancelled:
+                await notify_event_cancelled(db, event=event)
+            elif was_cancelled and not event.cancelled:
+                await notify_event_changed(db, event=event, changed=names, reinstated=True)
+            elif names & constants.NOTIF_CHANGED_FIELDS:
+                await notify_event_changed(db, event=event, changed=names)
     await enqueue_event_upsert(db, event)
