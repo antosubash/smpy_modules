@@ -108,9 +108,6 @@ async def test_cancel_generator_blocked_on_queue():
 
 
 async def test_heartbeat_callback_closes_stream_when_lease_lost():
-    from sm_realtime.hub.hub import topic
-    from sm_realtime.web.sse import stream_events
-
     hub = RealtimeHub()
     timer = ManualTimer()
     outcomes = iter((True, False))
@@ -121,19 +118,7 @@ async def test_heartbeat_callback_closes_stream_when_lease_lost():
         calls += 1
         return next(outcomes)
 
-    stream = hub.open_stream("u1", "t1", {topic("t1", "records", None)})
-    events = stream_events(
-        stream,
-        heartbeat=15,
-        max_age=900,
-        reconnected=False,
-        granted=["records"],
-        denied=[],
-        clock=timer.clock,
-        timer=timer.wait,
-        on_heartbeat=on_heartbeat,
-    )
-    async with aclosing(events):
+    async with aclosing(open_events(hub, timer, on_heartbeat=on_heartbeat)) as events:
         await anext(events)
         ping = asyncio.create_task(anext(events))
         await timer.advance(15)

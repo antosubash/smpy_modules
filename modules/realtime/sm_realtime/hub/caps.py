@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections import Counter
+from contextlib import suppress
 from typing import TYPE_CHECKING
 
 from simple_module_core.runtime.leases import Lease, LeaseBackend, semaphore
@@ -13,6 +15,11 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 LEASE_TTL_MULTIPLIER = 3
+RELEASE_TIMEOUT_SECONDS = 5.0
+
+
+class CapBackendUnavailableError(RuntimeError):
+    """Raised when the shared lease backend fails during cap acquisition."""
 
 
 def lease_ttl(heartbeat_seconds: float) -> float:
@@ -20,12 +27,53 @@ def lease_ttl(heartbeat_seconds: float) -> float:
     return float(heartbeat_seconds) * LEASE_TTL_MULTIPLIER
 
 
-async def _release_leases(leases: tuple[Lease, ...] | list[Lease]) -> None:
+async def _release_leases_once(leases: tuple[Lease, ...] | list[Lease]) -> None:
     for held in reversed(leases):
         try:
             await held.release()
-        except (TimeoutError, ConnectionError):
-            logger.warning("Failed to release realtime cap lease %r", held.name)
+        except Exception as exc:
+            logger.warning(
+                "Failed to release realtime cap lease %r (%s)",
+                held.name,
+                type(exc).__name__,
+            )
+
+
+async def _await_release_task(task: asyncio.Task[None]) -> None:
+    """Finish distributed lease release even if the caller is cancelled."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + RELEASE_TIMEOUT_SECONDS
+    cancelled = False
+    try:
+        while not task.done():
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+                logger.warning("Timed out releasing realtime cap leases")
+                break
+            try:
+                async with asyncio.timeout(remaining):
+                    await asyncio.shield(task)
+            except asyncio.CancelledError:
+                cancelled = True
+            except TimeoutError:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+                logger.warning("Timed out releasing realtime cap leases")
+                break
+    finally:
+        if cancelled:
+            raise asyncio.CancelledError
+
+
+async def _rollback_leases(leases: list[Lease]) -> None:
+    if not leases:
+        return
+    task = asyncio.create_task(_release_leases_once(tuple(leases)))
+    await _await_release_task(task)
 
 
 class CapHold:
@@ -40,6 +88,7 @@ class CapHold:
         self._local = local
         self._leases = leases
         self._released = False
+        self._release_task: asyncio.Task[None] | None = None
 
     @property
     def distributed(self) -> bool:
@@ -47,13 +96,17 @@ class CapHold:
 
     async def refresh(self) -> bool:
         """Extend distributed leases on heartbeat. Returns False if any lease is lost."""
-        if self._released:
+        if self._released or self._release_task is not None:
             return False
         for held in self._leases:
             try:
                 ok = await held.refresh()
-            except (TimeoutError, ConnectionError):
-                logger.warning("Failed to refresh realtime cap lease %r", held.name)
+            except Exception as exc:
+                logger.warning(
+                    "Failed to refresh realtime cap lease %r (%s)",
+                    held.name,
+                    type(exc).__name__,
+                )
                 return False
             if not ok:
                 return False
@@ -63,20 +116,39 @@ class CapHold:
         """Release all acquired slots (safe to call more than once)."""
         if self._released:
             return
-        self._released = True
         if self._local is not None:
+            self._released = True
             caps, user, tenant, ip = self._local
             caps.release(user, tenant, ip)
             return
-        await _release_leases(self._leases)
+        if self._release_task is None:
+            self._release_task = asyncio.create_task(_release_leases_once(self._leases))
+        try:
+            await _await_release_task(self._release_task)
+        finally:
+            if self._release_task.done():
+                self._released = True
 
 
 class StreamCaps:
-    def __init__(self, *, backend: LeaseBackend | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        backend: LeaseBackend | None = None,
+        namespace: str | None = None,
+        cross_replica: bool | None = None,
+    ) -> None:
         self._backend = backend
+        self._namespace = namespace
+        self._cross_replica = cross_replica
         self._users: Counter[str] = Counter()
         self._tenants: Counter[str] = Counter()
         self._ips: Counter[str] = Counter()
+
+    def configure(self, *, cross_replica: bool, namespace: str | None = None) -> None:
+        """Snapshot startup enforcement mode and installation namespace."""
+        self._cross_replica = cross_replica
+        self._namespace = namespace
 
     def try_acquire(self, user: str, tenant: str, ip: str, limits: RealtimeSettings) -> str | None:
         if self._users[user] >= limits.max_streams_per_user:
@@ -99,17 +171,21 @@ class StreamCaps:
     async def acquire(
         self, user: str, tenant: str, ip: str, limits: RealtimeSettings
     ) -> tuple[CapHold, None] | tuple[None, str]:
-        if not limits.cross_replica_caps:
+        use_distributed = (
+            limits.cross_replica_caps if self._cross_replica is None else self._cross_replica
+        )
+        if not use_distributed:
             limited = self.try_acquire(user, tenant, ip, limits)
             if limited is not None:
                 return None, limited
             return CapHold(local=(self, user, tenant, ip)), None
 
         ttl = lease_ttl(limits.heartbeat_seconds)
+        prefix = f"realtime:{self._namespace}:cap" if self._namespace else "realtime:cap"
         specs = (
-            ("user", f"realtime:cap:user:{user}", limits.max_streams_per_user),
-            ("tenant", f"realtime:cap:tenant:{tenant}", limits.max_streams_per_tenant),
-            ("ip", f"realtime:cap:ip:{ip}", limits.max_streams_per_ip),
+            ("user", f"{prefix}:user:{user}", limits.max_streams_per_user),
+            ("tenant", f"{prefix}:tenant:{tenant}", limits.max_streams_per_tenant),
+            ("ip", f"{prefix}:ip:{ip}", limits.max_streams_per_ip),
         )
         acquired: list[Lease] = []
         try:
@@ -121,11 +197,16 @@ class StreamCaps:
                     blocking=False,
                     backend=self._backend,
                 )
-                if not await held.acquire():
-                    await _release_leases(acquired)
+                if not await held.acquire(raise_on_error=True):
+                    await _rollback_leases(acquired)
                     return None, kind
                 acquired.append(held)
+        except Exception as exc:
+            await _rollback_leases(acquired)
+            raise CapBackendUnavailableError(
+                f"Failed to acquire realtime cap lease ({type(exc).__name__})"
+            ) from exc
         except BaseException:
-            await _release_leases(acquired)
+            await _rollback_leases(acquired)
             raise
         return CapHold(leases=tuple(acquired)), None

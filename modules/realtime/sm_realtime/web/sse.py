@@ -93,9 +93,10 @@ async def stream_events(
                 yield _frame("bye", {"reason": stream.closed_reason})
                 return
             yield ": ping\n\n"
-            # The send can take longer than the interval. Give queued events
-            # a chance to drain before another heartbeat is due.
-            next_ping = clock() + heartbeat
+            # When leases are held, anchor the next heartbeat to the refresh
+            # timestamp so a slow send cannot push renewal past the lease TTL.
+            # Otherwise schedule from send completion so queued events drain.
+            next_ping = (now if on_heartbeat is not None else clock()) + heartbeat
             continue
         if isinstance(item, RealtimeMessage):
             yield _frame(

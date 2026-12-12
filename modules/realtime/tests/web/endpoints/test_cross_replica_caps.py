@@ -10,7 +10,15 @@ from simple_module_core.runtime.leases import (
 from sm_realtime.contracts import ChannelSpec, register_channel
 from sm_realtime.core.settings import get_app_services
 from sm_realtime.web import sse as sse_module
-from tests.support.web import URL, get, hello, session_user, streaming_request, web_app
+from tests.support.web import (
+    URL,
+    ManualTimer,
+    get,
+    hello,
+    session_user,
+    streaming_request,
+    web_app,
+)
 
 
 def _user(user_id: str):
@@ -79,22 +87,15 @@ async def test_default_off_allows_independent_per_replica_caps():
 
 async def test_heartbeat_refresh_and_lease_loss_closes_stream_and_releases_slots(monkeypatch):
     lease_now = 100.0
-    stream_now = 0.0
-    tick_gate = asyncio.Event()
+    timer = ManualTimer()
     shared = InProcessLeaseBackend(clock=lambda: lease_now)
     configure_leases(shared)
-
-    async def fake_sleep(delay: float) -> None:
-        nonlocal stream_now
-        await tick_gate.wait()
-        tick_gate.clear()
-        stream_now += delay
 
     orig_stream_events = sse_module.stream_events
 
     def patched_stream_events(*args, **kwargs):
-        kwargs.setdefault("clock", lambda: stream_now)
-        kwargs.setdefault("timer", fake_sleep)
+        kwargs.setdefault("clock", timer.clock)
+        kwargs.setdefault("timer", timer.wait)
         return orig_stream_events(*args, **kwargs)
 
     from sm_realtime.web.endpoints import views as views_module
@@ -122,7 +123,7 @@ async def test_heartbeat_refresh_and_lease_loss_closes_stream_and_releases_slots
 
                 # Advance 10s (still within 15s TTL) and trigger heartbeat: refreshes lease.
                 lease_now += 10.0
-                tick_gate.set()
+                await timer.advance(5)
                 ping = await asyncio.wait_for(frames_a.get(), 3)
                 assert ping["body"] == b": ping\n\n"
 
@@ -132,7 +133,7 @@ async def test_heartbeat_refresh_and_lease_loss_closes_stream_and_releases_slots
 
                 # Expire the lease completely and trigger the next heartbeat.
                 lease_now += 30.0
-                tick_gate.set()
+                await timer.advance(5)
                 bye = await asyncio.wait_for(frames_a.get(), 3)
                 assert bye["body"] == b'event: bye\ndata: {"reason":"lease_lost"}\n\n'
                 await asyncio.wait_for(response_a, 3)

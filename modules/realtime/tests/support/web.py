@@ -124,7 +124,7 @@ class ManualTimer:
         tick.set()
 
 
-def open_events(hub, timer):
+def open_events(hub, timer, *, on_heartbeat=None):
     stream = hub.open_stream("u1", "t1", {topic("t1", "records", None)})
     return stream_events(
         stream,
@@ -135,4 +135,5 @@ def open_events(hub, timer):
         denied=[],
         clock=timer.clock,
         timer=timer.wait,
+        on_heartbeat=on_heartbeat,
     )

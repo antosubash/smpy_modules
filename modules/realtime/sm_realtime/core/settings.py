@@ -54,6 +54,7 @@ class RealtimeSettings(DbBackedSettings):
             "Enforce stream caps across replicas with shared semaphore leases "
             "(adds lease round trips on connect, heartbeat and disconnect)."
         ),
+        json_schema_extra={"requires_restart": True},
     )
     client_throttle_ms: int = Field(
         default=1000, ge=100, le=10000, description="Client reload throttle in milliseconds."

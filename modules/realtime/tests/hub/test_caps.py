@@ -3,7 +3,7 @@ import asyncio
 import pytest
 from simple_module_core.runtime.leases import InProcessLeaseBackend
 from sm_realtime.core.settings import RealtimeSettings
-from sm_realtime.hub.caps import StreamCaps, lease_ttl
+from sm_realtime.hub.caps import CapBackendUnavailableError, StreamCaps, lease_ttl
 
 
 class _FailBackend:
@@ -138,8 +138,14 @@ async def test_cross_replica_caps_enforced_across_instances(limited_index, limit
     await hold_c.release()
 
 
-@pytest.mark.parametrize("exc_type", [RuntimeError, asyncio.CancelledError])
-async def test_cross_replica_acquire_exception_rolls_back_earlier_slots(exc_type):
+@pytest.mark.parametrize(
+    ("exc_type", "expected_exc"),
+    [
+        (RuntimeError, CapBackendUnavailableError),
+        (asyncio.CancelledError, asyncio.CancelledError),
+    ],
+)
+async def test_cross_replica_acquire_exception_rolls_back_earlier_slots(exc_type, expected_exc):
     inner = InProcessLeaseBackend()
     calls = 0
 
@@ -162,7 +168,7 @@ async def test_cross_replica_acquire_exception_rolls_back_earlier_slots(exc_type
         max_streams_per_ip=1,
     )
 
-    with pytest.raises(exc_type):
+    with pytest.raises(expected_exc):
         await caps.acquire("u1", "t1", "10.0.0.1", settings)
 
     # User slot acquired before the 2nd call blew up must be free again.

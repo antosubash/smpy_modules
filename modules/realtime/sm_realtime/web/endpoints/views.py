@@ -1,7 +1,6 @@
 """The session-only SSE view, with authorization before the response starts."""
 
 import asyncio
-import inspect
 import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import aclosing
@@ -14,6 +13,7 @@ from starlette.types import Message, Receive, Scope, Send
 
 from sm_realtime.core.constants import STREAM_PATH
 from sm_realtime.core.settings import get_app_services
+from sm_realtime.hub.caps import CapBackendUnavailableError
 from sm_realtime.hub.hub import topic
 from sm_realtime.web.shared_props import is_session_request
 from sm_realtime.web.sse import stream_events
@@ -32,7 +32,9 @@ class _StreamResponse(StreamingResponse):
     def __init__(
         self,
         events: AsyncGenerator[str, None],
-        cleanup: Callable[[], Awaitable[None] | None],
+        cleanup: Callable[[], Awaitable[None]],
+        *,
+        send_timeout: float = SEND_TIMEOUT_SECONDS,
     ) -> None:
         super().__init__(
             events,
@@ -41,10 +43,11 @@ class _StreamResponse(StreamingResponse):
         )
         self._events = events
         self._cleanup = cleanup
+        self._send_timeout = send_timeout
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         async def send_with_deadline(message: Message) -> None:
-            async with asyncio.timeout(SEND_TIMEOUT_SECONDS):
+            async with asyncio.timeout(self._send_timeout):
                 await send(message)
 
         try:
@@ -56,9 +59,7 @@ class _StreamResponse(StreamingResponse):
             logger.debug("Realtime stream ended by a stalled or gone client")
         finally:
             # Own cleanup here so it also runs if the first send fails before iteration.
-            result = self._cleanup()
-            if inspect.isawaitable(result):
-                await result
+            await self._cleanup()
 
 
 def _no_store_response(status_code: int) -> Response:
@@ -105,13 +106,19 @@ async def realtime_stream(request: Request) -> Response:
     ip = request.client.host if request.client else ""
     settings = services.settings
     caps = services.caps
-    hold, _ = await caps.acquire(user, tenant, ip, settings)
+    try:
+        hold, _ = await caps.acquire(user, tenant, ip, settings)
+    except CapBackendUnavailableError:
+        return _error_response(request, "stream_limits_unavailable", 503)
     if hold is None:
         return JSONResponse(
             {"detail": "stream_limit_reached"},
             status_code=429,
             headers={"Retry-After": "30"},
         )
+    if generation != hub.revocation_generation:
+        await hold.release()
+        return _error_response(request, "authorization_changed", 403)
 
     try:
         stream = hub.open_stream(user, tenant, topics)
@@ -132,4 +139,9 @@ async def realtime_stream(request: Request) -> Response:
         denied=denied,
         on_heartbeat=hold.refresh if hold.distributed else None,
     )
-    return _StreamResponse(events, cleanup)
+    send_timeout = (
+        min(SEND_TIMEOUT_SECONDS, float(settings.heartbeat_seconds))
+        if hold.distributed
+        else SEND_TIMEOUT_SECONDS
+    )
+    return _StreamResponse(events, cleanup, send_timeout=send_timeout)
