@@ -32,6 +32,15 @@ async def write_one(db: Any, claim: Claim, **values: Any) -> bool:
     return await write_many(db, (claim,), **values) == 1
 
 
+def after_failure(claim: Claim, code: str, at: datetime) -> dict[str, Any]:
+    """Compute retry backoff or terminal failure column updates for a failed delivery attempt."""
+    if claim.attempts >= constants.MAX_ATTEMPTS:
+        return {"status": constants.STATUS_FAILED, "error_code": code, "next_attempt_at": at}
+    backoff = constants.BACKOFF_MINUTES
+    wait = backoff[min(claim.attempts, len(backoff)) - 1]
+    return {"error_code": code, "next_attempt_at": at + timedelta(minutes=wait)}
+
+
 async def write_many(db: Any, claims: Sequence[Claim], **values: Any) -> int:
     """Batch-update claims fenced on ``attempts``, ``next_attempt_at`` lease, and ``pending``."""
     by_fence: dict[tuple[int, datetime], list[Any]] = defaultdict(list)

@@ -84,7 +84,6 @@ async def test_subscribe_upsert_list_and_unsubscribe(client):
     assert "p256dh" not in items[0]
     assert "auth" not in items[0]
 
-    # Delete by endpoint.
     deleted = await client.request(
         "DELETE", SUBS_URL, json={"endpoint": payload["endpoint"]}, headers=A
     )

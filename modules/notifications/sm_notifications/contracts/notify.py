@@ -70,8 +70,6 @@ async def _already_notified(db: Any, tenant: str, users: list[str], key: str) ->
 
 
 async def _push_subscribed_users(db: Any, users: list[str]) -> set[str]:
-    if not users:
-        return set()
     rows = await db.execute(
         select(col(PushSubscription.user_id))
         .where(col(PushSubscription.user_id).in_(users))

@@ -33,7 +33,7 @@ import logging
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 from simple_module_core.mailer.mail import MailSender, resolve_mail_sender
@@ -43,7 +43,7 @@ from sqlmodel import col
 from sm_notifications.core import constants
 from sm_notifications.core.tenancy import bound_tenant
 from sm_notifications.core.tokens import unsubscribe_link
-from sm_notifications.delivery._triage import Claim, triage, write_many, write_one
+from sm_notifications.delivery._triage import Claim, after_failure, triage, write_many, write_one
 from sm_notifications.delivery.message import render_one
 from sm_notifications.delivery.push_send import deliver_push_batch
 from sm_notifications.delivery.runtime import DeliveryRuntime
@@ -79,14 +79,6 @@ class DeliveryStats:
             self.failed + other.failed,
             self.released + other.released,
         )
-
-
-def _after_failure(claim: Claim, code: str, at: datetime) -> dict[str, Any]:
-    if claim.attempts >= constants.MAX_ATTEMPTS:
-        return {"status": constants.STATUS_FAILED, "error_code": code, "next_attempt_at": at}
-    backoff = constants.BACKOFF_MINUTES
-    wait = backoff[min(claim.attempts, len(backoff)) - 1]
-    return {"error_code": code, "next_attempt_at": at + timedelta(minutes=wait)}
 
 
 async def _transport(sender: MailSender, message: Any) -> str | None:
@@ -128,7 +120,7 @@ async def _send_one(
             "status": constants.STATUS_SENT, "sent_at": at, "error_code": None,
         }  # fmt: skip
     else:
-        values = _after_failure(claim, code, at)
+        values = after_failure(claim, code, at)
         logger.warning(
             "notifications: send %s tenant=%s delivery=%s", code, bound_tenant(), claim.id
         )
@@ -155,10 +147,9 @@ async def _release(db: Any, claims: Sequence[Claim], stats: DeliveryStats) -> No
 
 async def _skip_all(
     db: Any, claims: Sequence[Claim], code: str, stats: DeliveryStats
-) -> DeliveryStats:
+) -> None:
     stats.skipped += await write_many(db, claims, status=constants.STATUS_SKIPPED, error_code=code)
     await db.commit()
-    return stats
 
 
 async def deliver_batch(

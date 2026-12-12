@@ -120,32 +120,28 @@ async def upsert_subscription(
     }
 
 
-async def delete_by_endpoint(db: Any, user_id: str, endpoint: str) -> bool:
-    """Delete ``user_id``'s subscription matching ``endpoint``; returns whether one was removed."""
-    ep_hash = endpoint_hash(endpoint.strip())
-    result = await db.execute(
-        delete(PushSubscription).where(
-            col(PushSubscription.user_id) == user_id,
-            col(PushSubscription.endpoint_hash) == ep_hash,
-        )
-    )
+async def _delete_where(db: Any, *criteria: Any) -> bool:
+    result = await db.execute(delete(PushSubscription).where(*criteria))
     removed = int(result.rowcount or 0) > 0  # type: ignore[attr-defined]
     if removed:
         mark_written(db)
         await db.flush()
     return removed
+
+
+async def delete_by_endpoint(db: Any, user_id: str, endpoint: str) -> bool:
+    """Delete ``user_id``'s subscription matching ``endpoint``; returns whether one was removed."""
+    return await _delete_where(
+        db,
+        col(PushSubscription.user_id) == user_id,
+        col(PushSubscription.endpoint_hash) == endpoint_hash(endpoint.strip()),
+    )
 
 
 async def delete_by_id(db: Any, user_id: str, subscription_id: uuid.UUID) -> bool:
     """Delete ``user_id``'s subscription matching ``subscription_id``."""
-    result = await db.execute(
-        delete(PushSubscription).where(
-            col(PushSubscription.user_id) == user_id,
-            col(PushSubscription.id) == subscription_id,
-        )
+    return await _delete_where(
+        db,
+        col(PushSubscription.user_id) == user_id,
+        col(PushSubscription.id) == subscription_id,
     )
-    removed = int(result.rowcount or 0) > 0  # type: ignore[attr-defined]
-    if removed:
-        mark_written(db)
-        await db.flush()
-    return removed

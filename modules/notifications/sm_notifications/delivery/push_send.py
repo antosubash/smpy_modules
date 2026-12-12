@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections import defaultdict
 from collections.abc import Callable, Sequence
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -19,6 +19,7 @@ from sm_notifications.delivery._triage import (
     Claim,
     _notes,
     _sent_recently,
+    after_failure,
     write_many,
     write_one,
 )
@@ -36,14 +37,6 @@ _send_push = send_push
 _USER_BLOCKED_REASONS = frozenset(
     {constants.ERR_NO_USER, constants.ERR_INACTIVE, constants.ERR_NOT_MEMBER}
 )
-
-
-def _after_failure(claim: Claim, code: str, at: datetime) -> dict[str, Any]:
-    if claim.attempts >= constants.MAX_ATTEMPTS:
-        return {"status": constants.STATUS_FAILED, "error_code": code, "next_attempt_at": at}
-    backoff = constants.BACKOFF_MINUTES
-    wait = backoff[min(claim.attempts, len(backoff)) - 1]
-    return {"error_code": code, "next_attempt_at": at + timedelta(minutes=wait)}
 
 
 def _load_vapid(runtime: DeliveryRuntime) -> tuple[ec.EllipticCurvePrivateKey, str, str] | None:
@@ -70,8 +63,6 @@ def _load_vapid(runtime: DeliveryRuntime) -> tuple[ec.EllipticCurvePrivateKey, s
 async def _subscriptions_for(
     db: Any, users: set[str]
 ) -> dict[str, list[PushSubscription]]:
-    if not users:
-        return {}
     rows = (
         await db.execute(
             select(PushSubscription).where(col(PushSubscription.user_id).in_(sorted(users)))
@@ -185,8 +176,6 @@ async def _send_one_push(
             .values(last_used_at=at)
             .execution_options(synchronize_session=False)
         )
-
-    if sent_ids:
         values: dict[str, Any] = {
             "status": constants.STATUS_SENT,
             "sent_at": at,
@@ -197,7 +186,7 @@ async def _send_one_push(
         values = {"status": constants.STATUS_SKIPPED, "error_code": constants.ERR_NO_SUBSCRIPTIONS}
         kind = "skipped"
     elif transient_code is not None:
-        values = _after_failure(claim, transient_code, at)
+        values = after_failure(claim, transient_code, at)
         kind = "failed" if values.get("status") == constants.STATUS_FAILED else "retried"
         logger.warning(
             "notifications: push %s tenant=%s delivery=%s",

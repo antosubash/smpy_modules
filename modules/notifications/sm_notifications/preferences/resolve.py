@@ -69,6 +69,21 @@ async def email_modes(db: Any, user_ids: Collection[str]) -> dict[str, str]:
     return modes
 
 
+async def _channel_refused(
+    db: Any, pairs: Collection[tuple[str, str]], channel: str
+) -> set[tuple[str, str]]:
+    users = {user for user, _ in pairs}
+    rows = await db.execute(
+        select(col(Preference.user_id), col(Preference.kind)).where(
+            col(Preference.user_id).in_(sorted(users)),
+            col(Preference.kind).in_(sorted({kind for _, kind in pairs})),
+            col(Preference.channel).in_((constants.CHANNEL_IN_APP, channel)),
+            col(Preference.enabled).is_(False),
+        )
+    )
+    return {(user, kind) for user, kind in rows.all()}
+
+
 async def email_refused(db: Any, pairs: Collection[tuple[str, str]]) -> set[tuple[str, str]]:
     """The ``(user, kind)`` pairs whose email the user has turned off since the row was
     written: email mode ``off``, or the kind's ``email`` or ``in_app`` channel off."""
@@ -78,31 +93,14 @@ async def email_refused(db: Any, pairs: Collection[tuple[str, str]]) -> set[tupl
     off = {
         u for u, mode in (await email_modes(db, users)).items() if mode == constants.EMAIL_MODE_OFF
     }
-    rows = await db.execute(
-        select(col(Preference.user_id), col(Preference.kind)).where(
-            col(Preference.user_id).in_(sorted(users)),
-            col(Preference.kind).in_(sorted({kind for _, kind in pairs})),
-            col(Preference.channel).in_((constants.CHANNEL_IN_APP, constants.CHANNEL_EMAIL)),
-            col(Preference.enabled).is_(False),
-        )
-    )
-    refused = {(user, kind) for user, kind in rows.all()}
+    refused = await _channel_refused(db, pairs, constants.CHANNEL_EMAIL)
     return {(user, kind) for user, kind in pairs if user in off or (user, kind) in refused}
 
 
 async def push_refused(db: Any, pairs: Collection[tuple[str, str]]) -> set[tuple[str, str]]:
     """The ``(user, kind)`` pairs whose push the user has turned off since the row was
     written: the kind's ``push`` or ``in_app`` channel off."""
-    users = {user for user, _ in pairs}
-    if not users:
+    if not pairs:
         return set()
-    rows = await db.execute(
-        select(col(Preference.user_id), col(Preference.kind)).where(
-            col(Preference.user_id).in_(sorted(users)),
-            col(Preference.kind).in_(sorted({kind for _, kind in pairs})),
-            col(Preference.channel).in_((constants.CHANNEL_IN_APP, constants.CHANNEL_PUSH)),
-            col(Preference.enabled).is_(False),
-        )
-    )
-    refused = {(user, kind) for user, kind in rows.all()}
+    refused = await _channel_refused(db, pairs, constants.CHANNEL_PUSH)
     return {(user, kind) for user, kind in pairs if (user, kind) in refused}

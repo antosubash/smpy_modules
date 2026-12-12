@@ -29,6 +29,11 @@ def b64u_encode(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
 
 
+_VAPID_HEADER_B64 = b64u_encode(
+    json.dumps({"typ": "JWT", "alg": "ES256"}, separators=(",", ":")).encode("utf-8")
+)
+
+
 def b64u_decode(text: str) -> bytes:
     """Strict base64url decode (tolerating missing ``=`` padding)."""
     cleaned = text.strip()
@@ -120,17 +125,14 @@ def vapid_headers(
     aud = f"{parts.scheme}://{parts.netloc}"
     issued = int(time.time()) if now is None else int(now)
     exp = issued + min(max(1, ttl_seconds), _MAX_VAPID_TTL)
-    header_b64 = b64u_encode(
-        json.dumps({"typ": "JWT", "alg": "ES256"}, separators=(",", ":")).encode("utf-8")
-    )
     claims_b64 = b64u_encode(
         json.dumps({"aud": aud, "exp": exp, "sub": sub}, separators=(",", ":")).encode("utf-8")
     )
-    signing_input = f"{header_b64}.{claims_b64}".encode("ascii")
+    signing_input = f"{_VAPID_HEADER_B64}.{claims_b64}".encode("ascii")
     der_sig = private_key.sign(signing_input, ec.ECDSA(hashes.SHA256()))
     r, s = decode_dss_signature(der_sig)
     raw_sig = r.to_bytes(_P256_SCALAR_LEN, "big") + s.to_bytes(_P256_SCALAR_LEN, "big")
-    token = f"{header_b64}.{claims_b64}.{b64u_encode(raw_sig)}"
+    token = f"{_VAPID_HEADER_B64}.{claims_b64}.{b64u_encode(raw_sig)}"
     return {"Authorization": f"vapid t={token}, k={public_key.strip()}"}
 
 
