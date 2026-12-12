@@ -16,6 +16,7 @@ export const BILLING_RELOAD_ONLY = [
 
 export const POLL_INTERVAL_MS = 2000;
 export const POLL_MAX_TRIES = 15;
+export const POLL_REQUEST_TIMEOUT_MS = 5000;
 export const REALTIME_TIMEOUT_MS = POLL_INTERVAL_MS * POLL_MAX_TRIES;
 
 export type CheckoutWaitState = 'idle' | 'waiting' | 'timeout';
@@ -34,11 +35,15 @@ interface WaitCycle {
 }
 
 async function fetchActivated(csrf: string): Promise<boolean> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), POLL_REQUEST_TIMEOUT_MS);
   try {
-    const status = await api<Status>(`${BILLING_API}/status`, csrf);
+    const status = await api<Status>(`${BILLING_API}/status`, csrf, { signal: controller.signal });
     return isActivated(status);
   } catch {
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

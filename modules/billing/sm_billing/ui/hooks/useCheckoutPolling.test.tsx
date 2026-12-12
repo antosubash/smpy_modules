@@ -29,6 +29,7 @@ const {
   BILLING_RELOAD_ONLY,
   POLL_INTERVAL_MS,
   POLL_MAX_TRIES,
+  POLL_REQUEST_TIMEOUT_MS,
   REALTIME_TIMEOUT_MS,
   useCheckoutPolling,
 } = await import('./useCheckoutPolling');
@@ -249,25 +250,28 @@ describe('useCheckoutPolling — realtime invalidation with polling fallback', (
     expect(lastState).toBe('timeout');
   });
 
-  it('falls back to sequential polling in restore mode without overlapping requests', async () => {
+  it('falls back to sequential polling in restore mode and aborts stalled requests', async () => {
     realtimeStatus = 'open';
-    let resolveSlow!: (s: Status) => void;
+    let firstSignal: AbortSignal | undefined;
     apiMock.mockImplementationOnce(
-      () =>
-        new Promise<Status>((resolve) => {
-          resolveSlow = resolve;
-        }),
+      (_url: string, _csrf: string, init?: { signal?: AbortSignal }) => {
+        firstSignal = init?.signal;
+        return new Promise<Status>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+        });
+      },
     );
     apiMock.mockResolvedValueOnce(makeStatus(true));
 
     await render({ restore: true });
-    await tick(POLL_INTERVAL_MS * 3);
+    await tick(POLL_INTERVAL_MS * 2);
+    // Still only 1 in-flight request before the per-request timeout expires.
     expect(apiMock).toHaveBeenCalledTimes(1);
+    expect(firstSignal?.aborted).toBe(false);
 
-    await act(async () => {
-      resolveSlow(makeStatus(false));
-      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
-    });
+    // After request timeout + next interval, first request aborts and retry activates.
+    await tick(POLL_REQUEST_TIMEOUT_MS + POLL_INTERVAL_MS);
+    expect(firstSignal?.aborted).toBe(true);
     expect(apiMock).toHaveBeenCalledTimes(2);
     expect(lastState).toBe('idle');
     expect(onActivated).toHaveBeenCalledTimes(1);
