@@ -69,6 +69,7 @@ async def seed_event(
     visibility: str = Visibility.PUBLIC.value,
     rrule: str | None = None,
     followers: tuple[str, ...] | Mapping[str, str] = (),
+    slug: str = "team-sync",
     de_title: str | None = None,
     registration: bool = False,
     capacity: int | None = 10,
@@ -103,9 +104,9 @@ async def seed_event(
         )
         db.add(event)
         await db.flush()
-        db.add(EventText(event_id=event.id, locale="en", title="Team Sync", slug="team-sync"))
+        db.add(EventText(event_id=event.id, locale="en", title="Team Sync", slug=slug))
         if de_title is not None:
-            db.add(EventText(event_id=event.id, locale="de", title=de_title, slug="team-sync-de"))
+            db.add(EventText(event_id=event.id, locale="de", title=de_title, slug=f"{slug}-de"))
         items = (
             followers.items() if isinstance(followers, Mapping) else [(u, "en") for u in followers]
         )

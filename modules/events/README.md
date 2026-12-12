@@ -66,18 +66,18 @@ Events registers three notification kinds with `simple_module_notifications`:
   provider supplies `user_id` to `sm_events.contracts.registration.admit()` (anonymous public
   registrations omit `user_id`), deduplicated per inserted seat.
 - `events.event_changed` (digestible) — sent to eligible followers when a published event's
-  schedule, location, texts, or cancellation status changes, or when a recurring occurrence is
-  moved or its cancelled/moved override is cleared.
+  schedule, location, or texts change, when a cancelled event is reinstated, or when a recurring
+  occurrence is moved or its cancelled/moved override is cleared.
 - `events.event_cancelled` (non-digestible) — sent to eligible followers when a published event
   or recurring occurrence is cancelled.
 
 Follower delivery runs in bounded 500-recipient keyset batches, re-verifies each follower's
 active status, tenant membership, `events.view` permission, and current `visible_events()`
 access (failing closed on revoked access), and localizes titles, bodies, and links in English
-or German. Bulk `.ics` imports and import previews suppress notifications. Preparation and
-delivery run inside savepoints so notification failures never roll back event writes or seat
-admissions, and the integration degrades cleanly when `simple_module_notifications` is absent
-or not mounted.
+or German. Bulk `.ics` imports and import previews suppress notifications. Notification database
+reads and writes run inside savepoints so failures never roll back event writes or seat
+admissions (external email and live delivery run after commit), and the integration degrades
+cleanly when `simple_module_notifications` is absent or not mounted.
 
 ## Usage
 

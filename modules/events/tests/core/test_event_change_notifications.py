@@ -172,51 +172,6 @@ async def test_override_cancel_and_clear_reinstates(notif_db: AsyncSession):
     assert changed_row.link == f"/events/team-sync?date={third_occ.date().isoformat()}"
 
 
-async def test_clearing_override_on_cancelled_series_does_not_announce_reinstatement(
-    notif_db: AsyncSession,
-):
-    event = await seed_event(notif_db, rrule="FREQ=WEEKLY;COUNT=3", followers=("alice",))
-    occ = START + timedelta(days=7)
-    cancelled = await set_override(
-        notif_db,
-        MANAGER,
-        event.id,
-        OverrideIn(
-            expected_revision=event.revision,
-            original_start=occ,
-            kind=OverrideKind.CANCELLED.value,
-        ),
-    )
-    await notif_db.refresh(event)
-    await update_event(
-        notif_db,
-        MANAGER,
-        event.id,
-        EventPatch(expected_revision=event.revision, cancelled=True),
-        locales=("en",),
-    )
-    before_count = len((await notif_db.execute(select(Notification))).scalars().all())
-    await notif_db.refresh(event)
-    await clear_override(notif_db, MANAGER, event.id, cancelled.id, event.revision)
-    after_count = len((await notif_db.execute(select(Notification))).scalars().all())
-    assert after_count == before_count
-
-
-async def test_coordinate_only_patch_notifies_location_change(notif_db: AsyncSession):
-    event = await seed_event(notif_db, followers=("alice",))
-    await update_event(
-        notif_db,
-        MANAGER,
-        event.id,
-        EventPatch(expected_revision=event.revision, latitude=48.2082, longitude=16.3738),
-        locales=("en",),
-    )
-    rows = (await notif_db.execute(select(Notification))).scalars().all()
-    assert len(rows) == 1
-    assert rows[0].kind == constants.NOTIF_KIND_EVENT_CHANGED
-    assert "location" in (rows[0].body or "")
-
-
 async def test_import_write_and_send_notifications_false_suppresses(notif_db: AsyncSession):
     event = await seed_event(notif_db, followers=("alice",))
     await apply_patch(

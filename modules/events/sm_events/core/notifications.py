@@ -2,8 +2,9 @@
 
 All imports from ``sm_notifications.contracts`` are guarded so ``sm_events`` runs
 cleanly when ``simple_module_notifications`` is not installed or not mounted.
-Preparation and delivery run inside savepoints so notification failures never
-break event writes or registration seat admission.
+Notification database reads and writes run inside savepoints so failures never
+break event writes or registration seat admission; external delivery runs after
+the caller's transaction commits.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from sm_events.core.tenancy import bound_tenant, tenant_scope
 from sm_events.core.user_ids import canonical_user_id
 from sm_events.models import Calendar, Event
 from sm_events.models.enums import EventStatus
-from sm_events.registration.availability import ResolvedOccurrence
+from sm_events.registration.availability import RegistrationEvent, ResolvedOccurrence
 from sm_events.reminders import strings
 
 __all__ = [
@@ -179,7 +180,13 @@ async def _notify_followers(
                         tenant_id=tenant_id,
                         recipients=users,
                         kind=kind,
-                        title=fmt.msg(title_key, lang, title=title),
+                        title=fmt.follower_title(
+                            title_key,
+                            title,
+                            event=event,
+                            locale=lang,
+                            original_start=original_start,
+                        ),
                         body=body,
                         link=link,
                         dedupe_key=key,
@@ -201,9 +208,7 @@ async def notify_registration_confirmed(
     admission_id: str,
     occurrence: ResolvedOccurrence,
     locale: str | None = None,
-    title: str | None = None,
-    page_path: str | None = None,
-    when_text: str | None = None,
+    event_info: RegistrationEvent | None = None,
 ) -> bool:
     """Notify an authenticated user that their event registration is confirmed."""
     if not user_id or not notifications_available():
@@ -217,9 +222,7 @@ async def notify_registration_confirmed(
                 event,
                 locale=lang,
                 occurrence=occurrence,
-                title=title,
-                page_path=page_path,
-                when_text=when_text,
+                event_info=event_info,
             )
         return await _send(
             db,

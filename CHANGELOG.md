@@ -23,8 +23,9 @@ name the module they affect.
   optional, validated `user_id` parameter for authenticated registration
   providers (anonymous public registrations omit it) to send
   `events.registration_confirmed` notifications deduplicated per inserted seat.
-  All notification preparation and delivery run inside savepoints and degrade
-  cleanly when `simple_module_notifications` is absent or not mounted.
+  All notification database reads and writes run inside savepoints (with
+  external email/live delivery after commit) and degrade cleanly when
+  `simple_module_notifications` is absent or not mounted.
 - **notifications: Web Push delivery channel (VAPID)** (#570). Added an opt-in
   Web Push delivery channel (`channel="push"`) to `simple_module_notifications`:
   DB-backed VAPID settings (`push_enabled`, `vapid_public_key`, sealed

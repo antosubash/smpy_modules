@@ -9,7 +9,12 @@ from typing import Any, Final
 
 from sm_events.core import constants
 from sm_events.models import Calendar, Event, EventText, Visibility
-from sm_events.registration.availability import ResolvedOccurrence, choose_text, registration_event
+from sm_events.registration.availability import (
+    RegistrationEvent,
+    ResolvedOccurrence,
+    choose_text,
+    registration_event,
+)
 from sm_events.reminders import formatting, strings
 from sm_events.web.endpoints.public import _urls
 
@@ -21,6 +26,7 @@ __all__ = [
     "clean",
     "dedupe_key",
     "follower_body",
+    "follower_title",
     "format_changed_body",
     "msg",
     "registration_copy",
@@ -109,6 +115,20 @@ def title_and_link(
     return title, f"{constants.EDITOR_URL}/{event.id}"
 
 
+def follower_title(
+    title_key: str,
+    title: str,
+    *,
+    event: Event,
+    locale: str,
+    original_start: datetime | None,
+) -> str:
+    if original_start is not None and title_key == "cancelled_title":
+        day = original_start.astimezone(formatting.zone_of(event.timezone)).date().isoformat()
+        return msg("occurrence_cancelled_title", locale, title=title, date=day)
+    return msg(title_key, locale, title=title)
+
+
 def follower_body(
     title: str,
     *,
@@ -138,22 +158,11 @@ async def registration_copy(
     *,
     locale: str,
     occurrence: ResolvedOccurrence,
-    title: str | None,
-    page_path: str | None,
-    when_text: str | None,
+    event_info: RegistrationEvent | None,
 ) -> tuple[str, str, str]:
-    r_title, r_link, r_when = title, page_path, when_text
-    if not r_title or not r_link:
+    info = event_info
+    if info is None:
         async with db.begin_nested():
-            built = await registration_event(db, event, occurrence, locale)
-            r_title, r_link, r_when = (
-                r_title or built.title,
-                r_link or built.page_path,
-                r_when or built.when_text,
-            )
-    body = (
-        msg("registration_body_when", locale, title=r_title, when=r_when)
-        if r_when
-        else msg("registration_body", locale, title=r_title)
-    )
-    return msg("registration_title", locale, title=r_title), body, r_link
+            info = await registration_event(db, event, occurrence, locale)
+    body = msg("registration_body_when", locale, title=info.title, when=info.when_text)
+    return msg("registration_title", locale, title=info.title), body, info.page_path

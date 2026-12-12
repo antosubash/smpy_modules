@@ -168,6 +168,7 @@ async def clear_override(
         if row is None:
             raise NotFound
         kind, original = row.kind, row.original_start
+        stored_span = (row.starts_at, row.ends_at)
         await db.delete(row)
         await db.flush()
         await revisions.record(db, event, action="override_cleared", actor=who.user_id)
@@ -180,6 +181,14 @@ async def clear_override(
         else:  # a skip or a move undone: the series changed, no specific event for it
             bus.emit(db, notices.updated(event, {"overrides"}))
             if kind == OverrideKind.MOVED.value and notices.is_live(event) and not event.cancelled:
-                await notify_event_changed(
-                    db, event=event, changed={"times"}, original_start=original, restored=True
-                )
+                actually_moved = True
+                if event.rrule is not None:
+                    try:
+                        orig = _instance(event, original.astimezone(UTC))
+                        actually_moved = stored_span != (orig.start, orig.end)
+                    except NotAnOccurrence:
+                        actually_moved = True
+                if actually_moved:
+                    await notify_event_changed(
+                        db, event=event, changed={"times"}, original_start=original, restored=True
+                    )

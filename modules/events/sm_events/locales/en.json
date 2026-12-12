@@ -1168,7 +1168,6 @@
     "messages": {
       "fallback_title": "Event",
       "registration_title": "Registration confirmed: {title}",
-      "registration_body": "Your registration for {title} is confirmed.",
       "registration_body_when": "Your registration for {title} ({when}) is confirmed.",
       "changed_title": "Event updated: {title}",
       "changed_body": "{title} was updated.",
@@ -1178,6 +1177,7 @@
       "occurrence_reinstated": "An occurrence of {title} has been reinstated.",
       "occurrence_restored": "An occurrence of {title} was restored to its original schedule.",
       "cancelled_title": "Event cancelled: {title}",
+      "occurrence_cancelled_title": "Occurrence cancelled: {title} ({date})",
       "cancelled_body": "{title} has been cancelled.",
       "occurrence_cancelled": "An occurrence of {title} has been cancelled.",
       "field_schedule": "schedule",

@@ -2,21 +2,24 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 import pytest
 import pytest_asyncio
 from simple_module_core.access.resources import ResourcePrincipal
 from sm_events.content.events_write import update_event
+from sm_events.content.overrides import clear_override, set_override
 from sm_events.core import _notification_format as fmt
 from sm_events.core import constants, notification_recipients, notifications
-from sm_events.models.enums import Visibility
+from sm_events.models.enums import OverrideKind, Visibility
 from sm_events.web.schemas.events_in import EventPatch
+from sm_events.web.schemas.overrides import OverrideIn
 from sm_notifications.models import Notification
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tests.core._notif_helpers import MANAGER, allow_all_viewers, open_notif_db, seed_event
+from tests.core._notif_helpers import MANAGER, START, allow_all_viewers, open_notif_db, seed_event
 
 
 @pytest_asyncio.fixture
@@ -188,3 +191,77 @@ def test_clean_and_dedupe_key_boundaries():
     k2 = fmt.dedupe_key("x" * 129 + "b")
     assert len(k1) == fmt.MAX_DEDUPE_KEY and len(k2) == fmt.MAX_DEDUPE_KEY
     assert k1 != k2 and k1 == fmt.dedupe_key("x" * 129 + "a")
+
+
+async def test_clearing_override_on_cancelled_series_and_coordinate_patch(
+    monkeypatch: pytest.MonkeyPatch, notif_db: AsyncSession
+):
+    from sm_events.core import locales as event_locales
+
+    monkeypatch.setattr(event_locales, "supported", lambda: ("en", "de"))
+    allow_all_viewers(monkeypatch)
+    event = await seed_event(
+        notif_db,
+        rrule="FREQ=WEEKLY;COUNT=3",
+        followers={"alice": "en", "hans": "de"},
+        de_title="Team-Abstimmung",
+    )
+    occ = START + timedelta(days=7)
+    noop_move = await set_override(
+        notif_db,
+        MANAGER,
+        event.id,
+        OverrideIn(
+            expected_revision=event.revision,
+            original_start=occ,
+            kind=OverrideKind.MOVED.value,
+            start="2027-07-08T10:00",
+            end="2027-07-08T11:00",
+        ),
+    )
+    await notif_db.refresh(event)
+    await clear_override(notif_db, MANAGER, event.id, noop_move.id, event.revision)
+    assert (await notif_db.execute(select(Notification))).scalars().all() == []
+
+    await notif_db.refresh(event)
+    cancelled = await set_override(
+        notif_db,
+        MANAGER,
+        event.id,
+        OverrideIn(
+            expected_revision=event.revision,
+            original_start=occ,
+            kind=OverrideKind.CANCELLED.value,
+        ),
+    )
+    rows = {r.user_id: r for r in (await notif_db.execute(select(Notification))).scalars().all()}
+    assert rows["alice"].title == f"Occurrence cancelled: Team Sync ({occ.date().isoformat()})"
+    assert rows["hans"].title == f"Termin abgesagt: Team-Abstimmung ({occ.date().isoformat()})"
+
+    await notif_db.refresh(event)
+    await update_event(
+        notif_db,
+        MANAGER,
+        event.id,
+        EventPatch(expected_revision=event.revision, cancelled=True),
+        locales=("en", "de"),
+    )
+    before_clear = len((await notif_db.execute(select(Notification))).scalars().all())
+    await notif_db.refresh(event)
+    await clear_override(notif_db, MANAGER, event.id, cancelled.id, event.revision)
+    assert len((await notif_db.execute(select(Notification))).scalars().all()) == before_clear
+
+    geo_event = await seed_event(notif_db, followers=("alice",), slug="geo-sync")
+    await update_event(
+        notif_db,
+        MANAGER,
+        geo_event.id,
+        EventPatch(expected_revision=geo_event.revision, latitude=48.2082, longitude=16.3738),
+        locales=("en",),
+    )
+    geo_rows = [
+        r
+        for r in (await notif_db.execute(select(Notification))).scalars().all()
+        if r.dedupe_key and str(geo_event.id) in r.dedupe_key
+    ]
+    assert len(geo_rows) == 1 and "location" in (geo_rows[0].body or "")

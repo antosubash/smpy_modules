@@ -1168,7 +1168,6 @@
     "messages": {
       "fallback_title": "Veranstaltung",
       "registration_title": "Anmeldung bestätigt: {title}",
-      "registration_body": "Ihre Anmeldung für {title} ist bestätigt.",
       "registration_body_when": "Ihre Anmeldung für {title} ({when}) ist bestätigt.",
       "changed_title": "Veranstaltung aktualisiert: {title}",
       "changed_body": "{title} wurde aktualisiert.",
@@ -1178,6 +1177,7 @@
       "occurrence_reinstated": "Ein Termin von {title} findet wieder statt.",
       "occurrence_restored": "Ein Termin von {title} wurde auf die ursprüngliche Zeit zurückgesetzt.",
       "cancelled_title": "Veranstaltung abgesagt: {title}",
+      "occurrence_cancelled_title": "Termin abgesagt: {title} ({date})",
       "cancelled_body": "{title} wurde abgesagt.",
       "occurrence_cancelled": "Ein Termin von {title} wurde abgesagt.",
       "field_schedule": "Termin",

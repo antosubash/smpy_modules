@@ -174,8 +174,6 @@ async def admit(
                 admission_id=f"{who}:{inserted}:{uuid.uuid4().hex[:12]}",
                 occurrence=found.occurrence,
                 locale=lang,
-                title=event.title if event is not None else None,
-                page_path=event.page_path if event is not None else None,
-                when_text=event.when_text if event is not None else None,
+                event_info=event,
             )
         return Admission(True, None, event)
