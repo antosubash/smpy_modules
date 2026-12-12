@@ -26,7 +26,7 @@ from simple_module_db import finalize_session
 from sqlalchemy import String, cast, delete, or_, select, update
 
 from sm_images.core.storage.intents import clear_intents, object_intent
-from sm_images.ingest.imports.jobs import SYNC, TERMINAL, load, now, where
+from sm_images.ingest.imports.jobs import CLAIMABLE, SYNC, TERMINAL, load, now, where
 from sm_images.ingest.imports.lookup import get
 from sm_images.ingest.imports.terminal import release_staging
 from sm_images.models import ImportItem, ImportJob
@@ -42,6 +42,8 @@ SWEEP_CAP: Final = 200
 
 async def delete_job(runtime: Runtime, tenant: str, job_id: uuid.UUID) -> None:
     row = await get(runtime, tenant, job_id)
+    collection_id = row.collection_id
+    was_active = row.status in (*CLAIMABLE, JobStatus.PAUSED)
     if row.status is JobStatus.UPLOADING:
         from sm_images.ingest.imports.zip_abort import abort_upload
 
@@ -72,6 +74,10 @@ async def delete_job(runtime: Runtime, tenant: str, job_id: uuid.UUID) -> None:
         )
         await db.execute(delete(ImportJob).where(*where(tenant, job_id)).execution_options(**SYNC))
         await finalize_session(db)
+    if was_active:
+        from sm_images.core.notifications import notify_collection_processed
+
+        await notify_collection_processed(runtime, tenant, collection_id)
     if not keys:
         return
     try:

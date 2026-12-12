@@ -29,6 +29,7 @@ from simple_module_core.web.public_routes import PublicRouteRegistry
 from simple_module_core.web.rate_limit import RateLimitRegistry, RateLimitRule
 
 from sm_images.core import constants
+from sm_images.core import notifications as _notifications  # noqa: F401 - registers kinds at import
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -220,23 +221,18 @@ class ImagesModule(ModuleBase):
         register_search_source_if_installed(app)
 
     async def on_startup(self, app: FastAPI) -> None:
-        """Everything that needs the hydrated settings and an open database:
-        the tenancy mode, the CDN base public URLs use, the fail-closed guard,
-        the session factory object intents commit through on their own, the
-        step registry (built-ins and every installed plugin's
-        ``images_extensions``, then frozen), the runtime the pipeline's
-        after-commit dispatch runs on, and the ``images.storage_bytes`` gauge
-        on billing's registry when billing runs."""
-        from sm_images.core import billing, live, tenancy
+        """Bind tenancy, storage intents, step extensions, runtime, and optional integrations."""
+        from sm_images.core import billing, live, notifications, tenancy
+        from sm_images.core.chat_provider import register_chat_provider_if_installed
         from sm_images.core.storage import intents
         from sm_images.ingest.imports import log_redact
         from sm_images.pipeline.extensions import load_extensions
         from sm_images.web.serving import urls
 
         log_redact.install()
-
         setattr(app.state, constants.MODULE_ATTR, self)
         billing.register_meter(app)
+        notifications.configure_app(app)
         mode = tenancy.configure(app)
         settings = getattr(app.state, constants.PACKAGE).settings
         urls.configure(settings.public_asset_base_url, mode)
@@ -250,8 +246,6 @@ class ImagesModule(ModuleBase):
         if (factory := getattr(db, "session_factory", None)) is not None:
             intents.use_session_factory(factory)
             self._use_runtime(app, factory)
-
-        from sm_images.core.chat_provider import register_chat_provider_if_installed
 
         register_chat_provider_if_installed(app)
         self.register_search_sources(app)
@@ -273,8 +267,10 @@ class ImagesModule(ModuleBase):
     async def on_shutdown(self, app: FastAPI) -> None:
         """Forget the runtime: a lifespan restart in one process (tests, dev
         reload) must not dispatch through the previous app's engine."""
+        from sm_images.core.notifications import configure_app
         from sm_images.pipeline.runtime import use_runtime
 
+        configure_app(None)
         use_runtime(None)
 
     @staticmethod

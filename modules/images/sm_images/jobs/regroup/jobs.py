@@ -200,6 +200,12 @@ async def finish(
     async with runtime.session_factory() as db:
         done = (await db.execute(stmt)).first() is not None
         await finalize_session(db)
+    if done:
+        from sm_images.core.notifications import notify_regroup_terminal
+
+        await notify_regroup_terminal(
+            runtime, tenant, job_id, generation, status=status, error_code=error_code
+        )
     return done
 
 

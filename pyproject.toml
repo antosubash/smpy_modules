@@ -93,6 +93,7 @@ include = [
     "modules/images/sm_images/core/billing/subject.py",
     "modules/images/sm_images/core/constants.py",
     "modules/images/sm_images/core/live.py",
+    "modules/images/sm_images/core/notifications",
     "modules/images/sm_images/pipeline/ai/__init__.py",
     "modules/images/sm_images/pipeline/ai/group_run.py",
     "modules/images/sm_images/pipeline/ai/runner.py",

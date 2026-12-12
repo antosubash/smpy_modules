@@ -37,6 +37,7 @@ extras, imported only inside the step that needs them:
 | `anonymize` | onnxruntime: YuNet face and YOLOv9 plate detection (MIT models), blurred into a display copy (the original is kept); weights from `anonymize_weights_path` or a pinned, checksummed download on first use |
 | `ai` | `simple_module_ai`: prompt-based image analysis |
 | `billing` | `simple_module_billing`: storage and request metering |
+| `notifications` | `simple_module_notifications`: localized processing, import, and regroup completion/failure notifications |
 | `pagebuilder` | `simple_module_pagebuilder`: an image gallery block |
 
 The map view needs no extra: its PMTiles archive is built by the `tippecanoe`

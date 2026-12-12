@@ -7,6 +7,23 @@ name the module they affect.
 
 ### Changed
 
+- **images: processing completion and failure notifications** (#573).
+  `simple_module_images` adds an optional `notifications` Python extra
+  (`simple_module_notifications>=0.0.21,<0.1`) and registers two notification
+  kinds at import time (`images.processing_finished` and
+  `images.processing_failed`) with English and German preference labels and
+  localized message copy. When all images in a collection settle (and no active
+  import remains), a post-commit check in an isolated session notifies the
+  collection owner with processed/failed counts (ignoring historical failures
+  from disabled steps) and a completion fingerprint. Terminal
+  import jobs (completed, failed, and ZIP upload failures) and regroup jobs
+  (distinguishing `dry_run` previews from applied regroups) notify the current
+  run's actor (`run_as`, falling back to collection owner) fenced on generation
+  and terminal status, and re-evaluate settled collection processing when the
+  last active import finishes or cancels. All hooks link to
+  `/admin/images/{collection_id}`, clamp title/body/dedupe keys, skip DB work
+  when `simple_module_notifications` is uninstalled or unmounted, and degrade
+  cleanly on runtime errors.
 - **billing: payment failure and subscription ending notifications** (#573).
   `simple_module_billing` adds an optional `notifications` Python extra
   (`simple_module_notifications>=0.0.21,<0.1`) and registers two notification
