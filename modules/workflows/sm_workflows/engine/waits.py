@@ -17,6 +17,7 @@ summary in its output, and the run waits for a valid answer.
 from __future__ import annotations
 
 import logging
+import uuid
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final
 
@@ -24,7 +25,7 @@ from pydantic import ValidationError
 from simple_module_core.runtime.datetimes import utcnow
 
 from sm_workflows.contracts.types import M, WaitTimeout, WorkflowError
-from sm_workflows.core.notifications import notify_approval_requested
+from sm_workflows.core.notifications import notify_parked_approval
 from sm_workflows.core.status import RunStatus, StepKind, StepStatus
 from sm_workflows.engine import store, tokens
 from sm_workflows.engine.suspend import Suspend
@@ -138,7 +139,10 @@ async def wait_for(ctx: RunContext, name: str, *, model: type[M], timeout: timed
             name,
             StepKind.WAIT,
             StepStatus.WAITING,
-            output={"deadline": deadline.isoformat() if deadline else None},
+            output={
+                "deadline": deadline.isoformat() if deadline else None,
+                "wait_id": uuid.uuid4().hex,
+            },
         )
         if row is None:  # implicit token, so resume_by_name can reach this wait
             await tokens.create_token(
@@ -188,19 +192,14 @@ async def _settle(
         await db.rollback()
         return await _deliver(ctx, seq, name, row, stored, deadline, model)
     await ctx.commit(ok)
-    token_row = await tokens.get_token(db, run_id, name)
-    if token_row is not None and (token_row.user_id is not None or token_row.role is not None):
-        await notify_approval_requested(
-            db,
-            tenant_id=ctx.run.tenant_id,
-            run_id=run_id,
-            run_name=ctx.run.name,
-            wait_name=name,
-            token_id=token_row.id,
-            user_id=token_row.user_id,
-            role=token_row.role,
-        )
-    await db.commit()
+    await notify_parked_approval(
+        db,
+        tenant_id=ctx.run.tenant_id,
+        run_id=run_id,
+        run_name=ctx.run.name,
+        wait_name=name,
+        occurrence_id=(stored.output or {}).get("wait_id"),
+    )
     raise Suspend
 
 
@@ -255,7 +254,12 @@ async def _reject(
     exc: ValidationError,
 ) -> StepRecord:
     """Refuse a payload ``model`` cannot parse: reopen the token and keep waiting."""
-    output = {"deadline": deadline.isoformat() if deadline else None, "rejected": _summary(exc)}
+    wait_id = (stored.output or {}).get("wait_id") if stored is not None else None
+    output = {
+        "deadline": deadline.isoformat() if deadline else None,
+        "wait_id": wait_id or uuid.uuid4().hex,
+        "rejected": _summary(exc),
+    }
     # The step write is fenced and takes the run's lock before the token's.
     stored = await ctx.record(
         seq, name, StepKind.WAIT, StepStatus.WAITING, output=output, existing=stored

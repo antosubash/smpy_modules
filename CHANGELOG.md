@@ -7,6 +7,21 @@ name the module they affect.
 
 ### Changed
 
+- **workflows: automatic approval and failure notifications** (#573).
+  `simple_module_workflows` adds an optional `notifications` Python extra
+  (`simple_module_notifications>=0.0.21,<0.1`) and registers two notification
+  kinds (`workflows.approval_requested` and `workflows.run_failed`) with
+  English and German labels. Parking a bound approval wait notifies the
+  assigned user or eligible role holders (honouring combined `user_id` +
+  `role` bindings, active status, multi-tenant membership, and bounded
+  500-recipient batching) with a link to `/admin/workflows/inbox`; replaying a
+  completed wait mints a new wait occurrence so the re-opened approval
+  notifies again while ordinary redeliveries stay deduplicated. Failing a run
+  (including `stuck` sweep failures) notifies the run's initiator with a safe
+  step/code summary (never raw exception text) and includes the
+  `/admin/workflows/{run_id}` link only when the initiator holds
+  `workflows.view`. All notification imports and dispatches degrade cleanly
+  when `simple_module_notifications` is absent or unavailable.
 - **notifications: admin delivery dashboard** (#572). Added the tenant-scoped
   admin delivery dashboard at `/admin/notifications/deliveries`
   (`Notifications/Deliveries`) and JSON endpoints

@@ -91,6 +91,24 @@ first, 25 per page, each with a note box and Approve/Reject. The answer goes to
   tenant's) answers `not_found`; a malformed body (non-boolean `approved`, a
   note over 2000 characters) is a 422.
 
+## Notifications
+
+Install the optional extra `simple_module_workflows[notifications]` (or mount
+`simple_module_notifications` alongside `simple_module_workflows`) to enable
+automatic workflow notifications. When `simple_module_notifications` is not
+installed or unavailable, notification calls are logged and skipped without
+affecting workflow execution.
+
+| Kind | Recipients | Link | Deduplication |
+| --- | --- | --- | --- |
+| `workflows.approval_requested` | Assigned `user_id` and/or eligible holders of `role` (both required when both are set; active, non-disabled, tenant-scoped in multi-tenant mode, paginated in batches of 500) | `/admin/workflows/inbox` | Per wait occurrence (`run_id`, `wait_name`, `wait_id`); replaying a wait notifies again |
+| `workflows.run_failed` | Run `initiator_user_id` (skipped for system-started runs) | `/admin/workflows/{run_id}` only when the initiator holds `workflows.view`, otherwise none | Per `(run_id, fence)`; retrying and failing again notifies again |
+
+Failure notifications include only the workflow name, step name, and safe error
+code — never raw exception messages — so internal details remain behind the
+`workflows.view` admin page. Expired, already-answered, or unbound waits do not
+trigger approval notifications.
+
 ## Definitions
 
 `/admin/workflows/definitions` (needs `workflows.view`) lists each registered

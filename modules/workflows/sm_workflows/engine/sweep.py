@@ -22,7 +22,7 @@ from sqlmodel import col
 
 from sm_workflows.core import tenancy
 from sm_workflows.core.constants import STUCK_AFTER_MINUTES
-from sm_workflows.core.notifications import notify_run_failed
+from sm_workflows.core.notifications import notifications_available, notify_run_failed
 from sm_workflows.core.status import ACTIVE_VALUES, ErrorCode, RunStatus
 from sm_workflows.engine import tokens
 from sm_workflows.engine.dispatch import schedule_advance
@@ -180,15 +180,18 @@ async def _sweep_tenant(
         for run_id in (*due, *lost, *relaunch):
             schedule_advance(db, run_id, tenant)
         await db.commit()
-    for failure in stuck_failures:
-        await notify_run_failed(
-            tenant_id=tenant,
-            run_id=failure.run_id,
-            run_name=failure.run_name,
-            fence=failure.fence,
-            initiator_user_id=failure.initiator_user_id,
-            error=failure.error,
-        )
+    if stuck_failures and notifications_available():
+        async with session_factory() as db:
+            for failure in stuck_failures:
+                await notify_run_failed(
+                    db,
+                    tenant_id=tenant,
+                    run_id=failure.run_id,
+                    run_name=failure.run_name,
+                    fence=failure.fence,
+                    initiator_user_id=failure.initiator_user_id,
+                    error=failure.error,
+                )
     return SweepSummary(len(due), len(lost) + len(relaunch), len(stuck_failures))
 
 

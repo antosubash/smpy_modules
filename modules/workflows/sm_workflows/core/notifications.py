@@ -10,27 +10,35 @@ from __future__ import annotations
 
 import hashlib
 import logging
-import uuid
 from collections.abc import Mapping, Sequence
+from contextlib import suppress
 from typing import Any, Final
 from urllib.parse import quote
 
+from simple_module_core.runtime.datetimes import utcnow
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from sm_workflows.core import constants
-from sm_workflows.core.tenancy import DEFAULT_TENANT
+from sm_workflows.core.notification_recipients import (
+    can_view_run,
+    iter_approval_recipient_batches,
+)
+from sm_workflows.core.status import RunStatus
+from sm_workflows.engine import tokens
+from sm_workflows.models import WorkflowRun
 
 __all__ = [
+    "notifications_available",
     "notify_approval_requested",
+    "notify_parked_approval",
     "notify_run_failed",
     "register_notification_kinds",
 ]
 
 logger = logging.getLogger(__name__)
 
-_TENANT_ROLE_PREFIX: Final = "tenant:"
 _MAX_RECIPIENTS: Final = 500
 _MAX_TITLE: Final = 200
 _MAX_BODY: Final = 2000
@@ -53,17 +61,24 @@ def _dedupe_key(*parts: str) -> str:
 
 
 def _format_failure_body(run_name: str, error: Mapping[str, Any] | None) -> str:
+    """Build a safe failure summary without disclosing raw exception messages."""
     if not error:
         return f"Workflow {run_name} failed."
     step = error.get("step")
     code = error.get("code")
-    message = error.get("message")
     prefix = f"Step {step!r} failed" if step else f"Workflow {run_name} failed"
-    if code and not step:
-        prefix = f"{prefix} ({code})"
-    if message:
-        return f"{prefix}: {message}"
+    if code:
+        return f"{prefix} ({code})."
     return f"{prefix}."
+
+
+def notifications_available() -> bool:
+    """Return True when ``sm_notifications.contracts`` can be imported."""
+    try:
+        from sm_notifications import contracts as _contracts  # noqa: F401
+    except ImportError:
+        return False
+    return True
 
 
 def register_notification_kinds() -> bool:
@@ -73,114 +88,24 @@ def register_notification_kinds() -> bool:
     except ImportError:
         return False
 
-    for kind in (
-        NotificationKind(
-            key=constants.NOTIF_KIND_APPROVAL_REQUESTED,
-            label_key=constants.NOTIF_LABEL_KEY_APPROVAL_REQUESTED,
-            label=constants.NOTIF_LABEL_APPROVAL_REQUESTED,
-        ),
-        NotificationKind(
-            key=constants.NOTIF_KIND_RUN_FAILED,
-            label_key=constants.NOTIF_LABEL_KEY_RUN_FAILED,
-            label=constants.NOTIF_LABEL_RUN_FAILED,
-        ),
-    ):
-        register_kind(kind)
+    try:
+        for kind in (
+            NotificationKind(
+                key=constants.NOTIF_KIND_APPROVAL_REQUESTED,
+                label_key=constants.NOTIF_LABEL_KEY_APPROVAL_REQUESTED,
+                label=constants.NOTIF_LABEL_APPROVAL_REQUESTED,
+            ),
+            NotificationKind(
+                key=constants.NOTIF_KIND_RUN_FAILED,
+                label_key=constants.NOTIF_LABEL_KEY_RUN_FAILED,
+                label=constants.NOTIF_LABEL_RUN_FAILED,
+            ),
+        ):
+            register_kind(kind)
+    except Exception as exc:
+        logger.warning("workflows: failed to register notification kinds (%s)", type(exc).__name__)
+        return False
     return True
-
-
-def _parse_uuids(ids: Sequence[str]) -> list[uuid.UUID]:
-    parsed: list[uuid.UUID] = []
-    for raw in ids:
-        try:
-            parsed.append(uuid.UUID(raw))
-        except ValueError:
-            continue
-    return parsed
-
-
-async def _tenant_role_recipients(
-    db: AsyncSession, tenant_id: str, tenant_role: str
-) -> list[str]:
-    try:
-        from tenants.models import Membership
-    except ImportError:
-        return []
-    try:
-        async with db.begin_nested():
-            stmt = (
-                select(col(Membership.user_id))
-                .where(
-                    col(Membership.tenant_id) == tenant_id,
-                    col(Membership.role) == tenant_role,
-                )
-                .order_by(col(Membership.user_id))
-                .limit(_MAX_RECIPIENTS)
-            )
-            return list((await db.execute(stmt)).scalars().all())
-    except Exception as exc:
-        logger.warning(
-            "workflows: could not resolve tenant role recipients (%s)", type(exc).__name__
-        )
-        return []
-
-
-async def _platform_role_recipients(db: AsyncSession, tenant_id: str, role: str) -> list[str]:
-    try:
-        from users.models import Role, User, UserRole
-    except ImportError:
-        return []
-
-    member_uuids: list[uuid.UUID] | None = None
-    if tenant_id != DEFAULT_TENANT:
-        try:
-            from tenants.models import Membership
-        except ImportError:
-            return []
-        try:
-            async with db.begin_nested():
-                member_stmt = select(col(Membership.user_id)).where(
-                    col(Membership.tenant_id) == tenant_id
-                )
-                member_ids = list((await db.execute(member_stmt)).scalars().all())
-        except Exception as exc:
-            logger.warning(
-                "workflows: could not resolve tenant members for role (%s)", type(exc).__name__
-            )
-            return []
-        member_uuids = _parse_uuids(member_ids)
-        if not member_uuids:
-            return []
-
-    try:
-        async with db.begin_nested():
-            stmt = (
-                select(col(User.id))
-                .join(UserRole, col(UserRole.user_id) == col(User.id))
-                .join(Role, col(Role.id) == col(UserRole.role_id))
-                .where(
-                    col(Role.name) == role,
-                    col(User.is_active).is_(True),
-                    col(User.disabled_at).is_(None),
-                )
-                .order_by(col(User.id))
-                .limit(_MAX_RECIPIENTS)
-            )
-            if member_uuids is not None:
-                stmt = stmt.where(col(User.id).in_(member_uuids))
-            rows = (await db.execute(stmt)).scalars().all()
-            return [str(uid) for uid in rows]
-    except Exception as exc:
-        logger.warning("workflows: could not resolve role recipients (%s)", type(exc).__name__)
-        return []
-
-
-async def _resolve_role_recipients(db: AsyncSession, tenant_id: str, role: str) -> list[str]:
-    if role.startswith(_TENANT_ROLE_PREFIX):
-        return await _tenant_role_recipients(
-            db, tenant_id, role.removeprefix(_TENANT_ROLE_PREFIX)
-        )
-    return await _platform_role_recipients(db, tenant_id, role)
 
 
 async def _send(
@@ -190,7 +115,7 @@ async def _send(
     kind: str,
     title: str,
     body: str,
-    link: str,
+    link: str | None,
     dedupe_key: str,
 ) -> bool:
     if not recipients:
@@ -200,7 +125,6 @@ async def _send(
     except ImportError:
         return False
 
-    register_notification_kinds()
     try:
         created = await notify_in_worker(
             tenant_id=tenant_id,
@@ -224,29 +148,91 @@ async def notify_approval_requested(
     run_id: str,
     run_name: str,
     wait_name: str,
-    token_id: int,
+    occurrence_id: str,
     user_id: str | None,
     role: str | None,
 ) -> bool:
-    """Notify the assigned approver (or role holders) that a workflow wait is open."""
-    if user_id is not None:
-        recipients = [user_id]
-    elif role is not None:
-        recipients = await _resolve_role_recipients(db, tenant_id, role)
-    else:
+    """Notify the assigned approver (or eligible role holders) that a wait is open."""
+    if not notifications_available():
         return False
-    return await _send(
-        tenant_id=tenant_id,
-        recipients=recipients,
-        kind=constants.NOTIF_KIND_APPROVAL_REQUESTED,
-        title=f"Approval requested: {run_name}",
-        body=f"Workflow {run_name} is waiting for your decision on {wait_name}.",
-        link=constants.INBOX_VIEW_PATH,
-        dedupe_key=_dedupe_key("workflows:approval", run_id, wait_name, str(token_id)),
-    )
+    if user_id is None and role is None:
+        return False
+    sent_any = False
+    key = _dedupe_key("workflows:approval", run_id, wait_name, occurrence_id)
+    title = f"Approval requested: {run_name}"
+    body = f"Workflow {run_name} is waiting for your decision on {wait_name}."
+    async for batch in iter_approval_recipient_batches(
+        db,
+        tenant_id,
+        user_id=user_id,
+        role=role,
+        batch_size=_MAX_RECIPIENTS,
+    ):
+        if await _send(
+            tenant_id=tenant_id,
+            recipients=batch,
+            kind=constants.NOTIF_KIND_APPROVAL_REQUESTED,
+            title=title,
+            body=body,
+            link=constants.INBOX_VIEW_PATH,
+            dedupe_key=key,
+        ):
+            sent_any = True
+    return sent_any
+
+
+async def notify_parked_approval(
+    db: AsyncSession,
+    *,
+    tenant_id: str,
+    run_id: str,
+    run_name: str,
+    wait_name: str,
+    occurrence_id: str | None,
+) -> bool:
+    """Verify a newly parked wait is still open and bound, then notify approvers."""
+    if not notifications_available():
+        return False
+    try:
+        token_row = await tokens.get_token(db, run_id, wait_name)
+        if token_row is None or (token_row.user_id is None and token_row.role is None):
+            await db.rollback()
+            return False
+        if token_row.consumed_at is not None or token_row.expires_at <= utcnow():
+            await db.rollback()
+            return False
+        status = (
+            await db.execute(select(col(WorkflowRun.status)).where(col(WorkflowRun.id) == run_id))
+        ).scalar_one_or_none()
+        if status != RunStatus.WAITING.value:
+            await db.rollback()
+            return False
+        sent = await notify_approval_requested(
+            db,
+            tenant_id=tenant_id,
+            run_id=run_id,
+            run_name=run_name,
+            wait_name=wait_name,
+            occurrence_id=occurrence_id or str(token_row.id),
+            user_id=token_row.user_id,
+            role=token_row.role,
+        )
+        await db.rollback()
+        return sent
+    except Exception as exc:
+        logger.warning(
+            "workflows: failed to dispatch approval notification for %s/%s (%s)",
+            run_id,
+            wait_name,
+            type(exc).__name__,
+        )
+        with suppress(Exception):
+            await db.rollback()
+        return False
 
 
 async def notify_run_failed(
+    db: AsyncSession | None = None,
     *,
     tenant_id: str,
     run_id: str,
@@ -256,18 +242,21 @@ async def notify_run_failed(
     error: Mapping[str, Any] | None,
 ) -> bool:
     """Notify the run's initiator that the workflow run failed."""
-    if not initiator_user_id:
+    if not initiator_user_id or not notifications_available():
         return False
+    link: str | None = None
+    if await can_view_run(db, tenant_id, initiator_user_id):
+        link = f"{constants.ADMIN_VIEW_PREFIX}/{quote(run_id, safe='')}"
     return await _send(
         tenant_id=tenant_id,
         recipients=[initiator_user_id],
         kind=constants.NOTIF_KIND_RUN_FAILED,
         title=f"Workflow failed: {run_name}",
         body=_format_failure_body(run_name, error),
-        link=f"{constants.ADMIN_VIEW_PREFIX}/{quote(run_id, safe='')}",
+        link=link,
         dedupe_key=_dedupe_key("workflows:failed", run_id, str(fence)),
     )
 
 
-# Register kinds at import time so web processes and Celery workers know them.
+# Register kinds once at import time so web processes and Celery workers know them.
 register_notification_kinds()

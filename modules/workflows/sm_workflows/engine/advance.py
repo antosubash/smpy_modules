@@ -181,6 +181,7 @@ async def _fail(ctx: RunContext, failed: RunFailed) -> AdvanceOutcome:
     outcome = await _finish(ctx, RunStatus.FAILED, AdvanceOutcome.FAILED, error=error)
     if outcome is AdvanceOutcome.FAILED:
         await notify_run_failed(
+            ctx.db,
             tenant_id=ctx.run.tenant_id,
             run_id=ctx.run.id,
             run_name=ctx.run.name,

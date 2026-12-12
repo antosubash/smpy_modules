@@ -4,15 +4,12 @@ from __future__ import annotations
 
 import uuid
 from datetime import timedelta
-from types import SimpleNamespace
 
 import pytest
-import pytest_asyncio
 from background_tasks.core import sync_db
 from pydantic import BaseModel
 from simple_module_core.runtime.datetimes import utcnow
-from sm_notifications.core import worker as notif_worker
-from sm_notifications.models import Base as NotifBase
+from simple_module_db.scoping.query_filter import EngineTenancy, bind_engine_policy
 from sm_workflows.api.resume import resume
 from sm_workflows.api.start import start_workflow
 from sm_workflows.contracts import Run, workflow
@@ -20,9 +17,10 @@ from sm_workflows.core import constants as c
 from sm_workflows.core.notifications import notify_approval_requested
 from sm_workflows.core.tenancy import tenant_scope
 from sm_workflows.engine import AdvanceOutcome, advance_run
-from tenants.models import Base as TenantsBase
+from sm_workflows.models import WorkflowStep
+from sqlalchemy import select
+from sqlmodel import col
 from tenants.models import Membership, Tenant
-from users.models import Base as UsersBase
 from users.models import Role, User, UserRole
 
 
@@ -32,22 +30,6 @@ class _Empty(BaseModel):
 
 class _Decision(BaseModel):
     approved: bool
-
-
-@pytest_asyncio.fixture
-async def notif_sf(db_state, monkeypatch):
-    """Add notifications, users, and tenants tables to ``db_state`` and wire worker DB."""
-    async with db_state.engine.begin() as conn:
-        for meta in (NotifBase.metadata, UsersBase.metadata, TenantsBase.metadata):
-            await conn.run_sync(meta.create_all)
-    monkeypatch.setattr(notif_worker, "worker_session_factory", lambda: db_state.session_factory)
-    monkeypatch.setattr(sync_db, "worker_tenancy", lambda: None)
-    monkeypatch.setattr(
-        sync_db,
-        "engine_tenancy",
-        lambda: SimpleNamespace(tenant_strict=False, default_tenant_id="default"),
-    )
-    return db_state.session_factory
 
 
 async def test_approval_requested_notifies_assigned_user_once(notif_sf, captured_notifications):
@@ -69,15 +51,23 @@ async def test_approval_requested_notifies_assigned_user_once(notif_sf, captured
     assert notes[0].link == c.INBOX_VIEW_PATH
     assert "t.user_approval" in notes[0].title
 
-    # Re-notifying the same wait is deduplicated.
+    # Re-notifying the same wait occurrence is deduplicated.
     async with notif_sf() as db:
+        step_out = (
+            await db.execute(
+                select(col(WorkflowStep.output)).where(
+                    col(WorkflowStep.run_id) == started.run_id,
+                    col(WorkflowStep.name) == "approval",
+                )
+            )
+        ).scalar_one()
         await notify_approval_requested(
             db,
             tenant_id="default",
             run_id=started.run_id,
             run_name="t.user_approval",
             wait_name="approval",
-            token_id=1,
+            occurrence_id=step_out["wait_id"],
             user_id="approver-1",
             role=None,
         )
@@ -128,62 +118,142 @@ async def test_approval_requested_notifies_active_platform_role_holders(
     assert captured_notifications.for_user(str(u_active))[0].link == c.INBOX_VIEW_PATH
 
 
-@pytest.mark.unbound_tenant
-async def test_approval_requested_tenant_role_and_tenant_isolation(
-    notif_sf, captured_notifications
-):
-    u_acme = uuid.uuid4()
-    u_other = uuid.uuid4()
+async def test_combined_user_and_role_binding_enforces_both(notif_sf, captured_notifications):
+    u_with_role = uuid.uuid4()
+    u_without_role = uuid.uuid4()
+    u_other_holder = uuid.uuid4()
     role_id = uuid.uuid4()
     async with notif_sf() as db:
+        db.add(Tenant(id="default", slug="default", name="Default"))
+        db.add(Role(id=role_id, name="approver"))
         db.add_all(
             [
-                Tenant(id="acme", slug="acme", name="Acme"),
-                Tenant(id="other", slug="other", name="Other"),
-            ]
-        )
-        db.add(Role(id=role_id, name="reviewer"))
-        db.add_all(
-            [
-                User(id=u_acme, email="acme@example.test", is_active=True),
-                User(id=u_other, email="other@example.test", is_active=True),
+                User(id=u_with_role, email="ok@example.test", is_active=True),
+                User(id=u_without_role, email="no@example.test", is_active=True),
+                User(id=u_other_holder, email="other@example.test", is_active=True),
             ]
         )
         await db.flush()
         db.add_all(
             [
-                UserRole(user_id=u_acme, role_id=role_id),
-                UserRole(user_id=u_other, role_id=role_id),
-                Membership(tenant_id="acme", user_id=str(u_acme), role="admin"),
-                Membership(tenant_id="acme", user_id="member-1", role="member"),
-                Membership(tenant_id="other", user_id=str(u_other), role="admin"),
+                UserRole(user_id=u_with_role, role_id=role_id),
+                UserRole(user_id=u_other_holder, role_id=role_id),
+                Membership(tenant_id="default", user_id=str(u_with_role), role="admin"),
+                Membership(tenant_id="default", user_id=str(u_other_holder), role="admin"),
             ]
         )
         await db.commit()
 
-    @workflow("t.tenant_role", version=1)
-    async def wf_tenant(run: Run, data: _Empty) -> dict[str, bool]:
-        del data
-        await run.token("gate", role="tenant:admin")
-        decision = await run.wait_for("gate", model=_Decision)
-        return {"approved": decision.approved}
+    async with notif_sf() as db:
+        # Platform role combined binding: only u_with_role qualifies.
+        assert (
+            await notify_approval_requested(
+                db,
+                tenant_id="default",
+                run_id="r-plat-ok",
+                run_name="t.comb",
+                wait_name="w",
+                occurrence_id="1",
+                user_id=str(u_with_role),
+                role="approver",
+            )
+            is True
+        )
+        assert (
+            await notify_approval_requested(
+                db,
+                tenant_id="default",
+                run_id="r-plat-no",
+                run_name="t.comb",
+                wait_name="w",
+                occurrence_id="1",
+                user_id=str(u_without_role),
+                role="approver",
+            )
+            is False
+        )
+        # Tenant role combined binding: only u_with_role qualifies.
+        assert (
+            await notify_approval_requested(
+                db,
+                tenant_id="default",
+                run_id="r-ten-ok",
+                run_name="t.comb",
+                wait_name="w",
+                occurrence_id="1",
+                user_id=str(u_with_role),
+                role="tenant:admin",
+            )
+            is True
+        )
+        assert (
+            await notify_approval_requested(
+                db,
+                tenant_id="default",
+                run_id="r-ten-no",
+                run_name="t.comb",
+                wait_name="w",
+                occurrence_id="1",
+                user_id=str(u_without_role),
+                role="tenant:admin",
+            )
+            is False
+        )
 
-    @workflow("t.platform_role_scoped", version=1)
-    async def wf_platform(run: Run, data: _Empty) -> dict[str, bool]:
+    assert [n.user_id for n in captured_notifications.items] == [str(u_with_role), str(u_with_role)]
+    assert captured_notifications.for_user(str(u_without_role)) == []
+    assert captured_notifications.for_user(str(u_other_holder)) == []
+
+
+@pytest.mark.unbound_tenant
+async def test_multi_tenant_default_org_still_enforces_membership(
+    db_state, notif_sf, captured_notifications, monkeypatch
+):
+    strict = EngineTenancy(tenant_strict=True, default_tenant_id="default")
+    bind_engine_policy(db_state.engine.sync_engine, strict)
+    monkeypatch.setattr(sync_db, "engine_tenancy", lambda: strict)
+    u_default = uuid.uuid4()
+    u_other = uuid.uuid4()
+    role_id = uuid.uuid4()
+    async with notif_sf() as db:
+        db.add_all(
+            [
+                Tenant(id="default", slug="default", name="Default Org"),
+                Tenant(id="other", slug="other", name="Other Org"),
+            ]
+        )
+        db.add(Role(id=role_id, name="reviewer"))
+        db.add_all(
+            [
+                User(id=u_default, email="d@example.test", is_active=True),
+                User(id=u_other, email="o@example.test", is_active=True),
+            ]
+        )
+        await db.flush()
+        db.add_all(
+            [
+                UserRole(user_id=u_default, role_id=role_id),
+                UserRole(user_id=u_other, role_id=role_id),
+                Membership(tenant_id="default", user_id=str(u_default), role="member"),
+                Membership(tenant_id="other", user_id=str(u_other), role="member"),
+            ]
+        )
+        await db.commit()
+
+    @workflow("t.mt_default", version=1)
+    async def wf(run: Run, data: _Empty) -> dict[str, bool]:
         del data
         await run.token("review", role="reviewer")
         decision = await run.wait_for("review", model=_Decision)
         return {"approved": decision.approved}
 
-    with tenant_scope("acme"):
+    with tenant_scope("default"):
         async with notif_sf() as db:
-            s1 = await start_workflow(db, "t.tenant_role", {})
-            s2 = await start_workflow(db, "t.platform_role_scoped", {})
+            started = await start_workflow(db, "t.mt_default", {})
             await db.commit()
 
-    assert await advance_run(notif_sf, s1.run_id) is AdvanceOutcome.PROGRESSED
-    assert await advance_run(notif_sf, s2.run_id) is AdvanceOutcome.PROGRESSED
-    assert [n.user_id for n in captured_notifications.items] == [str(u_acme), str(u_acme)]
+    assert await advance_run(notif_sf, started.run_id) is AdvanceOutcome.PROGRESSED
+    assert [n.user_id for n in captured_notifications.items] == [str(u_default)]
     assert captured_notifications.for_user(str(u_other)) == []
 
 

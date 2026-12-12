@@ -141,3 +141,27 @@ def _isolate_notifications_worker(monkeypatch):
         raise RuntimeError("notifications worker_session_factory not wired in this test")
 
     monkeypatch.setattr(notif_worker, "worker_session_factory", _unwired)
+
+
+@pytest_asyncio.fixture
+async def notif_sf(db_state, monkeypatch):
+    """Add notifications, users, and tenants tables to ``db_state`` and wire worker DB."""
+    from types import SimpleNamespace
+
+    from background_tasks.core import sync_db
+    from sm_notifications.core import worker as notif_worker
+    from sm_notifications.models import Base as NotifBase
+    from tenants.models import Base as TenantsBase
+    from users.models import Base as UsersBase
+
+    async with db_state.engine.begin() as conn:
+        for meta in (NotifBase.metadata, UsersBase.metadata, TenantsBase.metadata):
+            await conn.run_sync(meta.create_all)
+    monkeypatch.setattr(notif_worker, "worker_session_factory", lambda: db_state.session_factory)
+    monkeypatch.setattr(sync_db, "worker_tenancy", lambda: None)
+    monkeypatch.setattr(
+        sync_db,
+        "engine_tenancy",
+        lambda: SimpleNamespace(tenant_strict=False, default_tenant_id="default"),
+    )
+    return db_state.session_factory
