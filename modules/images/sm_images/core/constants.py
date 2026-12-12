@@ -59,12 +59,21 @@ _MODULE_SETTINGS: Final = "Settings"
 _MODULE_SHARING: Final = "Sharing"
 _MODULE_FILE_STORAGE: Final = "FileStorage"
 _MODULE_BACKGROUND_TASKS: Final = "BackgroundTasks"
+_MODULE_REALTIME: Final = "realtime"
 DEPENDS_ON: Final = (
     _MODULE_SETTINGS,
     _MODULE_SHARING,
     _MODULE_FILE_STORAGE,
     _MODULE_BACKGROUND_TASKS,
 )
+OPTIONAL_DEPENDS_ON: Final = (_MODULE_REALTIME,)
+
+REALTIME_COLLECTION_CHANNEL: Final = "images.collection"
+REALTIME_COLLECTION_JOBS_CHANNEL: Final = "images.collection_jobs"
+REALTIME_EVENT_PIPELINE: Final = "pipeline"
+REALTIME_EVENT_REGROUP: Final = "regroup"
+REALTIME_EVENT_IMPORT: Final = "import"
+REALTIME_EVENT_PROMPT: Final = "prompt"
 
 NOT_FOUND_DETAIL: Final = "Not found"
 """The one body an unknown, foreign or unbound-tenant public request gets."""

@@ -41,7 +41,7 @@ async def fail_job(
     detail: str | None = None,
 ) -> None:
     """Transition ``job_id`` to terminal ``failed`` under CAS."""
-    await db.execute(
+    res = await db.execute(
         update(ArticleTranslationJob)
         .where(
             ArticleTranslationJob.id == job_id,
@@ -58,6 +58,12 @@ async def fail_job(
         .execution_options(synchronize_session=False)
     )
     await db.commit()
+    if res.rowcount == 1:
+        from news.core import constants, live
+
+        live.broadcast_translation_job_sync(
+            job_id, event=constants.REALTIME_EVENT_FAILED, tenant_id=tenant_id
+        )
 
 
 async def finalize_job(
@@ -188,6 +194,11 @@ async def finalize_job(
             await db.rollback()
             return "busy"
         await db.commit()
+        from news.core import constants, live
+
+        live.broadcast_translation_job_sync(
+            job_id, event=constants.REALTIME_EVENT_COMPLETED, tenant_id=tenant_id
+        )
         return "done"
     except Exception as exc:
         logger.warning(

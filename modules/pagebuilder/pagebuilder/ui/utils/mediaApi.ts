@@ -182,7 +182,7 @@ export const startBulkSuggestAltText = (
     signal,
   });
 
-/** Poll status and reviewable suggestions for a bulk alt-text job. */
+/** Fetch status and reviewable suggestions for a bulk alt-text job (realtime updates and fallback polling). */
 export const getBulkSuggestAltText = (jobId: string, signal?: AbortSignal) =>
   request<BulkAltTextJobRead>(`/uploads/suggest-alt-text/bulk/${encodeURIComponent(jobId)}`, {
     signal,

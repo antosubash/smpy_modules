@@ -213,9 +213,7 @@ async def finish_job(
             has_any_success = any(bool(s.get("suggested_alt_text")) for s in suggestions)
             final_error = top_error or ("ai_error" if unfinished else None)
             final_status = (
-                "failed"
-                if (unfinished or (final_error and not has_any_success))
-                else "succeeded"
+                "failed" if (unfinished or (final_error and not has_any_success)) else "succeeded"
             )
             stmt = (
                 update(MediaAltTextJob)
@@ -235,6 +233,17 @@ async def finish_job(
             res = await db.execute(stmt)
             if res.rowcount == 1:
                 await db.commit()
+                from pagebuilder.core import live
+
+                live.broadcast_bulk_alt_text_sync(
+                    run_id,
+                    event=(
+                        live.REALTIME_EVENT_FAILED
+                        if final_status == "failed"
+                        else live.REALTIME_EVENT_COMPLETED
+                    ),
+                    tenant_id=tenant_id,
+                )
                 return {
                     "locale": job.locale,
                     "total": job.total,

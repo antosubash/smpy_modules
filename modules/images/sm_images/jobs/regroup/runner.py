@@ -18,7 +18,7 @@ import uuid
 from simple_module_db import finalize_session
 from sqlalchemy import select
 
-from sm_images.core import constants
+from sm_images.core import constants, live
 from sm_images.core.access.starter_right import holds_right
 from sm_images.ingest.imports.access import ACCESS_REVOKED
 from sm_images.jobs.regroup import control, jobs
@@ -97,7 +97,14 @@ async def run_regroup(runtime: Runtime, tenant: str, job_id: uuid.UUID, generati
                 runtime, tenant, job_id, generation=generation, error_code=ACCESS_REVOKED
             ):
                 logger.info("images.regroup.access_revoked job=%s", job_id)
+                live.broadcast_collection_sync(
+                    job.collection_id, event=constants.REALTIME_EVENT_REGROUP, tenant_id=tenant
+                )
             return chunks
-        if not await _chunk(runtime, tenant, job, generation):
+        continued = await _chunk(runtime, tenant, job, generation)
+        live.broadcast_collection_sync(
+            job.collection_id, event=constants.REALTIME_EVENT_REGROUP, tenant_id=tenant
+        )
+        if not continued:
             return chunks
         chunks += 1

@@ -116,6 +116,14 @@ def bulk_suggest_alt_text(
     settings = _worker_settings()
     media_root = resolve_media_root(settings.media_root)
 
+    from pagebuilder.core import live
+
+    def _on_progress(processed: int, total: int) -> None:
+        _report_progress(processed, total)
+        live.broadcast_bulk_alt_text_sync(
+            run_id, event=live.REALTIME_EVENT_PROGRESS, tenant_id=tenant_id
+        )
+
     return asyncio.run(
         run_bulk_suggest_alt_text_async(
             factory,
@@ -128,7 +136,7 @@ def bulk_suggest_alt_text(
             folder=folder,
             unfiled_only=unfiled_only,
             limit=limit,
-            on_progress=_report_progress,
+            on_progress=_on_progress,
         )
     )
 

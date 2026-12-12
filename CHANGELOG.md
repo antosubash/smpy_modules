@@ -16,6 +16,18 @@ name the module they affect.
   close streams with `bye` (`lease_lost`) on refresh failure, and fail closed
   with HTTP 503 (`stream_limits_unavailable`) when the lease backend or
   installation identity is unavailable.
+- **pagebuilder, news, images: realtime background job progress** (#551).
+  `simple_module_pagebuilder`, `simple_module_news`, and `simple_module_images`
+  add an optional `realtime` Python extra (`simple_module_realtime>=0.0.21,<0.1`)
+  and require `@simple-module-py/realtime>=0.0.20` as a frontend peer dependency.
+  Background workers broadcast post-commit progress and terminal invalidations
+  on `pagebuilder.bulk_alt_text:<job_id>` (`pagebuilder.edit`),
+  `news.translation_job:<job_id>` (`news.edit`),
+  `images.collection:<collection_id>` (`images.view` + view access), and
+  `images.collection_jobs:<collection_id>` (`images.view` + edit access).
+  Active job UIs subscribe via `useRealtime`, catch up on stream open, slow
+  polling to a 15 s safety-net reconciliation timer while SSE is open, and fall
+  back to fast interval polling when realtime is unavailable or disconnected.
 - **billing: realtime checkout and subscription invalidation** (#550).
   `simple_module_billing` adds an optional `realtime` extra
   (`simple_module_realtime>=0.0.21,<0.1`) that broadcasts post-commit

@@ -15,6 +15,7 @@
     "@puckeditor/core": "^0.24.2",
     "@simple-module-py/i18n": "*",
     "@simple-module-py/pagebuilder": "*",
+    "@simple-module-py/realtime": ">=0.0.20",
     "@simple-module-py/ui": ">=0.0.38",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

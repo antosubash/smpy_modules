@@ -135,6 +135,11 @@ async def _work(runtime: Runtime, tenant: str, job: jobs.JobSnap, coll, buf: lis
     await chunk.record_chunk(runtime, tenant, job, buf)
     if job.kind is ImportKind.GEOJSON_BASE64:
         await settle.ingest_chunk(runtime, tenant, job, coll, buf)
+        from sm_images.core import constants, live
+
+        live.broadcast_collection_sync(
+            job.collection_id, event=constants.REALTIME_EVENT_IMPORT, tenant_id=tenant
+        )
         return
     pending = await chunk.pending_items(runtime, tenant, job.id, buf[0].index, buf[-1].index)
     if pending:

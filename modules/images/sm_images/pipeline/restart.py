@@ -21,6 +21,7 @@ from typing import Any
 from simple_module_db import finalize_session
 from sqlalchemy import select, update
 
+from sm_images.core import constants, live
 from sm_images.core.access.starter_right import holds_right
 from sm_images.core.clock import utcnow as _now
 from sm_images.core.constants import NO_SYNC
@@ -108,14 +109,14 @@ async def resume_restart(
         return await holds_right(runtime, tenant, collection_id, *starter, shares=False)
 
     if not await allowed():
-        return await _finish(runtime, tenant, restart_id, 0, revoked=True)
+        return await _finish(runtime, tenant, collection_id, restart_id, 0, revoked=True)
     if after is not None:
         await submit_dispatch(runtime, tenant, after)
     size = max(1, min(chunk, CHUNK))
     changed, first = 0, True
     while ids := await _chunk(runtime, tenant, collection_id, after, size):
         if not first and not await allowed():  # re-checked before every later chunk
-            return await _finish(runtime, tenant, restart_id, changed, revoked=True)
+            return await _finish(runtime, tenant, collection_id, restart_id, changed, revoked=True)
         first = False
         for image_id in ids:
             async with runtime.session_factory() as db:
@@ -126,11 +127,17 @@ async def resume_restart(
                 await finalize_session(db)
             after = image_id
             await submit_dispatch(runtime, tenant, image_id)
-    return await _finish(runtime, tenant, restart_id, changed)
+    return await _finish(runtime, tenant, collection_id, restart_id, changed)
 
 
 async def _finish(
-    runtime: Runtime, tenant: str, restart_id: uuid.UUID, changed: int, *, revoked: bool = False
+    runtime: Runtime,
+    tenant: str,
+    collection_id: uuid.UUID,
+    restart_id: uuid.UUID,
+    changed: int,
+    *,
+    revoked: bool = False,
 ) -> int:
     """Mark the restart finished (so reconcile never resumes it); *changed*."""
     async with runtime.session_factory() as db:
@@ -143,6 +150,9 @@ async def _finish(
         await finalize_session(db)
     if revoked:
         logger.info("images.restart.access_revoked restart=%s", restart_id)
+    live.broadcast_collection_sync(
+        collection_id, event=constants.REALTIME_EVENT_PIPELINE, tenant_id=tenant
+    )
     return changed
 
 

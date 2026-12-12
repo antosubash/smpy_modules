@@ -208,6 +208,11 @@ async def _import(
             await access.guard(runtime, tenant, job.id, job.generation)
             await chunk.record_chunk(runtime, tenant, job, parsed)
             await _settle_chunk(runtime, tenant, job, coll, zf, plan.entries, parsed)
+            from sm_images.core import constants, live
+
+            live.broadcast_collection_sync(
+                job.collection_id, event=constants.REALTIME_EVENT_IMPORT, tenant_id=tenant
+            )
 
 
 async def _run(runtime: Runtime, tenant: str, job_id: uuid.UUID, generation: int) -> str:

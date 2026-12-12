@@ -45,6 +45,7 @@ class ImagesModule(ModuleBase):
         route_prefix=constants.ROUTE_PREFIX_API,
         view_prefix=constants.VIEW_PREFIX,
         depends_on=list(constants.DEPENDS_ON),
+        optional_depends_on=list(constants.OPTIONAL_DEPENDS_ON),
         version=_VERSION,
         # The framework API version (1.0.0) is decoupled from the framework
         # package version (0.0.x) - this range is correct as written.
@@ -226,7 +227,7 @@ class ImagesModule(ModuleBase):
         ``images_extensions``, then frozen), the runtime the pipeline's
         after-commit dispatch runs on, and the ``images.storage_bytes`` gauge
         on billing's registry when billing runs."""
-        from sm_images.core import billing, tenancy
+        from sm_images.core import billing, live, tenancy
         from sm_images.core.storage import intents
         from sm_images.ingest.imports import log_redact
         from sm_images.pipeline.extensions import load_extensions
@@ -254,6 +255,7 @@ class ImagesModule(ModuleBase):
 
         register_chat_provider_if_installed(app)
         self.register_search_sources(app)
+        live.register_realtime_channel(app)
 
     @staticmethod
     def mount_public_pages(app: FastAPI) -> None:

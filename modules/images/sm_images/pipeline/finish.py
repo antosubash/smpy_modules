@@ -31,6 +31,7 @@ from simple_module_db import finalize_session, independent_session
 from simple_module_db.engine.callbacks import register_on_commit
 from sqlalchemy import delete
 
+from sm_images.core import constants, live
 from sm_images.core.errors import StorageQuotaExceeded
 from sm_images.core.storage import keys as storage_keys
 from sm_images.core.storage.intents import clear_intents, object_intent
@@ -241,4 +242,9 @@ async def complete_step(
             except Exception:  # the lease expires and reconcile reclaims it
                 logger.warning("images.pipeline.requeue_failed step=%s", loaded.step, exc_info=True)
         return False
+    live.broadcast_collection_sync(
+        loaded.collection_id,
+        event=constants.REALTIME_EVENT_PROMPT if prompt else constants.REALTIME_EVENT_PIPELINE,
+        tenant_id=loaded.tenant,
+    )
     return True

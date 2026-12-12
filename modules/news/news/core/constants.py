@@ -74,6 +74,12 @@ MENU_LABEL_KEY_TRASH: Final = "news.menu.trash"
 #: host has built ``app.state.module_settings_registry`` before this module's
 #: ``register_settings`` tries to register against it.
 _MODULE_SETTINGS: Final = "Settings"
+_MODULE_REALTIME: Final = "realtime"
+
+REALTIME_TRANSLATION_CHANNEL: Final = "news.translation_job"
+REALTIME_EVENT_PROGRESS: Final = "progress"
+REALTIME_EVENT_COMPLETED: Final = "completed"
+REALTIME_EVENT_FAILED: Final = "failed"
 
 # Inertia page identifiers, rendered as literals at the view so the SM003/SM004
 # static-AST diagnostics can pair them with the .tsx under pages/.

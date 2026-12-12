@@ -3,6 +3,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { controlImport, deleteImport, listImports } from '../utils/api-imports';
 import { errorText } from '../utils/api-net';
 import type { ImportControl, ImportJob, JobStatus } from '../utils/types';
+import {
+  IMAGES_EVENT_IMPORT,
+  REALTIME_RECONCILE_MS,
+  useCollectionRealtime,
+} from './useCollectionRealtime';
+
+const IMPORT_EVENTS = [IMAGES_EVENT_IMPORT] as const;
 
 /** Statuses in which the server is still working on a job. */
 const ACTIVE: JobStatus[] = ['uploading', 'pending', 'staging', 'running', 'resetting'];
@@ -76,11 +83,53 @@ export function useImportJobs(
   }, [enabled, reload]);
 
   const polling = enabled && jobs.some(isActive);
+  const inFlightRef = useRef(false);
+  const pendingRef = useRef(false);
+  const coalesceEpochRef = useRef(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset coalescing state when collection or enabled changes
+  useEffect(() => {
+    const epoch = ++coalesceEpochRef.current;
+    inFlightRef.current = false;
+    pendingRef.current = false;
+    return () => {
+      if (coalesceEpochRef.current === epoch) {
+        coalesceEpochRef.current += 1;
+        inFlightRef.current = false;
+        pendingRef.current = false;
+      }
+    };
+  }, [collectionId, enabled]);
+
+  const coalescedReload = useCallback(() => {
+    const epoch = coalesceEpochRef.current;
+    if (inFlightRef.current) {
+      pendingRef.current = true;
+      return;
+    }
+    inFlightRef.current = true;
+    pendingRef.current = false;
+    void reload().finally(() => {
+      if (coalesceEpochRef.current !== epoch) return;
+      inFlightRef.current = false;
+      if (pendingRef.current) {
+        pendingRef.current = false;
+        coalescedReload();
+      }
+    });
+  }, [reload]);
+
+  const isRealtimeOpen = useCollectionRealtime(
+    collectionId,
+    polling,
+    IMPORT_EVENTS,
+    coalescedReload,
+  );
   useEffect(() => {
     if (!polling) return;
-    const timer = window.setInterval(() => void reload(), intervalMs);
+    const delay = isRealtimeOpen ? Math.max(intervalMs, REALTIME_RECONCILE_MS) : intervalMs;
+    const timer = window.setInterval(coalescedReload, delay);
     return () => window.clearInterval(timer);
-  }, [polling, reload, intervalMs]);
+  }, [polling, isRealtimeOpen, coalescedReload, intervalMs]);
 
   const control = useCallback(async (job: ImportJob, action: ImportControl) => {
     const answered = await controlImport(job.id, action);
