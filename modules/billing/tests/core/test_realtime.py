@@ -143,21 +143,20 @@ async def test_register_realtime_channel_mounted_idempotent_and_absent(monkeypat
 
     monkeypatch.setattr(builtins, "__import__", _block_realtime)
     assert realtime.register_realtime_channel(mounted_app) is False
-    assert await realtime.broadcast_subscription_updated("acme") is False
+    await realtime.broadcast_subscription_updated("acme")
 
 
 async def test_broadcast_user_subject_respects_custom_single_tenant_and_origin(app, monkeypatch):
     subject = subject_for_user(uuid.uuid4())
     with capture_broadcasts() as captured:
-        sent = await realtime.broadcast_subscription_updated(subject)
-    assert sent is True
+        await realtime.broadcast_subscription_updated(subject)
     assert len(captured.messages) == 1
     msg = captured.messages[0]
     assert (msg.channel, msg.key, msg.event, msg.only) == (
         c.REALTIME_CHANNEL,
         subject,
         c.REALTIME_EVENT_UPDATED,
-        c.REALTIME_ONLY,
+        (),
     )
     assert msg.tenant == DEFAULT_TENANT_ID
     assert msg.exclude is None
@@ -252,7 +251,7 @@ async def test_webhook_broadcasts_after_commit_and_not_on_rollback_or_failure(ap
         c.REALTIME_CHANNEL,
         tenant_id,
         c.REALTIME_EVENT_UPDATED,
-        c.REALTIME_ONLY,
+        (),
         tenant_id,
         None,
     )

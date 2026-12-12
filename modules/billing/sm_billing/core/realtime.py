@@ -94,29 +94,18 @@ def _publish_tenant(subject: str, app: FastAPI | None) -> str:
 async def broadcast_subscription_updated(
     subject: str,
     *,
-    event: str = c.REALTIME_EVENT_UPDATED,
-    only: tuple[str, ...] = c.REALTIME_ONLY,
     tenant_id: str | None = None,
-    to_others: bool = True,
-) -> bool:
+) -> None:
     """Best-effort async realtime invalidation via the web hub (local, and Redis if configured)."""
     try:
         from sm_realtime.contracts import broadcast
     except ImportError:
-        return False
+        return
     await broadcast(
         c.REALTIME_CHANNEL,
         key=subject,
-        event=event,
-        only=only,
-        to_others=to_others,
         tenant_id=tenant_id if tenant_id is not None else subjects.tenant_of(subject),
     )
-    return True
-
-
-async def _emit_subscription_updated(subject: str, tenant_id: str) -> None:
-    await broadcast_subscription_updated(subject, tenant_id=tenant_id)
 
 
 def notify_subscription_after_commit(
@@ -127,4 +116,4 @@ def notify_subscription_after_commit(
 ) -> None:
     """Broadcast a billing invalidation once ``db`` commits (nothing on rollback)."""
     tenant_id = _publish_tenant(subject, app)
-    register_on_commit(db, partial(_emit_subscription_updated, subject, tenant_id))
+    register_on_commit(db, partial(broadcast_subscription_updated, subject, tenant_id=tenant_id))
