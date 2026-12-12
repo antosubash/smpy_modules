@@ -44,12 +44,6 @@ def _load_vapid(runtime: DeliveryRuntime) -> tuple[ec.EllipticCurvePrivateKey, s
     settings = runtime.settings
     if not push_configured(settings):
         return None
-    prev_provider = crypto._secret_provider
-    prev_attached = crypto._attached
-    temporarily_bound = False
-    if not crypto.has_secret_provider() and runtime.signing_secret:
-        crypto.set_secret_provider(lambda: runtime.signing_secret)
-        temporarily_bound = True
     try:
         raw_private = crypto.decrypt_value(
             settings.vapid_private_key or "",
@@ -62,10 +56,6 @@ def _load_vapid(runtime: DeliveryRuntime) -> tuple[ec.EllipticCurvePrivateKey, s
             "notifications: push VAPID config unreadable (%s)", type(exc).__name__
         )
         return None
-    finally:
-        if temporarily_bound:
-            crypto._secret_provider = prev_provider
-            crypto._attached = prev_attached
     return private_key, settings.vapid_public_key.strip(), subject
 
 

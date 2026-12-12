@@ -2,18 +2,13 @@
 
 import { type ApiResult, apiFetch } from '@simple-module-py/ui/lib/api';
 
-import type {
-  NotificationsPage,
-  Preferences,
-  PreferencesBody,
-  PushConfig,
-  PushSubscribeBody,
-} from './types';
+import type { NotificationsPage, Preferences, PreferencesBody, PushSubscribeBody } from './types';
 
 const API_BASE = '/api/notifications';
 export const INBOX_URL = '/notifications';
 export const PREFERENCES_URL = '/notifications/preferences';
 export const PUSH_SW_URL = '/notifications/sw.js';
+export const PUSH_SW_SCOPE = '/notifications/';
 
 export function listNotifications(
   unreadOnly: boolean,
@@ -40,10 +35,6 @@ export function getPreferences(): Promise<ApiResult<Preferences>> {
 
 export function savePreferences(body: PreferencesBody): Promise<ApiResult<Preferences>> {
   return apiFetch<Preferences>(`${API_BASE}/preferences`, { method: 'PUT', json: body });
-}
-
-export function getPushConfig(): Promise<ApiResult<PushConfig>> {
-  return apiFetch<PushConfig>(`${API_BASE}/push/config`);
 }
 
 export function listPushSubscriptions(): Promise<

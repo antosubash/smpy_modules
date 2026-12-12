@@ -187,7 +187,7 @@ describe('Preferences', () => {
     view.unmount();
   });
 
-  it('reconciles browser subscription against server list without hanging on missing SW', async () => {
+  it('reconciles browser subscription against server list and activates SW on enable', async () => {
     const fakeSub = {
       endpoint: 'https://push.example.com/sub/orphan',
       toJSON: () => ({
@@ -196,21 +196,49 @@ describe('Preferences', () => {
       }),
       unsubscribe: vi.fn().mockResolvedValue(true),
     };
-    const fakeReg = {
+    let stateListener: (() => void) | null = null;
+    const installingWorker = {
+      scriptURL: 'https://app.example.com/notifications/sw.js',
+      state: 'installing',
+      addEventListener: vi.fn((_ev: string, fn: () => void) => {
+        stateListener = fn;
+      }),
+      removeEventListener: vi.fn(),
+    };
+    const newReg = {
+      active: null as unknown,
+      waiting: null,
+      installing: installingWorker,
+      pushManager: {
+        getSubscription: vi.fn().mockResolvedValue(null),
+        subscribe: vi.fn().mockResolvedValue(fakeSub),
+      },
+    };
+    const existingReg = {
+      active: { scriptURL: 'https://app.example.com/notifications/sw.js', state: 'activated' },
       pushManager: {
         getSubscription: vi.fn().mockResolvedValue(fakeSub),
         subscribe: vi.fn().mockResolvedValue(fakeSub),
       },
     };
+    const getRegistration = vi
+      .fn()
+      .mockResolvedValueOnce(existingReg)
+      .mockResolvedValueOnce(undefined);
+    const register = vi.fn().mockImplementation(async () => {
+      queueMicrotask(() => {
+        installingWorker.state = 'activated';
+        newReg.active = installingWorker;
+        stateListener?.();
+      });
+      return newReg;
+    });
     const origSW = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
     const origPM = Object.getOwnPropertyDescriptor(window, 'PushManager');
     const origNotif = Object.getOwnPropertyDescriptor(window, 'Notification');
     Object.defineProperty(navigator, 'serviceWorker', {
       configurable: true,
-      value: {
-        getRegistration: vi.fn().mockResolvedValue(fakeReg),
-        register: vi.fn().mockResolvedValue(fakeReg),
-      },
+      value: { getRegistration, register },
     });
     Object.defineProperty(window, 'PushManager', { configurable: true, value: () => {} });
     Object.defineProperty(window, 'Notification', {
@@ -223,13 +251,28 @@ describe('Preferences', () => {
           200,
           data({ push_available: true, vapid_public_key: 'BTestKey' }),
         ],
-        // Server does NOT have the browser's orphaned endpoint -> stays disabled so user can retry.
-        'GET /api/notifications/push/subscriptions': [200, { items: [] }],
+        'GET /api/notifications/push/subscriptions': [
+          200,
+          { items: [{ id: 's1', endpoint: 'https://push.example.com/sub/other' }] },
+        ],
+        'POST /api/notifications/push/subscriptions': [
+          201,
+          { id: 's2', endpoint: fakeSub.endpoint },
+        ],
       });
       const view = await mount(<Preferences />);
       await flush();
+      expect(view.host.textContent).toContain('Not enabled on this device (1 subscribed)');
       expect(view.host.textContent).toContain('Enable on this device');
-      expect(view.host.textContent).toContain('Not enabled on this device (0 subscribed)');
+      const enableBtn = Array.from(view.host.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Enable on this device'),
+      );
+      expect(enableBtn).toBeTruthy();
+      enableBtn?.click();
+      await flush();
+      await flush();
+      expect(register).toHaveBeenCalledWith('/notifications/sw.js', { scope: '/notifications/' });
+      expect(newReg.pushManager.subscribe).toHaveBeenCalledTimes(1);
       view.unmount();
     } finally {
       if (origSW) Object.defineProperty(navigator, 'serviceWorker', origSW);

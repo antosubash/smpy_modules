@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 from datetime import timedelta
@@ -137,6 +138,47 @@ async def test_send_push_handles_timeout_and_private_dns():
         )
     assert rejected is PushStatus.REJECTED
     assert timed_out is PushStatus.TIMEOUT
+
+
+async def test_send_push_rejects_invalid_port_and_bounds_cumulative_timeout():
+    pub_b64, priv_b64 = generate_vapid_keypair()
+    ua_private = ec.generate_private_key(ec.SECP256R1())
+    p256dh = public_key_b64u(ua_private.public_key())
+    auth = b64u_encode(os.urandom(16))
+
+    bad_port = await send_push(
+        endpoint="https://142.250.185.10:99999/sub/1",
+        p256dh=p256dh,
+        auth=auth,
+        payload=b'{"title":"Hi"}',
+        vapid_private_key=load_vapid_private_key(priv_b64),
+        vapid_public_key=pub_b64,
+        vapid_subject="mailto:ops@example.com",
+    )
+    assert bad_port is PushStatus.REJECTED
+
+    async def _slow_dns(_host: str, _port: int) -> list[str]:
+        await asyncio.sleep(0.06)
+        return ["142.250.185.10"]
+
+    async def _slow_http(_req: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(0.06)
+        return httpx.Response(201)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_slow_http)) as client:
+        res = await send_push(
+            endpoint="https://push.example.com/sub/1",
+            p256dh=p256dh,
+            auth=auth,
+            payload=b'{"title":"Hi"}',
+            vapid_private_key=load_vapid_private_key(priv_b64),
+            vapid_public_key=pub_b64,
+            vapid_subject="mailto:ops@example.com",
+            timeout=0.08,
+            client=client,
+            resolver=_slow_dns,
+        )
+    assert res is PushStatus.TIMEOUT
 
 
 async def test_push_partial_success_marks_sent_and_deadline_bounds_fanout(db, monkeypatch):

@@ -1,7 +1,7 @@
 # Rotating `SM_SECRET_KEY`
 
 `SM_SECRET_KEY` (the host's `secret_key`) does two jobs. It signs things — the
-session cookie and a handful of links and tokens — and five modules encrypt the
+session cookie and a handful of links and tokens — and six modules encrypt the
 credentials they store with a key derived from it:
 
 | Module | Encrypted at rest |
@@ -9,6 +9,7 @@ credentials they store with a key derived from it:
 | ai | `chat_api_key`, `embedding_api_key` |
 | billing | `stripe_secret_key`, `stripe_webhook_secret` |
 | newsletter | `smtp_password` |
+| notifications | `vapid_private_key` |
 | records | `public_submissions_captcha_secret` |
 | events | the subscription address, column `events_subscription.url_enc` (every tenant's rows, not a setting) |
 

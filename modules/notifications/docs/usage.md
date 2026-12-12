@@ -25,8 +25,8 @@ active or host default locale catalogue. The preferences grid resolves the label
 in order: active locale translation of `label_key`, host default-locale
 translation of `label_key`, then `label`, then `key`. `default_channels`
 (`in_app`, `email`, and `push` by default) is the starting preference. `digestible=False` marks
-a kind that is always sent immediately and bypasses the hourly cap; it still
-respects a user's "no email".
+a kind whose email delivery is always sent immediately and bypasses the hourly email cap; it still
+respects a user's "no email". Push delivery enforces its own hourly cap independently.
 
 ## Notify
 

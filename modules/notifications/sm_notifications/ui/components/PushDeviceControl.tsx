@@ -3,7 +3,13 @@
 import { Button } from '@simple-module-py/ui/components/ui/button';
 import { useEffect, useState } from 'react';
 
-import { listPushSubscriptions, PUSH_SW_URL, subscribePush, unsubscribePush } from '../utils/api';
+import {
+  listPushSubscriptions,
+  PUSH_SW_SCOPE,
+  PUSH_SW_URL,
+  subscribePush,
+  unsubscribePush,
+} from '../utils/api';
 import { keys, useT } from '../utils/i18n';
 
 interface Props {
@@ -31,17 +37,42 @@ function browserSupportsPush(): boolean {
   );
 }
 
+function isNotificationsRegistration(reg: ServiceWorkerRegistration | undefined): boolean {
+  if (!reg) return false;
+  const worker = reg.active ?? reg.waiting ?? reg.installing;
+  return Boolean(worker?.scriptURL.endsWith(PUSH_SW_URL));
+}
+
 async function existingRegistration(): Promise<ServiceWorkerRegistration | undefined> {
-  return (
-    (await navigator.serviceWorker.getRegistration(PUSH_SW_URL)) ??
-    (await navigator.serviceWorker.getRegistration())
-  );
+  const reg = await navigator.serviceWorker.getRegistration(PUSH_SW_SCOPE);
+  return isNotificationsRegistration(reg) ? reg : undefined;
+}
+
+async function waitForActive(reg: ServiceWorkerRegistration): Promise<ServiceWorkerRegistration> {
+  if (reg.active) return reg;
+  const pending = reg.installing ?? reg.waiting;
+  if (!pending) return reg;
+  await new Promise<void>((resolve, reject) => {
+    const onState = () => {
+      if (pending.state === 'activated') {
+        pending.removeEventListener('statechange', onState);
+        resolve();
+      } else if (pending.state === 'redundant') {
+        pending.removeEventListener('statechange', onState);
+        reject(new Error('Service worker failed to activate'));
+      }
+    };
+    pending.addEventListener('statechange', onState);
+    onState();
+  });
+  return reg;
 }
 
 async function ensureRegistration(): Promise<ServiceWorkerRegistration> {
   const existing = await existingRegistration();
-  if (existing) return existing;
-  return navigator.serviceWorker.register(PUSH_SW_URL, { scope: '/' });
+  const reg =
+    existing ?? (await navigator.serviceWorker.register(PUSH_SW_URL, { scope: PUSH_SW_SCOPE }));
+  return waitForActive(reg);
 }
 
 export function PushDeviceControl({ pushAvailable, vapidPublicKey }: Props) {
@@ -114,7 +145,7 @@ export function PushDeviceControl({ pushAvailable, vapidPublicKey }: Props) {
         setSubscribed(true);
         await refreshCount();
       } else {
-        setError(res.detail ?? t(copy.push_failed));
+        setError(t(copy.push_failed));
       }
     } catch {
       setError(t(copy.push_failed));
@@ -133,7 +164,7 @@ export function PushDeviceControl({ pushAvailable, vapidPublicKey }: Props) {
       if (sub) {
         const res = await unsubscribePush(sub.endpoint);
         if (!res.ok) {
-          setError(res.detail ?? t(copy.push_failed));
+          setError(t(copy.push_failed));
           return;
         }
         await sub.unsubscribe();

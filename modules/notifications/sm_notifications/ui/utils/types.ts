@@ -42,12 +42,6 @@ export interface Preferences {
   kinds: KindPreference[];
 }
 
-export interface PushConfig {
-  push_available: boolean;
-  vapid_public_key: string;
-  subscriptions_count: number;
-}
-
 export interface PushSubscribeBody {
   endpoint: string;
   keys: {

@@ -30,7 +30,10 @@ class NotificationsSettings(DbBackedSettings):
     immediate_per_hour: int = Field(
         default=constants.DEFAULT_IMMEDIATE_PER_HOUR,
         ge=1,
-        description="Most immediate emails one user gets per hour; the rest fall to the digest.",
+        description=(
+            "Most immediate notifications per channel one user gets per hour "
+            "(extra emails fall to the digest; extra push deliveries are skipped)."
+        ),
     )
     digest_hour_utc: int = Field(
         default=constants.DEFAULT_DIGEST_HOUR_UTC,

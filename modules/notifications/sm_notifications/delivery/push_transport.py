@@ -67,6 +67,9 @@ def validate_push_endpoint(url: str) -> str:
     host = (parts.hostname or "").rstrip(".").lower()
     if not host:
         raise ValueError("endpoint must include a hostname")
+    port = parts.port
+    if port is not None and not (1 <= port <= 65535):
+        raise ValueError("endpoint port must be between 1 and 65535")
     if host in _BLOCKED_HOSTS or host.endswith(_BLOCKED_HOST_SUFFIXES):
         raise ValueError("endpoint hostname is not allowed")
     literal = _parse_literal_ip(host)
@@ -152,38 +155,31 @@ async def send_push(
     client: httpx.AsyncClient | None = None,
     resolver: Resolver | None = None,
 ) -> PushStatus:
-    """Encrypt and POST one Web Push message; never raises on HTTP/network errors."""
+    """Encrypt and POST one Web Push message within ``timeout``; never raises."""
     try:
-        await asyncio.wait_for(
-            ensure_public_endpoint(endpoint, resolver=resolver), timeout=timeout
-        )
-    except TimeoutError:
+        async with asyncio.timeout(timeout):
+            await ensure_public_endpoint(endpoint, resolver=resolver)
+            ciphertext = encrypt_payload(payload, p256dh, auth)
+            headers = {
+                "Content-Type": "application/octet-stream",
+                "Content-Encoding": "aes128gcm",
+                "TTL": str(constants.PUSH_TTL_SECONDS),
+                **vapid_headers(endpoint, vapid_subject, vapid_private_key, vapid_public_key),
+            }
+            if client is not None:
+                response = await client.post(
+                    endpoint, content=ciphertext, headers=headers, timeout=timeout
+                )
+            else:
+                async with httpx.AsyncClient(follow_redirects=False, timeout=timeout) as http:
+                    response = await http.post(
+                        endpoint, content=ciphertext, headers=headers, timeout=timeout
+                    )
+    except (TimeoutError, httpx.TimeoutException):
         return PushStatus.TIMEOUT
     except ValueError:
         return PushStatus.REJECTED
-    except OSError:
-        return PushStatus.TRANSIENT
-
-    ciphertext = encrypt_payload(payload, p256dh, auth)
-    headers = {
-        "Content-Type": "application/octet-stream",
-        "Content-Encoding": "aes128gcm",
-        "TTL": str(constants.PUSH_TTL_SECONDS),
-        **vapid_headers(endpoint, vapid_subject, vapid_private_key, vapid_public_key),
-    }
-
-    async def _post(http: httpx.AsyncClient) -> httpx.Response:
-        return await http.post(endpoint, content=ciphertext, headers=headers, timeout=timeout)
-
-    try:
-        if client is not None:
-            response = await _post(client)
-        else:
-            async with httpx.AsyncClient(follow_redirects=False, timeout=timeout) as http:
-                response = await _post(http)
-    except httpx.TimeoutException:
-        return PushStatus.TIMEOUT
-    except httpx.HTTPError:
+    except (OSError, httpx.HTTPError):
         return PushStatus.TRANSIENT
 
     code = response.status_code
