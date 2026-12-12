@@ -80,9 +80,9 @@ async def delivery_dashboard(db: AsyncSession) -> dict[str, Any]:
             "channel": channel,
             "error_code": error_code or constants.ERR_UNKNOWN,
             "attempts": int(attempts),
-            "last_attempt_at": last_attempt_at.isoformat(),
+            "failed_at": failed_at.isoformat(),
         }
-        for row_id, kind, channel, error_code, attempts, last_attempt_at in failure_rows
+        for row_id, kind, channel, error_code, attempts, failed_at in failure_rows
     ]
 
     return {

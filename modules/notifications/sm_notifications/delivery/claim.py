@@ -38,14 +38,12 @@ async def claim_batch(
     db: Any, now: datetime, limit: int = constants.DELIVERY_BATCH
 ) -> list[Delivery]:
     """Take up to ``limit`` due ``pending`` email rows of the bound tenant; never commits."""
+    # Leave next_attempt_at as the lease deadline (when the final attempt expired),
+    # not the sweep time, so a delayed sweep never displaces genuinely newer failures.
     await db.execute(
         update(Delivery)
         .where(*due(now), col(Delivery.attempts) >= constants.MAX_ATTEMPTS)
-        .values(
-            status=constants.STATUS_FAILED,
-            error_code=constants.ERR_LEASE_EXPIRED,
-            next_attempt_at=now,
-        )
+        .values(status=constants.STATUS_FAILED, error_code=constants.ERR_LEASE_EXPIRED)
         .execution_options(synchronize_session=False)
     )
     if limit <= 0:

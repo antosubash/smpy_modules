@@ -142,14 +142,7 @@ async def test_dashboard_api_and_permissions(client, sf):
     assert mgr_res.json()["props"]["can_retry"] is True
 
 
-async def test_retry_resets_failed_row_and_kicks_after_commit(client, sf, monkeypatch):
-    kicked: list[object] = []
-
-    def fake_kick(db):
-        kicked.append(db)
-
-    monkeypatch.setattr(dashboard_mod, "kick_after_commit", fake_kick)
-
+async def test_retry_resets_failed_row_and_kicks_after_commit(client, sf, captured_tasks):
     fail_id = await _add_delivery(
         sf,
         status=c.STATUS_FAILED,
@@ -161,7 +154,9 @@ async def test_retry_resets_failed_row_and_kicks_after_commit(client, sf, monkey
     res = await client.post(f"/api/notifications/admin/deliveries/{fail_id}/retry", headers=MANAGER)
     assert res.status_code == 200
     assert res.json() == {"id": str(fail_id), "status": c.STATUS_PENDING}
-    assert len(kicked) == 1
+    (call,) = captured_tasks.calls
+    assert call.name == c.TASK_DELIVER
+    assert call.options.get("queue") == c.QUEUE
 
     async with sf() as db:
         row = await db.get(Delivery, fail_id)
@@ -176,10 +171,11 @@ async def test_retry_resets_failed_row_and_kicks_after_commit(client, sf, monkey
     "status",
     [c.STATUS_PENDING, c.STATUS_DIGEST, c.STATUS_SENT, c.STATUS_SKIPPED],
 )
-async def test_retry_rejects_non_failed_rows_with_409(client, sf, status):
+async def test_retry_rejects_non_failed_rows_with_409(client, sf, captured_tasks, status):
     row_id = await _add_delivery(sf, status=status)
     res = await client.post(f"/api/notifications/admin/deliveries/{row_id}/retry", headers=MANAGER)
     assert res.status_code == 409
+    assert captured_tasks.calls == []
 
 
 async def test_retry_unknown_or_bad_id_returns_404(client):

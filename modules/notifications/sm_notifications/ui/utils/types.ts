@@ -62,7 +62,7 @@ export interface FailedDelivery {
   channel: string;
   error_code: string;
   attempts: number;
-  last_attempt_at: string;
+  failed_at: string;
 }
 
 export interface DeliveriesProps {

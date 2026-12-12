@@ -83,7 +83,7 @@
     "col_channel": "Kanal",
     "col_error": "Fehler",
     "col_attempts": "Versuche",
-    "col_last_attempt": "Letzter Versuch",
+    "col_failed_at": "Fehlgeschlagen",
     "col_actions": "Aktionen",
     "unknown_kind": "Unbekannt",
     "retry": "Erneut versuchen",

@@ -64,7 +64,7 @@ export function FailedDeliveriesTable({
                   <th className="py-2 pr-4 font-medium">{t(copy.col_channel)}</th>
                   <th className="py-2 pr-4 font-medium">{t(copy.col_error)}</th>
                   <th className="py-2 pr-4 font-medium">{t(copy.col_attempts)}</th>
-                  <th className="py-2 pr-4 font-medium">{t(copy.col_last_attempt)}</th>
+                  <th className="py-2 pr-4 font-medium">{t(copy.col_failed_at)}</th>
                   {canRetry && (
                     <th className="py-2 text-right font-medium">{t(copy.col_actions)}</th>
                   )}
@@ -86,8 +86,8 @@ export function FailedDeliveriesTable({
                       </td>
                       <td className="py-2.5 pr-4 tabular-nums">{item.attempts}</td>
                       <td className="py-2.5 pr-4 whitespace-nowrap text-muted-foreground">
-                        <time dateTime={item.last_attempt_at}>
-                          {formatTimestamp(item.last_attempt_at, formatter)}
+                        <time dateTime={item.failed_at}>
+                          {formatTimestamp(item.failed_at, formatter)}
                         </time>
                       </td>
                       {canRetry && (

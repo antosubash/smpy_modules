@@ -31,7 +31,7 @@ function props(overrides: Partial<DeliveriesProps> = {}): DeliveriesProps {
         channel: 'email',
         error_code: 'send_timeout',
         attempts: 5,
-        last_attempt_at: '2026-12-12T10:00:00Z',
+        failed_at: '2026-12-12T10:00:00Z',
       },
     ],
     can_retry: false,
