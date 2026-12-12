@@ -226,7 +226,7 @@ async def test_tenant_isolation_and_cross_tenant_mismatch(
     allow_all_viewers(monkeypatch)
 
     async def _member_role(_db: AsyncSession, _uid: str, tenant_id: str) -> str | None:
-        return "member" if tenant_id == "alpha" else None
+        return "member" if tenant_id in {"alpha", "beta"} else None
 
     async def _tenant_active(_db: AsyncSession, _tenant_id: str) -> bool:
         return True
