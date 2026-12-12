@@ -24,6 +24,7 @@ from pydantic import ValidationError
 from simple_module_core.runtime.datetimes import utcnow
 
 from sm_workflows.contracts.types import M, WaitTimeout, WorkflowError
+from sm_workflows.core.notifications import notify_approval_requested
 from sm_workflows.core.status import RunStatus, StepKind, StepStatus
 from sm_workflows.engine import store, tokens
 from sm_workflows.engine.suspend import Suspend
@@ -187,6 +188,19 @@ async def _settle(
         await db.rollback()
         return await _deliver(ctx, seq, name, row, stored, deadline, model)
     await ctx.commit(ok)
+    token_row = await tokens.get_token(db, run_id, name)
+    if token_row is not None and (token_row.user_id is not None or token_row.role is not None):
+        await notify_approval_requested(
+            db,
+            tenant_id=ctx.run.tenant_id,
+            run_id=run_id,
+            run_name=ctx.run.name,
+            wait_name=name,
+            token_id=token_row.id,
+            user_id=token_row.user_id,
+            role=token_row.role,
+        )
+    await db.commit()
     raise Suspend
 
 

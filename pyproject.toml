@@ -159,6 +159,7 @@ include = [
     "modules/records/sm_records/core/search_source.py",
     "modules/records/sm_records/core/search_sync.py",
     "modules/search/sm_search/integrations/chat_provider.py",
+    "modules/workflows/sm_workflows/core/notifications.py",
 ]
 
 [tool.pytest.ini_options]

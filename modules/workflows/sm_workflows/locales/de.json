@@ -187,5 +187,9 @@
     "view_runs": "Läufe ansehen",
     "orphans_title": "Nicht registriert",
     "orphans_hint": "Zu diesen Namen gibt es Läufe, aber in dieser Installation keine registrierte Definition."
+  },
+  "notifications": {
+    "approval_requested": "Freigabe angefordert",
+    "run_failed": "Workflow-Lauf fehlgeschlagen"
   }
 }

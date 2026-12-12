@@ -32,6 +32,8 @@ sm_workflows = "sm_workflows.testing.pytest_plugin"
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "pytest-asyncio>=0.24", "simple_module_test>=0.0.52,<0.1"]
+# floor: 0.0.21 - notifications contracts (NotificationKind, register_kind, notify_in_worker) first ship in 0.0.21.
+notifications = ["simple_module_notifications>=0.0.21,<0.1"]
 
 [build-system]
 requires = ["hatchling"]
@@ -52,6 +54,9 @@ exclude = [
 [tool.hatch.build.targets.wheel.hooks.custom]
 path = "hatch_build.py"
 package = "sm_workflows"
+
+[tool.uv.sources]
+simple_module_notifications = { workspace = true }
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

@@ -4103,6 +4103,9 @@ dev = [
     { name = "pytest-asyncio" },
     { name = "simple-module-test" },
 ]
+notifications = [
+    { name = "simple-module-notifications" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -4114,10 +4117,11 @@ requires-dist = [
     { name = "simple-module-db", specifier = ">=0.0.50,<0.1" },
     { name = "simple-module-hosting", specifier = ">=0.0.50,<0.1" },
     { name = "simple-module-inertia", specifier = ">=0.0.44,<0.1" },
+    { name = "simple-module-notifications", marker = "extra == 'notifications'", editable = "modules/notifications" },
     { name = "simple-module-test", marker = "extra == 'dev'", specifier = ">=0.0.52,<0.1" },
     { name = "sqlalchemy", specifier = ">=2.0" },
 ]
-provides-extras = ["dev"]
+provides-extras = ["dev", "notifications"]
 
 [[package]]
 name = "smpy-modules-host"

@@ -106,13 +106,15 @@ async def test_demo_run_from_start_to_approval(host, clock, workflow_runner):
             assert page.json()["props"]["valid"] is True
             assert page.json()["props"]["wait"]["binding"]["role"] == "admin"
 
-            # The ``notify`` step told the initiator, with a link to the run page.
+            # The ``notify`` step told the initiator, and the parked approval wait
+            # notified the ``admin`` role holders with a link to My approvals.
             listed = await http.get("/api/notifications")
             assert listed.status_code == 200, listed.text
             items = listed.json()["items"]
-            assert [(i["kind"], i["link"]) for i in items] == [
-                (demo_workflows.NOTIFICATION_KIND, f"/admin/workflows/{run_id}")
-            ]
+            assert {(i["kind"], i["link"]) for i in items} == {
+                (demo_workflows.NOTIFICATION_KIND, f"/admin/workflows/{run_id}"),
+                (constants.NOTIF_KIND_APPROVAL_REQUESTED, constants.INBOX_VIEW_PATH),
+            }
 
             resumed = await http.post(
                 f"{API}/runs/{run_id}/waits/approval/resume",

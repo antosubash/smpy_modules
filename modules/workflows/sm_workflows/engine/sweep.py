@@ -22,6 +22,7 @@ from sqlmodel import col
 
 from sm_workflows.core import tenancy
 from sm_workflows.core.constants import STUCK_AFTER_MINUTES
+from sm_workflows.core.notifications import notify_run_failed
 from sm_workflows.core.status import ACTIVE_VALUES, ErrorCode, RunStatus
 from sm_workflows.engine import tokens
 from sm_workflows.engine.dispatch import schedule_advance
@@ -68,6 +69,15 @@ class _Limits:
     stuck_after: timedelta
     lost_after: timedelta
     max_attempts: int
+
+
+@dataclass(frozen=True)
+class _StuckFailure:
+    run_id: str
+    run_name: str
+    fence: int
+    initiator_user_id: str | None
+    error: dict[str, Any]
 
 
 async def _active_tenants(session_factory: async_sessionmaker[AsyncSession]) -> list[str]:
@@ -155,7 +165,7 @@ async def _sweep_tenant(
             col(WorkflowRun.updated_at) <= limits.now - limits.lost_after,
             tokens.delivered(col(WorkflowRun.id)),
         )
-        relaunch, failed = await _stalled(db, mine, limits)
+        relaunch, stuck_failures = await _stalled(db, mine, limits)
         if lost:
             # Restart the clock: a run is resent once per ``lost_after``, not every sweep.
             await db.execute(
@@ -170,12 +180,23 @@ async def _sweep_tenant(
         for run_id in (*due, *lost, *relaunch):
             schedule_advance(db, run_id, tenant)
         await db.commit()
-    return SweepSummary(len(due), len(lost) + len(relaunch), failed)
+    for failure in stuck_failures:
+        await notify_run_failed(
+            tenant_id=tenant,
+            run_id=failure.run_id,
+            run_name=failure.run_name,
+            fence=failure.fence,
+            initiator_user_id=failure.initiator_user_id,
+            error=failure.error,
+        )
+    return SweepSummary(len(due), len(lost) + len(relaunch), len(stuck_failures))
 
 
-async def _stalled(db: AsyncSession, mine: Any, limits: _Limits) -> tuple[list[str], int]:
-    """Running runs with a stale heartbeat: the ids to relaunch, and how many
-    were failed ``stuck`` (fenced on the values read, so a live advance that
+async def _stalled(
+    db: AsyncSession, mine: Any, limits: _Limits
+) -> tuple[list[str], list[_StuckFailure]]:
+    """Running runs with a stale heartbeat: the ids to relaunch, and the ones
+    failed ``stuck`` (fenced on the values read, so a live advance that
     heartbeats in between is left alone)."""
     cutoff = limits.now - limits.stuck_after
     heartbeat = col(WorkflowRun.heartbeat_at)
@@ -184,17 +205,28 @@ async def _stalled(db: AsyncSession, mine: Any, limits: _Limits) -> tuple[list[s
         and_(heartbeat.is_(None), col(WorkflowRun.updated_at) <= cutoff),
     )
     stmt = (
-        select(col(WorkflowRun.id), col(WorkflowRun.fence), col(WorkflowRun.attempts))
+        select(
+            col(WorkflowRun.id),
+            col(WorkflowRun.name),
+            col(WorkflowRun.fence),
+            col(WorkflowRun.attempts),
+            col(WorkflowRun.initiator_user_id),
+        )
         .where(mine, col(WorkflowRun.status) == RunStatus.RUNNING.value, stale)
         .order_by(col(WorkflowRun.id))
         .limit(BATCH)
     )
     relaunch: list[str] = []
-    failed = 0
-    for run_id, fence, attempts in (await db.execute(stmt)).all():
+    failed: list[_StuckFailure] = []
+    for run_id, run_name, fence, attempts, initiator_user_id in (await db.execute(stmt)).all():
         if attempts < limits.max_attempts:
             relaunch.append(run_id)
             continue
+        error = {
+            "code": ErrorCode.STUCK.value,
+            "step": None,
+            "message": f"no progress after {attempts} advances",
+        }
         result = await db.execute(
             update(WorkflowRun)
             .where(
@@ -205,11 +237,7 @@ async def _stalled(db: AsyncSession, mine: Any, limits: _Limits) -> tuple[list[s
             )
             .values(
                 status=RunStatus.FAILED.value,
-                error={
-                    "code": ErrorCode.STUCK.value,
-                    "step": None,
-                    "message": f"no progress after {attempts} advances",
-                },
+                error=error,
                 finished_at=limits.now,
                 wake_at=None,
             )
@@ -217,5 +245,5 @@ async def _stalled(db: AsyncSession, mine: Any, limits: _Limits) -> tuple[list[s
         )
         if result.rowcount == 1:  # type: ignore[attr-defined]
             logger.warning("workflows: run %s failed: stuck after %d advances", run_id, attempts)
-            failed += 1
+            failed.append(_StuckFailure(run_id, run_name, fence, initiator_user_id, error))
     return relaunch, failed

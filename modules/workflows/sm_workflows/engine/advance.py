@@ -26,6 +26,7 @@ from sm_workflows.contracts.registry import _input_model, get_definition
 from sm_workflows.contracts.serialization import dump_json
 from sm_workflows.contracts.types import WorkflowError
 from sm_workflows.core import tenancy
+from sm_workflows.core.notifications import notify_run_failed
 from sm_workflows.core.status import ACTIVE, ErrorCode, RunStatus
 from sm_workflows.core.worker import current_leases
 from sm_workflows.engine import store
@@ -176,7 +177,18 @@ async def _execute(ctx: RunContext) -> AdvanceOutcome:
 async def _fail(ctx: RunContext, failed: RunFailed) -> AdvanceOutcome:
     """Dead-letter the run (with any step row already written in this transaction)."""
     logger.warning("workflows: run %s (%s) failed: %s", ctx.run.id, ctx.run.name, failed.code.value)
-    return await _finish(ctx, RunStatus.FAILED, AdvanceOutcome.FAILED, error=failed.error())
+    error = failed.error()
+    outcome = await _finish(ctx, RunStatus.FAILED, AdvanceOutcome.FAILED, error=error)
+    if outcome is AdvanceOutcome.FAILED:
+        await notify_run_failed(
+            tenant_id=ctx.run.tenant_id,
+            run_id=ctx.run.id,
+            run_name=ctx.run.name,
+            fence=ctx.fence,
+            initiator_user_id=ctx.run.initiator_user_id,
+            error=error,
+        )
+    return outcome
 
 
 async def _finish(

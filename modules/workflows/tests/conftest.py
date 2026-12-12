@@ -123,3 +123,21 @@ def _secret():
     secret.set_secret_provider(lambda: "workflows-test-secret")
     yield
     secret.set_secret_provider(None)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_notifications_worker(monkeypatch):
+    """Prevent unit tests from touching an on-disk host DB via ``notify_in_worker``.
+
+    Tests that exercise notifications bind ``worker_session_factory`` to their own
+    in-memory test database (with notifications tables created).
+    """
+    try:
+        from sm_notifications.core import worker as notif_worker
+    except ImportError:
+        return
+
+    def _unwired() -> Any:
+        raise RuntimeError("notifications worker_session_factory not wired in this test")
+
+    monkeypatch.setattr(notif_worker, "worker_session_factory", _unwired)

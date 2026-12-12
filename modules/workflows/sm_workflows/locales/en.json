@@ -187,5 +187,9 @@
     "view_runs": "View runs",
     "orphans_title": "Not registered",
     "orphans_hint": "These names have runs but no registered definition in this deployment."
+  },
+  "notifications": {
+    "approval_requested": "Approval requested",
+    "run_failed": "Workflow run failed"
   }
 }
