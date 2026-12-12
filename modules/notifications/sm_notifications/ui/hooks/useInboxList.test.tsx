@@ -232,10 +232,16 @@ describe('useInboxList live reload pagination', () => {
       ),
     );
     await flush();
-    stubFetch({
+    const beforeRetry = Array.from(view.host.querySelectorAll('li')).map(
+      (li) => li.textContent ?? '',
+    );
+    for (const expected of ['Title a', 'Title b', 'Title c', 'Title d']) {
+      expect(beforeRetry.some((t) => t.includes(expected))).toBe(true);
+    }
+    const retryCalls = stubFetch({
       'GET /api/notifications?unread=true': [
         200,
-        { items: [note('new'), note('a')], next_cursor: 'u0' },
+        { items: [note('newer'), note('a')], next_cursor: 'u0' },
       ],
       'GET /api/notifications?unread=true&cursor=u0': [
         200,
@@ -244,9 +250,13 @@ describe('useInboxList live reload pagination', () => {
     });
     await click(button('Retry', view.host));
     await flush();
+    expect(retryCalls.map((c) => c.url)).toEqual([
+      '/api/notifications?unread=true',
+      '/api/notifications?unread=true&cursor=u0',
+    ]);
     const titles = Array.from(view.host.querySelectorAll('li')).map((li) => li.textContent ?? '');
     expect(titles).toHaveLength(4);
-    for (const expected of ['Title new', 'Title a', 'Title b', 'Title c']) {
+    for (const expected of ['Title newer', 'Title a', 'Title b', 'Title c']) {
       expect(titles.some((t) => t.includes(expected))).toBe(true);
     }
     expect(titles.some((t) => t.includes('Title d'))).toBe(false);

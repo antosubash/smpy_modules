@@ -217,3 +217,28 @@ async def test_tenant_cap_lookup_error_isolates_tenant_and_skips_when_email_disa
         ("t1", "a"): ("skipped", 1),
         ("t2", "b"): ("sent", 1),
     }
+
+
+@pytest.mark.unbound_tenant
+async def test_slow_tenant_cap_lookup_past_deadline_skips_claim(sf, captured_mail, monkeypatch):
+    from sm_notifications.delivery import send
+    from sm_notifications.delivery import tick as tick_mod
+
+    now = utcnow()
+    await seed_due(sf, "t1", "a", now)
+    clock = [0.0]
+    monkeypatch.setattr(send, "_clock", lambda: clock[0])
+    runtime = FakeRuntime({"a": "a@example.com"})
+
+    async def slow_cap(_db, _tenant, default):
+        clock[0] = 10.0  # exhausts sweep_deadline before claim_batch
+        return default
+
+    monkeypatch.setattr(tick_mod, "tenant_immediate_per_hour", slow_cap)
+
+    async def runtime_for(db):
+        return runtime
+
+    stats = await deliver_due(sf, runtime_for=runtime_for, now=now, time_budget=10.0)
+    assert stats.sent == 0 and stats.released == 0
+    assert await delivery_statuses(sf) == {("t1", "a"): ("pending", 0)}
