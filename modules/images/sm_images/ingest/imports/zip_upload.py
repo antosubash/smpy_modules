@@ -197,7 +197,9 @@ async def _seal_row(
     return int(found[0])
 
 
-async def fail_upload(runtime: Runtime, tenant: str, row: ImportJob, code: str) -> None:
+async def fail_upload(
+    runtime: Runtime, tenant: str, row: ImportJob, code: str, *, via_web: bool = False
+) -> None:
     """``uploading -> failed`` (this generation only), then its staging released."""
     stmt = (
         update(ImportJob)
@@ -217,9 +219,14 @@ async def fail_upload(runtime: Runtime, tenant: str, row: ImportJob, code: str) 
         await terminal.release_staging(runtime, tenant, row.id, row.generation)
         from sm_images.core import constants, live
 
-        live.broadcast_collection_sync(
-            row.collection_id, event=constants.REALTIME_EVENT_IMPORT, tenant_id=tenant
-        )
+        if via_web:
+            await live.broadcast_collection(
+                row.collection_id, event=constants.REALTIME_EVENT_IMPORT, tenant_id=tenant
+            )
+        else:
+            live.broadcast_collection_sync(
+                row.collection_id, event=constants.REALTIME_EVENT_IMPORT, tenant_id=tenant
+            )
 
 
 async def seal(
@@ -261,5 +268,5 @@ async def seal(
                 )
                 if assembled:
                     code = exc.code if isinstance(exc, ImagesError) and exc.code else "seal_failed"
-                    await fail_upload(runtime, tenant, row, code)
+                    await fail_upload(runtime, tenant, row, code, via_web=True)
                 raise

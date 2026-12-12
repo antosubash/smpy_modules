@@ -83,15 +83,44 @@ export function useImportJobs(
   }, [enabled, reload]);
 
   const polling = enabled && jobs.some(isActive);
-  const isRealtimeOpen = useCollectionRealtime(collectionId, polling, IMPORT_EVENTS, () => {
-    void reload();
-  });
+  const inFlightRef = useRef(false);
+  const pendingRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const coalescedReload = useCallback(() => {
+    if (inFlightRef.current) {
+      pendingRef.current = true;
+      return;
+    }
+    inFlightRef.current = true;
+    pendingRef.current = false;
+    void reload().finally(() => {
+      inFlightRef.current = false;
+      if (pendingRef.current && mountedRef.current) {
+        pendingRef.current = false;
+        coalescedReload();
+      }
+    });
+  }, [reload]);
+
+  const isRealtimeOpen = useCollectionRealtime(
+    collectionId,
+    polling,
+    IMPORT_EVENTS,
+    coalescedReload,
+  );
   useEffect(() => {
     if (!polling) return;
     const delay = isRealtimeOpen ? Math.max(intervalMs, REALTIME_RECONCILE_MS) : intervalMs;
-    const timer = window.setInterval(() => void reload(), delay);
+    const timer = window.setInterval(coalescedReload, delay);
     return () => window.clearInterval(timer);
-  }, [polling, isRealtimeOpen, reload, intervalMs]);
+  }, [polling, isRealtimeOpen, coalescedReload, intervalMs]);
 
   const control = useCallback(async (job: ImportJob, action: ImportControl) => {
     const answered = await controlImport(job.id, action);

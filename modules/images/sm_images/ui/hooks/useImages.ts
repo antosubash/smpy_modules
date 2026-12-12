@@ -35,12 +35,12 @@ export function useImages(collectionId: string): Gallery {
   const inFlightRef = useRef(false);
   const pendingRef = useRef(false);
   const mountedRef = useRef(true);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
       mountedRef.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
 
   // Coalesce high-volume pipeline events into one in-flight read + one trailing
   // refresh so rapid events never continuously supersede `useCursorList`.

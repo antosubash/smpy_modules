@@ -86,6 +86,7 @@ async def revoke(runtime: Runtime, tenant: str, job_id: uuid.UUID, generation: i
         if row is None or row.generation != generation or row.status not in CLAIMABLE:
             await db.rollback()
             return False
+        collection_id = row.collection_id
         row.status = JobStatus.CANCELLED
         row.generation = generation + 1
         row.updated_at = now()
@@ -94,6 +95,11 @@ async def revoke(runtime: Runtime, tenant: str, job_id: uuid.UUID, generation: i
         await finalize_session(db)
     logger.info("images.import.access_revoked job=%s", job_id)
     await release_staging(runtime, tenant, job_id, generation + 1)
+    from sm_images.core import constants, live
+
+    live.broadcast_collection_sync(
+        collection_id, event=constants.REALTIME_EVENT_IMPORT, tenant_id=tenant
+    )
     return True
 
 
