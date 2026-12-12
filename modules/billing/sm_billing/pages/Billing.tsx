@@ -29,12 +29,14 @@ interface Props {
   checkout: string;
   /** "user": billing bills the signed-in user — no organisation, no seats (#274). */
   subject_mode?: SubjectMode;
+  /** Billing subject key (tenant id or ``user:<uuid>``) for realtime invalidation. */
+  subject?: string;
 }
 
 function Billing() {
   const { t, locale } = useT();
   const c = keys.billing.page;
-  const { status, plans, usage, can_manage, restore, csrf_token, checkout, subject_mode } =
+  const { status, plans, usage, can_manage, restore, csrf_token, checkout, subject_mode, subject } =
     usePage<{ props: Props }>().props as unknown as Props;
   const byUser = subject_mode === 'user';
   const [interval, setBillingInterval] = useState<Interval>(
@@ -43,7 +45,11 @@ function Billing() {
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<{ plan: Plan; cta: PlanCta } | null>(null);
   const reload = useCallback(() => router.reload(), []);
-  const polling = useCheckoutPolling(checkout === 'success', csrf_token, reload);
+  const polling = useCheckoutPolling(checkout === 'success', csrf_token, reload, {
+    subject,
+    status,
+    restore,
+  });
   const sellsYearly = plans.some((p) => p.stripe_price_year);
 
   async function run(work: () => Promise<void>) {

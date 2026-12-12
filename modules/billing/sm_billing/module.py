@@ -40,6 +40,7 @@ class BillingModule(ModuleBase):
         view_prefix=c.VIEW_PREFIX,
         admin_view_prefix=c.ADMIN_VIEW_PREFIX,
         depends_on=[c._MODULE_TENANTS, c._MODULE_SETTINGS],
+        optional_depends_on=[c._MODULE_REALTIME],
         version=_VERSION,
         i18n_audience="admin",
         # The framework API version (1.0.0) is decoupled from the framework

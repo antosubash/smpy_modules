@@ -7,6 +7,15 @@ name the module they affect.
 
 ### Changed
 
+- **billing: realtime checkout and subscription invalidation** (#550).
+  `simple_module_billing` adds an optional `realtime` extra
+  (`simple_module_realtime>=0.0.21,<0.1`) that broadcasts post-commit
+  invalidations on `billing.subscription:<subject>` whenever a subscription
+  snapshot is applied. The Billing page subscribes via `useRealtime`, skips
+  interval polling during checkout activation while the stream is open
+  (reconciling once on open and before timeout), and falls back to polling
+  `/api/billing/status` during checkout activation when realtime is
+  unavailable, disconnected, or in suspended-org restore mode.
 - **notifications: hardening and per-tenant hourly cap** (#578, #576). Preferences
   reads now load all registered kinds in one query and writes use dialect-aware
   upserts preserving `last_digest_at`; the inbox Inertia shared prop is lazy and

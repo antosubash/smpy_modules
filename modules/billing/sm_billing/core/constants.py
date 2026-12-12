@@ -22,6 +22,11 @@ WEBHOOK_PATH: Final = "/billing/webhooks/stripe"
 # Modules this one depends on (value = that module's ModuleMeta.name).
 _MODULE_TENANTS: Final = "Tenants"
 _MODULE_SETTINGS: Final = "Settings"
+_MODULE_REALTIME: Final = "realtime"
+
+# ── Realtime invalidation (optional ``simple_module_realtime`` extra) ──
+REALTIME_CHANNEL: Final = "billing.subscription"
+REALTIME_EVENT_UPDATED: Final = "updated"
 
 # ── Permissions ──────────────────────────────────────────────────────
 PERM_VIEW: Final = "billing.view"

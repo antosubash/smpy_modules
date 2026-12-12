@@ -1,5 +1,6 @@
 /** Client for the billing API: JSON in/out, CSRF header, readable errors. */
 
+import { realtimeHeaders } from '@simple-module-py/realtime';
 import { apiFetch } from '@simple-module-py/ui/lib/api';
 
 import { keys, translate } from './i18n';
@@ -95,13 +96,14 @@ function validationMessage(items: unknown[]): string {
 export async function api<T>(
   url: string,
   csrf: string,
-  init: { method?: string; body?: unknown } = {},
+  init: { method?: string; body?: unknown; signal?: AbortSignal } = {},
 ): Promise<T> {
   const method = init.method ?? (init.body === undefined ? 'GET' : 'POST');
   const result = await apiFetch<T>(url, {
     method,
-    headers: method === 'GET' ? {} : { [CSRF_HEADER]: csrf },
+    headers: method === 'GET' ? {} : { [CSRF_HEADER]: csrf, ...realtimeHeaders() },
     json: init.body,
+    signal: init.signal,
   });
   if (result.ok) return (isRecord(result.data) ? result.data : {}) as T;
   const body = isRecord(result.error) ? result.error : {};
