@@ -53,12 +53,7 @@ async def authorize_bulk_alt_text(
     key: str | None,
 ) -> bool:
     """Authorize a browser SSE subscription to ``pagebuilder.bulk_alt_text:<job_id>``."""
-    if (
-        key is None
-        or _JOB_ID_RE.fullmatch(key) is None
-        or principal.user_id is None
-        or not principal.has(PERM_EDIT)
-    ):
+    if key is None or _JOB_ID_RE.fullmatch(key) is None or principal.user_id is None:
         return False
     try:
         tenant = resolve_admin(request)
@@ -84,6 +79,7 @@ def register_realtime_channel(app: FastAPI) -> bool:
         return False
     spec = ChannelSpec(
         name=REALTIME_BULK_ALT_TEXT_CHANNEL,
+        permission=PERM_EDIT,
         authorize=authorize_bulk_alt_text,
     )
     try:

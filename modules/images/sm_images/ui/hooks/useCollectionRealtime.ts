@@ -4,23 +4,29 @@ import { useRealtime } from '@simple-module-py/realtime';
 import { useEffect, useRef } from 'react';
 
 export const IMAGES_COLLECTION_CHANNEL = 'images.collection';
+export const IMAGES_COLLECTION_JOBS_CHANNEL = 'images.collection_jobs';
 export const IMAGES_EVENT_PIPELINE = 'pipeline';
 export const IMAGES_EVENT_REGROUP = 'regroup';
 export const IMAGES_EVENT_IMPORT = 'import';
 export const IMAGES_EVENT_PROMPT = 'prompt';
+/** Slow safety-net reconciliation interval while an SSE stream is open. */
+export const REALTIME_RECONCILE_MS = 15_000;
 
 const EMPTY_ONLY: string[] = [];
 
 /**
- * Follow ``images.collection:<collectionId>`` while ``active`` and filter by
- * ``events``. Returns ``true`` when the SSE stream is open; fires ``onUpdate``
- * on matching server events and once when the stream transitions to ``open``.
+ * Follow an images collection realtime channel while ``active`` and filter by
+ * ``events``. Defaults to ``images.collection_jobs`` (edit-gated); gallery
+ * screens pass ``images.collection`` (view-gated). Returns ``true`` when the
+ * SSE stream is open; fires ``onUpdate`` on matching server events and once
+ * when the stream opens for a subscription key.
  */
 export function useCollectionRealtime(
   collectionId: string | null | undefined,
   active: boolean,
   events: readonly string[],
   onUpdate: () => void,
+  channel: string = IMAGES_COLLECTION_JOBS_CHANNEL,
 ): boolean {
   const callbackRef = useRef(onUpdate);
   callbackRef.current = onUpdate;
@@ -29,7 +35,7 @@ export function useCollectionRealtime(
 
   const key = active && collectionId ? collectionId : undefined;
   const { status } = useRealtime({
-    channel: key ? IMAGES_COLLECTION_CHANNEL : '',
+    channel: key ? channel : '',
     key,
     only: EMPTY_ONLY,
     onEvent: (ev) => {
@@ -42,22 +48,19 @@ export function useCollectionRealtime(
   });
 
   const isOpen = Boolean(key) && status === 'open';
-  const wasOpen = useRef(false);
-  const lastKey = useRef<string | undefined>(undefined);
+  const lastOpenKey = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!key) {
-      wasOpen.current = false;
-      lastKey.current = undefined;
+    const token = key ? `${channel}:${key}` : null;
+    if (!isOpen || !token) {
+      lastOpenKey.current = null;
       return;
     }
-    const keyChanged = lastKey.current !== key;
-    lastKey.current = key;
-    if (isOpen && (!wasOpen.current || keyChanged)) {
+    if (lastOpenKey.current !== token) {
+      lastOpenKey.current = token;
       callbackRef.current();
     }
-    wasOpen.current = isOpen;
-  }, [key, isOpen]);
+  }, [channel, key, isOpen]);
 
   return isOpen;
 }

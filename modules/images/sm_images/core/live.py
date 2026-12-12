@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import uuid
 
 from fastapi import FastAPI, HTTPException, Request
-from simple_module_core.access.resources import ACTION_VIEW, ResourcePrincipal
+from simple_module_core.access.resources import ACTION_EDIT, ACTION_VIEW, ResourcePrincipal
 from sqlmodel import col, select
 
 from sm_images.core import constants
@@ -17,18 +18,15 @@ from sm_images.models import Collection
 logger = logging.getLogger(__name__)
 
 
-async def authorize_collection(
+async def _authorize_collection_action(
     request: Request,
     principal: ResourcePrincipal,
     key: str | None,
+    *,
+    action: str,
 ) -> bool:
-    """Authorize a browser SSE subscription to ``images.collection:<collection_id>``.
-
-    Uses :data:`sm_images.core.access.POLICY` (``ImagesCollectionPolicy``) via
-    ``POLICY.filter`` so owner, view/edit shares, ``images.manage``, and
-    ``internal``/``public`` visibility all match the HTTP endpoints.
-    """
-    if key is None or principal.user_id is None:
+    """Authorize a browser SSE subscription against ``images.view`` and ``POLICY``."""
+    if key is None or principal.user_id is None or not principal.has(constants.PERM_VIEW):
         return False
     try:
         collection_id = uuid.UUID(key)
@@ -44,12 +42,30 @@ async def authorize_collection(
         return False
     stmt = POLICY.filter(
         principal,
-        ACTION_VIEW,
+        action,
         select(Collection.id).where(col(Collection.id) == collection_id),
     )
     with tenant_scope(tenant):
         async with db_state.session_factory() as db:
             return (await db.execute(stmt)).first() is not None
+
+
+async def authorize_collection(
+    request: Request,
+    principal: ResourcePrincipal,
+    key: str | None,
+) -> bool:
+    """Authorize a browser SSE subscription to ``images.collection:<collection_id>``."""
+    return await _authorize_collection_action(request, principal, key, action=ACTION_VIEW)
+
+
+async def authorize_collection_jobs(
+    request: Request,
+    principal: ResourcePrincipal,
+    key: str | None,
+) -> bool:
+    """Authorize a browser SSE subscription to ``images.collection_jobs:<collection_id>``."""
+    return await _authorize_collection_action(request, principal, key, action=ACTION_EDIT)
 
 
 def register_realtime_channel(app: FastAPI) -> bool:
@@ -60,15 +76,22 @@ def register_realtime_channel(app: FastAPI) -> bool:
         return False
     if getattr(app.state, "sm_realtime", None) is None:
         return False
-    spec = ChannelSpec(
-        name=constants.REALTIME_COLLECTION_CHANNEL,
-        authorize=authorize_collection,
+    specs = (
+        ChannelSpec(
+            name=constants.REALTIME_COLLECTION_CHANNEL,
+            permission=constants.PERM_VIEW,
+            authorize=authorize_collection,
+        ),
+        ChannelSpec(
+            name=constants.REALTIME_COLLECTION_JOBS_CHANNEL,
+            permission=constants.PERM_VIEW,
+            authorize=authorize_collection_jobs,
+        ),
     )
-    try:
-        register_channel(app, spec)
-    except ValueError:
+    for spec in specs:
         # Idempotent across in-process lifespan restarts.
-        return True
+        with contextlib.suppress(ValueError):
+            register_channel(app, spec)
     return True
 
 
@@ -78,22 +101,41 @@ def broadcast_collection_sync(
     event: str = constants.REALTIME_EVENT_PIPELINE,
     tenant_id: str | None = None,
 ) -> bool:
-    """Best-effort sync realtime notification for images Celery workers."""
+    """Best-effort sync realtime notification for images Celery workers.
+
+    Editor-only job events (``import``, ``regroup``, ``prompt``) are published
+    only to ``images.collection_jobs`` (edit-gated). ``pipeline`` events are
+    published to both ``images.collection_jobs`` and ``images.collection`` so
+    view-only gallery screens refresh thumbnails without seeing editor-only jobs.
+    """
     try:
         from sm_realtime.contracts import broadcast_sync
     except ImportError:
         return False
-    try:
-        return broadcast_sync(
-            constants.REALTIME_COLLECTION_CHANNEL,
-            key=str(collection_id),
-            event=event,
-            only=(),
-            to_others=False,
-            tenant_id=tenant_id,
-        )
-    except Exception:
-        logger.debug(
-            "images: realtime broadcast skipped for collection %s", collection_id, exc_info=True
-        )
-        return False
+    channels = (
+        (constants.REALTIME_COLLECTION_JOBS_CHANNEL, constants.REALTIME_COLLECTION_CHANNEL)
+        if event == constants.REALTIME_EVENT_PIPELINE
+        else (constants.REALTIME_COLLECTION_JOBS_CHANNEL,)
+    )
+    sent = False
+    for channel in channels:
+        try:
+            sent = (
+                broadcast_sync(
+                    channel,
+                    key=str(collection_id),
+                    event=event,
+                    only=(),
+                    to_others=False,
+                    tenant_id=tenant_id,
+                )
+                or sent
+            )
+        except Exception:
+            logger.debug(
+                "images: realtime broadcast skipped for %s:%s",
+                channel,
+                collection_id,
+                exc_info=True,
+            )
+    return sent

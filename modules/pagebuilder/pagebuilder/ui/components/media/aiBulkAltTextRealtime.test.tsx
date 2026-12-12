@@ -138,7 +138,7 @@ describe('BulkAltTextSuggest realtime progress with polling fallback', () => {
         only: [],
       }),
     );
-    // Catch-up fetch ran once on open; advancing timers triggers no timer polls while open.
+    // Catch-up fetch ran once on open; no fast polls while open.
     expect(mockGetBulk).toHaveBeenCalledTimes(1);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000);
@@ -152,6 +152,58 @@ describe('BulkAltTextSuggest realtime progress with polling fallback', () => {
     });
     expect(mockGetBulk).toHaveBeenCalledTimes(2);
     expect(document.body.textContent).toContain('a.png');
+  });
+
+  it('reconciles via slow safety-net timer if a realtime completion event is missed', async () => {
+    realtimeStatus = 'open';
+    mockStartBulk.mockResolvedValueOnce({
+      job_id: 'job-rt-2',
+      status: 'running',
+      locale: 'en',
+      total: 1,
+      processed: 0,
+      suggestions: [],
+      error: null,
+    });
+    mockGetBulk
+      .mockResolvedValueOnce({
+        job_id: 'job-rt-2',
+        status: 'running',
+        locale: 'en',
+        total: 1,
+        processed: 0,
+        suggestions: [],
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        job_id: 'job-rt-2',
+        status: 'succeeded',
+        locale: 'en',
+        total: 1,
+        processed: 1,
+        suggestions: [],
+        error: null,
+      });
+
+    mount(
+      <BulkAltTextSuggest locales={['en']} defaultLocale="en" folder={null} onApplied={vi.fn()} />,
+    );
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="bulk-suggest-alt-button"]')?.click();
+      await Promise.resolve();
+    });
+    const startBtn = Array.from(document.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Generate suggestions'),
+    );
+    await act(async () => {
+      startBtn?.click();
+      await Promise.resolve();
+    });
+    expect(mockGetBulk).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(mockGetBulk).toHaveBeenCalledTimes(2);
   });
 
   it('falls back to interval polling when realtime is idle', async () => {

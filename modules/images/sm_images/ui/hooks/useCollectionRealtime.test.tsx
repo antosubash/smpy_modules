@@ -6,9 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, mount } from '../page-tests/test-dom';
 import type { PipelineOverview, RegroupJob } from '../utils/types';
 import {
-  IMAGES_COLLECTION_CHANNEL,
+  IMAGES_COLLECTION_JOBS_CHANNEL,
   IMAGES_EVENT_PIPELINE,
   IMAGES_EVENT_REGROUP,
+  REALTIME_RECONCILE_MS,
 } from './useCollectionRealtime';
 
 const useRealtimeMock = vi.fn();
@@ -69,9 +70,14 @@ describe('images realtime processing hooks', () => {
     vi.useRealTimers();
   });
 
-  it('usePipelinePoll pushes on pipeline events and skips interval polling while open', async () => {
+  it('usePipelinePoll pushes on pipeline events, coalesces in-flight reads, and reconciles slowly while open', async () => {
     realtimeStatus = 'open';
-    getPipelineMock.mockResolvedValue(overview);
+    let resolveFirst!: (v: PipelineOverview) => void;
+    const first = new Promise<PipelineOverview>((r) => {
+      resolveFirst = r;
+    });
+    const doneOverview = { pending: 0, status: {} } as PipelineOverview;
+    getPipelineMock.mockReturnValueOnce(first).mockResolvedValue(doneOverview);
     const onRead = vi.fn();
     const view = await mount(<PipelineProbe onRead={onRead} />);
     await act(async () => {
@@ -80,38 +86,41 @@ describe('images realtime processing hooks', () => {
 
     expect(useRealtimeMock).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        channel: IMAGES_COLLECTION_CHANNEL,
+        channel: IMAGES_COLLECTION_JOBS_CHANNEL,
         key: 'coll-1',
         only: [],
       }),
     );
-    // Catch-up read on open only; timer ticks do not poll while stream stays open.
-    expect(getPipelineMock).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(PIPELINE_POLL_MS * 4);
-    });
     expect(getPipelineMock).toHaveBeenCalledTimes(1);
 
-    // Unrelated event is ignored; pipeline event triggers an immediate read.
+    // Unrelated event is ignored; pipeline event arriving while in-flight queues one trailing read.
     await act(async () => {
       latestOnEvent?.({
-        channel: IMAGES_COLLECTION_CHANNEL,
+        channel: IMAGES_COLLECTION_JOBS_CHANNEL,
         key: 'coll-1',
         event: IMAGES_EVENT_REGROUP,
       });
-      await Promise.resolve();
-    });
-    expect(getPipelineMock).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
       latestOnEvent?.({
-        channel: IMAGES_COLLECTION_CHANNEL,
+        channel: IMAGES_COLLECTION_JOBS_CHANNEL,
         key: 'coll-1',
         event: IMAGES_EVENT_PIPELINE,
       });
+      resolveFirst(overview);
+      await Promise.resolve();
       await Promise.resolve();
     });
     expect(getPipelineMock).toHaveBeenCalledTimes(2);
+    expect(onRead).toHaveBeenLastCalledWith(doneOverview);
+
+    // No fast interval polls while stream is open, but safety-net reconciliation fires at REALTIME_RECONCILE_MS.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PIPELINE_POLL_MS * 3);
+    });
+    expect(getPipelineMock).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(REALTIME_RECONCILE_MS);
+    });
+    expect(getPipelineMock).toHaveBeenCalledTimes(3);
     await view.unmount();
   });
 
@@ -127,29 +136,36 @@ describe('images realtime processing hooks', () => {
     await view.unmount();
   });
 
-  it('useRegroupJob pushes on regroup events and skips timer polling while open', async () => {
+  it('useRegroupJob pushes on regroup events, retries errors while open, and calls onFinished once', async () => {
     realtimeStatus = 'open';
-    getRegroupMock.mockResolvedValueOnce(runningRegroup).mockResolvedValueOnce(doneRegroup);
+    getRegroupMock
+      .mockResolvedValueOnce(runningRegroup)
+      .mockRejectedValueOnce(new Error('transient'))
+      .mockResolvedValueOnce(doneRegroup);
     const onFinished = vi.fn();
     const view = await mount(<RegroupProbe onFinished={onFinished} />);
     await act(async () => {
       await Promise.resolve();
     });
 
-    // Initial read runs; timer ticks do not poll while stream is open.
+    // Fast polling is suspended while stream stays open.
     const callsAfterMount = getRegroupMock.mock.calls.length;
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(REGROUP_POLL_MS * 5);
+      await vi.advanceTimersByTimeAsync(REGROUP_POLL_MS * 4);
     });
     expect(getRegroupMock).toHaveBeenCalledTimes(callsAfterMount);
 
+    // Event triggers fetch that fails transiently; backoff timer still retries while open and completes.
     await act(async () => {
       latestOnEvent?.({
-        channel: IMAGES_COLLECTION_CHANNEL,
+        channel: IMAGES_COLLECTION_JOBS_CHANNEL,
         key: 'coll-1',
         event: IMAGES_EVENT_REGROUP,
       });
       await Promise.resolve();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(REGROUP_POLL_MS);
     });
     expect(onFinished).toHaveBeenCalledTimes(1);
     await view.unmount();

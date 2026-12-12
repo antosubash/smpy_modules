@@ -4,14 +4,15 @@ import { useRealtime } from '@simple-module-py/realtime';
 import { useEffect, useRef } from 'react';
 
 export const BULK_ALT_TEXT_CHANNEL = 'pagebuilder.bulk_alt_text';
+/** Slow safety-net reconciliation interval while an SSE stream is open. */
+export const REALTIME_RECONCILE_MS = 15_000;
 
 const EMPTY_ONLY: string[] = [];
 
 /**
  * Follow ``pagebuilder.bulk_alt_text:<jobId>`` while a bulk job is active.
  * Returns ``true`` when the SSE stream is open; fires ``onUpdate`` on each
- * server event and once when the stream transitions to ``open`` so fast jobs
- * that completed while connecting are never missed.
+ * server event and once when the stream opens for a job.
  */
 export function useBulkAltTextRealtime(jobId: string | null, onUpdate: () => void): boolean {
   const callbackRef = useRef(onUpdate);
@@ -27,21 +28,17 @@ export function useBulkAltTextRealtime(jobId: string | null, onUpdate: () => voi
   });
 
   const isOpen = Boolean(jobId) && status === 'open';
-  const wasOpen = useRef(false);
-  const lastJobId = useRef<string | null>(null);
+  const lastOpenJobId = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!jobId) {
-      wasOpen.current = false;
-      lastJobId.current = null;
+    if (!isOpen || !jobId) {
+      lastOpenJobId.current = null;
       return;
     }
-    const jobChanged = lastJobId.current !== jobId;
-    lastJobId.current = jobId;
-    if (isOpen && (!wasOpen.current || jobChanged)) {
+    if (lastOpenJobId.current !== jobId) {
+      lastOpenJobId.current = jobId;
       callbackRef.current();
     }
-    wasOpen.current = isOpen;
   }, [jobId, isOpen]);
 
   return isOpen;

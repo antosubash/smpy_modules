@@ -64,12 +64,17 @@ async def try_complete(runtime: Runtime, tenant: str, job_id: uuid.UUID, generat
             ~pending,
         )
         .values(status=JobStatus.COMPLETED, heartbeat_at=now(), updated_at=now())
-        .returning(ImportJob.generation)
+        .returning(ImportJob.generation, ImportJob.collection_id)
     )
     found = await returning_one(runtime, stmt)
     if found is None:
         return False
     await release_staging(runtime, tenant, job_id, int(found[0]))
+    from sm_images.core import constants, live
+
+    live.broadcast_collection_sync(
+        found[1], event=constants.REALTIME_EVENT_IMPORT, tenant_id=tenant
+    )
     return True
 
 
@@ -90,6 +95,7 @@ async def finish(
         if row is None or row.generation != generation or row.status not in from_:
             await db.rollback()
             return False
+        collection_id = row.collection_id
         row.status = status
         row.updated_at = now()
         if code is not None:
@@ -97,6 +103,11 @@ async def finish(
             row.errors = [*(row.errors or []), entry][-ERRORS_MAX:]
         await finalize_session(db)
     await release_staging(runtime, tenant, job_id, generation)
+    from sm_images.core import constants, live
+
+    live.broadcast_collection_sync(
+        collection_id, event=constants.REALTIME_EVENT_IMPORT, tenant_id=tenant
+    )
     return True
 
 

@@ -97,21 +97,7 @@ def translate_draft(tenant_id: str, job_id: int) -> str:
                 factory, tenant_id=tenant_id, job_id=job_id, on_progress=_on_progress
             )
 
-    try:
-        outcome = asyncio.run(_run())
-    except Exception:
-        live.broadcast_translation_job_sync(
-            job_id, event=constants.REALTIME_EVENT_FAILED, tenant_id=tenant_id
-        )
-        raise
-    if outcome in ("completed", "failed"):
-        event = (
-            constants.REALTIME_EVENT_COMPLETED
-            if outcome == "completed"
-            else constants.REALTIME_EVENT_FAILED
-        )
-        live.broadcast_translation_job_sync(job_id, event=event, tenant_id=tenant_id)
-    return outcome
+    return asyncio.run(_run())
 
 
 @worker_process_init.connect(weak=False, dispatch_uid="news.forget_parent_runtime")

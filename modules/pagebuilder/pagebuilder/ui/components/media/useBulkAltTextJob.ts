@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
-import { useBulkAltTextRealtime } from '../../hooks/useBulkAltTextRealtime';
+import { REALTIME_RECONCILE_MS, useBulkAltTextRealtime } from '../../hooks/useBulkAltTextRealtime';
 import { keys, useT } from '../../utils/i18n';
 import {
   type BulkAltTextJobRead,
@@ -29,6 +29,7 @@ export function useBulkAltTextJob(
   const [error, setError] = useState<unknown>(null);
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const inFlightRef = useRef(false);
   const sessionRef = useRef(0);
   const isRealtimeOpenRef = useRef(false);
 
@@ -48,6 +49,7 @@ export function useBulkAltTextJob(
 
   const stopPolling = useCallback(() => {
     clearPollTimer();
+    inFlightRef.current = false;
     abortRef.current?.abort();
     abortRef.current = null;
   }, [clearPollTimer]);
@@ -60,22 +62,31 @@ export function useBulkAltTextJob(
     [stopPolling],
   );
 
+  const pollDelay = useCallback(
+    () => (isRealtimeOpenRef.current ? REALTIME_RECONCILE_MS : POLL_INTERVAL_MS),
+    [],
+  );
+
   const pollJob = useCallback(
     async (jobId: string, session: number) => {
       clearPollTimer();
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
+      inFlightRef.current = true;
       setPollFailed(false);
       try {
         const next = await getBulkSuggestAltText(jobId, controller.signal);
         if (controller.signal.aborted || sessionRef.current !== session) return;
         setJob(next);
         if (next.status === 'queued' || next.status === 'running') {
-          if (!isRealtimeOpenRef.current) {
-            pollTimerRef.current = setTimeout(() => void pollJob(jobId, session), POLL_INTERVAL_MS);
-          }
+          clearPollTimer();
+          pollTimerRef.current = setTimeout(() => {
+            pollTimerRef.current = null;
+            void pollJob(jobId, session);
+          }, pollDelay());
         } else {
+          sessionRef.current += 1;
           setItems(toEditableItems(next.suggestions));
           if (next.error) setError(next.error);
         }
@@ -83,9 +94,14 @@ export function useBulkAltTextJob(
         if (controller.signal.aborted || sessionRef.current !== session) return;
         setPollFailed(true);
         setError(toAiErrorInput(err));
+      } finally {
+        if (abortRef.current === controller) {
+          abortRef.current = null;
+          inFlightRef.current = false;
+        }
       }
     },
-    [clearPollTimer],
+    [clearPollTimer, pollDelay],
   );
 
   const isRealtimeOpen = useBulkAltTextRealtime(activeJobId, () => {
@@ -94,15 +110,18 @@ export function useBulkAltTextJob(
   isRealtimeOpenRef.current = isRealtimeOpen;
 
   useEffect(() => {
-    if (!activeJobId || pollFailed) return;
-    if (isRealtimeOpen) {
+    if (!activeJobId || pollFailed) {
       clearPollTimer();
       return;
     }
-    if (pollTimerRef.current === null) {
-      const session = sessionRef.current;
-      pollTimerRef.current = setTimeout(() => void pollJob(activeJobId, session), POLL_INTERVAL_MS);
-    }
+    if (inFlightRef.current) return;
+    clearPollTimer();
+    const session = sessionRef.current;
+    const delay = isRealtimeOpen ? REALTIME_RECONCILE_MS : POLL_INTERVAL_MS;
+    pollTimerRef.current = setTimeout(() => {
+      pollTimerRef.current = null;
+      void pollJob(activeJobId, session);
+    }, delay);
   }, [activeJobId, isRealtimeOpen, pollFailed, clearPollTimer, pollJob]);
 
   const handleOpenChange = (next: boolean) => {
@@ -135,14 +154,8 @@ export function useBulkAltTextJob(
       );
       if (controller.signal.aborted || sessionRef.current !== session) return;
       setJob(started);
-      if (started.status === 'queued' || started.status === 'running') {
-        if (!isRealtimeOpenRef.current) {
-          pollTimerRef.current = setTimeout(
-            () => void pollJob(started.job_id, session),
-            POLL_INTERVAL_MS,
-          );
-        }
-      } else {
+      if (started.status !== 'queued' && started.status !== 'running') {
+        sessionRef.current += 1;
         setItems(toEditableItems(started.suggestions));
         if (started.error) setError(started.error);
       }
@@ -156,6 +169,8 @@ export function useBulkAltTextJob(
 
   const handleRetryPoll = () => {
     if (!job) return;
+    clearPollTimer();
+    inFlightRef.current = true;
     setError(null);
     void pollJob(job.job_id, sessionRef.current);
   };

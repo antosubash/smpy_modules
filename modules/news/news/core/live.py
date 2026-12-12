@@ -47,13 +47,7 @@ async def authorize_translation_job(
     key: str | None,
 ) -> bool:
     """Authorize a browser SSE subscription to ``news.translation_job:<job_id>``."""
-    if (
-        key is None
-        or len(key) > _MAX_JOB_ID_LEN
-        or not key.isdigit()
-        or principal.user_id is None
-        or not principal.has(constants.PERM_EDIT)
-    ):
+    if key is None or len(key) > _MAX_JOB_ID_LEN or not key.isdigit() or principal.user_id is None:
         return False
     job_id = int(key)
     if job_id <= 0:
@@ -82,6 +76,7 @@ def register_realtime_channel(app: FastAPI) -> bool:
         return False
     spec = ChannelSpec(
         name=constants.REALTIME_TRANSLATION_CHANNEL,
+        permission=constants.PERM_EDIT,
         authorize=authorize_translation_job,
     )
     try:

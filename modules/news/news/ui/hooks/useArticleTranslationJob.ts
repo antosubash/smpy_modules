@@ -8,7 +8,7 @@ import {
   NewsTranslationApiError,
   startTranslateArticleDraft,
 } from '../utils/translationApi';
-import { useTranslationJobRealtime } from './useTranslationJobRealtime';
+import { REALTIME_RECONCILE_MS, useTranslationJobRealtime } from './useTranslationJobRealtime';
 
 const DEFAULT_TRANSLATION_POLL_MS = 1000;
 
@@ -53,6 +53,7 @@ export function useArticleTranslationJob({
   const sessionRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inFlightRef = useRef(false);
   const isRealtimeOpenRef = useRef(false);
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
@@ -66,6 +67,7 @@ export function useArticleTranslationJob({
 
   const invalidate = useCallback(() => {
     sessionRef.current += 1;
+    inFlightRef.current = false;
     clearTimer();
     abortRef.current?.abort();
     abortRef.current = null;
@@ -100,55 +102,66 @@ export function useArticleTranslationJob({
     }
   }, [onTranslated]);
 
+  const pollDelay = useCallback(
+    () =>
+      isRealtimeOpenRef.current
+        ? Math.max(pollIntervalMs * 10, REALTIME_RECONCILE_MS)
+        : pollIntervalMs,
+    [pollIntervalMs],
+  );
+
   const pollOnce = useCallback(
     async (jobId: number, session: number) => {
       if (session !== sessionRef.current) return;
       clearTimer();
+      abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
+      inFlightRef.current = true;
       try {
         const next = await getArticleTranslationJob(articleId, jobId, controller.signal);
-        if (session !== sessionRef.current) return;
+        if (controller.signal.aborted || session !== sessionRef.current) return;
         setPollError(false);
         if (next.status === 'completed') {
+          sessionRef.current += 1;
           setJob(null);
           setStarting(false);
           handleCompleted();
           return;
         }
         if (next.status === 'failed') {
+          sessionRef.current += 1;
           setJob(null);
           setStarting(false);
           setAiError(mapJobFailure(next.error_code, next.error_detail));
           return;
         }
         setJob(next);
-        if (!isRealtimeOpenRef.current) {
-          timerRef.current = setTimeout(() => {
-            timerRef.current = null;
-            void pollOnce(jobId, session);
-          }, pollIntervalMs);
-        }
+        clearTimer();
+        timerRef.current = setTimeout(() => {
+          timerRef.current = null;
+          void pollOnce(jobId, session);
+        }, pollDelay());
       } catch (err) {
-        if (session !== sessionRef.current || isAbortError(err)) return;
+        if (controller.signal.aborted || session !== sessionRef.current || isAbortError(err)) {
+          return;
+        }
         if (err instanceof NewsTranslationApiError && (err.status === 402 || err.status === 503)) {
+          sessionRef.current += 1;
           setJob(null);
           setStarting(false);
           setAiError(toAiErrorInput(err, t(copy.ai_published_target)));
           return;
         }
         setPollError(true);
+      } finally {
+        if (abortRef.current === controller) {
+          abortRef.current = null;
+          inFlightRef.current = false;
+        }
       }
     },
-    [
-      articleId,
-      clearTimer,
-      copy.ai_published_target,
-      handleCompleted,
-      mapJobFailure,
-      pollIntervalMs,
-      t,
-    ],
+    [articleId, clearTimer, copy.ai_published_target, handleCompleted, mapJobFailure, pollDelay, t],
   );
 
   const activeJobId = job ? job.id : null;
@@ -158,19 +171,21 @@ export function useArticleTranslationJob({
   isRealtimeOpenRef.current = isRealtimeOpen;
 
   useEffect(() => {
-    if (activeJobId === null || pollError) return;
-    if (isRealtimeOpen) {
+    if (activeJobId === null || pollError) {
       clearTimer();
       return;
     }
-    if (timerRef.current === null) {
-      const session = sessionRef.current;
-      timerRef.current = setTimeout(() => {
-        timerRef.current = null;
-        void pollOnce(activeJobId, session);
-      }, pollIntervalMs);
-    }
-  }, [activeJobId, isRealtimeOpen, pollError, clearTimer, pollOnce, pollIntervalMs]);
+    if (inFlightRef.current) return;
+    clearTimer();
+    const session = sessionRef.current;
+    const delay = isRealtimeOpen
+      ? Math.max(pollIntervalMs * 10, REALTIME_RECONCILE_MS)
+      : pollIntervalMs;
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
+      void pollOnce(activeJobId, session);
+    }, delay);
+  }, [activeJobId, isRealtimeOpen, pollError, clearTimer, pollIntervalMs, pollOnce]);
 
   const handleStart = async () => {
     if (disabled || dirty || starting || job !== null) return;
@@ -192,25 +207,21 @@ export function useArticleTranslationJob({
         },
         controller.signal,
       );
-      if (session !== sessionRef.current) return;
+      if (controller.signal.aborted || session !== sessionRef.current) return;
       setStarting(false);
       if (created.status === 'completed') {
+        sessionRef.current += 1;
         handleCompleted();
         return;
       }
       if (created.status === 'failed') {
+        sessionRef.current += 1;
         setAiError(mapJobFailure(created.error_code, created.error_detail));
         return;
       }
       setJob(created);
-      if (!isRealtimeOpenRef.current) {
-        timerRef.current = setTimeout(() => {
-          timerRef.current = null;
-          void pollOnce(created.id, session);
-        }, pollIntervalMs);
-      }
     } catch (err) {
-      if (session !== sessionRef.current || isAbortError(err)) return;
+      if (controller.signal.aborted || session !== sessionRef.current || isAbortError(err)) return;
       setStarting(false);
       setAiError(toAiErrorInput(err, t(copy.ai_published_target)));
     }
@@ -218,6 +229,8 @@ export function useArticleTranslationJob({
 
   const handleRetryPoll = () => {
     if (!job) return;
+    clearTimer();
+    inFlightRef.current = true;
     setPollError(false);
     void pollOnce(job.id, sessionRef.current);
   };

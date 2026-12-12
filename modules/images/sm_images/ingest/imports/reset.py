@@ -140,9 +140,16 @@ async def _finish_reset(runtime: Runtime, tenant: str, job_id: uuid.UUID, genera
             update(ImportJob)
             .where(*where(tenant, job_id), ImportJob.generation == generation)
             .values(**values, status=JobStatus.PENDING, reset_mode=None, heartbeat_at=now())
+            .returning(ImportJob.collection_id)
         )
-        await db.execute(stmt.execution_options(**SYNC))
+        collection_id = (await db.execute(stmt.execution_options(**SYNC))).scalar_one_or_none()
         await finalize_session(db)
+    if collection_id is not None:
+        from sm_images.core import constants, live
+
+        live.broadcast_collection_sync(
+            collection_id, event=constants.REALTIME_EVENT_IMPORT, tenant_id=tenant
+        )
 
 
 async def run_reset(runtime: Runtime, tenant: str, job_id: uuid.UUID, generation: int) -> str:

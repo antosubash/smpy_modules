@@ -70,6 +70,8 @@ async def test_authorize_bulk_alt_text_checks_key_perm_existence_and_tenant() ->
             assert await live.authorize_bulk_alt_text(acme_req, editor, "job123") is True  # type: ignore[arg-type]
             assert await live.authorize_bulk_alt_text(acme_req, editor, None) is False  # type: ignore[arg-type]
             assert await live.authorize_bulk_alt_text(acme_req, editor, "bad key!") is False  # type: ignore[arg-type]
+            assert await live.authorize_bulk_alt_text(acme_req, editor, "a" * 64) is False  # type: ignore[arg-type]
+            assert await live.authorize_bulk_alt_text(acme_req, editor, "a" * 65) is False  # type: ignore[arg-type]
             assert await live.authorize_bulk_alt_text(acme_req, editor, "missing") is False  # type: ignore[arg-type]
             assert await live.authorize_bulk_alt_text(acme_req, anon, "job123") is False  # type: ignore[arg-type]
             assert await live.authorize_bulk_alt_text(acme_req, pub_only, "job123") is False  # type: ignore[arg-type]
@@ -89,6 +91,10 @@ async def test_register_realtime_channel_mounted_idempotent_and_absent(
     mounted_app.state.sm_realtime = RealtimeServices(settings=RealtimeSettings())
     assert live.register_realtime_channel(mounted_app) is True
     assert live.REALTIME_BULK_ALT_TEXT_CHANNEL in mounted_app.state.sm_realtime.channels
+    assert (
+        mounted_app.state.sm_realtime.channels[live.REALTIME_BULK_ALT_TEXT_CHANNEL].permission
+        == PERM_EDIT
+    )
     assert live.register_realtime_channel(mounted_app) is True
 
     real_import = builtins.__import__
@@ -108,7 +114,84 @@ async def test_register_realtime_channel_mounted_idempotent_and_absent(
     )
 
 
-def test_bulk_suggest_task_broadcasts_progress_and_completion(
+async def test_finish_job_broadcasts_exact_committed_status_only_for_lease_owner(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pagebuilder.media.ai_bulk_store import finish_job
+
+    events: list[tuple[str, str, str | None]] = []
+    monkeypatch.setattr(
+        live,
+        "broadcast_bulk_alt_text_sync",
+        lambda job_id, *, event=live.REALTIME_EVENT_PROGRESS, tenant_id=None: (
+            events.append((job_id, event, tenant_id)) or True
+        ),
+    )
+    db_state = await make_db_state()
+    try:
+        with no_tenant(), tenant_scope("acme"):
+            async with db_state.session_factory() as db:
+                db.add_all(
+                    [
+                        MediaAltTextJob(
+                            id="run-ok",
+                            status="running",
+                            locale="en",
+                            total=1,
+                            processed=1,
+                            suggestions=[{"asset_id": 1, "suggested_alt_text": "Alt"}],
+                            claimed_asset_ids=[1],
+                            lease_owner="owner-a",
+                        ),
+                        MediaAltTextJob(
+                            id="run-unfinished",
+                            status="running",
+                            locale="en",
+                            total=2,
+                            processed=1,
+                            suggestions=[{"asset_id": 1, "suggested_alt_text": "Alt"}],
+                            claimed_asset_ids=[1, 2],
+                            lease_owner="owner-b",
+                        ),
+                    ]
+                )
+                await db.commit()
+
+            # Wrong lease owner does not finalize and must not broadcast.
+            await finish_job(
+                db_state.session_factory,
+                run_id="run-ok",
+                tenant_id="acme",
+                lease_owner="other-owner",
+                top_error=None,
+            )
+            assert events == []
+
+            # Winning lease owner with all claims recorded broadcasts completed.
+            await finish_job(
+                db_state.session_factory,
+                run_id="run-ok",
+                tenant_id="acme",
+                lease_owner="owner-a",
+                top_error=None,
+            )
+            assert events == [("run-ok", live.REALTIME_EVENT_COMPLETED, "acme")]
+
+            # Unfinished claim persists failed even with a partial suggestion -> failed.
+            events.clear()
+            await finish_job(
+                db_state.session_factory,
+                run_id="run-unfinished",
+                tenant_id="acme",
+                lease_owner="owner-b",
+                top_error=None,
+            )
+            assert events == [("run-unfinished", live.REALTIME_EVENT_FAILED, "acme")]
+    finally:
+        await db_state.engine.dispose()
+
+
+def test_bulk_suggest_task_forwards_progress_callbacks(
     monkeypatch: pytest.MonkeyPatch, tmp_path
 ) -> None:
     events: list[tuple[str, str, str | None]] = []
@@ -147,35 +230,4 @@ def test_bulk_suggest_task_broadcasts_progress_and_completion(
     assert events == [
         ("run-42", live.REALTIME_EVENT_PROGRESS, "acme"),
         ("run-42", live.REALTIME_EVENT_PROGRESS, "acme"),
-        ("run-42", live.REALTIME_EVENT_COMPLETED, "acme"),
     ]
-
-
-def test_bulk_suggest_task_broadcasts_failed_on_exception(
-    monkeypatch: pytest.MonkeyPatch, tmp_path
-) -> None:
-    events: list[tuple[str, str, str | None]] = []
-
-    monkeypatch.setattr(tasks, "_worker_session_factory", lambda: object())
-    monkeypatch.setattr(
-        tasks,
-        "_worker_settings",
-        lambda: SimpleNamespace(media_root=str(tmp_path), media_url_prefix="/media"),
-    )
-    monkeypatch.setattr(
-        live,
-        "broadcast_bulk_alt_text_sync",
-        lambda job_id, *, event=live.REALTIME_EVENT_PROGRESS, tenant_id=None: (
-            events.append((job_id, event, tenant_id)) or True
-        ),
-    )
-
-    async def _boom(_factory, **_kwargs):
-        raise RuntimeError("boom")
-
-    from pagebuilder.media import ai_bulk
-
-    monkeypatch.setattr(ai_bulk, "run_bulk_suggest_alt_text_async", _boom)
-    with pytest.raises(RuntimeError, match="boom"):
-        tasks.bulk_suggest_alt_text("acme", "en", "run-99")
-    assert events == [("run-99", live.REALTIME_EVENT_FAILED, "acme")]

@@ -3,7 +3,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { controlImport, deleteImport, listImports } from '../utils/api-imports';
 import { errorText } from '../utils/api-net';
 import type { ImportControl, ImportJob, JobStatus } from '../utils/types';
-import { IMAGES_EVENT_IMPORT, useCollectionRealtime } from './useCollectionRealtime';
+import {
+  IMAGES_EVENT_IMPORT,
+  REALTIME_RECONCILE_MS,
+  useCollectionRealtime,
+} from './useCollectionRealtime';
 
 const IMPORT_EVENTS = [IMAGES_EVENT_IMPORT] as const;
 
@@ -83,8 +87,9 @@ export function useImportJobs(
     void reload();
   });
   useEffect(() => {
-    if (!polling || isRealtimeOpen) return;
-    const timer = window.setInterval(() => void reload(), intervalMs);
+    if (!polling) return;
+    const delay = isRealtimeOpen ? Math.max(intervalMs, REALTIME_RECONCILE_MS) : intervalMs;
+    const timer = window.setInterval(() => void reload(), delay);
     return () => window.clearInterval(timer);
   }, [polling, isRealtimeOpen, reload, intervalMs]);
 

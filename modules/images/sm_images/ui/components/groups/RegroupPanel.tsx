@@ -31,7 +31,7 @@ export function RegroupPanel({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<RegroupResult | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
-  const { job, gone, error: pollError } = useRegroupJob(jobId, onApplied, collectionId);
+  const { job, gone, error: pollError, applyJob } = useRegroupJob(jobId, onApplied, collectionId);
 
   const run = async (dryRun: boolean) => {
     setBusy(true);
@@ -56,7 +56,8 @@ export function RegroupPanel({
   const stop = async () => {
     if (!job) return;
     try {
-      await cancelRegroup(job.id);
+      const updated = await cancelRegroup(job.id);
+      applyJob(updated);
     } catch (e) {
       setError(errorText(e));
     }

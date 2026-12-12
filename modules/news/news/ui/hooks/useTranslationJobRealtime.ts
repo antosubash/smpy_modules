@@ -4,13 +4,15 @@ import { useRealtime } from '@simple-module-py/realtime';
 import { useEffect, useRef } from 'react';
 
 export const NEWS_TRANSLATION_CHANNEL = 'news.translation_job';
+/** Slow safety-net reconciliation interval while an SSE stream is open. */
+export const REALTIME_RECONCILE_MS = 15_000;
 
 const EMPTY_ONLY: string[] = [];
 
 /**
  * Follow ``news.translation_job:<jobId>`` while a translation job is active.
  * Returns ``true`` when the SSE stream is open; fires ``onUpdate`` on each
- * server event and once when the stream transitions to ``open``.
+ * server event and once when the stream opens for a job.
  */
 export function useTranslationJobRealtime(jobId: number | null, onUpdate: () => void): boolean {
   const callbackRef = useRef(onUpdate);
@@ -26,21 +28,17 @@ export function useTranslationJobRealtime(jobId: number | null, onUpdate: () => 
   });
 
   const isOpen = jobId !== null && status === 'open';
-  const wasOpen = useRef(false);
-  const lastJobId = useRef<number | null>(null);
+  const lastOpenJobId = useRef<number | null>(null);
 
   useEffect(() => {
-    if (jobId === null) {
-      wasOpen.current = false;
-      lastJobId.current = null;
+    if (!isOpen || jobId === null) {
+      lastOpenJobId.current = null;
       return;
     }
-    const jobChanged = lastJobId.current !== jobId;
-    lastJobId.current = jobId;
-    if (isOpen && (!wasOpen.current || jobChanged)) {
+    if (lastOpenJobId.current !== jobId) {
+      lastOpenJobId.current = jobId;
       callbackRef.current();
     }
-    wasOpen.current = isOpen;
   }, [jobId, isOpen]);
 
   return isOpen;

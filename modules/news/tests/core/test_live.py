@@ -79,6 +79,8 @@ async def test_authorize_translation_job_checks_key_perm_existence_and_tenant() 
             assert await live.authorize_translation_job(acme_req, editor, None) is False  # type: ignore[arg-type]
             assert await live.authorize_translation_job(acme_req, editor, "not-an-int") is False  # type: ignore[arg-type]
             assert await live.authorize_translation_job(acme_req, editor, "0") is False  # type: ignore[arg-type]
+            assert await live.authorize_translation_job(acme_req, editor, "9" * 18) is False  # type: ignore[arg-type]
+            assert await live.authorize_translation_job(acme_req, editor, "9" * 19) is False  # type: ignore[arg-type]
             assert await live.authorize_translation_job(acme_req, editor, "999999") is False  # type: ignore[arg-type]
             assert await live.authorize_translation_job(acme_req, anon, job_id) is False  # type: ignore[arg-type]
             assert await live.authorize_translation_job(acme_req, viewer, job_id) is False  # type: ignore[arg-type]
@@ -98,6 +100,10 @@ async def test_register_realtime_channel_mounted_idempotent_and_absent(
     mounted_app.state.sm_realtime = RealtimeServices(settings=RealtimeSettings())
     assert live.register_realtime_channel(mounted_app) is True
     assert constants.REALTIME_TRANSLATION_CHANNEL in mounted_app.state.sm_realtime.channels
+    assert (
+        mounted_app.state.sm_realtime.channels[constants.REALTIME_TRANSLATION_CHANNEL].permission
+        == constants.PERM_EDIT
+    )
     assert live.register_realtime_channel(mounted_app) is True
 
     real_import = builtins.__import__
@@ -117,7 +123,75 @@ async def test_register_realtime_channel_mounted_idempotent_and_absent(
     )
 
 
-def test_translate_draft_task_broadcasts_progress_and_completion(
+async def test_translation_finalize_and_fail_broadcast_on_committed_transition(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from news.content.translation._finalize import fail_job, finalize_job
+
+    events: list[tuple[int, str, str | None]] = []
+    monkeypatch.setattr(
+        live,
+        "broadcast_translation_job_sync",
+        lambda job_id, *, event=constants.REALTIME_EVENT_PROGRESS, tenant_id=None: (
+            events.append((job_id, event, tenant_id)) or True
+        ),
+    )
+    db_state = await make_db_state()
+    try:
+        with no_tenant(), tenant_scope("acme"):
+            async with db_state.session_factory() as db:
+                article = NewsArticle(
+                    title="Hello",
+                    slug="hello-live",
+                    locale="de",
+                    translation_group="g-live",
+                )
+                db.add(article)
+                await db.flush()
+                assert article.id is not None
+                job = ArticleTranslationJob(
+                    article_id=article.id,
+                    target_locale="de",
+                    billing_subject="acme",
+                    status="running",
+                    version=1,
+                    total_chunks=1,
+                    completed_chunks=1,
+                )
+                db.add(job)
+                await db.commit()
+                assert job.id is not None
+                job_id = job.id
+                state = {
+                    "version": 1,
+                    "article_id": article.id,
+                    "expected_updated_at": article.updated_at,
+                    "chunks_payload": [{"index": 0, "paths": ["title"], "texts": ["Hello"]}],
+                    "translated_chunks": {"0": ["Hallo"]},
+                    "base_snapshot": {"title": "Hello"},
+                }
+
+            async with db_state.session_factory() as db:
+                assert (
+                    await finalize_job(db, tenant_id="acme", job_id=job_id, state=state) == "done"
+                )
+            assert events == [(job_id, constants.REALTIME_EVENT_COMPLETED, "acme")]
+
+            # Stale CAS fail_job must not broadcast.
+            events.clear()
+            async with db_state.session_factory() as db:
+                await fail_job(db, tenant_id="acme", job_id=job_id, version=1, code="stale")
+            assert events == []
+
+            # Winning CAS fail_job broadcasts failed.
+            async with db_state.session_factory() as db:
+                await fail_job(db, tenant_id="acme", job_id=job_id, version=2, code="ai_error")
+            assert events == [(job_id, constants.REALTIME_EVENT_FAILED, "acme")]
+    finally:
+        await db_state.engine.dispose()
+
+
+def test_translate_draft_task_forwards_progress_callbacks(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     events: list[tuple[int, str, str | None]] = []
@@ -135,41 +209,15 @@ def test_translate_draft_task_broadcasts_progress_and_completion(
         if on_progress is not None:
             on_progress(1, 2)
             on_progress(2, 2)
-        return "completed"
+        return "done"
 
     from news.content.translation import runner
 
     monkeypatch.setattr(runner, "run_translation_job_async", _fake_run)
     with no_tenant():
         outcome = tasks.translate_draft("acme", 17)
-    assert outcome == "completed"
+    assert outcome == "done"
     assert events == [
         (17, constants.REALTIME_EVENT_PROGRESS, "acme"),
         (17, constants.REALTIME_EVENT_PROGRESS, "acme"),
-        (17, constants.REALTIME_EVENT_COMPLETED, "acme"),
     ]
-
-
-def test_translate_draft_task_broadcasts_failed_on_exception(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    events: list[tuple[int, str, str | None]] = []
-
-    monkeypatch.setattr(tasks, "_worker_session_factory", lambda: object())
-    monkeypatch.setattr(
-        live,
-        "broadcast_translation_job_sync",
-        lambda job_id, *, event=constants.REALTIME_EVENT_PROGRESS, tenant_id=None: (
-            events.append((job_id, event, tenant_id)) or True
-        ),
-    )
-
-    async def _boom(_factory, **_kwargs):
-        raise RuntimeError("boom")
-
-    from news.content.translation import runner
-
-    monkeypatch.setattr(runner, "run_translation_job_async", _boom)
-    with no_tenant(), pytest.raises(RuntimeError, match="boom"):
-        tasks.translate_draft("acme", 19)
-    assert events == [(19, constants.REALTIME_EVENT_FAILED, "acme")]

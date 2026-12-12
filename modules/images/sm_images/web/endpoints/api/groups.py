@@ -169,6 +169,11 @@ async def cancel_regroup(
 ) -> RegroupJobOut:
     """Stop a running regroup. What it already committed stays; a finished job is unchanged."""
     await jobs.cancel(runtime(), tenant(), regroup_id)
+    from sm_images.core import live
+
+    live.broadcast_collection_sync(
+        collection.id, event=constants.REALTIME_EVENT_REGROUP, tenant_id=collection.tenant_id
+    )
     await db.rollback()  # re-read: the cancel committed in its own session
     return await _job_out(db, regroup_id)
 

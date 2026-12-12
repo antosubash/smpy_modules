@@ -22,9 +22,6 @@
     },
     "@simple-module-py/pagebuilder": {
       "optional": true
-    },
-    "@simple-module-py/realtime": {
-      "optional": true
     }
   },
   "devDependencies": {

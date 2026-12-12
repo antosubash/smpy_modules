@@ -63,34 +63,49 @@ async def test_authorize_collection_enforces_policy_shares_and_tenancy() -> None
                 )
                 db.add_all([priv, internal])
                 await db.flush()
-                db.add(
-                    ResourceShare(
-                        resource_type=COLLECTION_RESOURCE,
-                        resource_id=canonical_id(priv.id),
-                        subject_type="user",
-                        subject_id="shared-1",
-                        role="view",
-                        granted_by="owner-1",
-                    )
+                db.add_all(
+                    [
+                        ResourceShare(
+                            resource_type=COLLECTION_RESOURCE,
+                            resource_id=canonical_id(priv.id),
+                            subject_type="user",
+                            subject_id="viewer-1",
+                            role="view",
+                            granted_by="owner-1",
+                        ),
+                        ResourceShare(
+                            resource_type=COLLECTION_RESOURCE,
+                            resource_id=canonical_id(priv.id),
+                            subject_type="user",
+                            subject_id="editor-1",
+                            role="edit",
+                            granted_by="owner-1",
+                        ),
+                    ]
                 )
                 await db.commit()
                 priv_id = str(priv.id)
                 internal_id = str(internal.id)
 
-        owner = ResourcePrincipal(user_id="owner-1", permissions=frozenset())
-        shared = ResourcePrincipal(user_id="shared-1", permissions=frozenset())
+        view_perm = frozenset({constants.PERM_VIEW})
+        owner = ResourcePrincipal(user_id="owner-1", permissions=view_perm)
+        owner_no_perm = ResourcePrincipal(user_id="owner-1", permissions=frozenset())
+        shared_view = ResourcePrincipal(user_id="viewer-1", permissions=view_perm)
+        shared_edit = ResourcePrincipal(user_id="editor-1", permissions=view_perm)
         manager = ResourcePrincipal(
-            user_id="mgr-1", permissions=frozenset({constants.PERM_MANAGE})
+            user_id="mgr-1", permissions=frozenset({constants.PERM_VIEW, constants.PERM_MANAGE})
         )
-        stranger = ResourcePrincipal(user_id="other-1", permissions=frozenset())
-        anon = ResourcePrincipal(user_id=None, permissions=frozenset())
+        stranger = ResourcePrincipal(user_id="other-1", permissions=view_perm)
+        anon = ResourcePrincipal(user_id=None, permissions=view_perm)
 
         acme_req = _fake_request(db_state, tenant_id="acme", tenancy_mode=TenancyMode.MULTI)
         beta_req = _fake_request(db_state, tenant_id="beta", tenancy_mode=TenancyMode.MULTI)
         no_tenant = _fake_request(db_state, tenant_id=None, tenancy_mode=TenancyMode.MULTI)
 
+        # Gallery channel (images.collection): requires images.view + ACTION_VIEW.
         assert await live.authorize_collection(acme_req, owner, priv_id) is True  # type: ignore[arg-type]
-        assert await live.authorize_collection(acme_req, shared, priv_id) is True  # type: ignore[arg-type]
+        assert await live.authorize_collection(acme_req, owner_no_perm, priv_id) is False  # type: ignore[arg-type]
+        assert await live.authorize_collection(acme_req, shared_view, priv_id) is True  # type: ignore[arg-type]
         assert await live.authorize_collection(acme_req, manager, priv_id) is True  # type: ignore[arg-type]
         assert await live.authorize_collection(acme_req, stranger, priv_id) is False  # type: ignore[arg-type]
         assert await live.authorize_collection(acme_req, stranger, internal_id) is True  # type: ignore[arg-type]
@@ -100,6 +115,15 @@ async def test_authorize_collection_enforces_policy_shares_and_tenancy() -> None
         assert await live.authorize_collection(acme_req, owner, str(uuid.uuid4())) is False  # type: ignore[arg-type]
         assert await live.authorize_collection(beta_req, owner, priv_id) is False  # type: ignore[arg-type]
         assert await live.authorize_collection(no_tenant, owner, priv_id) is False  # type: ignore[arg-type]
+
+        # Editor-only jobs channel (images.collection_jobs): requires images.view + ACTION_EDIT.
+        assert await live.authorize_collection_jobs(acme_req, owner, priv_id) is True  # type: ignore[arg-type]
+        assert await live.authorize_collection_jobs(acme_req, shared_edit, priv_id) is True  # type: ignore[arg-type]
+        assert await live.authorize_collection_jobs(acme_req, manager, priv_id) is True  # type: ignore[arg-type]
+        assert await live.authorize_collection_jobs(acme_req, shared_view, priv_id) is False  # type: ignore[arg-type]
+        assert await live.authorize_collection_jobs(acme_req, stranger, internal_id) is False  # type: ignore[arg-type]
+        assert await live.authorize_collection_jobs(acme_req, owner_no_perm, priv_id) is False  # type: ignore[arg-type]
+        assert await live.authorize_collection_jobs(beta_req, owner, priv_id) is False  # type: ignore[arg-type]
     finally:
         await db_state.engine.dispose()
 
@@ -113,7 +137,11 @@ async def test_register_realtime_channel_mounted_idempotent_and_absent(
     mounted_app = FastAPI()
     mounted_app.state.sm_realtime = RealtimeServices(settings=RealtimeSettings())
     assert live.register_realtime_channel(mounted_app) is True
-    assert constants.REALTIME_COLLECTION_CHANNEL in mounted_app.state.sm_realtime.channels
+    channels = mounted_app.state.sm_realtime.channels
+    assert constants.REALTIME_COLLECTION_CHANNEL in channels
+    assert constants.REALTIME_COLLECTION_JOBS_CHANNEL in channels
+    assert channels[constants.REALTIME_COLLECTION_CHANNEL].permission == constants.PERM_VIEW
+    assert channels[constants.REALTIME_COLLECTION_JOBS_CHANNEL].permission == constants.PERM_VIEW
     assert live.register_realtime_channel(mounted_app) is True
 
     real_import = builtins.__import__
@@ -133,7 +161,7 @@ async def test_register_realtime_channel_mounted_idempotent_and_absent(
     )
 
 
-def test_broadcast_collection_sync_forwards_to_realtime_contract(
+def test_broadcast_collection_sync_routes_events_by_channel_scope(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     calls: list[tuple[tuple, dict]] = []
@@ -149,12 +177,21 @@ def test_broadcast_collection_sync_forwards_to_realtime_contract(
         )
         is True
     )
+    assert [c[0][0] for c in calls] == [
+        constants.REALTIME_COLLECTION_JOBS_CHANNEL,
+        constants.REALTIME_COLLECTION_CHANNEL,
+    ]
+    calls.clear()
+    assert (
+        live.broadcast_collection_sync(cid, event=constants.REALTIME_EVENT_IMPORT, tenant_id="acme")
+        is True
+    )
     assert calls == [
         (
-            (constants.REALTIME_COLLECTION_CHANNEL,),
+            (constants.REALTIME_COLLECTION_JOBS_CHANNEL,),
             {
                 "key": str(cid),
-                "event": constants.REALTIME_EVENT_PIPELINE,
+                "event": constants.REALTIME_EVENT_IMPORT,
                 "only": (),
                 "to_others": False,
                 "tenant_id": "acme",

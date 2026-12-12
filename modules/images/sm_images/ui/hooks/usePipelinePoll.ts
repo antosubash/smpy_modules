@@ -5,6 +5,7 @@ import type { PipelineOverview } from '../utils/types';
 import {
   IMAGES_EVENT_PIPELINE,
   IMAGES_EVENT_PROMPT,
+  REALTIME_RECONCILE_MS,
   useCollectionRealtime,
 } from './useCollectionRealtime';
 
@@ -39,13 +40,19 @@ export function usePipelinePoll(
   const activeRef = useRef(active);
   activeRef.current = active;
   const controllerRef = useRef<AbortController | null>(null);
-  const busyRef = useRef(false);
+  const pendingRef = useRef(false);
 
   const readOnce = useCallback(() => {
-    if (!activeRef.current || busyRef.current) return;
+    if (!activeRef.current) return;
+    if (controllerRef.current !== null) {
+      // Coalesce concurrent notifications into one trailing read so a final
+      // event arriving during an in-flight GET is never dropped.
+      pendingRef.current = true;
+      return;
+    }
     const controller = new AbortController();
     controllerRef.current = controller;
-    busyRef.current = true;
+    pendingRef.current = false;
     const began = epoch?.current;
     getPipeline(collectionId, controller.signal)
       .then((next) => {
@@ -53,8 +60,12 @@ export function usePipelinePoll(
       })
       .catch(() => {})
       .finally(() => {
-        if (controllerRef.current === controller) controllerRef.current = null;
-        busyRef.current = false;
+        if (controllerRef.current !== controller) return;
+        controllerRef.current = null;
+        if (pendingRef.current && activeRef.current) {
+          pendingRef.current = false;
+          readOnce();
+        }
       });
   }, [collectionId, epoch]);
 
@@ -62,9 +73,11 @@ export function usePipelinePoll(
 
   useEffect(() => {
     if (!active) return;
-    const timer = isRealtimeOpen ? null : setInterval(readOnce, PIPELINE_POLL_MS);
+    const delay = isRealtimeOpen ? REALTIME_RECONCILE_MS : PIPELINE_POLL_MS;
+    const timer = setInterval(readOnce, delay);
     return () => {
-      if (timer !== null) clearInterval(timer);
+      clearInterval(timer);
+      pendingRef.current = false;
       controllerRef.current?.abort();
       controllerRef.current = null;
     };

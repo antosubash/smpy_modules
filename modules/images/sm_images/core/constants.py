@@ -69,6 +69,7 @@ DEPENDS_ON: Final = (
 OPTIONAL_DEPENDS_ON: Final = (_MODULE_REALTIME,)
 
 REALTIME_COLLECTION_CHANNEL: Final = "images.collection"
+REALTIME_COLLECTION_JOBS_CHANNEL: Final = "images.collection_jobs"
 REALTIME_EVENT_PIPELINE: Final = "pipeline"
 REALTIME_EVENT_REGROUP: Final = "regroup"
 REALTIME_EVENT_IMPORT: Final = "import"

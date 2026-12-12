@@ -2,7 +2,12 @@ import { useEffect, useState } from 'react';
 
 import { listImages } from '../utils/api';
 import type { GalleryFilter, ImageItem } from '../utils/types';
-import { IMAGES_EVENT_PIPELINE, useCollectionRealtime } from './useCollectionRealtime';
+import {
+  IMAGES_COLLECTION_CHANNEL,
+  IMAGES_EVENT_PIPELINE,
+  REALTIME_RECONCILE_MS,
+  useCollectionRealtime,
+} from './useCollectionRealtime';
 import { type CursorList, useCursorList } from './useCursorList';
 
 const GALLERY_EVENTS = [IMAGES_EVENT_PIPELINE] as const;
@@ -28,16 +33,23 @@ export function useImages(collectionId: string): Gallery {
   const [polls, setPolls] = useState(0);
   const { reload } = list;
 
-  const isRealtimeOpen = useCollectionRealtime(collectionId, waiting, GALLERY_EVENTS, () => {
-    void reload();
-  });
+  const isRealtimeOpen = useCollectionRealtime(
+    collectionId,
+    waiting,
+    GALLERY_EVENTS,
+    () => {
+      void reload();
+    },
+    IMAGES_COLLECTION_CHANNEL,
+  );
 
   useEffect(() => {
-    if (!waiting || isRealtimeOpen || polls >= POLL_LIMIT) return;
+    if (!waiting || polls >= POLL_LIMIT) return;
+    const delay = isRealtimeOpen ? REALTIME_RECONCILE_MS : POLL_MS;
     const timer = window.setTimeout(() => {
       setPolls((n) => n + 1);
       void reload();
-    }, POLL_MS);
+    }, delay);
     return () => window.clearTimeout(timer);
   }, [waiting, isRealtimeOpen, polls, reload]);
 

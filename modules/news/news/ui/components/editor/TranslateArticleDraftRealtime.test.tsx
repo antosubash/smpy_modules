@@ -115,17 +115,50 @@ describe('TranslateArticleDraftControl realtime progress with polling fallback',
         only: [],
       }),
     );
-    // Start POST + one catch-up GET on open; no timer polls while stream stays open.
+    // Start POST + one catch-up GET on open; no fast polls while stream stays open.
     expect(fetchMock).toHaveBeenCalledTimes(2);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000);
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
-    // Realtime completion event triggers immediate GET and calls onTranslated.
+    // Realtime completion event triggers immediate GET and calls onTranslated once.
     await act(async () => {
       latestOnEvent?.({ channel: NEWS_TRANSLATION_CHANNEL, key: '42', event: 'completed' });
       await Promise.resolve();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(onTranslated).toHaveBeenCalledTimes(1);
+  });
+
+  it('reconciles via slow safety-net timer if a realtime completion event is missed', async () => {
+    realtimeStatus = 'open';
+    const onTranslated = vi.fn();
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse(makeJob(60, 'running', 0, 1), 202))
+      .mockResolvedValueOnce(jsonResponse(makeJob(60, 'running', 0, 1)))
+      .mockResolvedValueOnce(jsonResponse(makeJob(60, 'completed', 1, 1)));
+
+    await mount(
+      <TranslateArticleDraftControl
+        articleId={7}
+        targetLocale="de"
+        onTranslated={onTranslated}
+        pollIntervalMs={1000}
+      />,
+    );
+
+    await act(async () => {
+      host
+        ?.querySelector<HTMLButtonElement>('[data-testid="article-translate-draft-button"]')
+        ?.click();
+      await Promise.resolve();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
     });
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(onTranslated).toHaveBeenCalledTimes(1);

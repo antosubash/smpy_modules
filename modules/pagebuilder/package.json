@@ -18,9 +18,6 @@
   "peerDependenciesMeta": {
     "@simple-module-py/ai": {
       "optional": true
-    },
-    "@simple-module-py/realtime": {
-      "optional": true
     }
   },
   "devDependencies": {
