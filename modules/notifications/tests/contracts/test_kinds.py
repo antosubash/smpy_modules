@@ -14,7 +14,7 @@ def test_register_and_get():
     k = NotificationKind("a.b", "a.b.label")
     register_kind(k)
     assert get_kind("a.b") is k
-    assert k.default_channels == frozenset({"in_app", "email"})
+    assert k.default_channels == frozenset({"in_app", "email", "push"})
     assert k.digestible is True
     assert k.label == ""
     assert all_kinds() == [k]

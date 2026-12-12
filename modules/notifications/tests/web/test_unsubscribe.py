@@ -75,7 +75,7 @@ async def test_post_one_click_turns_off_kind_email_only_without_csrf_or_cookies(
     data = prefs.json()
     assert data["email_mode"] == "immediate"
     by_kind = {k["key"]: k["channels"] for k in data["kinds"]}
-    assert by_kind["demo.alpha"] == {"in_app": True, "email": False}
+    assert by_kind["demo.alpha"] == {"in_app": True, "email": False, "push": True}
 
     # Idempotent second POST succeeds cleanly.
     again = await csrf_client.post(f"{constants.UNSUBSCRIBE_PREFIX}{tok}")
@@ -227,4 +227,4 @@ async def test_post_accepts_previous_secret_during_rotation(client, monkeypatch)
 
     prefs = await client.get("/api/notifications/preferences", headers=as_user("u1"))
     by_kind = {k["key"]: k["channels"] for k in prefs.json()["kinds"]}
-    assert by_kind["demo.alpha"] == {"in_app": True, "email": False}
+    assert by_kind["demo.alpha"] == {"in_app": True, "email": False, "push": True}

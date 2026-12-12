@@ -118,14 +118,14 @@ async def _hydrate_notifications_settings(
     )
 
 
-async def _resolve_worker_context(db: Any, *, store: Any = _UNSET) -> tuple[str, bool]:
-    """Resolve ``(public_origin, email_enabled)`` for a worker notification.
+async def _resolve_worker_context(db: Any, *, store: Any = _UNSET) -> tuple[str, bool, bool]:
+    """Resolve ``(public_origin, email_enabled, push_enabled)`` for a worker notification.
 
     In a web process (eager execution), read the live app's current settings
     directly (an explicitly cleared live origin is authoritative). In a worker
     process, hydrate host and notification settings directly from env + DB so
     every call sees fresh values without building a headless app; read or
-    validation errors fail closed (relative links only, email suppressed).
+    validation errors fail closed (relative links only, email and push suppressed).
     """
     from simple_module_core.settings.settings_hydrate import env_supplied_fields
     from simple_module_hosting.config.host_settings import HostSettings
@@ -133,7 +133,8 @@ async def _resolve_worker_context(db: Any, *, store: Any = _UNSET) -> tuple[str,
 
     app = st.live_app()
     if app is not None:
-        return st.origin_of(app), st.current_settings(app).email_enabled
+        settings = st.current_settings(app)
+        return st.origin_of(app), settings.email_enabled, st.push_configured(settings)
 
     if store is _UNSET:
         try:
@@ -144,7 +145,7 @@ async def _resolve_worker_context(db: Any, *, store: Any = _UNSET) -> tuple[str,
                 type(exc).__name__,
             )
             await db.rollback()
-            return "", False
+            return "", False, False
 
     try:
         host = await _hydrate_host_settings(store)
@@ -165,17 +166,18 @@ async def _resolve_worker_context(db: Any, *, store: Any = _UNSET) -> tuple[str,
         notif = await _hydrate_notifications_settings(store)
     except Exception as exc:
         logger.warning(
-            "notifications: could not read email_enabled in worker (%s); suppressing email",
+            "notifications: could not read settings in worker (%s); suppressing email and push",
             type(exc).__name__,
         )
         await db.rollback()
         email_enabled = False
+        push_enabled = False
     else:
-        email_enabled = (
-            notif.email_enabled if notif is not None else st.current_settings().email_enabled
-        )
+        active = notif if notif is not None else st.current_settings()
+        email_enabled = active.email_enabled
+        push_enabled = st.push_configured(active)
 
-    return origin, email_enabled
+    return origin, email_enabled, push_enabled
 
 
 async def _resolve_default_tenant(db: Any) -> tuple[str, Any | None]:
@@ -221,7 +223,7 @@ async def notify_in_worker(
     from sm_notifications.core.worker import worker_session_factory
 
     async def _write(db: Any, *, store: Any = _UNSET) -> list[uuid.UUID]:
-        public_origin, email_enabled = await _resolve_worker_context(db, store=store)
+        public_origin, email_enabled, push_enabled = await _resolve_worker_context(db, store=store)
         created = await _notify(
             db,
             recipients=recipients,
@@ -232,6 +234,7 @@ async def notify_in_worker(
             dedupe_key=dedupe_key,
             public_origin=public_origin,
             email_enabled=email_enabled,
+            push_enabled=push_enabled,
         )
         await db.commit()
         return created

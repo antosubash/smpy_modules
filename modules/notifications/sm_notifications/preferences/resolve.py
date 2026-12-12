@@ -82,9 +82,27 @@ async def email_refused(db: Any, pairs: Collection[tuple[str, str]]) -> set[tupl
         select(col(Preference.user_id), col(Preference.kind)).where(
             col(Preference.user_id).in_(sorted(users)),
             col(Preference.kind).in_(sorted({kind for _, kind in pairs})),
-            col(Preference.channel).in_(constants.CHANNELS),
+            col(Preference.channel).in_((constants.CHANNEL_IN_APP, constants.CHANNEL_EMAIL)),
             col(Preference.enabled).is_(False),
         )
     )
     refused = {(user, kind) for user, kind in rows.all()}
     return {(user, kind) for user, kind in pairs if user in off or (user, kind) in refused}
+
+
+async def push_refused(db: Any, pairs: Collection[tuple[str, str]]) -> set[tuple[str, str]]:
+    """The ``(user, kind)`` pairs whose push the user has turned off since the row was
+    written: the kind's ``push`` or ``in_app`` channel off."""
+    users = {user for user, _ in pairs}
+    if not users:
+        return set()
+    rows = await db.execute(
+        select(col(Preference.user_id), col(Preference.kind)).where(
+            col(Preference.user_id).in_(sorted(users)),
+            col(Preference.kind).in_(sorted({kind for _, kind in pairs})),
+            col(Preference.channel).in_((constants.CHANNEL_IN_APP, constants.CHANNEL_PUSH)),
+            col(Preference.enabled).is_(False),
+        )
+    )
+    refused = {(user, kind) for user, kind in rows.all()}
+    return {(user, kind) for user, kind in pairs if (user, kind) in refused}

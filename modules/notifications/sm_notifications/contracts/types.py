@@ -5,9 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-Channel = Literal["in_app", "email"]
+Channel = Literal["in_app", "email", "push"]
 
-ALL_CHANNELS: frozenset[Channel] = frozenset({"in_app", "email"})
+ALL_CHANNELS: frozenset[Channel] = frozenset({"in_app", "email", "push"})
 
 
 @dataclass(frozen=True)

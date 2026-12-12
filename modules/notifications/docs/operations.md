@@ -38,6 +38,10 @@ role by default).
 | `immediate_per_hour` | 20 | Immediate emails per user per hour; the rest fall to the digest (can be overridden per tenant via `scope="tenant"`, key `sm_notifications.immediate_per_hour`, integer `>= 1`; invalid or absent values fall back to the host default) |
 | `digest_hour_utc` | 7 | Hour (UTC) the daily digest goes out |
 | `email_enabled` | true | Kill switch for email |
+| `push_enabled` | false | Kill switch for Web Push (VAPID) delivery |
+| `vapid_public_key` | `""` | VAPID application server public key (base64url uncompressed P-256 point) |
+| `vapid_private_key` | `""` | VAPID private key (base64url raw 32-byte P-256 scalar or PEM); stored encrypted under `secret_key` |
+| `vapid_subject` | `""` | VAPID contact URI (`mailto:...` or `https://...`) |
 
 `email_enabled = false` is a kill switch, not a pause: queued deliveries and
 digest rows are skipped with `email_disabled` and are not sent when it is turned
@@ -72,6 +76,22 @@ a no-op for deleted recipients or removed tenant members). Mailbox providers
 that honour RFC 8058 (§4) additionally require outbound mail to carry a valid
 DKIM signature covering both `List-Unsubscribe` and `List-Unsubscribe-Post`
 headers in your SMTP / relay configuration.
+
+## Web Push delivery (VAPID)
+
+When `push_enabled = true` and `vapid_public_key`, `vapid_private_key` (sealed as
+`enc:v2:` under the host's `secret_key`), and `vapid_subject` are configured,
+`notify()` also enqueues `channel="push"` rows on the existing `notifications`
+delivery queue for recipients who have push enabled for that kind and at least one
+active device subscription (`POST /api/notifications/push/subscriptions`).
+
+Push delivery shares the same hourly cap (`immediate_per_hour`, per-tenant
+overridable) and live preference check (`push_off`), skips over-cap rows with
+`cap_exceeded`, encrypts payloads per RFC 8291 (`aes128gcm`) with RFC 8292 VAPID
+ES256 headers, rejects non-HTTPS or private/loopback endpoints (including DNS
+rebinding checks at send time), automatically prunes stale subscriptions on HTTP
+`404`/`410`, and retries transient `429`/`5xx`/timeout errors with the existing
+1/5/15/60 minute backoff.
 
 ## Digest
 

@@ -14,14 +14,21 @@ const { default: Preferences } = await import('../pages/Preferences');
 const data = (extra: Record<string, unknown> = {}) => ({
   email_mode: 'immediate',
   email_available: true,
+  push_available: false,
+  vapid_public_key: '',
   kinds: [
     {
       key: 'demo.thing',
       label_key: 'demo.kinds.thing',
       module: 'demo',
-      channels: { in_app: true, email: false },
+      channels: { in_app: true, email: false, push: false },
     },
-    { key: 'other.kind', label_key: '', module: 'other', channels: { in_app: true, email: true } },
+    {
+      key: 'other.kind',
+      label_key: '',
+      module: 'other',
+      channels: { in_app: true, email: true, push: true },
+    },
   ],
   ...extra,
 });
@@ -39,7 +46,7 @@ describe('Preferences', () => {
     await flush();
     const text = view.host.textContent ?? '';
     expect(text).toContain('other.kind');
-    expect(view.host.querySelectorAll('input[type="checkbox"]')).toHaveLength(4);
+    expect(view.host.querySelectorAll('input[type="checkbox"]')).toHaveLength(6);
     view.unmount();
   });
 
@@ -52,14 +59,15 @@ describe('Preferences', () => {
     await flush();
     await click(view.host.querySelector('input[type="radio"][value="daily"]'));
     await click(view.host.querySelector('input[data-kind="demo.thing"][data-channel="email"]'));
+    await click(view.host.querySelector('input[data-kind="demo.thing"][data-channel="push"]'));
     await click(button('Save', view.host));
     await flush();
     const put = calls.find((c) => c.method === 'PUT');
     expect(put?.body).toEqual({
       email_mode: 'daily',
       kinds: [
-        { key: 'demo.thing', channels: { in_app: true, email: true } },
-        { key: 'other.kind', channels: { in_app: true, email: true } },
+        { key: 'demo.thing', channels: { in_app: true, email: true, push: true } },
+        { key: 'other.kind', channels: { in_app: true, email: true, push: true } },
       ],
     });
     expect(toast.success).toHaveBeenCalledWith('Settings saved.');
@@ -104,19 +112,26 @@ describe('Preferences', () => {
       view.host.querySelector<HTMLInputElement>(
         'input[data-kind="other.kind"][data-channel="email"]',
       );
+    const push = () =>
+      view.host.querySelector<HTMLInputElement>(
+        'input[data-kind="other.kind"][data-channel="push"]',
+      );
     expect(email()?.disabled).toBe(false);
-    expect(view.host.textContent).not.toContain('Email needs');
+    expect(push()?.disabled).toBe(false);
+    expect(view.host.textContent).not.toContain('Email and push need');
     await click(view.host.querySelector('input[data-kind="other.kind"][data-channel="in_app"]'));
     expect(email()?.disabled).toBe(true);
     expect(email()?.checked).toBe(false);
-    expect(view.host.textContent).toContain('Email needs');
+    expect(push()?.disabled).toBe(true);
+    expect(push()?.checked).toBe(false);
+    expect(view.host.textContent).toContain('Email and push need');
     await click(button('Save', view.host));
     await flush();
     const put = calls.find((c) => c.method === 'PUT');
     expect(put?.body).toMatchObject({
       kinds: [
-        { key: 'demo.thing', channels: { in_app: true, email: false } },
-        { key: 'other.kind', channels: { in_app: false, email: false } },
+        { key: 'demo.thing', channels: { in_app: true, email: false, push: false } },
+        { key: 'other.kind', channels: { in_app: false, email: false, push: false } },
       ],
     });
     view.unmount();
@@ -146,6 +161,29 @@ describe('Preferences', () => {
     await flush();
     expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1);
     expect(toast.success).toHaveBeenCalledTimes(1);
+    view.unmount();
+  });
+
+  it('shows push unavailable hint when web push is not configured', async () => {
+    stubFetch({
+      'GET /api/notifications/preferences': [200, data({ push_available: false })],
+    });
+    const view = await mount(<Preferences />);
+    await flush();
+    expect(view.host.textContent).toContain('Web push is not set up on this site');
+    view.unmount();
+  });
+
+  it('shows push device unsupported hint when push is configured without PushManager', async () => {
+    stubFetch({
+      'GET /api/notifications/preferences': [
+        200,
+        data({ push_available: true, vapid_public_key: 'BTestKey' }),
+      ],
+    });
+    const view = await mount(<Preferences />);
+    await flush();
+    expect(view.host.textContent).toContain('does not support push notifications');
     view.unmount();
   });
 });

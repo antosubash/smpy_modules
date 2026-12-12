@@ -24,6 +24,7 @@ class Claim(NamedTuple):
     user_id: str
     notification_id: Any
     lease: datetime
+    channel: str = constants.CHANNEL_EMAIL
 
 
 async def write_one(db: Any, claim: Claim, **values: Any) -> bool:
@@ -62,12 +63,18 @@ def _digestible(kind: str) -> bool:
         return True
 
 
-async def _sent_recently(db: Any, users: set[str], now: datetime) -> Counter[str]:
+async def _sent_recently(
+    db: Any,
+    users: set[str],
+    now: datetime,
+    *,
+    channel: str = constants.CHANNEL_EMAIL,
+) -> Counter[str]:
     since = now - timedelta(minutes=constants.RATE_WINDOW_MINUTES)
     rows = await db.execute(
         select(col(Delivery.user_id), func.count())
         .where(
-            col(Delivery.channel) == constants.CHANNEL_EMAIL,
+            col(Delivery.channel) == channel,
             col(Delivery.status) == constants.STATUS_SENT,
             col(Delivery.via_digest).is_(False),  # a digest is not an immediate email
             col(Delivery.sent_at) >= since,

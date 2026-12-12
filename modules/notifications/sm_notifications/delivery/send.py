@@ -45,6 +45,7 @@ from sm_notifications.core.tenancy import bound_tenant
 from sm_notifications.core.tokens import unsubscribe_link
 from sm_notifications.delivery._triage import Claim, triage, write_many, write_one
 from sm_notifications.delivery.message import render_one
+from sm_notifications.delivery.push_send import deliver_push_batch
 from sm_notifications.delivery.runtime import DeliveryRuntime
 from sm_notifications.models import Delivery, Notification
 
@@ -188,19 +189,42 @@ async def deliver_batch(
     slice_deadline = min(time_budget, hard_deadline)
     now = now or _wall()
     claims = [
-        Claim(r.id, r.attempts, r.user_id, r.notification_id, r.next_attempt_at)
+        Claim(r.id, r.attempts, r.user_id, r.notification_id, r.next_attempt_at, r.channel)
         for r in deliveries
     ]
-    if not runtime.settings.email_enabled:
-        return await _skip_all(db, claims, constants.ERR_EMAIL_DISABLED, stats)
-    sender = await resolve_mail_sender(db)
-    if not getattr(sender, "delivers_email", False):
-        return await _skip_all(db, claims, constants.ERR_NO_TRANSPORT, stats)
-    queue = await triage(db, runtime, claims, now, stats, immediate_per_hour=immediate_per_hour)
-    for i, (claim, note, address) in enumerate(queue):
-        limit = hard_deadline if i == 0 else slice_deadline
-        if _clock() - started >= limit:
-            await _release(db, [c for c, _, _ in queue[i:]], stats)
-            break
-        await _send_one(db, sender, runtime, claim, note, address, stats)
+    email_claims = [c for c in claims if c.channel == constants.CHANNEL_EMAIL]
+    push_claims = [c for c in claims if c.channel == constants.CHANNEL_PUSH]
+
+    if email_claims:
+        if not runtime.settings.email_enabled:
+            await _skip_all(db, email_claims, constants.ERR_EMAIL_DISABLED, stats)
+        else:
+            sender = await resolve_mail_sender(db)
+            if not getattr(sender, "delivers_email", False):
+                await _skip_all(db, email_claims, constants.ERR_NO_TRANSPORT, stats)
+            else:
+                queue = await triage(
+                    db, runtime, email_claims, now, stats, immediate_per_hour=immediate_per_hour
+                )
+                for i, (claim, note, address) in enumerate(queue):
+                    limit = hard_deadline if i == 0 else slice_deadline
+                    if _clock() - started >= limit:
+                        await _release(db, [c for c, _, _ in queue[i:]], stats)
+                        break
+                    await _send_one(db, sender, runtime, claim, note, address, stats)
+
+    if push_claims:
+        await deliver_push_batch(
+            runtime,
+            db,
+            push_claims,
+            now=now,
+            started=started,
+            slice_deadline=slice_deadline,
+            hard_deadline=hard_deadline,
+            stats=stats,
+            wall=_wall,
+            clock=_clock,
+            immediate_per_hour=immediate_per_hour,
+        )
     return stats

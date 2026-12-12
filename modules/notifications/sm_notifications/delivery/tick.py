@@ -52,7 +52,9 @@ async def _deliver_tenant(
         async with factory() as db:
             if sweep_deadline - send._clock() <= 0:
                 return DeliveryStats(), 0, False
-            if runtime.settings.email_enabled and tenant not in caps:
+            if (
+                runtime.settings.email_enabled or runtime.settings.push_enabled
+            ) and tenant not in caps:
                 try:
                     caps[tenant] = await tenant_immediate_per_hour(
                         db, tenant, runtime.settings.immediate_per_hour

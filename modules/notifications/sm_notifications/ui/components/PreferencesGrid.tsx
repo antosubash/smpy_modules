@@ -3,7 +3,7 @@
 import { keys, type Translate, useT } from '../utils/i18n';
 import type { Channel, EmailMode, KindPreference, Preferences } from '../utils/types';
 
-const CHANNELS: Channel[] = ['in_app', 'email'];
+const CHANNELS: Channel[] = ['in_app', 'email', 'push'];
 const MODES: EmailMode[] = ['immediate', 'daily', 'off'];
 const HINT_ID = 'notifications-email-needs-in-app';
 
@@ -29,6 +29,7 @@ export function PreferencesGrid({ value, onMode, onToggle }: Props) {
   const channelLabel: Record<Channel, string> = {
     in_app: t(copy.channel_in_app),
     email: t(copy.channel_email),
+    push: t(copy.channel_push),
   };
   const emailOff = !value.email_available;
   // notify() writes nothing for a kind that is off in the app, so its email cannot be on.
@@ -71,7 +72,7 @@ export function PreferencesGrid({ value, onMode, onToggle }: Props) {
               <tr key={kind.key} className="border-b">
                 <td className="py-2">{label}</td>
                 {CHANNELS.map((channel) => {
-                  const needsInApp = channel === 'email' && !kind.channels.in_app;
+                  const needsInApp = channel !== 'in_app' && !kind.channels.in_app;
                   return (
                     <td key={channel} className="py-2">
                       <input

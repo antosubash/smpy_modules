@@ -19,16 +19,18 @@ async def test_get_defaults(client):
     body = res.json()
     assert body["email_mode"] == "immediate"
     assert body["email_available"] is True
+    assert body["push_available"] is False
+    assert body["vapid_public_key"] == ""
     kinds = _by_key(body)
     assert kinds["demo.alpha"] == {
         "key": "demo.alpha",
         "label_key": "demo.alpha.label",
         "label": "",
         "module": "demo",
-        "channels": {"in_app": True, "email": True},
+        "channels": {"in_app": True, "email": True, "push": True},
     }
     assert kinds["other.beta"]["module"] == "other"
-    assert kinds["other.beta"]["channels"] == {"in_app": True, "email": False}
+    assert kinds["other.beta"]["channels"] == {"in_app": True, "email": False, "push": False}
 
 
 async def test_put_persists_and_round_trips(client):
@@ -50,12 +52,20 @@ async def test_in_app_off_turns_email_off(client):
     """notify() writes nothing for a kind whose in-app channel is off, so email
     cannot stay on for it: the PUT stores ``email=false`` and says so."""
     body = (await client.get(URL, headers=A)).json()
-    _by_key(body)["demo.alpha"]["channels"] = {"in_app": False, "email": True}
+    _by_key(body)["demo.alpha"]["channels"] = {"in_app": False, "email": True, "push": True}
     res = await client.put(URL, json=body, headers=A)
     assert res.status_code == 200
-    assert _by_key(res.json())["demo.alpha"]["channels"] == {"in_app": False, "email": False}
+    assert _by_key(res.json())["demo.alpha"]["channels"] == {
+        "in_app": False,
+        "email": False,
+        "push": False,
+    }
     got = (await client.get(URL, headers=A)).json()
-    assert _by_key(got)["demo.alpha"]["channels"] == {"in_app": False, "email": False}
+    assert _by_key(got)["demo.alpha"]["channels"] == {
+        "in_app": False,
+        "email": False,
+        "push": False,
+    }
 
 
 async def test_unknown_kind_channel_and_mode_are_422(client):

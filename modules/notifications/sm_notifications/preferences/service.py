@@ -11,7 +11,7 @@ from sqlalchemy.dialects import postgresql, sqlite
 from sm_notifications.contracts.kinds import all_kinds
 from sm_notifications.contracts.types import NotificationKind
 from sm_notifications.core import constants
-from sm_notifications.core.settings import current_settings
+from sm_notifications.core.settings import current_settings, push_configured
 from sm_notifications.core.tenancy import bound_tenant
 from sm_notifications.models import Preference, UserSettings
 from sm_notifications.preferences.resolve import channels_for_user, email_modes
@@ -35,6 +35,7 @@ async def read(db: Any, user_id: str) -> dict[str, Any]:
         on = by_kind[kind.key]
         if constants.CHANNEL_IN_APP not in on:
             on.discard(constants.CHANNEL_EMAIL)
+            on.discard(constants.CHANNEL_PUSH)
         kinds.append(
             {
                 "key": kind.key,
@@ -44,9 +45,13 @@ async def read(db: Any, user_id: str) -> dict[str, Any]:
                 "channels": {ch: ch in on for ch in constants.CHANNELS},
             }
         )
+    settings = current_settings()
+    push_ok = push_configured(settings)
     return {
         "email_mode": modes[user_id],
-        "email_available": current_settings().email_enabled,
+        "email_available": settings.email_enabled,
+        "push_available": push_ok,
+        "vapid_public_key": settings.vapid_public_key.strip() if push_ok else "",
         "kinds": kinds,
     }
 
@@ -99,7 +104,10 @@ async def write(
     rows: list[dict[str, Any]] = []
     for kind, channels in choices.items():
         if not channels.get(constants.CHANNEL_IN_APP, True):
-            channels = {**channels, constants.CHANNEL_EMAIL: False}
+            disabled = {constants.CHANNEL_EMAIL: False}
+            if constants.CHANNEL_PUSH in channels:
+                disabled[constants.CHANNEL_PUSH] = False
+            channels = {**channels, **disabled}
         for channel, enabled in channels.items():
             rows.append(
                 {

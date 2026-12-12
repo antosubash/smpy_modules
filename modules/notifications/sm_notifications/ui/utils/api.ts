@@ -2,7 +2,13 @@
 
 import { type ApiResult, apiFetch } from '@simple-module-py/ui/lib/api';
 
-import type { NotificationsPage, Preferences, PreferencesBody } from './types';
+import type {
+  NotificationsPage,
+  Preferences,
+  PreferencesBody,
+  PushConfig,
+  PushSubscribeBody,
+} from './types';
 
 const API_BASE = '/api/notifications';
 export const INBOX_URL = '/notifications';
@@ -33,6 +39,26 @@ export function getPreferences(): Promise<ApiResult<Preferences>> {
 
 export function savePreferences(body: PreferencesBody): Promise<ApiResult<Preferences>> {
   return apiFetch<Preferences>(`${API_BASE}/preferences`, { method: 'PUT', json: body });
+}
+
+export function getPushConfig(): Promise<ApiResult<PushConfig>> {
+  return apiFetch<PushConfig>(`${API_BASE}/push/config`);
+}
+
+export function subscribePush(
+  body: PushSubscribeBody,
+): Promise<ApiResult<{ id: string; endpoint: string }>> {
+  return apiFetch<{ id: string; endpoint: string }>(`${API_BASE}/push/subscriptions`, {
+    method: 'POST',
+    json: body,
+  });
+}
+
+export function unsubscribePush(endpoint: string): Promise<ApiResult<{ removed: boolean }>> {
+  return apiFetch<{ removed: boolean }>(`${API_BASE}/push/subscriptions`, {
+    method: 'DELETE',
+    json: { endpoint },
+  });
 }
 
 export function retryDelivery(id: string): Promise<ApiResult<{ id: string; status: string }>> {

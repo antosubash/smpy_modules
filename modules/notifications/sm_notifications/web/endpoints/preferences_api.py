@@ -25,6 +25,7 @@ class Channels(BaseModel):
 
     in_app: StrictBool
     email: StrictBool
+    push: StrictBool | None = None
 
 
 class KindChoice(BaseModel):
@@ -61,6 +62,6 @@ async def put_preferences(
     unknown = sorted({k.key for k in body.kinds} - known)
     if unknown:
         raise HTTPException(status_code=422, detail=f"unknown notification kind: {unknown[0]}")
-    choices = {k.key: k.channels.model_dump() for k in body.kinds}
+    choices = {k.key: k.channels.model_dump(exclude_none=True) for k in body.kinds}
     await service.write(db, user_id, body.email_mode, choices)
     return await service.read(db, user_id)

@@ -28,7 +28,7 @@ _LEASE = timedelta(minutes=constants.CLAIM_LEASE_MINUTES)
 
 def due(now: datetime) -> tuple[Any, ...]:
     return (
-        col(Delivery.channel) == constants.CHANNEL_EMAIL,
+        col(Delivery.channel).in_(constants.DELIVERY_CHANNELS),
         col(Delivery.status) == constants.STATUS_PENDING,
         col(Delivery.next_attempt_at) <= now,
     )

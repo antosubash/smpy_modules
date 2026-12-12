@@ -16,18 +16,20 @@ const { default: Preferences } = await import('../pages/Preferences');
 const prefsData = (extra: Record<string, unknown> = {}) => ({
   email_mode: 'immediate',
   email_available: true,
+  push_available: false,
+  vapid_public_key: '',
   kinds: [
     {
       key: 'demo.alpha',
       label_key: 'demo.alpha',
       module: 'demo',
-      channels: { in_app: true, email: false },
+      channels: { in_app: true, email: false, push: false },
     },
     {
       key: 'other.kind',
       label_key: 'other.kind',
       module: 'other',
-      channels: { in_app: true, email: true },
+      channels: { in_app: true, email: true, push: true },
     },
   ],
   ...extra,
@@ -70,13 +72,22 @@ describe('Preferences UX and i18n', () => {
       view.host.querySelector<HTMLInputElement>(
         'input[data-kind="other.kind"][data-channel="email"]',
       );
+    const push = () =>
+      view.host.querySelector<HTMLInputElement>(
+        'input[data-kind="other.kind"][data-channel="push"]',
+      );
     expect(email()?.checked).toBe(true);
+    expect(push()?.checked).toBe(true);
     await click(inApp());
     expect(email()?.checked).toBe(false);
     expect(email()?.disabled).toBe(true);
+    expect(push()?.checked).toBe(false);
+    expect(push()?.disabled).toBe(true);
     await click(inApp());
     expect(email()?.disabled).toBe(false);
     expect(email()?.checked).toBe(true);
+    expect(push()?.disabled).toBe(false);
+    expect(push()?.checked).toBe(true);
     view.unmount();
   });
 
