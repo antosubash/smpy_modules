@@ -21,6 +21,7 @@ from typing import Any
 from simple_module_db import finalize_session
 from sqlalchemy import select, update
 
+from sm_images.core import constants, live
 from sm_images.core.access.starter_right import holds_right
 from sm_images.core.clock import utcnow as _now
 from sm_images.core.constants import NO_SYNC
@@ -108,14 +109,22 @@ async def resume_restart(
         return await holds_right(runtime, tenant, collection_id, *starter, shares=False)
 
     if not await allowed():
-        return await _finish(runtime, tenant, restart_id, 0, revoked=True)
+        done = await _finish(runtime, tenant, restart_id, 0, revoked=True)
+        live.broadcast_collection_sync(
+            collection_id, event=constants.REALTIME_EVENT_PIPELINE, tenant_id=tenant
+        )
+        return done
     if after is not None:
         await submit_dispatch(runtime, tenant, after)
     size = max(1, min(chunk, CHUNK))
     changed, first = 0, True
     while ids := await _chunk(runtime, tenant, collection_id, after, size):
         if not first and not await allowed():  # re-checked before every later chunk
-            return await _finish(runtime, tenant, restart_id, changed, revoked=True)
+            done = await _finish(runtime, tenant, restart_id, changed, revoked=True)
+            live.broadcast_collection_sync(
+                collection_id, event=constants.REALTIME_EVENT_PIPELINE, tenant_id=tenant
+            )
+            return done
         first = False
         for image_id in ids:
             async with runtime.session_factory() as db:
@@ -126,7 +135,11 @@ async def resume_restart(
                 await finalize_session(db)
             after = image_id
             await submit_dispatch(runtime, tenant, image_id)
-    return await _finish(runtime, tenant, restart_id, changed)
+    done = await _finish(runtime, tenant, restart_id, changed)
+    live.broadcast_collection_sync(
+        collection_id, event=constants.REALTIME_EVENT_PIPELINE, tenant_id=tenant
+    )
+    return done
 
 
 async def _finish(

@@ -116,21 +116,44 @@ def bulk_suggest_alt_text(
     settings = _worker_settings()
     media_root = resolve_media_root(settings.media_root)
 
-    return asyncio.run(
-        run_bulk_suggest_alt_text_async(
-            factory,
-            tenant_id=tenant_id,
-            billing_subject=billing_subject,
-            locale=locale,
-            run_id=run_id,
-            media_root=media_root,
-            media_url_prefix=settings.media_url_prefix,
-            folder=folder,
-            unfiled_only=unfiled_only,
-            limit=limit,
-            on_progress=_report_progress,
+    from pagebuilder.core import live
+
+    def _on_progress(processed: int, total: int) -> None:
+        _report_progress(processed, total)
+        live.broadcast_bulk_alt_text_sync(
+            run_id, event=live.REALTIME_EVENT_PROGRESS, tenant_id=tenant_id
         )
+
+    try:
+        result = asyncio.run(
+            run_bulk_suggest_alt_text_async(
+                factory,
+                tenant_id=tenant_id,
+                billing_subject=billing_subject,
+                locale=locale,
+                run_id=run_id,
+                media_root=media_root,
+                media_url_prefix=settings.media_url_prefix,
+                folder=folder,
+                unfiled_only=unfiled_only,
+                limit=limit,
+                on_progress=_on_progress,
+            )
+        )
+    except Exception:
+        live.broadcast_bulk_alt_text_sync(
+            run_id, event=live.REALTIME_EVENT_FAILED, tenant_id=tenant_id
+        )
+        raise
+    suggestions = result.get("suggestions") or []
+    has_any_success = any(bool(s.get("suggested_alt_text")) for s in suggestions)
+    final_event = (
+        live.REALTIME_EVENT_FAILED
+        if (result.get("error") and not has_any_success)
+        else live.REALTIME_EVENT_COMPLETED
     )
+    live.broadcast_bulk_alt_text_sync(run_id, event=final_event, tenant_id=tenant_id)
+    return result
 
 
 @shared_task(name=TRANSLATE_DRAFT)

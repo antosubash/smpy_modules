@@ -84,12 +84,34 @@ def translate_draft(tenant_id: str, job_id: int) -> str:
         )
 
     factory = _worker_session_factory()
+    from news.core import constants, live
+
+    def _on_progress(_completed: int, _total: int) -> None:
+        live.broadcast_translation_job_sync(
+            job_id, event=constants.REALTIME_EVENT_PROGRESS, tenant_id=tenant_id
+        )
 
     async def _run() -> str:
         with no_tenant():
-            return await run_translation_job_async(factory, tenant_id=tenant_id, job_id=job_id)
+            return await run_translation_job_async(
+                factory, tenant_id=tenant_id, job_id=job_id, on_progress=_on_progress
+            )
 
-    return asyncio.run(_run())
+    try:
+        outcome = asyncio.run(_run())
+    except Exception:
+        live.broadcast_translation_job_sync(
+            job_id, event=constants.REALTIME_EVENT_FAILED, tenant_id=tenant_id
+        )
+        raise
+    if outcome in ("completed", "failed"):
+        event = (
+            constants.REALTIME_EVENT_COMPLETED
+            if outcome == "completed"
+            else constants.REALTIME_EVENT_FAILED
+        )
+        live.broadcast_translation_job_sync(job_id, event=event, tenant_id=tenant_id)
+    return outcome
 
 
 @worker_process_init.connect(weak=False, dispatch_uid="news.forget_parent_runtime")

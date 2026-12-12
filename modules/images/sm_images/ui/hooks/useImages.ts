@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react';
 
 import { listImages } from '../utils/api';
 import type { GalleryFilter, ImageItem } from '../utils/types';
+import { IMAGES_EVENT_PIPELINE, useCollectionRealtime } from './useCollectionRealtime';
 import { type CursorList, useCursorList } from './useCursorList';
+
+const GALLERY_EVENTS = [IMAGES_EVENT_PIPELINE] as const;
 
 export type Gallery = CursorList<ImageItem> & {
   filter: GalleryFilter;
@@ -25,14 +28,18 @@ export function useImages(collectionId: string): Gallery {
   const [polls, setPolls] = useState(0);
   const { reload } = list;
 
+  const isRealtimeOpen = useCollectionRealtime(collectionId, waiting, GALLERY_EVENTS, () => {
+    void reload();
+  });
+
   useEffect(() => {
-    if (!waiting || polls >= POLL_LIMIT) return;
+    if (!waiting || isRealtimeOpen || polls >= POLL_LIMIT) return;
     const timer = window.setTimeout(() => {
       setPolls((n) => n + 1);
       void reload();
     }, POLL_MS);
     return () => window.clearTimeout(timer);
-  }, [waiting, polls, reload]);
+  }, [waiting, isRealtimeOpen, polls, reload]);
 
   // A new filter or an upload that brings new pending images starts a fresh budget.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on filter change

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+from collections.abc import Callable
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -113,6 +114,7 @@ async def run_translation_job_async(
     tenant_id: str,
     job_id: int,
     now: datetime | None = None,
+    on_progress: Callable[[int, int], None] | None = None,
 ) -> str:
     """Process all remaining chunks of ``job_id`` sequentially under ``tenant_scope``."""
     from sm_ai.contracts import AiCallError, call
@@ -264,3 +266,5 @@ async def run_translation_job_async(
                 await db.commit()
             state["version"] = next_version
             state["translated_chunks"] = translated_map
+            if on_progress is not None:
+                on_progress(done_count, len(chunks))

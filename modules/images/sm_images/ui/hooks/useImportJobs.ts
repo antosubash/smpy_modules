@@ -3,6 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { controlImport, deleteImport, listImports } from '../utils/api-imports';
 import { errorText } from '../utils/api-net';
 import type { ImportControl, ImportJob, JobStatus } from '../utils/types';
+import { IMAGES_EVENT_IMPORT, useCollectionRealtime } from './useCollectionRealtime';
+
+const IMPORT_EVENTS = [IMAGES_EVENT_IMPORT] as const;
 
 /** Statuses in which the server is still working on a job. */
 const ACTIVE: JobStatus[] = ['uploading', 'pending', 'staging', 'running', 'resetting'];
@@ -76,11 +79,14 @@ export function useImportJobs(
   }, [enabled, reload]);
 
   const polling = enabled && jobs.some(isActive);
+  const isRealtimeOpen = useCollectionRealtime(collectionId, polling, IMPORT_EVENTS, () => {
+    void reload();
+  });
   useEffect(() => {
-    if (!polling) return;
+    if (!polling || isRealtimeOpen) return;
     const timer = window.setInterval(() => void reload(), intervalMs);
     return () => window.clearInterval(timer);
-  }, [polling, reload, intervalMs]);
+  }, [polling, isRealtimeOpen, reload, intervalMs]);
 
   const control = useCallback(async (job: ImportJob, action: ImportControl) => {
     const answered = await controlImport(job.id, action);

@@ -11,6 +11,7 @@
     "@puckeditor/core": "^0.24.2",
     "@simple-module-py/ai": "*",
     "@simple-module-py/pagebuilder": "*",
+    "@simple-module-py/realtime": ">=0.0.20",
     "@simple-module-py/ui": ">=0.0.38",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
@@ -20,6 +21,9 @@
       "optional": true
     },
     "@simple-module-py/pagebuilder": {
+      "optional": true
+    },
+    "@simple-module-py/realtime": {
       "optional": true
     }
   },

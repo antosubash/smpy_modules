@@ -35,6 +35,7 @@ from typing import Any
 
 from simple_module_db import finalize_session, tenant_context
 
+from sm_images.core import constants, live
 from sm_images.core.clock import utcnow as _now
 from sm_images.pipeline import registry
 from sm_images.pipeline.ai import cross_check, group_inputs, group_lease, group_load, group_store
@@ -185,6 +186,7 @@ async def execute(
     with tenant_context(tenant):
         lease = _Lease(runtime, tenant, (prompt_id, group_id), token)
         keeper = asyncio.ensure_future(lease.keep_alive())
+        job: Any = None
         try:
             job = await group_load.load(runtime, tenant, prompt_id, group_id)
             if job is None:  # the prompt or the group is gone, and its result with it
@@ -195,6 +197,12 @@ async def execute(
         except SoftTimeLimitExceeded as exc:
             failed = GroupOutcome.failed("time_limit", exc)
             await group_store.finish(runtime, tenant, prompt_id, group_id, token, failed)
+            if job is not None:
+                live.broadcast_collection_sync(
+                    job.group.collection_id,
+                    event=constants.REALTIME_EVENT_PROMPT,
+                    tenant_id=tenant,
+                )
             raise
         except Exception as exc:
             logger.exception("images.group.internal_error prompt=%s group=%s", prompt_id, group_id)
@@ -203,7 +211,14 @@ async def execute(
             await stop_keeper(keeper)
         if lease.lost:
             return False
-        return await group_store.finish(runtime, tenant, prompt_id, group_id, token, outcome)
+        recorded = await group_store.finish(runtime, tenant, prompt_id, group_id, token, outcome)
+        if recorded and job is not None:
+            live.broadcast_collection_sync(
+                job.group.collection_id,
+                event=constants.REALTIME_EVENT_PROMPT,
+                tenant_id=tenant,
+            )
+        return recorded
 
 
 async def run_group(runtime: Any, tenant: str, prompt_id: uuid.UUID, group_id: uuid.UUID) -> bool:

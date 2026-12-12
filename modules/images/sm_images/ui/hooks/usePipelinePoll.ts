@@ -1,10 +1,16 @@
-import { type MutableRefObject, useEffect, useRef } from 'react';
+import { type MutableRefObject, useCallback, useEffect, useRef } from 'react';
 
 import { getPipeline } from '../utils/api';
 import type { PipelineOverview } from '../utils/types';
+import {
+  IMAGES_EVENT_PIPELINE,
+  IMAGES_EVENT_PROMPT,
+  useCollectionRealtime,
+} from './useCollectionRealtime';
 
 /** How often the pipeline's counts are read again while runs are in flight. */
 export const PIPELINE_POLL_MS = 3000;
+const PIPELINE_EVENTS = [IMAGES_EVENT_PIPELINE, IMAGES_EVENT_PROMPT] as const;
 
 /** Whether any run of the collection is still pending or running. */
 export function hasActiveRuns(overview: PipelineOverview | null): boolean {
@@ -30,28 +36,43 @@ export function usePipelinePoll(
 ): void {
   const handler = useRef(onRead);
   handler.current = onRead;
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const controllerRef = useRef<AbortController | null>(null);
+  const busyRef = useRef(false);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `epoch` is a ref, read at tick time
+  const readOnce = useCallback(() => {
+    if (!activeRef.current || busyRef.current) return;
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    busyRef.current = true;
+    const began = epoch?.current;
+    getPipeline(collectionId, controller.signal)
+      .then((next) => {
+        if (!controller.signal.aborted && epoch?.current === began) handler.current(next);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (controllerRef.current === controller) controllerRef.current = null;
+        busyRef.current = false;
+      });
+  }, [collectionId, epoch]);
+
+  const isRealtimeOpen = useCollectionRealtime(collectionId, active, PIPELINE_EVENTS, readOnce);
+
   useEffect(() => {
     if (!active) return;
-    const controller = new AbortController();
-    let busy = false;
-    const timer = setInterval(() => {
-      if (busy) return;
-      busy = true;
-      const began = epoch?.current;
-      getPipeline(collectionId, controller.signal)
-        .then((next) => {
-          if (!controller.signal.aborted && epoch?.current === began) handler.current(next);
-        })
-        .catch(() => {})
-        .finally(() => {
-          busy = false;
-        });
-    }, PIPELINE_POLL_MS);
+    if (isRealtimeOpen) {
+      return () => {
+        controllerRef.current?.abort();
+        controllerRef.current = null;
+      };
+    }
+    const timer = setInterval(readOnce, PIPELINE_POLL_MS);
     return () => {
       clearInterval(timer);
-      controller.abort();
+      controllerRef.current?.abort();
+      controllerRef.current = null;
     };
-  }, [collectionId, active]);
+  }, [active, isRealtimeOpen, readOnce]);
 }

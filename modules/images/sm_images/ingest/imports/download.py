@@ -183,6 +183,11 @@ async def _run(runtime, tenant, job_id, generation, ids) -> int:
             logger.warning("images.import.download_failed job=%s", job_id, exc_info=result)
         held += result is True
     await terminal.try_complete(runtime, tenant, job_id, generation)
+    from sm_images.core import constants, live
+
+    live.broadcast_collection_sync(
+        job_row[0], event=constants.REALTIME_EVENT_IMPORT, tenant_id=tenant
+    )
     return held
 
 

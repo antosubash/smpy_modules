@@ -7,6 +7,9 @@ import type { RegroupJob } from '../utils/types';
 
 const getRegroup = vi.fn();
 vi.mock('../utils/api-groups', () => ({ getRegroup: (id: string) => getRegroup(id) }));
+vi.mock('@simple-module-py/realtime', () => ({
+  useRealtime: () => ({ status: 'idle' }),
+}));
 
 const { MAX_FAILURES, useRegroupJob } = await import('./useRegroupJob');
 

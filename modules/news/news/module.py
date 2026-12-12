@@ -71,6 +71,7 @@ class NewsModule(ModuleBase):
         # *is* depended on, so the host has built its module registry before
         # ``register_settings`` tries to register against it.
         depends_on=[constants._MODULE_SETTINGS],
+        optional_depends_on=[constants._MODULE_REALTIME],
         version=_VERSION,
         # The framework API version (1.0.0) is decoupled from the framework
         # package version (0.0.x) — this range is correct as written.
@@ -218,6 +219,9 @@ class NewsModule(ModuleBase):
 
         register_chat_provider_if_installed(app)
         self.register_search_sources(app)
+        from news.core.live import register_realtime_channel
+
+        register_realtime_channel(app)
 
     def register_search_sources(self, app: FastAPI) -> None:
         from news.integrations.search_source import register_search_source_if_installed

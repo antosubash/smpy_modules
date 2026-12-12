@@ -33,6 +33,7 @@ _LOCALE_NAMESPACE = _PACKAGE
 #: framework 0.0.38, ``app.state.settings.module_registry`` before) exists by the time
 #: ``register_settings`` runs — the host topo-sorts modules on this field.
 _MODULE_SETTINGS = "Settings"
+_MODULE_REALTIME = "realtime"
 
 
 # Read from installed package metadata so pyproject.toml is the single source
@@ -47,6 +48,7 @@ class PagebuilderModule(ModuleBase):
         route_prefix="/api/pagebuilder",
         view_prefix="/pagebuilder",
         depends_on=[_MODULE_SETTINGS],
+        optional_depends_on=[_MODULE_REALTIME],
         version=_VERSION,
         # The framework API version (1.0.0) is decoupled from the framework
         # package version (0.0.x) — this range is correct as written.
@@ -150,6 +152,9 @@ class PagebuilderModule(ModuleBase):
 
         register_chat_provider_if_installed(app)
         self.register_search_sources(app)
+        from pagebuilder.core.live import register_realtime_channel
+
+        register_realtime_channel(app)
 
     def register_search_sources(self, app: FastAPI) -> None:
         from pagebuilder.content.search_source import register_search_source_if_installed
