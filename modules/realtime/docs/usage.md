@@ -251,9 +251,9 @@ async def test_note_invalidation(db, note, tenant_id):
   is re-authorized.
 - Each ASGI send has a **30-second** deadline by default, or
   `min(30, heartbeat_seconds, remaining_ttl)` when `cross_replica_caps` is
-  enabled (with a short terminal deadline for the final `bye` frame so a
-  stalled send closes before the 3× heartbeat lease expires while still
-  delivering `lease_lost`). An in-progress send can hold a cap slot beyond the
+  enabled (with a 5-second per-send exception for terminal `bye` and response
+  completion frames once `remaining_ttl` reaches zero, so `lease_lost`
+  delivery is best-effort). An in-progress send can hold a cap slot beyond the
   stream's lifetime until the send returns or times out.
 - The browser initializes its shared reload throttle from the
   `client_throttle_ms` setting (default 1000 ms). Reload the page to apply a
