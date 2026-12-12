@@ -413,5 +413,19 @@
   },
   "menu": {
     "billing": "Abrechnung"
+  },
+  "notifications": {
+    "payment_failed": "Zahlung fehlgeschlagen",
+    "subscription_ending": "Abonnement läuft aus",
+    "fallback_plan": "kostenpflichtig",
+    "payment_failed_title": "Zahlung fehlgeschlagen",
+    "payment_failed_past_due_body": "Ihre letzte Zahlung ist fehlgeschlagen. Aktualisieren Sie Ihre Zahlungsmethode, um Ihren Tarif zu behalten.",
+    "payment_failed_unpaid_body": "Ihr Abonnement ist unbezahlt und Ihr Konto nutzt jetzt den Standardtarif. Aktualisieren Sie Ihre Zahlungsmethode, um Ihren Tarif wiederherzustellen.",
+    "payment_failed_unpaid_suspended_body": "Ihr Abonnement ist unbezahlt und der Zugang wurde gesperrt. Aktualisieren Sie Ihre Zahlungsmethode, um den Zugang wiederherzustellen.",
+    "subscription_ended_title": "Abonnement abgelaufen",
+    "subscription_ended_body": "Ihr Abonnement ({plan}) ist abgelaufen. Ihr Konto nutzt jetzt den Standardtarif.",
+    "subscription_scheduled_title": "Abonnement zum Ablauf vorgemerkt",
+    "subscription_scheduled_body_dated": "Ihr Abonnement ({plan}) endet am {date}.",
+    "subscription_scheduled_body_undated": "Ihr Abonnement ({plan}) endet zum Ablauf des aktuellen Abrechnungszeitraums."
   }
 }

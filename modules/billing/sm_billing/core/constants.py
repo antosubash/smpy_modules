@@ -23,10 +23,18 @@ WEBHOOK_PATH: Final = "/billing/webhooks/stripe"
 _MODULE_TENANTS: Final = "Tenants"
 _MODULE_SETTINGS: Final = "Settings"
 _MODULE_REALTIME: Final = "realtime"
+_MODULE_NOTIFICATIONS: Final = "Notifications"
 
 # ── Realtime invalidation (optional ``simple_module_realtime`` extra) ──
 REALTIME_CHANNEL: Final = "billing.subscription"
 REALTIME_EVENT_UPDATED: Final = "updated"
+
+# ── Notifications (optional ``simple_module_notifications`` extra) ───
+NOTIF_STATE_ATTR: Final = "sm_notifications"
+NOTIF_KIND_PAYMENT_FAILED: Final = "billing.payment_failed"
+NOTIF_KIND_SUBSCRIPTION_ENDING: Final = "billing.subscription_ending"
+NOTIF_LABEL_PAYMENT_FAILED: Final = "billing.notifications.payment_failed"
+NOTIF_LABEL_SUBSCRIPTION_ENDING: Final = "billing.notifications.subscription_ending"
 
 # ── Permissions ──────────────────────────────────────────────────────
 PERM_VIEW: Final = "billing.view"

@@ -21,6 +21,18 @@ imports billing.
 Stripe is behind `contracts/provider.py` (`BillingProvider`), which speaks
 plain dataclasses. No Stripe object crosses it.
 
+Optional sibling extras (`simple_module_realtime`, `simple_module_notifications`)
+are imported through their `contracts` packages only. When
+`simple_module_notifications` is installed and mounted, `apply_snapshot` emits
+`billing.payment_failed` (on `past_due`/`unpaid`, excluding `paused`) and
+`billing.subscription_ending` (on `cancel_at_period_end` scheduling/rescheduling
+or `canceled`, excluding `incomplete_expired`) to eligible organisation owners
+(single-tenant fallback: active enabled `Admin`-role holders) or the active
+enabled user in user mode. All notification reads and writes run inside
+savepoints, notifications are delivered in bounded 500-recipient batches with
+deterministic deduplication, and the integration degrades to a no-op when the
+module is absent or unmounted.
+
 ## Data
 
 | Table | Key | Holds |

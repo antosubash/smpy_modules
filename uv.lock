@@ -3191,6 +3191,9 @@ dev = [
     { name = "pytest-asyncio" },
     { name = "simple-module-test" },
 ]
+notifications = [
+    { name = "simple-module-notifications" },
+]
 realtime = [
     { name = "simple-module-realtime" },
 ]
@@ -3206,6 +3209,7 @@ requires-dist = [
     { name = "simple-module-db", specifier = ">=0.0.50,<0.1" },
     { name = "simple-module-hosting", specifier = ">=0.0.50,<0.1" },
     { name = "simple-module-inertia", specifier = ">=0.0.36,<0.1" },
+    { name = "simple-module-notifications", marker = "extra == 'notifications'", editable = "modules/notifications" },
     { name = "simple-module-realtime", marker = "extra == 'realtime'", editable = "modules/realtime" },
     { name = "simple-module-settings", specifier = ">=0.0.44,<0.1" },
     { name = "simple-module-tenants", specifier = ">=0.0.44,<0.1" },
@@ -3215,7 +3219,7 @@ requires-dist = [
     { name = "stripe", specifier = ">=16,<18" },
     { name = "typer", specifier = ">=0.12" },
 ]
-provides-extras = ["dev", "realtime"]
+provides-extras = ["dev", "realtime", "notifications"]
 
 [[package]]
 name = "simple-module-branding"
