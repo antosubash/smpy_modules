@@ -16,6 +16,7 @@ from parity_support import Copy, Family
 AI = "modules/ai/sm_ai"
 IMAGES_GUARD = "modules/images/sm_images/ingest/imports/url_safety.py"
 EVENTS_GUARD = "modules/events/sm_events/feeds/subscriptions/url_safety.py"
+WEBHOOKS_GUARD = "modules/webhooks/sm_webhooks/delivery/url_safety.py"
 
 SSRF_FAMILIES: tuple[Family, ...] = (
     Family(
@@ -23,6 +24,17 @@ SSRF_FAMILIES: tuple[Family, ...] = (
         (
             Copy(IMAGES_GUARD),
             Copy(EVENTS_GUARD),
+            Copy(
+                WEBHOOKS_GUARD,
+                own={
+                    "_LOCALHOST_HOSTS": "Optional localhost HTTP in development.",
+                    "Resolver": "Async DNS resolver type for webhook targets.",
+                    "_default_resolver": "Async socket.getaddrinfo wrapper.",
+                    "_is_allowed_localhost": "Localhost check for allow_http_localhost.",
+                    "validate_webhook_url": "Webhooks enforces HTTPS-only by default.",
+                    "resolve_webhook_target": "Resolves targets with optional localhost override.",
+                },
+            ),
             Copy(f"{AI}/core/url_safety.py", {"httpx2": "httpx"}),
         ),
         # The address rules are the guard; `check_url` and `resolve_public`
@@ -54,6 +66,7 @@ SSRF_FAMILIES: tuple[Family, ...] = (
         (
             Copy("modules/images/sm_images/ingest/imports/netsafe.py"),
             Copy("modules/events/sm_events/feeds/subscriptions/netsafe.py"),
+            Copy("modules/webhooks/sm_webhooks/delivery/netsafe.py"),
         ),
         # The whole file is the copy: it closes the socket of a cancelled TLS handshake.
         shared=None,
@@ -63,6 +76,7 @@ SSRF_FAMILIES: tuple[Family, ...] = (
         (
             Copy(IMAGES_GUARD),
             Copy(EVENTS_GUARD),
+            Copy(WEBHOOKS_GUARD),
         ),
         # The two copies that keep the port allow-list: `check_url` and `resolve_public` are
         # the guard's entry points, and events' copy must not wander from images'.

@@ -54,9 +54,14 @@ def test_the_column_target_is_listed():
     assert rs.COLUMN_TARGETS == {
         "sm_events": ((TABLE, COLUMN),),
         "sm_newsletter": (("newsletter_keila_config", "api_key_enc"),),
+        "sm_webhooks": (
+            ("webhooks_endpoint", "signing_secret"),
+            ("webhooks_endpoint", "previous_signing_secret"),
+        ),
     }
     assert "sm_events" in rs.packages()
     assert "sm_newsletter" in rs.packages()
+    assert "sm_webhooks" in rs.packages()
 
 
 def test_column_rows_planned(monkeypatch):

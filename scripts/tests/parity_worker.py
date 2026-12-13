@@ -44,6 +44,14 @@ WORKER_FAMILIES: tuple[Family, ...] = (
                     "newsletter-eager-task",
                 ),
             ),
+            Copy(
+                "modules/webhooks/sm_webhooks/core/worker.py",
+                {"sm_webhooks": "MODULE"},
+                messages=(
+                    "webhooks: eager task failed",
+                    "webhooks-eager-task",
+                ),
+            ),
         ),
     ),
     Family(
@@ -56,6 +64,7 @@ WORKER_FAMILIES: tuple[Family, ...] = (
             ),
             Copy("modules/search/sm_search/core/worker.py", {"sm_search": "MODULE"}),
             Copy("modules/newsletter/sm_newsletter/core/worker.py", {"sm_newsletter": "MODULE"}),
+            Copy("modules/webhooks/sm_webhooks/core/worker.py", {"sm_webhooks": "MODULE"}),
         ),
         shared=("_config", "worker_session_factory", "_forget", "reset_worker_runtime"),
     ),

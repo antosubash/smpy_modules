@@ -12,6 +12,7 @@ credentials they store with a key derived from it:
 | notifications | `vapid_private_key` |
 | records | `public_submissions_captcha_secret` |
 | events | the subscription address, column `events_subscription.url_enc` (every tenant's rows, not a setting) |
+| webhooks | endpoint signing secrets, columns `webhooks_endpoint.signing_secret` and `previous_signing_secret` (every tenant's rows, not a setting) |
 
 They are stored `enc:v2:<Fernet token>`, each module under its own key (HKDF-SHA256
 of the secret, with the module's package as the info string). Since 0.0.16 every

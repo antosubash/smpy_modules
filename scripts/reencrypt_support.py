@@ -34,6 +34,10 @@ settings table allows one; in practice they are SYSTEM rows."""
 COLUMN_TARGETS: Final[dict[str, tuple[tuple[str, str], ...]]] = {
     "sm_events": (("events_subscription", "url_enc"),),
     "sm_newsletter": (("newsletter_keila_config", "api_key_enc"),),
+    "sm_webhooks": (
+        ("webhooks_endpoint", "signing_secret"),
+        ("webhooks_endpoint", "previous_signing_secret"),
+    ),
 }
 """``package → (table, column)`` pairs that hold an ``enc:`` value, one per row and tenant.
 A deleted subscription's column is empty, which is nothing to rewrite."""

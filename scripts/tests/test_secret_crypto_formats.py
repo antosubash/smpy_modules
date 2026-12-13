@@ -21,6 +21,7 @@ from sm_events.core import crypto as events_crypto
 from sm_newsletter.core import crypto as newsletter_crypto
 from sm_notifications.core import crypto as notifications_crypto
 from sm_records.core import crypto as records_crypto
+from sm_webhooks.core import crypto as webhooks_crypto
 
 SECRET = "known-answer-secret"
 
@@ -32,6 +33,7 @@ V2_KEYS = {
     records_crypto: "GoG28-KcF8RMX3djVR8r8wd97TD1MyWw4KFrqLOEoFg=",
     events_crypto: "DLqLL-3pTseoN3xojfNR3jpEWsSRLXctHFu8SJyJ1Kk=",
     notifications_crypto: "FPg75z79iIoghMrj63O_G5EnFE9FRo07EuldomoC21Y=",
+    webhooks_crypto: "lxBnoVeHHsSyi6W7VL8Z2XsSVvYYfoL3NGqZRJfI8qg=",
 }
 V1_KEY = "Sj9vsKUhF1xNVvEk7w0eDWmR2wqDLx5Z7kw0EvtfwbY="
 MODULES = list(V2_KEYS)
