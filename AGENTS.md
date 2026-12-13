@@ -7,11 +7,11 @@ introduction. Where a rule has more detail, the link says where.
 
 A monorepo of **distributable** SimpleModule add-ons plus a demo host. Each
 `modules/<name>/` is published to PyPI as `simple_module_<name>`; `host/` is a
-development app that mounts them and is never published. The fourteen modules
+development app that mounts them and is never published. The fifteen modules
 (docs in `modules/<name>/docs/` where a module has them, else its README): **ai**,
 **analytics**, **billing**, **chat**, **events**, **images**, **news**,
 **newsletter**, **notifications**, **pagebuilder**, **realtime**, **records**,
-**search**, **workflows**.
+**search**, **webhooks**, **workflows**.
 
 New code must run on **Python 3.12** (the `requires-python` floor) and **3.14**
 (the Docker runtime); CI tests 3.14. Run Python entry points (`scripts/*.py`,

@@ -13,14 +13,16 @@ from sm_webhooks.core import constants
 class EndpointCreate(BaseModel):
     name: str = Field(min_length=1, max_length=constants.NAME_LEN)
     url: str = Field(min_length=1, max_length=constants.URL_LEN)
-    events: list[str] = Field(min_length=1, max_length=100)
+    events: list[str] = Field(min_length=1, max_length=constants.MAX_EVENTS_PER_ENDPOINT)
     enabled: bool = True
 
 
 class EndpointUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=constants.NAME_LEN)
     url: str | None = Field(default=None, min_length=1, max_length=constants.URL_LEN)
-    events: list[str] | None = Field(default=None, min_length=1, max_length=100)
+    events: list[str] | None = Field(
+        default=None, min_length=1, max_length=constants.MAX_EVENTS_PER_ENDPOINT
+    )
     enabled: bool | None = None
 
 

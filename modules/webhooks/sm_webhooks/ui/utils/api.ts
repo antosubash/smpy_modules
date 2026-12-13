@@ -54,16 +54,26 @@ export function sendTestEvent(id: string): Promise<ApiResult<TestEventResponse>>
   });
 }
 
-export function listDeliveries(filters: {
-  endpointId?: string;
-  status?: string;
-}): Promise<ApiResult<DeliveryListResponse>> {
+export function listDeliveries(
+  filters: {
+    endpointId?: string;
+    status?: string;
+    limit?: number;
+    offset?: number;
+  },
+  signal?: AbortSignal,
+): Promise<ApiResult<DeliveryListResponse>> {
   const params = new URLSearchParams();
   if (filters.endpointId) params.set('endpoint_id', filters.endpointId);
   if (filters.status) params.set('status', filters.status);
+  if (filters.limit !== undefined) params.set('limit', String(filters.limit));
+  if (filters.offset !== undefined && filters.offset > 0) {
+    params.set('offset', String(filters.offset));
+  }
   const qs = params.toString();
   return apiFetch<DeliveryListResponse>(
     qs ? `${API_BASE}/deliveries?${qs}` : `${API_BASE}/deliveries`,
+    signal ? { signal } : undefined,
   );
 }
 

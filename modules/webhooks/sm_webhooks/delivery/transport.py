@@ -13,7 +13,12 @@ import httpx
 from sm_webhooks.core import constants
 from sm_webhooks.delivery.netsafe import harden
 from sm_webhooks.delivery.signing import sign_payload
-from sm_webhooks.delivery.url_safety import Resolver, UnsafeURLError, resolve_webhook_target
+from sm_webhooks.delivery.url_safety import (
+    Resolver,
+    TransientDNSResolutionError,
+    UnsafeURLError,
+    resolve_webhook_target,
+)
 
 MAX_ADDRESSES_PER_ATTEMPT = 4
 
@@ -86,15 +91,28 @@ class PinnedWebhookTransport(httpx.AsyncBaseTransport):
 
 def _truncate_snippet(raw: bytes) -> str | None:
     clipped = raw[: constants.RESPONSE_SNIPPET_MAX_BYTES]
-    text = clipped.decode("utf-8", errors="replace").strip()
+    text = clipped.decode("utf-8", errors="replace").replace("\x00", "").strip()
     return text[: constants.RESPONSE_SNIPPET_LEN] or None
+
+
+async def _read_bounded_snippet(response: httpx.Response) -> str | None:
+    buf = bytearray()
+    limit = constants.RESPONSE_SNIPPET_MAX_BYTES
+    async for chunk in response.aiter_bytes():
+        remaining = limit - len(buf)
+        if remaining <= 0:
+            break
+        buf.extend(chunk[:remaining])
+        if len(buf) >= limit:
+            break
+    return _truncate_snippet(bytes(buf))
 
 
 def serialize_payload(payload: dict[str, Any]) -> bytes:
     """Compact deterministic UTF-8 JSON encoding for signing and transmission."""
-    return json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode(
-        "utf-8"
-    )
+    return json.dumps(
+        payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True, allow_nan=False
+    ).encode("utf-8")
 
 
 async def send_webhook(
@@ -130,34 +148,47 @@ async def send_webhook(
                 await resolve_webhook_target(
                     url, allow_http_localhost=allow_http_localhost, resolver=resolver
                 )
-                response = await client.post(
+                async with client.stream(
+                    "POST",
                     url,
                     content=body,
                     headers=headers,
                     timeout=timeout,
                     follow_redirects=False,
-                )
+                ) as response:
+                    code = response.status_code
+                    snippet = await _read_bounded_snippet(response)
             else:
                 transport = PinnedWebhookTransport(
                     allow_http_localhost=allow_http_localhost,
                     resolver=resolver,
                 )
-                async with httpx.AsyncClient(
-                    transport=transport,
-                    follow_redirects=False,
-                    trust_env=False,
-                    timeout=timeout,
-                ) as http:
-                    response = await http.post(url, content=body, headers=headers, timeout=timeout)
+                async with (
+                    httpx.AsyncClient(
+                        transport=transport,
+                        follow_redirects=False,
+                        trust_env=False,
+                        timeout=timeout,
+                    ) as http,
+                    http.stream(
+                        "POST", url, content=body, headers=headers, timeout=timeout
+                    ) as response,
+                ):
+                    code = response.status_code
+                    snippet = await _read_bounded_snippet(response)
+    except TransientDNSResolutionError:
+        return SendOutcome(delivered=False, error_code=constants.ERR_DNS_TRANSIENT, retryable=True)
     except UnsafeURLError as exc:
         return SendOutcome(delivered=False, error_code=exc.code, retryable=False)
+    except UnicodeEncodeError:
+        return SendOutcome(
+            delivered=False, error_code=constants.ERR_INVALID_HEADER, retryable=False
+        )
     except (TimeoutError, httpx.TimeoutException):
         return SendOutcome(delivered=False, error_code=constants.ERR_TIMEOUT, retryable=True)
     except (OSError, httpx.HTTPError):
         return SendOutcome(delivered=False, error_code=constants.ERR_NETWORK, retryable=True)
 
-    code = response.status_code
-    snippet = _truncate_snippet(response.content)
     if 200 <= code < 300:
         return SendOutcome(delivered=True, http_status=code, response_snippet=snippet)
     if 300 <= code < 400:

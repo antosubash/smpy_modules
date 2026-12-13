@@ -130,9 +130,9 @@ CRYPTO_FAMILIES: tuple[Family, ...] = (
             "reencrypt_value",
         ),
         differ={
-            "_current_secret": "ai, newsletter and events also run in workers with no app, so "
-            "they fall back to SM_SECRET_KEY from the environment and .env; billing and "
-            "records take the app's secret only.",
+            "_current_secret": "ai, newsletter, events and webhooks also run in workers with no "
+            "app, so they fall back to SM_SECRET_KEY from the environment and .env; billing, "
+            "notifications and records take the app's secret only.",
             "_unreadable": "Each module raises its own unreadable-secret error.",
         },
     ),

@@ -30,3 +30,35 @@ class WebhookValidationError(ValueError):
 
 class WebhookDeliveryNotRedeliverableError(ValueError):
     """A delivery cannot be redelivered (e.g. still pending or already delivered)."""
+
+
+_CONFLICT_VALIDATION_CODES = frozenset({"endpoint_disabled", "enqueue_failed"})
+
+
+def register_exception_handlers(app: object) -> None:
+    """Translate ``sm_webhooks`` domain errors into consistent HTTP responses."""
+    from fastapi import FastAPI, Request
+    from fastapi.responses import JSONResponse
+
+    from sm_webhooks.core import constants
+
+    if not isinstance(app, FastAPI):
+        return
+
+    @app.exception_handler(WebhookNotFoundError)
+    async def _not_found(_request: Request, _exc: WebhookNotFoundError) -> JSONResponse:
+        return JSONResponse(status_code=404, content={"detail": constants.NOT_FOUND_DETAIL})
+
+    @app.exception_handler(WebhookValidationError)
+    async def _validation(_request: Request, exc: WebhookValidationError) -> JSONResponse:
+        status = 409 if exc.code in _CONFLICT_VALIDATION_CODES else 422
+        return JSONResponse(
+            status_code=status,
+            content={"detail": {"message": str(exc), "code": exc.code}},
+        )
+
+    @app.exception_handler(WebhookDeliveryNotRedeliverableError)
+    async def _not_redeliverable(
+        _request: Request, exc: WebhookDeliveryNotRedeliverableError
+    ) -> JSONResponse:
+        return JSONResponse(status_code=409, content={"detail": str(exc)})

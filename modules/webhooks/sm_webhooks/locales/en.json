@@ -21,6 +21,7 @@
     "description": "This signing secret is shown only once. Store it securely to verify X-Webhook-Signature headers.",
     "copy": "Copy secret",
     "copied": "Copied",
+    "copy_failed": "Could not copy to clipboard. Copy the secret manually.",
     "dismiss": "Dismiss"
   },
   "endpoints": {
@@ -42,8 +43,10 @@
     "action_rotate": "Rotate secret",
     "action_test": "Send test",
     "action_delete": "Delete",
-    "confirm_delete": "Delete webhook endpoint {{name}}? Delivery history for this endpoint will also be removed.",
-    "confirm_rotate": "Rotate signing secret for {{name}}? The previous secret stays valid during the grace window.",
+    "confirm_delete_title": "Delete webhook endpoint",
+    "confirm_delete": "Delete webhook endpoint {name}? Delivery history for this endpoint will also be removed.",
+    "confirm_rotate_title": "Rotate signing secret",
+    "confirm_rotate": "Rotate signing secret for {name}? The previous secret stays valid during the grace window.",
     "created": "Webhook endpoint created.",
     "updated": "Webhook endpoint updated.",
     "deleted": "Webhook endpoint deleted.",
@@ -73,6 +76,7 @@
     "filter_status": "Status",
     "filter_all_statuses": "All statuses",
     "status_pending": "Pending",
+    "status_delivering": "Delivering",
     "status_delivered": "Delivered",
     "status_failed": "Failed",
     "status_dead": "Dead",
@@ -95,6 +99,10 @@
     "detail_response": "Response snippet",
     "detail_payload": "Payload",
     "detail_close": "Close",
-    "detail_load_failed": "Could not load delivery details."
+    "detail_load_failed": "Could not load delivery details.",
+    "load_failed": "Could not load deliveries.",
+    "pagination_summary": "Showing {from}–{to} of {total}",
+    "previous": "Previous",
+    "next": "Next"
   }
 }

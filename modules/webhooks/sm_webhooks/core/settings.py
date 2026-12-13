@@ -78,13 +78,15 @@ def get_app_services(app: Any) -> WebhooksServices:
 
 
 def settings_for_worker() -> WebhooksSettings:
-    """Read ``WebhooksSettings`` in a Celery worker (cached via ``background_tasks``)."""
-    try:
-        from background_tasks import settings_for
+    """Read ``WebhooksSettings`` in a Celery worker (cached via ``background_tasks``).
 
-        return settings_for(WebhooksSettings, constants.PACKAGE)
-    except Exception:
-        return _services.settings
+    Never silently falls back to default ``enabled=True`` when settings hydration
+    fails, so a transient DB/cache outage cannot override an administrator's
+    kill switch or retention policy.
+    """
+    from background_tasks import settings_for
+
+    return settings_for(WebhooksSettings, constants.PACKAGE)
 
 
 def host_secret(app: Any) -> str:

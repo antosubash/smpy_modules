@@ -23,6 +23,7 @@ from sm_webhooks.core import constants
 __all__ = [
     "ALWAYS_DENIED",
     "DEFAULT_ALLOWED_PORTS",
+    "TransientDNSResolutionError",
     "UnsafeURLError",
     "check_url",
     "is_public_address",
@@ -83,6 +84,10 @@ class UnsafeURLError(ValueError):
     def __init__(self, code: str) -> None:
         super().__init__(code)
         self.code = code
+
+
+class TransientDNSResolutionError(OSError):
+    """Temporary DNS resolution failure (e.g. ``EAI_AGAIN``); caller should retry."""
 
 
 def _embedded_ipv4(ip: ipaddress.IPv6Address) -> list[ipaddress.IPv4Address]:
@@ -185,6 +190,12 @@ Resolver = Callable[[str, int], Awaitable[list[str]]]
 async def _default_resolver(host: str, port: int) -> list[str]:
     try:
         infos = await asyncio.to_thread(socket.getaddrinfo, host, port, type=socket.SOCK_STREAM)
+    except TimeoutError as error:
+        raise TransientDNSResolutionError("dns_timeout") from error
+    except socket.gaierror as error:
+        if error.errno == socket.EAI_AGAIN:
+            raise TransientDNSResolutionError("dns_try_again") from error
+        raise UnsafeURLError("unresolvable_host") from error
     except (OSError, UnicodeError) as error:
         raise UnsafeURLError("unresolvable_host") from error
     return [str(info[4][0]) for info in infos]

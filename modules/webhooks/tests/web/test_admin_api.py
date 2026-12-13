@@ -63,7 +63,9 @@ def _build_app(
     app.dependency_overrides[get_db] = _override_db
     api_router = APIRouter(prefix=constants.ROUTE_PREFIX_API)
     view_router = APIRouter()
-    WebhooksModule().register_routes(api_router, view_router)
+    mod = WebhooksModule()
+    mod.register_exception_handlers(app)
+    mod.register_routes(api_router, view_router)
     app.include_router(api_router)
     return app
 

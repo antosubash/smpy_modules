@@ -8,6 +8,9 @@ import type { DeliveryItem, DeliveryStatus, EndpointItem } from '../utils/types'
 
 interface DeliveriesTableProps {
   deliveries: DeliveryItem[];
+  total: number;
+  offset: number;
+  pageSize: number;
   endpoints: EndpointItem[];
   endpointFilter: string;
   statusFilter: string;
@@ -16,12 +19,16 @@ interface DeliveriesTableProps {
   error: string | null;
   onEndpointFilterChange: (value: string) => void;
   onStatusFilterChange: (value: string) => void;
+  onPageChange: (nextOffset: number) => void;
   onInspect: (id: string) => void;
   onRedeliver: (id: string) => void;
 }
 
+const ALL_STATUSES: DeliveryStatus[] = ['pending', 'delivering', 'delivered', 'failed', 'dead'];
+
 const STATUS_KEYS: Record<DeliveryStatus, string> = {
   pending: keys.webhooks.deliveries.status_pending,
+  delivering: keys.webhooks.deliveries.status_delivering,
   delivered: keys.webhooks.deliveries.status_delivered,
   failed: keys.webhooks.deliveries.status_failed,
   dead: keys.webhooks.deliveries.status_dead,
@@ -29,6 +36,9 @@ const STATUS_KEYS: Record<DeliveryStatus, string> = {
 
 export function DeliveriesTable({
   deliveries,
+  total,
+  offset,
+  pageSize,
   endpoints,
   endpointFilter,
   statusFilter,
@@ -37,6 +47,7 @@ export function DeliveriesTable({
   error,
   onEndpointFilterChange,
   onStatusFilterChange,
+  onPageChange,
   onInspect,
   onRedeliver,
 }: DeliveriesTableProps) {
@@ -72,7 +83,7 @@ export function DeliveriesTable({
             className="rounded-md border bg-background px-2.5 py-1.5 text-sm"
           >
             <option value="">{t(copy.filter_all_statuses)}</option>
-            {(['pending', 'delivered', 'failed', 'dead'] as DeliveryStatus[]).map((st) => (
+            {ALL_STATUSES.map((st) => (
               <option key={st} value={st}>
                 {t(STATUS_KEYS[st])}
               </option>
@@ -154,6 +165,41 @@ export function DeliveriesTable({
               })}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {total > 0 && (
+        <div
+          data-testid="deliveries-pagination"
+          className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"
+        >
+          <span>
+            {t(copy.pagination_summary, {
+              from: deliveries.length > 0 ? offset + 1 : 0,
+              to: offset + deliveries.length,
+              total,
+            })}
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={offset <= 0}
+              onClick={() => onPageChange(Math.max(0, offset - pageSize))}
+            >
+              {t(copy.previous)}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={offset + pageSize >= total}
+              onClick={() => onPageChange(offset + pageSize)}
+            >
+              {t(copy.next)}
+            </Button>
+          </div>
         </div>
       )}
     </div>

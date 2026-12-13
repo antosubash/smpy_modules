@@ -13,14 +13,25 @@ interface SecretOnceBannerProps {
 export function SecretOnceBanner({ secret, onDismiss }: SecretOnceBannerProps) {
   const { t } = useT();
   const copy = keys.webhooks.secret_banner;
-  const [copied, setCopied] = useState(false);
+  const [copiedSecret, setCopiedSecret] = useState<string | null>(null);
+  const [failedSecret, setFailedSecret] = useState<string | null>(null);
+
+  const copied = copiedSecret === secret;
+  const copyFailed = failedSecret === secret;
 
   async function handleCopy() {
+    if (!navigator.clipboard?.writeText) {
+      setCopiedSecret(null);
+      setFailedSecret(secret);
+      return;
+    }
     try {
-      await navigator.clipboard?.writeText(secret);
-      setCopied(true);
+      await navigator.clipboard.writeText(secret);
+      setCopiedSecret(secret);
+      setFailedSecret(null);
     } catch {
-      setCopied(false);
+      setCopiedSecret(null);
+      setFailedSecret(secret);
     }
   }
 
@@ -40,6 +51,11 @@ export function SecretOnceBanner({ secret, onDismiss }: SecretOnceBannerProps) {
           >
             {secret}
           </code>
+          {copyFailed && (
+            <p role="alert" className="text-xs font-medium text-destructive">
+              {t(copy.copy_failed)}
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <Button type="button" size="sm" variant="outline" onClick={() => void handleCopy()}>

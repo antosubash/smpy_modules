@@ -28,6 +28,9 @@ SSRF_FAMILIES: tuple[Family, ...] = (
                 WEBHOOKS_GUARD,
                 own={
                     "_LOCALHOST_HOSTS": "Optional localhost HTTP in development.",
+                    "TransientDNSResolutionError": (
+                        "Retryable temporary DNS failure (EAI_AGAIN/timeout)."
+                    ),
                     "Resolver": "Async DNS resolver type for webhook targets.",
                     "_default_resolver": "Async socket.getaddrinfo wrapper.",
                     "_is_allowed_localhost": "Localhost check for allow_http_localhost.",
@@ -78,8 +81,8 @@ SSRF_FAMILIES: tuple[Family, ...] = (
             Copy(EVENTS_GUARD),
             Copy(WEBHOOKS_GUARD),
         ),
-        # The two copies that keep the port allow-list: `check_url` and `resolve_public` are
-        # the guard's entry points, and events' copy must not wander from images'.
+        # The copies that keep the port allow-list: `check_url` and `resolve_public` are
+        # the guard's entry points and must not wander from images'.
         shared=("DEFAULT_ALLOWED_PORTS", "check_url", "resolve_public"),
     ),
 )

@@ -105,8 +105,8 @@ describe('WebhooksIndex', () => {
     const view = await mount(<WebhooksIndex {...baseProps({ can_manage: true })} />);
     await click(button('New endpoint', view.host));
 
-    const nameInput = view.host.querySelector('#webhook-name') as HTMLInputElement;
-    const urlInput = view.host.querySelector('#webhook-url') as HTMLInputElement;
+    const nameInput = document.body.querySelector('#webhook-name') as HTMLInputElement;
+    const urlInput = document.body.querySelector('#webhook-url') as HTMLInputElement;
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
       setter?.call(nameInput, 'Billing Hook');
@@ -114,7 +114,7 @@ describe('WebhooksIndex', () => {
       setter?.call(urlInput, 'https://hooks.example.com/billing');
       urlInput.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    await click(button('Save', view.host));
+    await click(button('Save', document.body));
     await flush();
 
     expect(calls).toHaveLength(1);
@@ -125,7 +125,7 @@ describe('WebhooksIndex', () => {
     view.unmount();
   });
 
-  it('rotates secret and sends test event', async () => {
+  it('confirms rotation, sends test event, and respects cancel on delete', async () => {
     const calls = stubFetch({
       'POST /api/webhooks/endpoints/ep-1/rotate-secret': [
         200,
@@ -139,11 +139,25 @@ describe('WebhooksIndex', () => {
         200,
         { delivery_id: 'del-2', event_id: 'evt-2', event_name: 'webhooks.test' },
       ],
-      'GET /api/webhooks/deliveries': [200, { items: baseProps().deliveries, total: 1 }],
+      'GET /api/webhooks/deliveries?limit=50': [200, { items: baseProps().deliveries, total: 1 }],
     });
     const view = await mount(<WebhooksIndex {...baseProps({ can_manage: true })} />);
 
+    // Cancel delete produces no API call.
+    await click(button('Delete', view.host));
+    const confirmDialog = document.body.querySelector('[data-testid="endpoint-confirm-dialog"]');
+    expect(confirmDialog?.textContent).toContain('Orders Hook');
+    await click(button('Cancel', document.body));
+    await flush();
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+
+    // Confirm rotate triggers rotation and reveals secret banner.
     await click(button('Rotate secret', view.host));
+    const rotateDialog = document.body.querySelector(
+      '[data-testid="endpoint-confirm-dialog"]',
+    ) as HTMLElement;
+    expect(rotateDialog.textContent).toContain('Orders Hook');
+    await click(button('Rotate secret', rotateDialog));
     await flush();
     expect(view.host.querySelector('[data-testid="signing-secret-value"]')?.textContent).toBe(
       'whsec_rotated_secret',
@@ -155,11 +169,15 @@ describe('WebhooksIndex', () => {
     view.unmount();
   });
 
-  it('switches to delivery log, filters, and redelivers', async () => {
+  it('switches to delivery log, filters, paginates, and redelivers', async () => {
     const calls = stubFetch({
-      'GET /api/webhooks/deliveries?status=dead': [
+      'GET /api/webhooks/deliveries?status=dead&limit=50': [
         200,
-        { items: baseProps().deliveries, total: 1 },
+        { items: baseProps().deliveries, total: 55 },
+      ],
+      'GET /api/webhooks/deliveries?status=dead&limit=50&offset=50': [
+        200,
+        { items: baseProps().deliveries, total: 55 },
       ],
       'POST /api/webhooks/deliveries/del-1/redeliver': [
         200,
@@ -178,12 +196,32 @@ describe('WebhooksIndex', () => {
       statusSelect.dispatchEvent(new Event('change', { bubbles: true }));
     });
     await flush();
-    expect(calls.some((c) => c.url === '/api/webhooks/deliveries?status=dead')).toBe(true);
+    expect(calls.some((c) => c.url === '/api/webhooks/deliveries?status=dead&limit=50')).toBe(true);
+
+    // Pagination Next button requests offset=50.
+    await click(button('Next', view.host));
+    await flush();
+    expect(
+      calls.some((c) => c.url === '/api/webhooks/deliveries?status=dead&limit=50&offset=50'),
+    ).toBe(true);
 
     await click(button('Redeliver', view.host));
     await flush();
     expect(calls.some((c) => c.url === '/api/webhooks/deliveries/del-1/redeliver')).toBe(true);
     expect(toast.success).toHaveBeenCalledWith('Delivery queued for redelivery.');
+    view.unmount();
+  });
+
+  it('handles clipboard unavailable without falsely reporting copied', async () => {
+    const { SecretOnceBanner } = await import('./components/SecretOnceBanner');
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    const view = await mount(<SecretOnceBanner secret="whsec_one" onDismiss={vi.fn()} />);
+    await click(button('Copy secret', view.host));
+    await flush();
+    expect(view.host.querySelector('[role="alert"]')?.textContent).toContain(
+      'Could not copy to clipboard',
+    );
+    expect(button('Copied', view.host)).toBeNull();
     view.unmount();
   });
 

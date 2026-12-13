@@ -30,11 +30,11 @@ register_event(
     description_key="orders.webhooks.created_desc",
 )
 
-# Inside a request handler's DB transaction:
+# Inside a request handler's DB transaction (requires an active tenant binding, or pass tenant_id=...):
 await emit_event(db, "orders.created", {"order_id": str(order.id)})
 ```
 
-From a Celery worker without an open session, call `emit_event_in_worker(event_name, payload, tenant_id=...)`.
+From an async Celery worker without an open session, call `await emit_event_in_worker(event_name, payload, tenant_id=...)`.
 
 ### Verifying signatures
 
@@ -44,7 +44,7 @@ Every outbound request carries:
 - `X-Webhook-Event: <event_name>`
 - `X-Webhook-Id: <event_id>`
 
-Compute `HMAC-SHA256(signing_secret, f"{t}.{raw_body}")` and compare in constant
+Compute `HMAC-SHA256(signing_secret.encode("utf-8"), f"{t}.".encode("ascii") + raw_body)` and compare in constant
 time against any `v1` value in the header while checking `t` against a replay
 window (for example, 5 minutes).
 

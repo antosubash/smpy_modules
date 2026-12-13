@@ -21,6 +21,7 @@
     "description": "Dieser Signaturschlüssel wird nur einmal angezeigt. Sicher aufbewahren, um X-Webhook-Signature-Header zu prüfen.",
     "copy": "Schlüssel kopieren",
     "copied": "Kopiert",
+    "copy_failed": "Kopieren in die Zwischenablage fehlgeschlagen. Bitte manuell kopieren.",
     "dismiss": "Schließen"
   },
   "endpoints": {
@@ -42,8 +43,10 @@
     "action_rotate": "Schlüssel rotieren",
     "action_test": "Test senden",
     "action_delete": "Löschen",
-    "confirm_delete": "Webhook-Endpunkt {{name}} löschen? Das Zustellprotokoll dieses Endpunkts wird ebenfalls entfernt.",
-    "confirm_rotate": "Signaturschlüssel für {{name}} rotieren? Der vorherige Schlüssel bleibt während der Übergangsfrist gültig.",
+    "confirm_delete_title": "Webhook-Endpunkt löschen",
+    "confirm_delete": "Webhook-Endpunkt {name} löschen? Das Zustellprotokoll dieses Endpunkts wird ebenfalls entfernt.",
+    "confirm_rotate_title": "Signaturschlüssel rotieren",
+    "confirm_rotate": "Signaturschlüssel für {name} rotieren? Der vorherige Schlüssel bleibt während der Übergangsfrist gültig.",
     "created": "Webhook-Endpunkt erstellt.",
     "updated": "Webhook-Endpunkt aktualisiert.",
     "deleted": "Webhook-Endpunkt gelöscht.",
@@ -73,6 +76,7 @@
     "filter_status": "Status",
     "filter_all_statuses": "Alle Status",
     "status_pending": "Ausstehend",
+    "status_delivering": "Wird gesendet",
     "status_delivered": "Zugestellt",
     "status_failed": "Fehlgeschlagen",
     "status_dead": "Abgebrochen",
@@ -95,6 +99,10 @@
     "detail_response": "Antwortausschnitt",
     "detail_payload": "Nutzdaten",
     "detail_close": "Schließen",
-    "detail_load_failed": "Zustelldetails konnten nicht geladen werden."
+    "detail_load_failed": "Zustelldetails konnten nicht geladen werden.",
+    "load_failed": "Zustellungen konnten nicht geladen werden.",
+    "pagination_summary": "Zeige {from}–{to} von {total}",
+    "previous": "Zurück",
+    "next": "Weiter"
   }
 }

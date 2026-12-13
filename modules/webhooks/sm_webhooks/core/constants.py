@@ -82,11 +82,13 @@ RESPONSE_SNIPPET_LEN: Final = 512
 
 # Delivery statuses.
 STATUS_PENDING: Final = "pending"
+STATUS_DELIVERING: Final = "delivering"
 STATUS_DELIVERED: Final = "delivered"
 STATUS_FAILED: Final = "failed"
 STATUS_DEAD: Final = "dead"
 DELIVERY_STATUSES: Final[tuple[str, ...]] = (
     STATUS_PENDING,
+    STATUS_DELIVERING,
     STATUS_DELIVERED,
     STATUS_FAILED,
     STATUS_DEAD,
@@ -105,9 +107,9 @@ HEADER_SIGNATURE: Final = "X-Webhook-Signature"
 HEADER_EVENT: Final = "X-Webhook-Event"
 HEADER_EVENT_ID: Final = "X-Webhook-Id"
 
-# Delivery limits, retries & backoff (1m, 5m, 30m, 2h, 8h).
-MAX_ATTEMPTS: Final = 5
+# Delivery limits, retries & backoff (1m, 5m, 30m, 2h, 8h -> 1 initial + 5 retries = 6 attempts).
 BACKOFF_MINUTES: Final[tuple[int, ...]] = (1, 5, 30, 120, 480)
+MAX_ATTEMPTS: Final = len(BACKOFF_MINUTES) + 1
 CLAIM_LEASE_MINUTES: Final = 5
 DELIVERY_BATCH: Final = 100
 SEND_TIMEOUT_SECONDS: Final = 10.0
@@ -118,6 +120,8 @@ PRUNE_BATCH: Final = 1000
 DEFAULT_DELIVERY_LIMIT: Final = 50
 MAX_DELIVERY_LIMIT: Final = 200
 MAX_ENDPOINTS_PER_TENANT: Final = 100
+MAX_EVENTS_PER_ENDPOINT: Final = 100
+LOCK_NAMESPACE_ENDPOINTS: Final = "webhooks:endpoints"
 
 # Setting defaults.
 DEFAULT_MAX_CONSECUTIVE_FAILURES: Final = 10
@@ -131,7 +135,9 @@ ERR_ENDPOINT_DISABLED: Final = "endpoint_disabled"
 ERR_SECRET_UNREADABLE: Final = "secret_unreadable"  # noqa: S105 - error code constant
 ERR_TIMEOUT: Final = "timeout"
 ERR_NETWORK: Final = "network_error"
+ERR_DNS_TRANSIENT: Final = "dns_transient_error"
 ERR_REDIRECT: Final = "redirect_not_allowed"
+ERR_INVALID_HEADER: Final = "invalid_header"
 ERR_HTTP_STATUS: Final = "http_error"
 DISABLED_REASON_FAILURES: Final = "max_consecutive_failures"
 DISABLED_REASON_SECRET_UNREADABLE: Final = "secret_unreadable"  # noqa: S105 - reason constant

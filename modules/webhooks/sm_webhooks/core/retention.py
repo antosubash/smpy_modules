@@ -20,12 +20,15 @@ from sm_webhooks.models import WebhookDelivery
 logger = logging.getLogger(__name__)
 
 
+_TERMINAL_STATUSES = (constants.STATUS_DELIVERED, constants.STATUS_DEAD)
+
+
 async def _tenants_with_expired(factory: Callable[[], Any], cutoff: datetime) -> list[str]:
     async with factory() as session:
         stmt = all_tenants(
-            select(distinct(col(WebhookDelivery.tenant_id))).where(
-                col(WebhookDelivery.created_at) < cutoff
-            )
+            select(distinct(col(WebhookDelivery.tenant_id)))
+            .where(col(WebhookDelivery.status).in_(_TERMINAL_STATUSES))
+            .where(col(WebhookDelivery.created_at) < cutoff)
         )
         rows = (await session.execute(stmt)).scalars().all()
     return [t for t in rows if valid_tenant(t)]
@@ -38,13 +41,14 @@ async def prune_tenant(
     cutoff: datetime,
     batch_size: int = constants.PRUNE_BATCH,
 ) -> int:
-    """Delete deliveries older than ``cutoff`` for one tenant in bounded batches."""
+    """Delete terminal deliveries older than ``cutoff`` for one tenant in bounded batches."""
     total = 0
     with tenant_scope(tenant_id):
         while True:
             async with factory() as session:
                 ids_stmt = (
                     select(col(WebhookDelivery.id))
+                    .where(col(WebhookDelivery.status).in_(_TERMINAL_STATUSES))
                     .where(col(WebhookDelivery.created_at) < cutoff)
                     .limit(batch_size)
                 )

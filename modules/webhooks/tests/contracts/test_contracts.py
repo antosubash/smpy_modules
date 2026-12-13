@@ -1,13 +1,10 @@
-"""Tests for ``sm_webhooks.contracts`` and ``bind_bus_event``."""
+"""Tests for ``sm_webhooks.contracts``."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-from simple_module_core.eventing.events import Event, EventBus
 from simple_module_core.runtime.datetimes import utcnow
 from simple_module_db import finalize_session
 from sm_webhooks.contracts import (
@@ -17,7 +14,7 @@ from sm_webhooks.contracts import (
     get_event,
     register_event,
 )
-from sm_webhooks.core import bus_bridge, constants, sealed_secret, tenancy
+from sm_webhooks.core import constants, sealed_secret, tenancy
 from sm_webhooks.core.errors import WebhookValidationError
 from sm_webhooks.models import WebhookDelivery, WebhookEndpoint
 from sqlalchemy import select
@@ -34,6 +31,12 @@ def test_register_event_idempotent_and_rejects_conflicts():
         register_event("orders.created", "orders.webhooks.different")
     with pytest.raises(ValueError):
         register_event("*", "bad.wildcard")
+    with pytest.raises(ValueError):
+        register_event("orders.übermittelt", "bad.non_ascii")
+    with pytest.raises(ValueError):
+        register_event("orders.with space", "bad.space")
+    with pytest.raises(ValueError):
+        register_event("orders..double", "bad.empty_segment")
 
 
 async def test_emit_event_matches_subscribed_enabled_endpoints(db):
@@ -80,15 +83,36 @@ async def test_emit_event_matches_subscribed_enabled_endpoints(db):
     assert delivery.payload == {"order_id": "123"}
 
 
-async def test_emit_event_rejects_oversized_payload(db):
-    huge = {"blob": "x" * (constants.MAX_PAYLOAD_BYTES + 100)}
+async def test_emit_event_rejects_oversized_and_invalid_payloads_and_headers(db):
+    # Exact payload boundary: 65536 bytes accepted, 65537 rejected.
+    overhead = len(b'{"blob":""}')
+    exact = {"blob": "x" * (constants.MAX_PAYLOAD_BYTES - overhead)}
+    with patch("sm_webhooks.contracts.emit.kick_after_commit"):
+        await emit_event(db, "orders.created", exact, event_id="a" * constants.EVENT_ID_LEN)
+
+    over = {"blob": "x" * (constants.MAX_PAYLOAD_BYTES - overhead + 1)}
     with pytest.raises(WebhookValidationError) as exc:
-        await emit_event(db, "orders.created", huge)
+        await emit_event(db, "orders.created", over)
     assert exc.value.code == "payload_too_large"
+
+    for bad_val in (float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(WebhookValidationError) as exc:
+            await emit_event(db, "orders.created", {"nested": [bad_val]})
+        assert exc.value.code == "invalid_payload"
+
+    for bad_name in ("orders.übermittelt", "orders.with space", "a." + "b" * 127):
+        with pytest.raises(WebhookValidationError) as exc:
+            await emit_event(db, bad_name, {"ok": True})
+        assert exc.value.code == "invalid_event_name"
+
+    for bad_id in ("evt-über", "evt space", "a" * (constants.EVENT_ID_LEN + 1)):
+        with pytest.raises(WebhookValidationError) as exc:
+            await emit_event(db, "orders.created", {"ok": True}, event_id=bad_id)
+        assert exc.value.code == "invalid_event_id"
 
 
 @pytest.mark.unbound_tenant
-async def test_emit_event_in_worker_and_bus_bridge(db_state):
+async def test_emit_event_in_worker(db_state):
     now = utcnow()
     with tenancy.tenant_scope("default"):
         async with db_state.session_factory() as s:
@@ -115,24 +139,7 @@ async def test_emit_event_in_worker_and_bus_bridge(db_state):
         ids = await emit_event_in_worker("orders.shipped", {"id": "w1"}, tenant_id="default")
     assert len(ids) == 1
 
-    @dataclass
-    class _ShippedEvent(Event):
-        order_id: str
-        tenant_id: str = "default"
-
-    bus = EventBus()
-    fake_app = SimpleNamespace(state=SimpleNamespace(sm=SimpleNamespace(db=db_state)))
-    bus_bridge.bind_bus_event(
-        bus,
-        fake_app,
-        _ShippedEvent,
-        "orders.shipped",
-        lambda ev: {"order_id": ev.order_id},
-    )
-    with patch("sm_webhooks.contracts.emit.kick_after_commit"):
-        await bus.publish(_ShippedEvent(order_id="b1"))
-
     with tenancy.tenant_scope("default"):
         async with db_state.session_factory() as s:
             rows = (await s.execute(select(WebhookDelivery))).scalars().all()
-            assert len(rows) == 2
+            assert len(rows) == 1

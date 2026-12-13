@@ -94,26 +94,24 @@ async def test_retention_prunes_only_expired_deliveries(db_state):
             )
             s.add(ep)
             await s.flush()
-            s.add(
-                WebhookDelivery(
-                    endpoint_id=ep.id,
-                    event_name="webhooks.test",
-                    event_id="old-evt",
-                    payload={},
-                    next_attempt_at=old,
-                    created_at=old,
+            for eid, status, ts in (
+                ("old-delivered", constants.STATUS_DELIVERED, old),
+                ("old-dead", constants.STATUS_DEAD, old),
+                ("old-pending", constants.STATUS_PENDING, old),
+                ("old-failed", constants.STATUS_FAILED, old),
+                ("recent-delivered", constants.STATUS_DELIVERED, recent),
+            ):
+                s.add(
+                    WebhookDelivery(
+                        endpoint_id=ep.id,
+                        event_name="webhooks.test",
+                        event_id=eid,
+                        payload={},
+                        status=status,
+                        next_attempt_at=ts,
+                        created_at=ts,
+                    )
                 )
-            )
-            s.add(
-                WebhookDelivery(
-                    endpoint_id=ep.id,
-                    event_name="webhooks.test",
-                    event_id="recent-evt",
-                    payload={},
-                    next_attempt_at=recent,
-                    created_at=recent,
-                )
-            )
             await finalize_session(s)
 
     deleted = await retention.prune_due(
@@ -121,9 +119,9 @@ async def test_retention_prunes_only_expired_deliveries(db_state):
         settings=WebhooksSettings(retention_days=30),
         now=now,
     )
-    assert deleted == 1
+    assert deleted == 2
 
     with tenancy.tenant_scope("default"):
         async with db_state.session_factory() as s:
-            remaining = (await s.execute(select(WebhookDelivery))).scalars().all()
-            assert [d.event_id for d in remaining] == ["recent-evt"]
+            remaining = {d.event_id for d in (await s.execute(select(WebhookDelivery))).scalars()}
+            assert remaining == {"old-pending", "old-failed", "recent-delivered"}

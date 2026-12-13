@@ -15,6 +15,7 @@ from sqlmodel import col
 from sm_webhooks.core import constants
 from sm_webhooks.core.errors import WebhookValidationError
 from sm_webhooks.core.tenancy import bound_tenant, tenant_scope, valid_tenant
+from sm_webhooks.core.validation import normalize_event_name, validate_event_id
 from sm_webhooks.delivery.kick import kick_after_commit
 from sm_webhooks.models import WebhookDelivery, WebhookEndpoint
 
@@ -25,7 +26,9 @@ def _validate_payload(payload: dict[str, Any]) -> dict[str, Any]:
             "webhook payload must be a JSON object", code="invalid_payload"
         )
     try:
-        raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        raw = json.dumps(
+            payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+        ).encode("utf-8")
     except (TypeError, ValueError) as exc:
         raise WebhookValidationError(
             "webhook payload must be JSON-serializable", code="invalid_payload"
@@ -39,15 +42,10 @@ def _validate_payload(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def _validate_event_name(event_name: str) -> str:
-    cleaned = event_name.strip()
-    if (
-        not cleaned
-        or len(cleaned) > constants.EVENT_NAME_LEN
-        or constants.EVENT_WILDCARD in cleaned
-        or constants.EVENT_NAME_SEP not in cleaned.strip(constants.EVENT_NAME_SEP)
-    ):
-        raise WebhookValidationError("invalid webhook event name", code="invalid_event_name")
-    return cleaned
+    try:
+        return normalize_event_name(event_name)
+    except ValueError as exc:
+        raise WebhookValidationError(str(exc), code="invalid_event_name") from exc
 
 
 async def _emit_in_scope(
@@ -72,8 +70,6 @@ async def _emit_in_scope(
             event_name=event_name,
             event_id=event_id,
             payload=payload,
-            status=constants.STATUS_PENDING,
-            attempts=0,
             next_attempt_at=now,
             created_at=now,
         )
@@ -101,9 +97,11 @@ async def emit_event(
     """
     cleaned_event = _validate_event_name(event_name)
     validated_payload = _validate_payload(payload)
-    resolved_event_id = (event_id or str(uuid.uuid4())).strip()
-    if not resolved_event_id or len(resolved_event_id) > constants.EVENT_ID_LEN:
-        raise WebhookValidationError("invalid event_id", code="invalid_event_id")
+    try:
+        raw_id = event_id if event_id is not None else str(uuid.uuid4())
+        resolved_event_id = validate_event_id(raw_id)
+    except ValueError as exc:
+        raise WebhookValidationError(str(exc), code="invalid_event_id") from exc
 
     if tenant_id is not None:
         if not valid_tenant(tenant_id):

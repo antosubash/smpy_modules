@@ -1,6 +1,6 @@
 /** TypeScript shapes for the webhooks admin console. */
 
-export type DeliveryStatus = 'pending' | 'delivered' | 'failed' | 'dead';
+export type DeliveryStatus = 'pending' | 'delivering' | 'delivered' | 'failed' | 'dead';
 
 export interface EndpointItem {
   id: string;

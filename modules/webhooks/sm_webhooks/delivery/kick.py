@@ -32,6 +32,9 @@ def _hook_savepoint_rollback(sync: Session) -> None:
         marker = sess.info.get(_KICKED)
         if marker is None:
             return
+        # Clear only if the outer transaction rolled back or a savepoint that
+        # wrapped the kick itself rolled back; unrelated inner savepoint
+        # rollbacks must preserve the marker so the outer commit still kicks once.
         if getattr(transaction, "parent", None) is None or (
             getattr(transaction, "nested", False) and transaction in marker[1]
         ):

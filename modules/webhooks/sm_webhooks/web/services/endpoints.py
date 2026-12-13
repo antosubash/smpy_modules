@@ -6,17 +6,21 @@ import uuid
 from datetime import timedelta
 
 from simple_module_core.runtime.datetimes import utcnow
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from sm_webhooks.contracts.emit import emit_event
+from sm_webhooks.contracts.registry import all_events
 from sm_webhooks.core import constants
 from sm_webhooks.core.errors import WebhookNotFoundError, WebhookValidationError
 from sm_webhooks.core.sealed_secret import generate_signing_secret, seal_secret
 from sm_webhooks.core.settings import WebhooksSettings, get_services
+from sm_webhooks.core.tenancy import bound_tenant
+from sm_webhooks.core.validation import normalize_event_name
 from sm_webhooks.delivery.url_safety import (
     Resolver,
+    TransientDNSResolutionError,
     UnsafeURLError,
     resolve_webhook_target,
 )
@@ -26,23 +30,33 @@ from sm_webhooks.web.schemas import (
     EndpointCreateOut,
     EndpointOut,
     EndpointUpdate,
+    EventTypeOut,
     RotateSecretOut,
     TestEventOut,
 )
 
 
+def list_event_types() -> list[EventTypeOut]:
+    """Return all registered outbound webhook event types as API schemas."""
+    return [
+        EventTypeOut(
+            name=spec.name,
+            label_key=spec.label_key,
+            description_key=spec.description_key,
+        )
+        for spec in all_events()
+    ]
+
+
 def _normalize_events(events: list[str]) -> list[str]:
     cleaned: list[str] = []
     for raw in events:
-        name = raw.strip()
-        if (
-            not name
-            or len(name) > constants.EVENT_NAME_LEN
-            or constants.EVENT_WILDCARD in name
-            or constants.EVENT_NAME_SEP not in name.strip(constants.EVENT_NAME_SEP)
-            or any(ch.isspace() for ch in name)
-        ):
-            raise WebhookValidationError(f"Invalid event name: {raw!r}", code="invalid_event_name")
+        try:
+            name = normalize_event_name(raw)
+        except ValueError as exc:
+            raise WebhookValidationError(
+                f"Invalid event name: {raw!r}", code="invalid_event_name"
+            ) from exc
         if name not in cleaned:
             cleaned.append(name)
     if not cleaned:
@@ -85,8 +99,9 @@ async def _validate_url(
             allow_http_localhost=settings.allow_http_localhost,
             resolver=resolver,
         )
-    except UnsafeURLError as exc:
-        raise WebhookValidationError(f"Unsafe webhook URL ({exc.code})", code=exc.code) from exc
+    except (UnsafeURLError, TransientDNSResolutionError) as exc:
+        code = exc.code if isinstance(exc, UnsafeURLError) else constants.ERR_DNS_TRANSIENT
+        raise WebhookValidationError(f"Unsafe webhook URL ({code})", code=code) from exc
     return cleaned
 
 
@@ -103,6 +118,16 @@ async def get_endpoint(db: AsyncSession, endpoint_id: uuid.UUID) -> WebhookEndpo
     return ep
 
 
+async def _lock_tenant_endpoints(db: AsyncSession) -> None:
+    bind = getattr(db, "bind", None)
+    dialect = getattr(bind, "dialect", None)
+    if getattr(dialect, "name", "") != "postgresql":
+        return
+    tenant_id = bound_tenant()
+    lock_key = f"{constants.LOCK_NAMESPACE_ENDPOINTS}:{tenant_id}"
+    await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": lock_key})
+
+
 async def create_endpoint(
     db: AsyncSession,
     body: EndpointCreate,
@@ -112,6 +137,13 @@ async def create_endpoint(
     resolver: Resolver | None = None,
 ) -> EndpointCreateOut:
     cfg = settings or get_services().settings
+    name = body.name.strip()
+    if not name:
+        raise WebhookValidationError("Name is required", code="name_required")
+    url = await _validate_url(body.url, settings=cfg, resolver=resolver)
+    events = _normalize_events(body.events)
+
+    await _lock_tenant_endpoints(db)
     count_stmt = select(func.count()).select_from(WebhookEndpoint)
     existing_count = int((await db.execute(count_stmt)).scalar_one() or 0)
     if existing_count >= constants.MAX_ENDPOINTS_PER_TENANT:
@@ -119,11 +151,7 @@ async def create_endpoint(
             f"Maximum of {constants.MAX_ENDPOINTS_PER_TENANT} webhook endpoints reached",
             code="endpoint_limit_reached",
         )
-    name = body.name.strip()
-    if not name:
-        raise WebhookValidationError("Name is required", code="name_required")
-    url = await _validate_url(body.url, settings=cfg, resolver=resolver)
-    events = _normalize_events(body.events)
+
     plaintext_secret = generate_signing_secret()
     sealed = seal_secret(plaintext_secret)
     now = utcnow()
@@ -133,8 +161,6 @@ async def create_endpoint(
         events=events,
         signing_secret=sealed,
         enabled=body.enabled,
-        consecutive_failures=0,
-        disabled_reason=None,
         created_by=created_by,
         created_at=now,
         updated_at=now,
@@ -165,8 +191,9 @@ async def update_endpoint(
     if body.events is not None:
         ep.events = _normalize_events(body.events)
     if body.enabled is not None:
+        was_disabled = not ep.enabled
         ep.enabled = body.enabled
-        if body.enabled:
+        if body.enabled and was_disabled:
             ep.consecutive_failures = 0
             ep.disabled_reason = None
     ep.updated_at = utcnow()

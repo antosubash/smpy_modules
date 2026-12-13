@@ -95,6 +95,11 @@ class WebhooksModule(ModuleBase):
 
         admin_router.include_router(admin_views)
 
+    def register_exception_handlers(self, app: FastAPI) -> None:
+        from sm_webhooks.core.errors import register_exception_handlers
+
+        register_exception_handlers(app)
+
     def register_event_handlers(self, bus: EventBus, app: FastAPI | None = None) -> None:
         if app is None:
             return

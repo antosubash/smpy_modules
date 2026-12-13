@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 
 from simple_module_core.runtime.datetimes import utcnow
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
@@ -63,7 +63,7 @@ async def list_deliveries(
         select(WebhookDelivery, col(WebhookEndpoint.name))
         .outerjoin(WebhookEndpoint, col(WebhookDelivery.endpoint_id) == col(WebhookEndpoint.id))
         .where(*filters)
-        .order_by(col(WebhookDelivery.created_at).desc())
+        .order_by(col(WebhookDelivery.created_at).desc(), col(WebhookDelivery.id).desc())
         .limit(capped_limit)
         .offset(capped_offset)
     )
@@ -82,18 +82,29 @@ async def get_delivery(db: AsyncSession, delivery_id: uuid.UUID) -> DeliveryDeta
 
 
 async def redeliver(db: AsyncSession, delivery_id: uuid.UUID) -> DeliveryOut:
-    row = await db.get(WebhookDelivery, delivery_id)
-    if row is None:
-        raise WebhookNotFoundError(str(delivery_id))
-    if row.status not in _REDELIVERABLE_STATUSES:
-        raise WebhookDeliveryNotRedeliverableError(constants.NOT_REDELIVERABLE_DETAIL)
     now = utcnow()
-    row.status = constants.STATUS_PENDING
-    row.attempts = 0
-    row.next_attempt_at = now
-    row.error_code = None
-    row.http_status = None
-    row.response_snippet = None
+    claim_stmt = (
+        update(WebhookDelivery)
+        .where(col(WebhookDelivery.id) == delivery_id)
+        .where(col(WebhookDelivery.status).in_(_REDELIVERABLE_STATUSES))
+        .values(
+            status=constants.STATUS_PENDING,
+            attempts=0,
+            next_attempt_at=now,
+            error_code=None,
+            http_status=None,
+            response_snippet=None,
+        )
+        .returning(col(WebhookDelivery.id))
+    )
+    updated_id = (await db.execute(claim_stmt)).scalar_one_or_none()
+    if updated_id is None:
+        existing = await db.get(WebhookDelivery, delivery_id)
+        if existing is None:
+            raise WebhookNotFoundError(str(delivery_id))
+        raise WebhookDeliveryNotRedeliverableError(constants.NOT_REDELIVERABLE_DETAIL)
+    row = await db.get(WebhookDelivery, delivery_id, populate_existing=True)
+    assert row is not None
     ep = await db.get(WebhookEndpoint, row.endpoint_id)
     await db.flush()
     kick_after_commit(db)

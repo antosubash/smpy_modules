@@ -1,6 +1,12 @@
 /** Create/Edit modal dialog for a webhook endpoint. */
 
 import { Button } from '@simple-module-py/ui/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@simple-module-py/ui/components/ui/dialog';
 import { Input } from '@simple-module-py/ui/components/ui/input';
 import { type FormEvent, useEffect, useState } from 'react';
 
@@ -44,8 +50,6 @@ export function EndpointFormDialog({
     setLocalError(null);
   }, [open, editing, events]);
 
-  if (!open) return null;
-
   function toggleEvent(eventName: string) {
     setSelected((prev) =>
       prev.includes(eventName) ? prev.filter((item) => item !== eventName) : [...prev, eventName],
@@ -65,17 +69,17 @@ export function EndpointFormDialog({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      data-testid="endpoint-form-dialog"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && !submitting) onClose();
+      }}
     >
-      <div className="w-full max-w-lg rounded-lg border bg-background p-6 shadow-lg">
-        <h2 className="text-lg font-semibold">
-          {editing ? t(copy.edit_title) : t(copy.create_title)}
-        </h2>
-        <form className="mt-4 space-y-4" onSubmit={handleSubmit}>
+      <DialogContent data-testid="endpoint-form-dialog" className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{editing ? t(copy.edit_title) : t(copy.create_title)}</DialogTitle>
+        </DialogHeader>
+        <form className="space-y-4" onSubmit={handleSubmit}>
           <div className="space-y-1">
             <label htmlFor="webhook-name" className="text-sm font-medium">
               {t(copy.name_label)}
@@ -149,7 +153,7 @@ export function EndpointFormDialog({
             </Button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

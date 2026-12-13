@@ -4,23 +4,11 @@ from __future__ import annotations
 
 from sm_webhooks.contracts.types import WebhookEventSpec
 from sm_webhooks.core import constants
+from sm_webhooks.core.validation import normalize_event_name
 
 __all__ = ["all_events", "get_event", "register_event"]
 
 _REGISTRY: dict[str, WebhookEventSpec] = {}
-
-
-def _validate_name(name: str) -> None:
-    if (
-        not name
-        or len(name) > constants.EVENT_NAME_LEN
-        or constants.EVENT_NAME_SEP not in name.strip(constants.EVENT_NAME_SEP)
-        or constants.EVENT_WILDCARD in name
-        or any(ch.isspace() for ch in name)
-    ):
-        raise ValueError(
-            f"webhook event name must be <module>.<event>, at most {constants.EVENT_NAME_LEN} chars"
-        )
 
 
 def register_event(
@@ -29,7 +17,7 @@ def register_event(
     description_key: str | None = None,
 ) -> WebhookEventSpec:
     """Register an outbound webhook event type. Equal re-registration is a no-op."""
-    _validate_name(name)
+    normalize_event_name(name, allow_strip=False)
     if not label_key or not label_key.strip():
         raise ValueError("label_key must be a non-empty translation key")
     spec = WebhookEventSpec(name=name, label_key=label_key, description_key=description_key)

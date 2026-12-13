@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 import uuid
 from collections.abc import Callable
@@ -24,7 +25,12 @@ from sm_webhooks.delivery.transport import SendOutcome, send_webhook
 from sm_webhooks.delivery.url_safety import Resolver
 from sm_webhooks.models import WebhookDelivery, WebhookEndpoint
 
-_DUE_STATUSES = (constants.STATUS_PENDING, constants.STATUS_FAILED)
+logger = logging.getLogger(__name__)
+_DUE_STATUSES = (
+    constants.STATUS_PENDING,
+    constants.STATUS_FAILED,
+    constants.STATUS_DELIVERING,
+)
 
 
 @dataclass
@@ -52,9 +58,15 @@ async def _tenants_with_due(factory: Callable[[], Any], now: datetime) -> list[s
     return [t for t in rows if valid_tenant(t)]
 
 
+def _is_postgres(session: Any) -> bool:
+    bind = getattr(session, "bind", None)
+    dialect = getattr(bind, "dialect", None)
+    return getattr(dialect, "name", "") == "postgresql"
+
+
 async def _claim_due_ids(
     factory: Callable[[], Any], now: datetime, batch_size: int
-) -> list[uuid.UUID]:
+) -> tuple[list[uuid.UUID], datetime]:
     lease_until = now + timedelta(minutes=constants.CLAIM_LEASE_MINUTES)
     async with factory() as session:
         stmt = (
@@ -62,24 +74,30 @@ async def _claim_due_ids(
             .where(col(WebhookDelivery.status).in_(_DUE_STATUSES))
             .where(col(WebhookDelivery.next_attempt_at) <= now)
             .order_by(
-                col(WebhookDelivery.next_attempt_at).asc(), col(WebhookDelivery.created_at).asc()
+                col(WebhookDelivery.next_attempt_at).asc(),
+                col(WebhookDelivery.created_at).asc(),
+                col(WebhookDelivery.id).asc(),
             )
             .limit(batch_size)
         )
-        ids = list((await session.execute(stmt)).scalars().all())
-        if not ids:
-            return []
+        if _is_postgres(session):
+            stmt = stmt.with_for_update(skip_locked=True)
+        candidate_ids = (await session.execute(stmt)).scalars().all()
+        if not candidate_ids:
+            return [], lease_until
         claim_stmt = (
             update(WebhookDelivery)
-            .where(col(WebhookDelivery.id).in_(ids))
+            .where(col(WebhookDelivery.id).in_(candidate_ids))
             .where(col(WebhookDelivery.status).in_(_DUE_STATUSES))
             .where(col(WebhookDelivery.next_attempt_at) <= now)
-            .values(next_attempt_at=lease_until)
+            .values(status=constants.STATUS_DELIVERING, next_attempt_at=lease_until)
+            .returning(col(WebhookDelivery.id))
         )
-        await session.execute(claim_stmt)
-        mark_written(session)
-        await finalize_session(session)
-    return ids
+        claimed = list((await session.execute(claim_stmt)).scalars().all())
+        if claimed:
+            mark_written(session)
+            await finalize_session(session)
+    return claimed, lease_until
 
 
 def _resolve_secrets(endpoint: WebhookEndpoint, now: datetime) -> tuple[str, str | None]:
@@ -134,15 +152,21 @@ async def _process_one(
     factory: Callable[[], Any],
     delivery_id: uuid.UUID,
     *,
+    lease_until: datetime,
     cfg: WebhooksSettings,
-    now: datetime,
+    clock: Callable[[], datetime],
     client: httpx.AsyncClient | None,
     resolver: Resolver | None,
     stats: TickStats,
 ) -> None:
+    started_at = clock()
     async with factory() as session:
         delivery = await session.get(WebhookDelivery, delivery_id)
-        if delivery is None or delivery.status not in _DUE_STATUSES:
+        if (
+            delivery is None
+            or delivery.status != constants.STATUS_DELIVERING
+            or delivery.next_attempt_at != lease_until
+        ):
             return
         endpoint = await session.get(WebhookEndpoint, delivery.endpoint_id)
         if endpoint is None or not endpoint.enabled:
@@ -152,13 +176,13 @@ async def _process_one(
             await finalize_session(session)
             return
         try:
-            secret, prev_secret = _resolve_secrets(endpoint, now)
+            secret, prev_secret = _resolve_secrets(endpoint, started_at)
         except WebhooksKeyUnreadableError:
             delivery.status = constants.STATUS_DEAD
             delivery.error_code = constants.ERR_SECRET_UNREADABLE
             endpoint.enabled = False
             endpoint.disabled_reason = constants.DISABLED_REASON_SECRET_UNREADABLE
-            endpoint.updated_at = now
+            endpoint.updated_at = started_at
             stats.dead += 1
             await finalize_session(session)
             return
@@ -180,14 +204,22 @@ async def _process_one(
         client=client,
     )
 
+    finished_at = clock()
     async with factory() as session:
         delivery = await session.get(WebhookDelivery, delivery_id)
-        if delivery is None:
+        if (
+            delivery is None
+            or delivery.status != constants.STATUS_DELIVERING
+            or delivery.next_attempt_at != lease_until
+        ):
             return
-        endpoint = await session.get(WebhookEndpoint, delivery.endpoint_id)
+        ep_stmt = select(WebhookEndpoint).where(col(WebhookEndpoint.id) == delivery.endpoint_id)
+        if _is_postgres(session):
+            ep_stmt = ep_stmt.with_for_update()
+        endpoint = (await session.execute(ep_stmt)).scalar_one_or_none()
         if endpoint is None:
             return
-        _apply_outcome(delivery, endpoint, outcome, now, cfg, stats)
+        _apply_outcome(delivery, endpoint, outcome, finished_at, cfg, stats)
         await finalize_session(session)
 
 
@@ -196,33 +228,43 @@ async def deliver_due(
     *,
     settings: WebhooksSettings | None = None,
     now: datetime | None = None,
+    clock: Callable[[], datetime] | None = None,
     batch_size: int = constants.DELIVERY_BATCH,
     client: httpx.AsyncClient | None = None,
     resolver: Resolver | None = None,
 ) -> TickStats:
     """Deliver due webhook rows across every tenant in bounded batches."""
-    cfg = settings or settings_for_worker()
+    cfg = settings if settings is not None else settings_for_worker()
     stats = TickStats()
     if not cfg.enabled:
         return stats
-    reference = now or utcnow()
+    time_fn = clock or ((lambda: now) if now is not None else utcnow)
+    reference = now if now is not None else time_fn()
     deadline = time.monotonic() + constants.BATCH_SECONDS
     tenants = await _tenants_with_due(factory, reference)
     for tenant_id in tenants:
         if time.monotonic() >= deadline:
             break
         with tenant_scope(tenant_id):
-            ids = await _claim_due_ids(factory, reference, batch_size)
+            ids, lease_until = await _claim_due_ids(factory, reference, batch_size)
             for delivery_id in ids:
                 if time.monotonic() >= deadline:
                     break
-                await _process_one(
-                    factory,
-                    delivery_id,
-                    cfg=cfg,
-                    now=reference,
-                    client=client,
-                    resolver=resolver,
-                    stats=stats,
-                )
+                try:
+                    await _process_one(
+                        factory,
+                        delivery_id,
+                        lease_until=lease_until,
+                        cfg=cfg,
+                        clock=time_fn,
+                        client=client,
+                        resolver=resolver,
+                        stats=stats,
+                    )
+                except Exception as exc:
+                    logger.warning(
+                        "webhooks: delivery %s processing failed (%s)",
+                        delivery_id,
+                        type(exc).__name__,
+                    )
     return stats
