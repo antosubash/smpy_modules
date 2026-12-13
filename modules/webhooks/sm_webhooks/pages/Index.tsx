@@ -57,11 +57,17 @@ function WebhooksIndex({
   const [revealedSecret, setRevealedSecret] = useState<string | null>(null);
   const [detail, setDetail] = useState<DeliveryDetail | null>(null);
 
+  function openForm(endpoint: EndpointItem | null) {
+    setEditing(endpoint);
+    setFormError(null);
+    setFormOpen(true);
+  }
+
   async function refreshDeliveries(nextEndpoint = endpointFilter, nextStatus = statusFilter) {
     setDeliveryError(null);
     const res = await listDeliveries({
-      endpointId: nextEndpoint || undefined,
-      status: nextStatus || undefined,
+      endpointId: nextEndpoint,
+      status: nextStatus,
     });
     if (res.ok && res.data) {
       setDeliveries(res.data.items);
@@ -197,15 +203,7 @@ function WebhooksIndex({
               {t(pageCopy.refresh)}
             </Button>
             {canManage && (
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => {
-                  setEditing(null);
-                  setFormError(null);
-                  setFormOpen(true);
-                }}
-              >
+              <Button type="button" size="sm" onClick={() => openForm(null)}>
                 {t(pageCopy.new_endpoint)}
               </Button>
             )}
@@ -241,11 +239,7 @@ function WebhooksIndex({
               endpoints={endpoints}
               canManage={canManage}
               busyId={busyId}
-              onEdit={(ep) => {
-                setEditing(ep);
-                setFormError(null);
-                setFormOpen(true);
-              }}
+              onEdit={openForm}
               onToggle={(ep) => void handleToggle(ep)}
               onRotate={(ep) => void handleRotate(ep)}
               onTest={(ep) => void handleTest(ep)}

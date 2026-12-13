@@ -3,9 +3,6 @@
 from __future__ import annotations
 
 import secrets
-from typing import Annotated
-
-from pydantic import AfterValidator, PlainSerializer
 
 from sm_webhooks.core import constants, crypto
 
@@ -28,10 +25,3 @@ def unseal_secret(stored: str | None, *, field: str = "signing_secret") -> str:
     if not stored:
         return ""
     return crypto.decrypt_value(stored, field)
-
-
-SealedSecret = Annotated[
-    str | None,
-    AfterValidator(lambda value: value or ""),
-    PlainSerializer(seal_secret, return_type=str),
-]

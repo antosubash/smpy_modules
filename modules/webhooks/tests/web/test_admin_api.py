@@ -116,7 +116,6 @@ async def test_crud_rotate_test_and_redeliver_flow(db_state):
             assert len(listed.json()) == 1
             assert "signing_secret" not in listed.json()[0]
 
-            # Update endpoint.
             patched = await client.patch(
                 f"/api/webhooks/endpoints/{ep_id}",
                 json={"name": "Orders Hook v2"},

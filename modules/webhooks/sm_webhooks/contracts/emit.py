@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from contextlib import nullcontext
 from typing import Any
 
 from simple_module_core.runtime.datetimes import utcnow
@@ -60,7 +61,7 @@ async def _emit_in_scope(
     stmt = select(WebhookEndpoint).where(col(WebhookEndpoint.enabled).is_(True))
     if endpoint_id is not None:
         stmt = stmt.where(col(WebhookEndpoint.id) == endpoint_id)
-    endpoints = list((await db.execute(stmt)).scalars().all())
+    endpoints = (await db.execute(stmt)).scalars().all()
     now = utcnow()
     created: list[uuid.UUID] = []
     for ep in endpoints:
@@ -107,20 +108,16 @@ async def emit_event(
     if tenant_id is not None:
         if not valid_tenant(tenant_id):
             raise WebhookValidationError("invalid tenant_id", code="invalid_tenant_id")
-        with tenant_scope(tenant_id):
-            return await _emit_in_scope(
-                db,
-                cleaned_event,
-                validated_payload,
-                event_id=resolved_event_id,
-                endpoint_id=endpoint_id,
-            )
+        scope = tenant_scope(tenant_id)
+    else:
+        bound_tenant()  # fail closed if no tenant is bound
+        scope = nullcontext()
 
-    bound_tenant()  # fail closed if no tenant is bound
-    return await _emit_in_scope(
-        db,
-        cleaned_event,
-        validated_payload,
-        event_id=resolved_event_id,
-        endpoint_id=endpoint_id,
-    )
+    with scope:
+        return await _emit_in_scope(
+            db,
+            cleaned_event,
+            validated_payload,
+            event_id=resolved_event_id,
+            endpoint_id=endpoint_id,
+        )

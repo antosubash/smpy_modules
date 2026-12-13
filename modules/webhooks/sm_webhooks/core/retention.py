@@ -48,7 +48,7 @@ async def prune_tenant(
                     .where(col(WebhookDelivery.created_at) < cutoff)
                     .limit(batch_size)
                 )
-                ids = list((await session.execute(ids_stmt)).scalars().all())
+                ids = (await session.execute(ids_stmt)).scalars().all()
                 if not ids:
                     break
                 del_stmt = delete(WebhookDelivery).where(col(WebhookDelivery.id).in_(ids))

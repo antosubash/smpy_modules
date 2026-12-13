@@ -7,10 +7,7 @@ import { vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-export const router = {
-  reload: vi.fn(),
-  visit: vi.fn(),
-};
+export const router = { reload: vi.fn() };
 
 export function inertiaMock() {
   return {

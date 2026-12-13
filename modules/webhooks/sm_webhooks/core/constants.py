@@ -127,13 +127,11 @@ DEFAULT_ROTATION_GRACE_HOURS: Final = 24
 # Error codes & messages.
 NOT_FOUND_DETAIL: Final = "Not found"
 NOT_REDELIVERABLE_DETAIL: Final = "Only failed or dead deliveries can be redelivered"
-ERR_DISABLED: Final = "webhooks_disabled"
 ERR_ENDPOINT_DISABLED: Final = "endpoint_disabled"
 ERR_SECRET_UNREADABLE: Final = "secret_unreadable"  # noqa: S105 - error code constant
 ERR_TIMEOUT: Final = "timeout"
 ERR_NETWORK: Final = "network_error"
 ERR_REDIRECT: Final = "redirect_not_allowed"
-ERR_UNSAFE_URL: Final = "unsafe_url"
 ERR_HTTP_STATUS: Final = "http_error"
 DISABLED_REASON_FAILURES: Final = "max_consecutive_failures"
 DISABLED_REASON_SECRET_UNREADABLE: Final = "secret_unreadable"  # noqa: S105 - reason constant

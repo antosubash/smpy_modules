@@ -56,20 +56,17 @@ async def list_deliveries(
     if status is not None and status in constants.DELIVERY_STATUSES:
         filters.append(col(WebhookDelivery.status) == status)
 
-    count_stmt = select(func.count()).select_from(WebhookDelivery)
-    for f in filters:
-        count_stmt = count_stmt.where(f)
+    count_stmt = select(func.count()).select_from(WebhookDelivery).where(*filters)
     total = int((await db.execute(count_stmt)).scalar_one() or 0)
 
     stmt = (
         select(WebhookDelivery, col(WebhookEndpoint.name))
         .outerjoin(WebhookEndpoint, col(WebhookDelivery.endpoint_id) == col(WebhookEndpoint.id))
+        .where(*filters)
         .order_by(col(WebhookDelivery.created_at).desc())
         .limit(capped_limit)
         .offset(capped_offset)
     )
-    for f in filters:
-        stmt = stmt.where(f)
     rows = (await db.execute(stmt)).all()
     items = [_to_out(delivery, ep_name) for delivery, ep_name in rows]
     return DeliveryListOut(items=items, total=total)

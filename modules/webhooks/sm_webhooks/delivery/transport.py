@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -86,8 +85,6 @@ class PinnedWebhookTransport(httpx.AsyncBaseTransport):
 
 
 def _truncate_snippet(raw: bytes) -> str | None:
-    if not raw:
-        return None
     clipped = raw[: constants.RESPONSE_SNIPPET_MAX_BYTES]
     text = clipped.decode("utf-8", errors="replace").strip()
     return text[: constants.RESPONSE_SNIPPET_LEN] or None
@@ -116,7 +113,6 @@ async def send_webhook(
 ) -> SendOutcome:
     """Sign and POST one webhook payload with SSRF protection and no redirects; never raises."""
     body = serialize_payload(payload)
-    ts = int(time.time()) if timestamp is None else int(timestamp)
     headers = {
         "Content-Type": "application/json",
         constants.HEADER_EVENT: event_name,
@@ -124,7 +120,7 @@ async def send_webhook(
         constants.HEADER_SIGNATURE: sign_payload(
             body,
             signing_secret,
-            timestamp=ts,
+            timestamp=timestamp,
             previous_secret=previous_signing_secret,
         ),
     }
@@ -177,5 +173,5 @@ async def send_webhook(
         http_status=code,
         error_code=constants.ERR_HTTP_STATUS,
         response_snippet=snippet,
-        retryable=code == 429 or code >= 500 or 400 <= code < 500,
+        retryable=code >= 400,
     )

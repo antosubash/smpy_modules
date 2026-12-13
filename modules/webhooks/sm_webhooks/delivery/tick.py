@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import time
 import uuid
 from collections.abc import Callable
@@ -25,7 +24,6 @@ from sm_webhooks.delivery.transport import SendOutcome, send_webhook
 from sm_webhooks.delivery.url_safety import Resolver
 from sm_webhooks.models import WebhookDelivery, WebhookEndpoint
 
-logger = logging.getLogger(__name__)
 _DUE_STATUSES = (constants.STATUS_PENDING, constants.STATUS_FAILED)
 
 

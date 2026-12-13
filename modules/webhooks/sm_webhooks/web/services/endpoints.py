@@ -92,7 +92,7 @@ async def _validate_url(
 
 async def list_endpoints(db: AsyncSession) -> list[EndpointOut]:
     stmt = select(WebhookEndpoint).order_by(col(WebhookEndpoint.created_at).desc())
-    rows = list((await db.execute(stmt)).scalars().all())
+    rows = (await db.execute(stmt)).scalars().all()
     return [_serialize_endpoint(ep) for ep in rows]
 
 
