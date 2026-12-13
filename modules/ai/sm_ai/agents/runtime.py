@@ -29,6 +29,7 @@ from sm_ai.agents.types import (
     ModelTier,
     ThreadStoreProtocol,
 )
+from sm_ai.core.notifications import notify_long_run_failed, notify_long_run_finished
 from sm_ai.streaming.tanstack import TanStackEventEncoder
 from sm_ai.streaming.translator import StreamEventTranslator
 from sm_ai.usage.agent_hooks import (
@@ -64,6 +65,8 @@ async def run_agent[DepsT](
     cancel_poll_interval: float = 0.5,
     toolsets: Sequence[AbstractToolset[DepsT]] | None = None,
     run_id: str | None = None,
+    notify_after_seconds: float | None = None,
+    notify_link: str | None = None,
 ) -> AiRunResult:
     """Execute one agent turn (or resume a paused HITL approval) and return ``AiRunResult``."""
     prep = await prepare_execution(
@@ -84,6 +87,8 @@ async def run_agent[DepsT](
         timeout_seconds=timeout_seconds,
         run_id=run_id,
         toolsets=toolsets,
+        notify_after_seconds=notify_after_seconds,
+        notify_link=notify_link,
     )
     token = cancellation_token or CancellationToken()
     watcher: asyncio.Task[None] | None = None
@@ -125,6 +130,7 @@ async def run_agent[DepsT](
         finalized = True
         await record_agent_usage(prep, result=result, context=context, started=started)
         usage_recorded = True
+        await notify_long_run_finished(prep, result=result, context=context, started=started)
         return result
     except Exception as exc:
         if prep.claimed and not finalized:
@@ -135,6 +141,7 @@ async def run_agent[DepsT](
             prep, context=context, err=err, started=started, run_usage=run_usage
         )
         usage_recorded = True
+        await notify_long_run_failed(prep, err=err, context=context, started=started)
         raise err from exc
     finally:
         await stop_watcher(watcher)
@@ -167,6 +174,8 @@ async def stream_agent[DepsT](
     cancel_poll_interval: float = 0.5,
     toolsets: Sequence[AbstractToolset[DepsT]] | None = None,
     run_id: str | None = None,
+    notify_after_seconds: float | None = None,
+    notify_link: str | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     """Stream one agent turn as TanStack AI / AG-UI chunk dicts."""
     prep = await prepare_execution(
@@ -187,6 +196,8 @@ async def stream_agent[DepsT](
         timeout_seconds=timeout_seconds,
         run_id=run_id,
         toolsets=toolsets,
+        notify_after_seconds=notify_after_seconds,
+        notify_link=notify_link,
     )
     eff_thread_id = thread_id or ""
     translator = StreamEventTranslator(run_id=prep.run_id)
@@ -240,6 +251,7 @@ async def stream_agent[DepsT](
         finalized = True
         await record_agent_usage(prep, result=final, context=context, started=started)
         usage_recorded = True
+        await notify_long_run_finished(prep, result=final, context=context, started=started)
         finish_reason = "tool_approval" if final.status == "awaiting_approval" else "stop"
         yield TanStackEventEncoder.run_finished(
             thread_id=eff_thread_id,
@@ -257,6 +269,7 @@ async def stream_agent[DepsT](
             prep, context=context, err=err, started=started, run_usage=run_usage
         )
         usage_recorded = True
+        await notify_long_run_failed(prep, err=err, context=context, started=started)
         yield TanStackEventEncoder.run_error(code=err.code, message=err.message)
     finally:
         await stop_watcher(watcher)

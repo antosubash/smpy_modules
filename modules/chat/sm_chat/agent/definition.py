@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from urllib.parse import quote
+
 from fastapi import FastAPI
 from pydantic_ai import Agent, RunContext
 from sm_ai.contracts import AgentDefinition, AiRequestContext
@@ -39,6 +41,10 @@ def sanitize_locale(raw: object) -> str:
     return code if code in constants.SUPPORTED_LOCALES else constants.DEFAULT_LOCALE
 
 
+def _chat_thread_url(thread_id: str) -> str:
+    return f"{constants.MENU_URL}?thread={quote(thread_id, safe='')}"
+
+
 def build_chat_agent_definition(app: FastAPI) -> AgentDefinition[ChatContext]:
     """Create the app-scoped ``AgentDefinition`` for ``chat.assistant``."""
     agent: Agent[ChatContext, str] = Agent(
@@ -69,4 +75,5 @@ def build_chat_agent_definition(app: FastAPI) -> AgentDefinition[ChatContext]:
         required_permissions=(constants.PERM_USE,),
         max_requests=settings.max_requests,
         max_tokens=settings.max_tokens,
+        thread_url=_chat_thread_url,
     )

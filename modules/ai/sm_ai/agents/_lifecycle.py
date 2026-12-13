@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import inspect
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -71,7 +71,12 @@ class PreparedRun:
     prior_turn_tokens: int = 0
     pending_approval: Mapping[str, Any] | None = None
     agent_id: str = ""
+    agent_title: str = ""
     tier: ModelTier = "chat"
+    thread_id: str | None = None
+    notification_link: str | None = None
+    thread_url_builder: Callable[[str], str | None] | None = None
+    notify_after_seconds: float | None = None
 
 
 async def _build_deps[DepsT](
@@ -127,6 +132,8 @@ async def prepare_execution[DepsT](
     timeout_seconds: float | None,
     run_id: str | None,
     toolsets: Sequence[AbstractToolset[DepsT]] | None = None,
+    notify_after_seconds: float | None = None,
+    notify_link: str | None = None,
 ) -> PreparedRun:
     if isinstance(definition_or_agent, AgentDefinition):
         definition: AgentDefinition[DepsT] | None = definition_or_agent
@@ -236,5 +243,10 @@ async def prepare_execution[DepsT](
         agent_id=(
             definition.id if definition is not None else str(getattr(agent, "name", None) or "")
         ),
+        agent_title=definition.title if definition is not None else "",
         tier=effective_tier,
+        thread_id=thread_id,
+        notification_link=notify_link,
+        thread_url_builder=definition.thread_url if definition is not None else None,
+        notify_after_seconds=notify_after_seconds,
     )

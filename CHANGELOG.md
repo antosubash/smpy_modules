@@ -7,6 +7,22 @@ name the module they affect.
 
 ### Changed
 
+- **ai, chat: long-running job completion and failure notifications** (#573).
+  `simple_module_ai` adds an optional `notifications` Python extra
+  (`simple_module_notifications>=0.0.21,<0.1`) and registers two notification
+  kinds at import time (`ai.job_finished` and `ai.job_failed`) with English and
+  German preference labels and localized message copy. Both `run_agent()` and
+  `stream_agent()` accept optional `notify_after_seconds` (default `30.0`,
+  negative values opt out) and `notify_link` parameters, notifying the
+  initiating user on completion, HITL approval pause (with distinct per-approval
+  deduplication keys), or execution-phase non-cancelled failure with safe
+  error-code-mapped messages, bounded dispatch timeouts, digest-preserved
+  deduplication keys, and `check_link`-validated relative deep links. `AgentDefinition.thread_url` lets
+  consumer agents supply thread links automatically, and `simple_module_chat`
+  (raising its floor to `simple_module_ai>=0.0.21,<0.1`) wires `/chat/?thread={id}`.
+  Notifications skip DB work when `simple_module_notifications` is uninstalled,
+  unmounted, or disabled in worker settings, and degrade cleanly on registration
+  or runtime errors.
 - **images: processing completion and failure notifications** (#573).
   `simple_module_images` adds an optional `notifications` Python extra
   (`simple_module_notifications>=0.0.21,<0.1`) and registers two notification

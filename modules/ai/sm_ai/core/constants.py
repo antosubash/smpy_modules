@@ -46,6 +46,7 @@ MENU_ORDER: Final = 520
 
 # Modules this one depends on (value = that module's ModuleMeta.name).
 _MODULE_SETTINGS: Final = "Settings"
+_MODULE_NOTIFICATIONS: Final = "Notifications"
 
 # Inertia page identifier, rendered via this constant at the view (the
 # in-repo check_hardcoded_strings convention; the framework's SM003/SM004
@@ -142,3 +143,13 @@ BILLING_PACKAGE: Final = "sm_billing"
 BILLING_USAGE_MODULE: Final = "sm_billing.contracts.metering"
 """Where billing's ``usage_meter`` lives: its entry for code with no app (workers)."""
 IDEMPOTENCY_HEADER: Final = "Idempotency-Key"
+
+# Notifications (#573): kinds registered at import time when
+# simple_module_notifications is installed.
+NOTIFICATION_KIND_JOB_FINISHED: Final = "ai.job_finished"
+NOTIFICATION_KIND_JOB_FINISHED_LABEL_KEY: Final = "ai.notifications.job_finished"
+NOTIFICATION_KIND_JOB_FINISHED_LABEL: Final = "AI job finished"
+NOTIFICATION_KIND_JOB_FAILED: Final = "ai.job_failed"
+NOTIFICATION_KIND_JOB_FAILED_LABEL_KEY: Final = "ai.notifications.job_failed"
+NOTIFICATION_KIND_JOB_FAILED_LABEL: Final = "AI job failed"
+DEFAULT_LONG_RUN_NOTIFY_SECONDS: Final = 30.0

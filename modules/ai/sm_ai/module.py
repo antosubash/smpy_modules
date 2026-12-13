@@ -21,6 +21,7 @@ from simple_module_core.web.admin_surface import AdminSurface
 from simple_module_core.web.menu import MenuItem, MenuRegistry, MenuSection
 
 from sm_ai.core import constants
+from sm_ai.core import notifications as _notifications  # noqa: F401 - register kinds at import time
 
 _VERSION = importlib.metadata.version("simple_module_ai")
 logger = logging.getLogger(__name__)
@@ -38,6 +39,7 @@ class AiModule(ModuleBase):
             menu_group=constants.MENU_GROUP,
         ),
         depends_on=[constants._MODULE_SETTINGS],
+        optional_depends_on=[constants._MODULE_NOTIFICATIONS],
         version=_VERSION,
         i18n_audience="admin",
         # The framework API version (1.0.0) is decoupled from the framework
@@ -101,11 +103,12 @@ class AiModule(ModuleBase):
         """
         from simple_module_hosting.frontend.shared_props import register_inertia_shared_provider
 
-        from sm_ai.core import services, tenancy
+        from sm_ai.core import notifications, services, tenancy
         from sm_ai.metering import requests as metering
         from sm_ai.web.shared_props import ai_shared_props
 
         tenancy.configure(app)
+        notifications.configure_app(app)
         db = getattr(getattr(app.state, "sm", None), "db", None)
         if (session_class := getattr(db, "sync_session_class", None)) is not None:
             tenancy.install_guard(session_class)

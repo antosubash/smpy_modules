@@ -218,3 +218,48 @@ async def test_hitl_pause_and_resume_through_sm_ai_runtime() -> None:
     assert resumed.status == "completed"
     assert resumed.output == "Draft page created."
     assert created == ["Welcome"]
+
+
+async def test_chat_agent_builds_relative_thread_url_for_long_job_notification(monkeypatch):
+    app = FastAPI()
+    defn = build_chat_agent_definition(app)
+    assert defn.thread_url is not None
+    assert defn.thread_url("th/1 2") == "/chat/?thread=th%2F1%202"
+
+    sent: list[dict[str, object]] = []
+
+    async def _fake_notify_in_worker(**kwargs: object) -> list[str]:
+        sent.append(kwargs)
+        return ["n-1"]
+
+    monkeypatch.delenv("SM_I18N_DEFAULT_LOCALE", raising=False)
+    monkeypatch.delenv("SM_MODULES_ENABLED", raising=False)
+    monkeypatch.setattr("sm_ai.core._notification_format._worker_modules_enabled", lambda: None)
+    monkeypatch.setattr("sm_ai.core._notification_format._worker_default_locale", lambda: None)
+    monkeypatch.setattr("sm_ai.core.services._current", None)
+    monkeypatch.setattr("sm_notifications.contracts.notify_in_worker", _fake_notify_in_worker)
+
+    def model_fn(_messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
+        return ModelResponse(parts=[TextPart("All done.")])
+
+    ai_ctx = AiRequestContext(
+        tenant_id="org-chat",
+        user_id="user-chat",
+        permissions=frozenset({"chat.use"}),
+    )
+    res = await run_agent(
+        defn,
+        "Run a long summary",
+        context=ai_ctx,
+        thread_id="thread-42",
+        model=FunctionModel(model_fn),
+        run_id="chat-run-1",
+        notify_after_seconds=0.0,
+    )
+    assert res.status == "completed"
+    assert len(sent) == 1
+    assert sent[0]["tenant_id"] == "org-chat"
+    assert sent[0]["recipients"] == ["user-chat"]
+    assert sent[0]["kind"] == "ai.job_finished"
+    assert sent[0]["link"] == "/chat/?thread=thread-42"
+    assert sent[0]["dedupe_key"] == "ai.job_finished:completed:chat-run-1"

@@ -151,5 +151,21 @@
   },
   "menu": {
     "ai": "KI"
+  },
+  "notifications": {
+    "job_finished": "KI-Auftrag abgeschlossen",
+    "job_failed": "KI-Auftrag fehlgeschlagen",
+    "default_agent_label": "KI-Auftrag",
+    "finished_title": "{label} abgeschlossen",
+    "finished_body": "Ihr KI-Auftrag wurde abgeschlossen.",
+    "approval_title": "{label} wartet auf Freigabe",
+    "approval_body": "Ihr KI-Auftrag wurde pausiert und benötigt Ihre Freigabe, um fortzufahren.",
+    "failed_title": "{label} fehlgeschlagen",
+    "failed_body_ai_not_configured": "Ihr KI-Auftrag konnte nicht ausgeführt werden, da der KI-Anbieter nicht konfiguriert ist.",
+    "failed_body_quota_exceeded": "Ihr KI-Auftrag wurde beendet, da das KI-Kontingent überschritten wurde.",
+    "failed_body_usage_limit_exceeded": "Ihr KI-Auftrag wurde beendet, da das Nutzungslimit erreicht wurde.",
+    "failed_body_thread_busy": "Ihr KI-Auftrag konnte nicht gestartet werden, da in diesem Thread bereits ein anderer Lauf aktiv ist.",
+    "failed_body_approval_invalid": "Ihr KI-Auftrag konnte nicht fortgesetzt werden, da die ausstehende Freigabe nicht mehr gültig ist.",
+    "failed_body_ai_error": "Ihr KI-Auftrag konnte nicht abgeschlossen werden."
   }
 }

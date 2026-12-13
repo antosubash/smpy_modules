@@ -36,11 +36,17 @@ dev = ["pytest>=8.0", "pytest-asyncio>=0.24", "simple_module_test>=0.0.36,<0.1"]
 # floor: 0.0.16 - the first billing release exporting RequiresQuota from
 # sm_billing.contracts (#336); an older one meters nothing here.
 billing = ["simple_module_billing>=0.0.16,<0.1"]
+# Optional: with notifications installed, long-running AI/chat jobs notify the
+# initiating user on completion or failure via sm_notifications.contracts.
+# floor: 0.0.21 - the first notifications release exporting notify_in_worker
+# from sm_notifications.contracts (#574).
+notifications = ["simple_module_notifications>=0.0.21,<0.1"]
 
 # Resolve the sibling module from the workspace during development. This is
 # tool config, so the published wheel still carries the range above.
 [tool.uv.sources]
 simple_module_billing = { workspace = true }
+simple_module_notifications = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

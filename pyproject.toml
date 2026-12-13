@@ -80,6 +80,8 @@ include = [
     "modules/notifications/sm_notifications/contracts",
     # Their callers in other modules.
     "modules/ai/sm_ai/core/constants.py",
+    "modules/ai/sm_ai/core/_notification_format.py",
+    "modules/ai/sm_ai/core/notifications.py",
     "modules/ai/sm_ai/metering/requests.py",
     "modules/ai/sm_ai/web/shared_props.py",
     "modules/analytics/sm_analytics/core/chat_provider.py",

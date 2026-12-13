@@ -151,5 +151,21 @@
   },
   "menu": {
     "ai": "AI"
+  },
+  "notifications": {
+    "job_finished": "AI job finished",
+    "job_failed": "AI job failed",
+    "default_agent_label": "AI job",
+    "finished_title": "{label} finished",
+    "finished_body": "Your AI job has finished.",
+    "approval_title": "{label} is waiting for approval",
+    "approval_body": "Your AI job paused and needs your approval to continue.",
+    "failed_title": "{label} failed",
+    "failed_body_ai_not_configured": "Your AI job could not run because the AI provider is not configured.",
+    "failed_body_quota_exceeded": "Your AI job stopped because the AI quota was exceeded.",
+    "failed_body_usage_limit_exceeded": "Your AI job stopped because it reached its usage limit.",
+    "failed_body_thread_busy": "Your AI job could not start because another run is already active in this thread.",
+    "failed_body_approval_invalid": "Your AI job could not resume because the pending approval is no longer valid.",
+    "failed_body_ai_error": "Your AI job could not be completed."
   }
 }

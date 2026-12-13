@@ -3033,6 +3033,9 @@ dev = [
     { name = "pytest-asyncio" },
     { name = "simple-module-test" },
 ]
+notifications = [
+    { name = "simple-module-notifications" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -3047,10 +3050,11 @@ requires-dist = [
     { name = "simple-module-db", specifier = ">=0.0.50,<0.1" },
     { name = "simple-module-hosting", specifier = ">=0.0.50,<0.1" },
     { name = "simple-module-inertia", specifier = ">=0.0.36,<0.1" },
+    { name = "simple-module-notifications", marker = "extra == 'notifications'", editable = "modules/notifications" },
     { name = "simple-module-settings", specifier = ">=0.0.44,<0.1" },
     { name = "simple-module-test", marker = "extra == 'dev'", specifier = ">=0.0.36,<0.1" },
 ]
-provides-extras = ["dev", "billing"]
+provides-extras = ["dev", "billing", "notifications"]
 
 [[package]]
 name = "simple-module-analytics"
