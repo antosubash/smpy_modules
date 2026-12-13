@@ -187,6 +187,7 @@ async def _process_one(
             await finalize_session(session)
             return
         url = endpoint.url
+        endpoint_id = endpoint.id
         event_name = delivery.event_name
         event_id = delivery.event_id
         payload = delivery.payload
@@ -206,6 +207,13 @@ async def _process_one(
 
     finished_at = clock()
     async with factory() as session:
+        # Lock endpoint before delivery to match ON DELETE CASCADE lock order.
+        ep_stmt = select(WebhookEndpoint).where(col(WebhookEndpoint.id) == endpoint_id)
+        if _is_postgres(session):
+            ep_stmt = ep_stmt.with_for_update()
+        endpoint = (await session.execute(ep_stmt)).scalar_one_or_none()
+        if endpoint is None:
+            return
         del_stmt = select(WebhookDelivery).where(col(WebhookDelivery.id) == delivery_id)
         if _is_postgres(session):
             del_stmt = del_stmt.with_for_update()
@@ -215,12 +223,6 @@ async def _process_one(
             or delivery.status != constants.STATUS_DELIVERING
             or delivery.next_attempt_at != lease_until
         ):
-            return
-        ep_stmt = select(WebhookEndpoint).where(col(WebhookEndpoint.id) == delivery.endpoint_id)
-        if _is_postgres(session):
-            ep_stmt = ep_stmt.with_for_update()
-        endpoint = (await session.execute(ep_stmt)).scalar_one_or_none()
-        if endpoint is None:
             return
         _apply_outcome(delivery, endpoint, outcome, finished_at, cfg, stats)
         await finalize_session(session)

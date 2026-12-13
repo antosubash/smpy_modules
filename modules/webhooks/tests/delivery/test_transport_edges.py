@@ -15,11 +15,25 @@ async def _public_resolver(_host: str, _port: int) -> list[str]:
 
 
 async def test_transport_nul_stripping_and_bounded_streaming():
-    async with httpx.AsyncClient(
-        transport=httpx.MockTransport(
-            lambda _r: httpx.Response(200, content=b"ok\x00" + b"a" * 2048)
-        )
-    ) as client:
+    chunks_yielded = 0
+    captured_accept_encoding = ""
+
+    class _BoundedStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            nonlocal chunks_yielded
+            chunks_yielded += 1
+            yield b"ok\x00" + b"a" * 256
+            chunks_yielded += 1
+            yield b"b" * 300
+            chunks_yielded += 1
+            raise AssertionError("stream consumed past RESPONSE_SNIPPET_MAX_BYTES")
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        nonlocal captured_accept_encoding
+        captured_accept_encoding = request.headers.get("accept-encoding", "")
+        return httpx.Response(200, stream=_BoundedStream())
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as client:
         outcome = await send_webhook(
             url="https://hooks.example.com/ok",
             event_name="orders.created",
@@ -30,6 +44,8 @@ async def test_transport_nul_stripping_and_bounded_streaming():
             resolver=_public_resolver,
         )
         assert outcome.delivered is True
+        assert captured_accept_encoding == "identity"
+        assert chunks_yielded == 2
         assert outcome.response_snippet is not None
         assert "\x00" not in outcome.response_snippet
         assert len(outcome.response_snippet) <= constants.RESPONSE_SNIPPET_MAX_BYTES

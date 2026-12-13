@@ -23,8 +23,10 @@ export function useDeliveries(
 
   const requestGenRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
-  const queryRef = useRef({ endpointFilter, statusFilter, offset });
-  queryRef.current = { endpointFilter, statusFilter, offset };
+  // Track the latest requested query separately from displayed offset so refresh()
+  // never cancels a pending filter reset back to an older page offset.
+  const requestedRef = useRef({ endpointFilter: '', statusFilter: '', offset: 0 });
+  const prevPropsRef = useRef({ initialDeliveries, initialTotal });
 
   const fetchDeliveries = useCallback(
     async (nextEndpoint: string, nextStatus: string, nextOffset: number) => {
@@ -32,6 +34,11 @@ export function useDeliveries(
       const controller = new AbortController();
       abortRef.current = controller;
       const gen = ++requestGenRef.current;
+      requestedRef.current = {
+        endpointFilter: nextEndpoint,
+        statusFilter: nextStatus,
+        offset: nextOffset,
+      };
       setError(null);
 
       try {
@@ -60,14 +67,20 @@ export function useDeliveries(
     [t],
   );
 
-  // Sync server props when unfiltered, and recover cleanly if a filtered endpoint was deleted.
+  // Sync server props only when server props actually change or a filtered endpoint disappears.
   useEffect(() => {
+    const propsChanged =
+      prevPropsRef.current.initialDeliveries !== initialDeliveries ||
+      prevPropsRef.current.initialTotal !== initialTotal;
+    prevPropsRef.current = { initialDeliveries, initialTotal };
+
     const endpointStillExists = !endpointFilter || endpoints.some((ep) => ep.id === endpointFilter);
     if (!endpointStillExists) {
       abortRef.current?.abort();
       requestGenRef.current += 1;
       setEndpointFilter('');
       setOffset(0);
+      requestedRef.current = { endpointFilter: '', statusFilter, offset: 0 };
       if (statusFilter) {
         void fetchDeliveries('', statusFilter, 0);
       } else {
@@ -76,39 +89,35 @@ export function useDeliveries(
       }
       return;
     }
-    if (!endpointFilter && !statusFilter && offset === 0) {
+    if (propsChanged && !endpointFilter && !statusFilter && requestedRef.current.offset === 0) {
       setDeliveries(initialDeliveries);
       setTotal(initialTotal);
     }
-  }, [
-    initialDeliveries,
-    initialTotal,
-    endpoints,
-    endpointFilter,
-    statusFilter,
-    offset,
-    fetchDeliveries,
-  ]);
+  }, [initialDeliveries, initialTotal, endpoints, endpointFilter, statusFilter, fetchDeliveries]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
   function setEndpoint(value: string) {
     setEndpointFilter(value);
-    void fetchDeliveries(value, queryRef.current.statusFilter, 0);
+    void fetchDeliveries(value, requestedRef.current.statusFilter, 0);
   }
 
   function setStatus(value: string) {
     setStatusFilter(value);
-    void fetchDeliveries(queryRef.current.endpointFilter, value, 0);
+    void fetchDeliveries(requestedRef.current.endpointFilter, value, 0);
   }
 
   function setPageOffset(nextOffset: number) {
     const clamped = Math.max(0, nextOffset);
-    void fetchDeliveries(queryRef.current.endpointFilter, queryRef.current.statusFilter, clamped);
+    void fetchDeliveries(
+      requestedRef.current.endpointFilter,
+      requestedRef.current.statusFilter,
+      clamped,
+    );
   }
 
   const refresh = useCallback(() => {
-    const { endpointFilter: ep, statusFilter: st, offset: off } = queryRef.current;
+    const { endpointFilter: ep, statusFilter: st, offset: off } = requestedRef.current;
     void fetchDeliveries(ep, st, off);
   }, [fetchDeliveries]);
 
