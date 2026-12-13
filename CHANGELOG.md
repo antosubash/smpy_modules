@@ -5,6 +5,18 @@ name the module they affect.
 
 ## 0.0.21 (unreleased)
 
+### Added
+
+- **webhooks: new `simple_module_webhooks` module for outbound webhooks** (#402).
+  Adds tenant-scoped outbound webhook endpoints (`webhooks_endpoint`) and durable
+  delivery logs (`webhooks_delivery`) with `enc:v2:` sealed signing secrets,
+  dual-secret rotation grace windows, HMAC-SHA256 `X-Webhook-Signature` headers,
+  SSRF-guarded IP-pinned delivery (HTTPS-only by default, no redirects, 10 s
+  timeout), exponential-backoff retries (1 m / 5 m / 30 m / 2 h / 8 h),
+  circuit-breaker auto-disable, daily retention pruning, cross-module contracts
+  (`sm_webhooks.contracts`: `register_event`, `emit_event`, `emit_event_in_worker`),
+  and an English/German admin console at `/admin/webhooks`.
+
 ### Changed
 
 - **ai, chat: long-running job completion and failure notifications** (#573).

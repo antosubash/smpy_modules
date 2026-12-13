@@ -1,7 +1,7 @@
 # Rotating `SM_SECRET_KEY`
 
 `SM_SECRET_KEY` (the host's `secret_key`) does two jobs. It signs things — the
-session cookie and a handful of links and tokens — and six modules encrypt the
+session cookie and a handful of links and tokens — and seven modules encrypt the
 credentials they store with a key derived from it:
 
 | Module | Encrypted at rest |
@@ -12,6 +12,7 @@ credentials they store with a key derived from it:
 | notifications | `vapid_private_key` |
 | records | `public_submissions_captcha_secret` |
 | events | the subscription address, column `events_subscription.url_enc` (every tenant's rows, not a setting) |
+| webhooks | endpoint signing secrets, columns `webhooks_endpoint.signing_secret` and `previous_signing_secret` (every tenant's rows, not a setting) |
 
 They are stored `enc:v2:<Fernet token>`, each module under its own key (HKDF-SHA256
 of the secret, with the module's package as the info string). Since 0.0.16 every
@@ -105,7 +106,11 @@ Unlike `SM_SECRET_KEY` there is no database fallback: previous keys exist only w
    re-enters each credential instead: the AI page, billing's connection screen,
    newsletter's SMTP password, notifications' VAPID private key, and records'
    CAPTCHA secret on the Settings screen; events' subscription addresses are
-   re-entered in each calendar's Subscriptions dialog. A save always writes
+   re-entered in each calendar's Subscriptions dialog; and webhook endpoints
+   are rotated from `/admin/webhooks` (which generates a fresh signing secret
+   sealed under the current key and keeps the previous secret valid during the
+   configured grace window — coordinate the new secret with each receiver, and
+   re-enable any endpoint that was auto-disabled). A save always writes
    the current format under the current key.
 
 5. **Restart** again, so no process holds a value it decrypted before step 4.
@@ -124,8 +129,10 @@ Unlike `SM_SECRET_KEY` there is no database fallback: previous keys exist only w
    newsletter's `smtp_password_unreadable`, notifications'
    `NotificationsKeyUnreadableError` / skipped `push_not_configured`, records'
    `503 captcha_unavailable`, events' subscription `url_unreadable`, which
-   disables that subscription until its address is entered again), naming the
-   field, never the value.
+   disables that subscription until its address is entered again, and webhooks'
+   `WebhooksKeyUnreadableError` / `secret_unreadable`, which marks the delivery
+   dead and disables that endpoint until its secret is rotated and the endpoint
+   is re-enabled), naming the field, never the value.
 
 ## Formats
 

@@ -155,18 +155,18 @@ Tables carry `MultiTenantMixin`, filtered only while a tenant is bound; with
 
 ### Stored secrets (#351)
 
-ai, billing, newsletter, notifications, records and events keep copies of one
+ai, billing, newsletter, notifications, records, events and webhooks keep copies of one
 `core/crypto.py` (`scripts/tests/parity_crypto.py`; vectors in
-`scripts/tests/test_secret_crypto_formats.py`); change all six together. Writes
+`scripts/tests/test_secret_crypto_formats.py`); change all seven together. Writes
 are `enc:v2:` (HKDF-SHA256, info `<package>:settings`), `enc:v1:` is read until
 0.1.0, any other `enc:` is unreadable (never plaintext); test with
 `crypto.is_encrypted`, not a prefix. Every copy also decrypts with
 `SM_SECRET_KEY_PREVIOUS` (key or JSON list; env, else the located `.env`), the
-one env read billing, notifications and records make; ai, newsletter and events
-read `SM_SECRET_KEY` too. `scripts/reencrypt_secrets.py` lists the settings fields
-(`reencrypt_support.TARGETS`) and events' column of every tenant's rows
-(`COLUMN_TARGETS`: `events_subscription.url_enc`, the one stored secret that is
-not a setting).
+one env read billing, notifications and records make; ai, newsletter, events and
+webhooks read `SM_SECRET_KEY` too. `scripts/reencrypt_secrets.py` lists the settings fields
+(`reencrypt_support.TARGETS`) and encrypted non-setting columns across every tenant's rows
+(`COLUMN_TARGETS`: `events_subscription.url_enc`, `webhooks_endpoint.signing_secret`,
+`webhooks_endpoint.previous_signing_secret`).
 Signed things (sessions, links, form tokens, image tickets) are not covered:
 `docs/secret-key-rotation.md`.
 

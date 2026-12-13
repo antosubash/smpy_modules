@@ -25,6 +25,7 @@ and adds one dependency line, no registration code.
 | `modules/chat` | [`simple_module_chat`](https://pypi.org/project/simple_module_chat/) | Cross-module workspace chat assistant built on `simple_module_ai`: the `ChatProvider` contract, a `/chat/` console workspace and slide-over drawer, and human-approved drafts ([extending](modules/chat/docs/extending.md)) |
 | `modules/workflows` | [`simple_module_workflows`](https://pypi.org/project/simple_module_workflows/) | Durable, replayable async workflows on the database and Celery: persisted steps, sleeps and waits that cost nothing while idle, single-use resume tokens for human approvals, a sweep watchdog and an admin console. **Needs a Celery worker serving the `workflows` queue in production** ([docs](modules/workflows/docs/index.md), [operations](modules/workflows/docs/operations.md)) |
 | `modules/notifications` | [`simple_module_notifications`](https://pypi.org/project/simple_module_notifications/) | In-app notifications and email delivery: a `notify()` contract other modules call, a per-user inbox with live updates, per-kind channel preferences, immediate or daily-digest email, and retention. **Needs a Celery worker serving the `notifications` queue (and beat) in production** ([docs](modules/notifications/docs/index.md), [operations](modules/notifications/docs/operations.md)) |
+| `modules/webhooks` | [`simple_module_webhooks`](https://pypi.org/project/simple_module_webhooks/) | Tenant-scoped outbound webhooks with HMAC-SHA256 signing, SSRF-guarded IP-pinned delivery, exponential-backoff retries, circuit-breaker auto-disable, secret rotation grace windows, and an admin delivery log. **Needs a Celery worker serving the `webhooks` queue (and beat) in production** ([README](modules/webhooks/README.md)) |
 
 ### Publishing in more than one language
 
@@ -50,8 +51,8 @@ for the model and the editor flow.
 
 ```
 ├── modules/              # published packages, one per directory
-│   ├── ai/  analytics/  billing/  chat/  events/  images/
-│   └── news/  newsletter/  pagebuilder/  records/  search/  workflows/
+│   ├── ai/  analytics/  billing/  chat/  events/  images/  news/  newsletter/
+│   └── notifications/  pagebuilder/  realtime/  records/  search/  webhooks/  workflows/
 ├── host/                 # demo host — never published
 │   ├── main.py
 │   ├── worker.py         # Celery app for `make worker` / `beat`

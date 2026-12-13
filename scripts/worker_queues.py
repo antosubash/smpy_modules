@@ -18,6 +18,7 @@ WORKER_QUEUES: tuple[str, ...] = (
     "search",
     "workflows",
     "notifications",
+    "webhooks",
     "celery",
 )
 

@@ -21,6 +21,7 @@ NEWSLETTER = "modules/newsletter/sm_newsletter/core/crypto.py"
 RECORDS = "modules/records/sm_records/core/crypto.py"
 EVENTS = "modules/events/sm_events/core/crypto.py"
 NOTIFICATIONS = "modules/notifications/sm_notifications/core/crypto.py"
+WEBHOOKS = "modules/webhooks/sm_webhooks/core/crypto.py"
 
 _AI_MESSAGES = (
     "SM_SECRET_KEY is not set — the AI module needs it to encrypt stored provider keys.",
@@ -41,6 +42,13 @@ _EVENTS_MESSAGES = (
     "Events secret %r is stored in the v1 format; run "
     "scripts/reencrypt_secrets.py or re-enter the subscription URL.",
     "Events secret %r is stored unencrypted; re-enter the subscription URL to encrypt it.",
+)
+
+_WEBHOOKS_MESSAGES = (
+    "SM_SECRET_KEY is not set — the webhooks module needs it to encrypt signing secrets.",
+    "Webhooks secret %r is stored in the v1 format; run "
+    "scripts/reencrypt_secrets.py or rotate the signing secret.",
+    "Webhooks secret %r is stored unencrypted; rotate the signing secret to encrypt it.",
 )
 
 CRYPTO_FAMILIES: tuple[Family, ...] = (
@@ -66,6 +74,7 @@ CRYPTO_FAMILIES: tuple[Family, ...] = (
             ),
             Copy(NEWSLETTER, messages=_NEWSLETTER_MESSAGES),
             Copy(EVENTS, messages=_EVENTS_MESSAGES),
+            Copy(WEBHOOKS, messages=_WEBHOOKS_MESSAGES),
             Copy(
                 RECORDS,
                 own={
@@ -121,9 +130,9 @@ CRYPTO_FAMILIES: tuple[Family, ...] = (
             "reencrypt_value",
         ),
         differ={
-            "_current_secret": "ai, newsletter and events also run in workers with no app, so "
-            "they fall back to SM_SECRET_KEY from the environment and .env; billing and "
-            "records take the app's secret only.",
+            "_current_secret": "ai, newsletter, events and webhooks also run in workers with no "
+            "app, so they fall back to SM_SECRET_KEY from the environment and .env; billing, "
+            "notifications and records take the app's secret only.",
             "_unreadable": "Each module raises its own unreadable-secret error.",
         },
     ),
@@ -138,6 +147,7 @@ CRYPTO_FAMILIES: tuple[Family, ...] = (
             Copy(AI, messages=_AI_MESSAGES),
             Copy(NEWSLETTER, messages=_NEWSLETTER_MESSAGES),
             Copy(EVENTS, messages=_EVENTS_MESSAGES),
+            Copy(WEBHOOKS, messages=_WEBHOOKS_MESSAGES),
         ),
         shared=("_current_secret", "_dotenv_secret", "explicit_secret"),
     ),
@@ -146,6 +156,7 @@ CRYPTO_FAMILIES: tuple[Family, ...] = (
         (
             Copy("modules/newsletter/sm_newsletter/core/secret.py", {"sm_newsletter": "MODULE"}),
             Copy("modules/events/sm_events/core/secret.py", {"sm_events": "MODULE"}),
+            Copy("modules/webhooks/sm_webhooks/core/secret.py", {"sm_webhooks": "MODULE"}),
         ),
         # A worker builds no app: the secret comes from the environment, the located `.env`,
         # then the stored `host.secret_key` row, and a worker never creates one.

@@ -63,6 +63,7 @@ PAGES_ALLOWLIST: frozenset[str] = frozenset(
         ("search", "sm_search"),
         ("workflows", "sm_workflows"),
         ("notifications", "sm_notifications"),
+        ("webhooks", "sm_webhooks"),
     )
 )
 FRAMEWORK_PREFIX = "simple-module-"  # canonical form of simple_module_* / Simple.Module-*

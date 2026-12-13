@@ -56,7 +56,7 @@ gen-pages:
 sync-module-deps:
 	uv run --project host python -m simple_module_hosting sync-js-deps --host-client-app=host/client_app
 
-# Celery worker and beat processes (images, newsletter, events, notifications, background_tasks). Not
+# Celery worker and beat processes (images, newsletter, events, notifications, webhooks, background_tasks). Not
 # started by `dev`: they need dev-services' Redis (SM_REDIS_URL) and are
 # optional while SM_BG_TASKS_TASK_ALWAYS_EAGER=true runs tasks inline. `worker`
 # also serves the `newsletter` queue (the hourly suppression reconcile) and the
@@ -66,9 +66,11 @@ sync-module-deps:
 # delivers and `beat`; `events.refresh_subscriptions`, the external calendars every minute, which
 # also needs a secret key the worker can read: `SM_SECRET_KEY` or the stored one) and the
 # `workflows` queue (`workflows.advance`, one run's next steps; `workflows.sweep`, the 30 s
-# watchdog that wakes due, lost and stuck runs, which needs `beat`) and the `notifications`
+# watchdog that wakes due, lost and stuck runs, which needs `beat`), the `notifications`
 # queue (`notifications.deliver`, the email rows, kicked on commit and swept every minute by
-# `beat`; `notifications.digest`, hourly; `notifications.prune`, daily at 03:00 UTC). Run
+# `beat`; `notifications.digest`, hourly; `notifications.prune`, daily at 03:00 UTC), and the
+# `webhooks` queue (`webhooks.deliver`, kicked on commit and swept every minute by `beat`;
+# `webhooks.prune`, daily at 03:30 UTC). Run
 # from the repo root; PYTHONPATH=host makes host/worker.py importable as
 # `worker`, and the root .env stays the single source of settings. One queue
 # set per target, so the heavy and GPU work can run on other machines.
