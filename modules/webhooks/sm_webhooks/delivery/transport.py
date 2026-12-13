@@ -96,9 +96,11 @@ def _truncate_snippet(raw: bytes) -> str | None:
 
 
 async def _read_bounded_snippet(response: httpx.Response) -> str | None:
+    if response.is_stream_consumed:
+        return _truncate_snippet(response.content)
     buf = bytearray()
     limit = constants.RESPONSE_SNIPPET_MAX_BYTES
-    async for chunk in response.aiter_bytes():
+    async for chunk in response.aiter_raw():
         remaining = limit - len(buf)
         if remaining <= 0:
             break
@@ -133,6 +135,7 @@ async def send_webhook(
     body = serialize_payload(payload)
     headers = {
         "Content-Type": "application/json",
+        "Accept-Encoding": "identity",
         constants.HEADER_EVENT: event_name,
         constants.HEADER_EVENT_ID: event_id,
         constants.HEADER_SIGNATURE: sign_payload(

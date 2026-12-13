@@ -81,3 +81,11 @@ async def test_breaker_preservation_and_active_redeliver_conflict(db_state):
                 f"/api/webhooks/deliveries/{active_id}/redeliver", headers=csrf
             )
             assert conflict.status_code == 409
+
+            # Rotating an unreadable stored secret discards previous_signing_secret.
+            rotated = await client.post(
+                f"/api/webhooks/endpoints/{ep_id}/rotate-secret", headers=csrf
+            )
+            assert rotated.status_code == 200
+            assert rotated.json()["signing_secret"].startswith(constants.SECRET_PREFIX)
+            assert rotated.json()["previous_secret_expires_at"] is None

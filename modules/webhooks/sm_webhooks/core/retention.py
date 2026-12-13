@@ -55,7 +55,12 @@ async def prune_tenant(
                 ids = (await session.execute(ids_stmt)).scalars().all()
                 if not ids:
                     break
-                del_stmt = delete(WebhookDelivery).where(col(WebhookDelivery.id).in_(ids))
+                del_stmt = (
+                    delete(WebhookDelivery)
+                    .where(col(WebhookDelivery.id).in_(ids))
+                    .where(col(WebhookDelivery.status).in_(_TERMINAL_STATUSES))
+                    .where(col(WebhookDelivery.created_at) < cutoff)
+                )
                 result = await session.execute(del_stmt)
                 removed = int(result.rowcount or 0)
                 mark_written(session)

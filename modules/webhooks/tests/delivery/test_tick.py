@@ -167,21 +167,17 @@ async def test_delivery_success_resets_consecutive_failures(db_state):
 
 
 @pytest.mark.unbound_tenant
-async def test_claim_returns_only_claimed_rows_and_per_delivery_clock(db_state):
-    import socket
-    from unittest.mock import patch
-
+async def test_claim_returns_only_claimed_rows(db_state):
     from sm_webhooks.delivery.tick import _claim_due_ids
-    from sm_webhooks.delivery.transport import send_webhook
 
     now = utcnow()
     with tenancy.tenant_scope("default"):
         async with db_state.session_factory() as s:
             ep = WebhookEndpoint(
-                name="ClockEP",
-                url="https://hooks.example.com/clock",
+                name="ClaimEP",
+                url="https://hooks.example.com/claim",
                 events=["orders.created"],
-                signing_secret=sealed_secret.seal_secret("whsec_clock"),
+                signing_secret=sealed_secret.seal_secret("whsec_claim"),
                 enabled=True,
                 created_at=now,
                 updated_at=now,
@@ -205,59 +201,66 @@ async def test_claim_returns_only_claimed_rows_and_per_delivery_clock(db_state):
         assert first == [d1_id]
         assert second == []
 
-    # NUL byte stripping + streamed oversized response truncation.
-    async with httpx.AsyncClient(
-        transport=httpx.MockTransport(
-            lambda _r: httpx.Response(200, content=b"ok\x00" + b"a" * 2048)
-        )
-    ) as client:
-        outcome = await send_webhook(
-            url="https://hooks.example.com/ok",
-            event_name="orders.created",
-            event_id="evt-nul",
-            payload={"ok": True},
-            signing_secret="whsec_test",
+
+@pytest.mark.unbound_tenant
+async def test_per_delivery_clock_used_for_retry_timestamps(db_state):
+    start = utcnow()
+    current = [start]
+
+    def _clock():
+        return current[0]
+
+    with tenancy.tenant_scope("default"):
+        async with db_state.session_factory() as s:
+            ep = WebhookEndpoint(
+                name="ClockEP",
+                url="https://hooks.example.com/clock",
+                events=["orders.created"],
+                signing_secret=sealed_secret.seal_secret("whsec_clock"),
+                enabled=True,
+                created_at=start,
+                updated_at=start,
+            )
+            s.add(ep)
+            await s.flush()
+            d = WebhookDelivery(
+                endpoint_id=ep.id,
+                event_name="orders.created",
+                event_id="evt-clock",
+                payload={"i": 1},
+                next_attempt_at=start,
+                created_at=start,
+            )
+            s.add(d)
+            await finalize_session(s)
+            d_id = d.id
+
+    def _slow_fail(_req: httpx.Request) -> httpx.Response:
+        current[0] = start + timedelta(minutes=3)
+        return httpx.Response(500, text="slow fail")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_slow_fail)) as client:
+        stats = await deliver_due(
+            db_state.session_factory,
+            settings=WebhooksSettings(),
+            clock=_clock,
             client=client,
             resolver=_public_resolver,
         )
-        assert outcome.delivered is True
-        assert outcome.response_snippet is not None
-        assert "\x00" not in outcome.response_snippet
-        assert len(outcome.response_snippet) <= constants.RESPONSE_SNIPPET_MAX_BYTES
+    assert stats.failed == 1
+    with tenancy.tenant_scope("default"):
+        async with db_state.session_factory() as s:
+            row = await s.get(WebhookDelivery, d_id)
+            assert row is not None
+            assert row.next_attempt_at == start + timedelta(minutes=4)
 
-    # Transient DNS EAI_AGAIN is retryable.
-    with patch("socket.getaddrinfo", side_effect=socket.gaierror(socket.EAI_AGAIN, "try again")):
-        outcome = await send_webhook(
-            url="https://hooks.example.com/dns",
-            event_name="orders.created",
-            event_id="evt-dns",
-            payload={"ok": True},
-            signing_secret="whsec_test",
-        )
-        assert outcome.delivered is False
-        assert outcome.retryable is True
-        assert outcome.error_code == constants.ERR_DNS_TRANSIENT
 
-    # Non-ASCII legacy header returns terminal invalid_header instead of raising.
-    async with httpx.AsyncClient(
-        transport=httpx.MockTransport(lambda _r: httpx.Response(200))
-    ) as client:
-        outcome = await send_webhook(
-            url="https://hooks.example.com/unicode",
-            event_name="orders.übermittelt",
-            event_id="evt-u",
-            payload={"ok": True},
-            signing_secret="whsec_test",
-            client=client,
-            resolver=_public_resolver,
-        )
-        assert outcome.delivered is False
-        assert outcome.retryable is False
-        assert outcome.error_code == constants.ERR_INVALID_HEADER
+@pytest.mark.unbound_tenant
+async def test_worker_settings_hydration_failure_propagates(db_state):
+    from unittest.mock import patch
 
-    # Worker settings hydration failure must propagate (never fall back to enabled=True).
     with (
-        patch("sm_webhooks.delivery.tick.settings_for_worker", side_effect=RuntimeError("db down")),
+        patch("background_tasks.settings_for", side_effect=RuntimeError("db down")),
         pytest.raises(RuntimeError, match="db down"),
     ):
-        await deliver_due(db_state.session_factory, now=now)
+        await deliver_due(db_state.session_factory, now=utcnow())

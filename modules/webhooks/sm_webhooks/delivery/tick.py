@@ -206,7 +206,10 @@ async def _process_one(
 
     finished_at = clock()
     async with factory() as session:
-        delivery = await session.get(WebhookDelivery, delivery_id)
+        del_stmt = select(WebhookDelivery).where(col(WebhookDelivery.id) == delivery_id)
+        if _is_postgres(session):
+            del_stmt = del_stmt.with_for_update()
+        delivery = (await session.execute(del_stmt)).scalar_one_or_none()
         if (
             delivery is None
             or delivery.status != constants.STATUS_DELIVERING

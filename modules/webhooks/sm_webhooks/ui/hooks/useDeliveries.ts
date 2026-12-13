@@ -23,6 +23,8 @@ export function useDeliveries(
 
   const requestGenRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+  const queryRef = useRef({ endpointFilter, statusFilter, offset });
+  queryRef.current = { endpointFilter, statusFilter, offset };
 
   const fetchDeliveries = useCallback(
     async (nextEndpoint: string, nextStatus: string, nextOffset: number) => {
@@ -46,6 +48,7 @@ export function useDeliveries(
         if (res.ok && res.data) {
           setDeliveries(res.data.items);
           setTotal(res.data.total);
+          setOffset(nextOffset);
         } else {
           setError(t(keys.webhooks.deliveries.load_failed));
         }
@@ -57,45 +60,57 @@ export function useDeliveries(
     [t],
   );
 
-  // Clear endpointFilter if that endpoint was deleted, and sync server props when unfiltered.
+  // Sync server props when unfiltered, and recover cleanly if a filtered endpoint was deleted.
   useEffect(() => {
     const endpointStillExists = !endpointFilter || endpoints.some((ep) => ep.id === endpointFilter);
     if (!endpointStillExists) {
+      abortRef.current?.abort();
+      requestGenRef.current += 1;
       setEndpointFilter('');
       setOffset(0);
-      setDeliveries(initialDeliveries);
-      setTotal(initialTotal);
+      if (statusFilter) {
+        void fetchDeliveries('', statusFilter, 0);
+      } else {
+        setDeliveries(initialDeliveries);
+        setTotal(initialTotal);
+      }
       return;
     }
     if (!endpointFilter && !statusFilter && offset === 0) {
       setDeliveries(initialDeliveries);
       setTotal(initialTotal);
     }
-  }, [initialDeliveries, initialTotal, endpoints, endpointFilter, statusFilter, offset]);
+  }, [
+    initialDeliveries,
+    initialTotal,
+    endpoints,
+    endpointFilter,
+    statusFilter,
+    offset,
+    fetchDeliveries,
+  ]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
   function setEndpoint(value: string) {
     setEndpointFilter(value);
-    setOffset(0);
-    void fetchDeliveries(value, statusFilter, 0);
+    void fetchDeliveries(value, queryRef.current.statusFilter, 0);
   }
 
   function setStatus(value: string) {
     setStatusFilter(value);
-    setOffset(0);
-    void fetchDeliveries(endpointFilter, value, 0);
+    void fetchDeliveries(queryRef.current.endpointFilter, value, 0);
   }
 
   function setPageOffset(nextOffset: number) {
     const clamped = Math.max(0, nextOffset);
-    setOffset(clamped);
-    void fetchDeliveries(endpointFilter, statusFilter, clamped);
+    void fetchDeliveries(queryRef.current.endpointFilter, queryRef.current.statusFilter, clamped);
   }
 
-  function refresh() {
-    void fetchDeliveries(endpointFilter, statusFilter, offset);
-  }
+  const refresh = useCallback(() => {
+    const { endpointFilter: ep, statusFilter: st, offset: off } = queryRef.current;
+    void fetchDeliveries(ep, st, off);
+  }, [fetchDeliveries]);
 
   return {
     deliveries,

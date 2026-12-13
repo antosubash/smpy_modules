@@ -13,8 +13,12 @@ from sqlmodel import col
 from sm_webhooks.contracts.emit import emit_event
 from sm_webhooks.contracts.registry import all_events
 from sm_webhooks.core import constants
-from sm_webhooks.core.errors import WebhookNotFoundError, WebhookValidationError
-from sm_webhooks.core.sealed_secret import generate_signing_secret, seal_secret
+from sm_webhooks.core.errors import (
+    WebhookNotFoundError,
+    WebhooksKeyUnreadableError,
+    WebhookValidationError,
+)
+from sm_webhooks.core.sealed_secret import generate_signing_secret, seal_secret, unseal_secret
 from sm_webhooks.core.settings import WebhooksSettings, get_services
 from sm_webhooks.core.tenancy import bound_tenant
 from sm_webhooks.core.validation import normalize_event_name
@@ -217,7 +221,14 @@ async def rotate_secret(
     ep = await get_endpoint(db, endpoint_id)
     now = utcnow()
     plaintext_secret = generate_signing_secret()
-    if cfg.secret_rotation_grace_hours > 0:
+    keep_previous = False
+    if cfg.secret_rotation_grace_hours > 0 and ep.signing_secret:
+        try:
+            unseal_secret(ep.signing_secret, field="signing_secret")
+            keep_previous = True
+        except WebhooksKeyUnreadableError:
+            keep_previous = False
+    if keep_previous:
         ep.previous_signing_secret = ep.signing_secret
         ep.previous_secret_expires_at = now + timedelta(hours=cfg.secret_rotation_grace_hours)
     else:
