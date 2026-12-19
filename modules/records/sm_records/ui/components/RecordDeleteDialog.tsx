@@ -20,15 +20,10 @@ function ReferrerLink({ item }: { item: ReferrerRead }) {
   );
 }
 
-/** Exported only for `RecordDeleteDialog.test.tsx`: the dialog's own text is
- *  pure given `loading`/`loadError`/`referrers`, so it is tested directly
- *  rather than through the interactive `ConfirmDialog` this file has no
- *  DOM/testing-library setup to drive.
- *
- * A sentence, always — `ConfirmDialog`'s `description` renders inside a real
- * `<p>` (L6), so this never returns block markup (a list, another `<p>`);
- * that lives in `DialogDetails` instead, passed as `body`. */
-export function DialogDescription({
+/** A sentence, always — `ConfirmDialog`'s `description` renders inside a real
+ *  `<p>` (L6), so this never returns block markup (a list, another `<p>`);
+ *  that lives in `DialogDetails` instead, passed as `body`. */
+function DialogDescription({
   t,
   loading,
   loadError,
@@ -60,7 +55,7 @@ export function DialogDescription({
  *  in a way that matters. Block content (lists, several paragraphs) on
  *  purpose: rendered as `ConfirmDialog`'s `body`, outside the description
  *  `<p>` (L6), never inside it. */
-export function DialogDetails({
+function DialogDetails({
   t,
   loading,
   loadError,

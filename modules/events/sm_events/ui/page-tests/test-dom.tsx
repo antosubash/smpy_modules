@@ -29,7 +29,7 @@ import * as React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 
-export type Mounted = {
+type Mounted = {
   host: HTMLElement;
   /** Render again — for a parent that owns the component's state. */
   render: (next: React.ReactElement) => Promise<void>;
@@ -99,25 +99,6 @@ export async function click(el: Element | null | undefined): Promise<void> {
   });
 }
 
-/** Press a key on `target` — `{ key: 'Enter' }` and friends. `window` is a
- *  valid target: a document-level shortcut listens there. */
-export async function press(
-  el: EventTarget | null | undefined,
-  init: KeyboardEventInit,
-): Promise<void> {
-  await act(async () => {
-    el?.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
-  });
-}
-
-/** Let pending promises settle inside `act`, for a component that fetches. */
-export async function settle(): Promise<void> {
-  await act(async () => {
-    await Promise.resolve();
-    await Promise.resolve();
-  });
-}
-
 /** Wait until `selector` is on screen: a page that loads its language lazily renders nothing
  *  until the chunk arrives. Polls with a short `act` each round, so React can commit the retry
  *  (waiting inside one `act` would hold the update back). */
@@ -132,10 +113,3 @@ export async function ready(view: Mounted, selector: string, timeoutMs = 25000):
 }
 
 export { act };
-
-/** Radix tabs activate on `mousedown`, not `click`. */
-export async function pickTab(el: Element | null | undefined): Promise<void> {
-  await act(async () => {
-    el?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
-  });
-}

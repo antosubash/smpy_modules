@@ -449,8 +449,8 @@ The frontend derives its key tree from that JSON at compile time —
 `news/ui/utils/i18n.ts` — rather than from the framework's generated `keys`, which
 only carries the namespaces of modules that live in the framework's own
 monorepo. The upshot is that `tsc` rejects a key the catalogue does not define,
-and `modules/news/news/ui/utils/i18n.test.ts` rejects an entry nothing references,
-a plural missing a form, and a placeholder nothing fills.
+and `scripts/check_locales.py` keeps every locale catalogue in parity with
+`en.json` (keys and placeholders).
 
 Two things stay literal on purpose. A block's `defaultProps` are the seed
 *content* a writer is given and are then saved into the document, so

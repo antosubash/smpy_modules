@@ -1,9 +1,9 @@
 """The bundle section's catalogue keys: spelled out, emitted, and translated (#80).
 
-The vitest catalogue check counts a ``bundle.*`` key as used only when
-``integrations/bundle/`` spells it out as a value. This holds those literals
-to what the section actually hands pagebuilder — no dead constant can keep a
-key alive — and to the catalogue, so no emitted key goes untranslated.
+``integrations/bundle/`` spells each ``bundle.*`` key out as a literal value.
+This holds those literals to what the section actually hands pagebuilder — no
+dead constant can remain — and to the catalogue, so no emitted key goes
+untranslated.
 """
 
 from __future__ import annotations

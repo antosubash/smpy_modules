@@ -23,7 +23,7 @@ ALLOWED = {
 # else of a sibling's; ``ui/blocks/boundary.test.ts`` pins the same rule from the TS side.
 BLOCKS_MAY_IMPORT_PAGEBUILDER = (
     "pagebuilder-blocks.ts",
-    "ui/page-tests/pagebuilder-blocks.test.ts",
+    "ui/pagebuilder-blocks.test.ts",
 )
 BLOCKS_DIR = "ui/blocks/"
 PAGEBUILDER_ENTRY = re.compile(r"""['"]@simple-module-py/pagebuilder['"]""")

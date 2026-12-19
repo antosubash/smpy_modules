@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 describe('pagebuilder-blocks', () => {
   it('registers UpcomingEvents and EventsCalendar in the events group, by catalogue key', async () => {
     const { registeredBlocks } = await import('@simple-module-py/pagebuilder');
-    await import('../../pagebuilder-blocks');
+    await import('../pagebuilder-blocks');
     // Each block has its own guarded registration, so a clash on one name cannot leave the
     // other unregistered.
     for (const name of ['UpcomingEvents', 'EventsCalendar']) {
@@ -17,7 +17,7 @@ describe('pagebuilder-blocks', () => {
   it('a second import that registers again does not throw out of the module', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.resetModules();
-    await expect(import('../../pagebuilder-blocks')).resolves.toBeDefined();
+    await expect(import('../pagebuilder-blocks')).resolves.toBeDefined();
     warn.mockRestore();
   });
 });
