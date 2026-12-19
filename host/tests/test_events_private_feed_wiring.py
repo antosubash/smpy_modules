@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from fastapi.routing import iter_route_contexts
+from host_harness import allow_setup_complete
 from httpx import ASGITransport, AsyncClient
 from simple_module_hosting.pipeline.public_access import is_public
 
@@ -15,11 +16,7 @@ async def test_private_feed_wired_by_startup(readonly_booted_host, monkeypatch):
     """A link nobody holds is public to ``GET``/``HEAD`` (the token is the credential), has its
     own budget, and gets one answer however it is malformed."""
     app = readonly_booted_host
-
-    async def setup_done(_app) -> bool:
-        return True
-
-    monkeypatch.setattr(app.state.sm.setup_registry, "is_setup_complete", setup_done)
+    allow_setup_complete(app, monkeypatch)
     paths = {c.path for c in iter_route_contexts(app.routes)}
     rate = getattr(app.state.rate_limit_rules.match("GET", "/events/feed/evf_x.ics"), "rate", None)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://localhost") as http:

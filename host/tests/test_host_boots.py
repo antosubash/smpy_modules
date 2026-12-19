@@ -172,21 +172,36 @@ async def test_only_the_newsletter_mirror_subscribes_to_record_events(readonly_b
     }
 
 
-@pytest.mark.asyncio(loop_scope="session")
-async def test_images_object_intents_work_in_the_real_app(readonly_booted_host):
-    """``on_startup`` hands images the host's session factory."""
+@pytest.mark.asyncio
+async def test_images_object_intents_work_in_the_real_app(
+    migrated_sqlite_template, tmp_path, monkeypatch
+):
+    """``on_startup`` hands images the host's session factory without leaking env or ``main``."""
+    import os
+    from types import ModuleType
+
+    from host_harness import boot_host_app
     from sm_images.core.storage import intents
     from sm_images.models import ObjectIntent
-    from sqlalchemy import delete, select
+    from sqlalchemy import select
 
-    app = readonly_booted_host
+    sentinel_main = ModuleType("main")
+    monkeypatch.setenv("SM_DATABASE_URL", "sqlite+aiosqlite:///sentinel.db")
+    monkeypatch.setitem(sys.modules, "main", sentinel_main)
+    previous_factory = intents._default_factory
     key = "images/default/boot-check"
-    async with intents.object_intent([key]):
-        pass
-    async with app.state.sm.db.session_factory() as session:
-        assert key in list((await session.execute(select(ObjectIntent.key))).scalars())
-        await session.execute(delete(ObjectIntent).where(ObjectIntent.key == key))
-        await session.commit()
+    try:
+        async with boot_host_app(migrated_sqlite_template, tmp_path) as app:
+            assert os.environ["SM_DATABASE_URL"] == "sqlite+aiosqlite:///sentinel.db"
+            assert sys.modules["main"] is sentinel_main
+            async with intents.object_intent([key]):
+                pass
+            async with app.state.sm.db.session_factory() as session:
+                assert key in list((await session.execute(select(ObjectIntent.key))).scalars())
+    finally:
+        intents.use_session_factory(previous_factory)
+    assert os.environ["SM_DATABASE_URL"] == "sqlite+aiosqlite:///sentinel.db"
+    assert sys.modules["main"] is sentinel_main
 
 
 @pytest.mark.asyncio(loop_scope="session")
@@ -202,14 +217,11 @@ async def test_images_public_page_is_not_shadowed_by_another_route(readonly_boot
 
 @pytest.mark.asyncio(loop_scope="session")
 async def test_newsletter_public_routes_bypass_auth(readonly_booted_host, monkeypatch):
+    from host_harness import allow_setup_complete
     from httpx import ASGITransport, AsyncClient
 
     app = readonly_booted_host
-
-    async def setup_done(_app) -> bool:
-        return True
-
-    monkeypatch.setattr(app.state.sm.setup_registry, "is_setup_complete", setup_done)
+    allow_setup_complete(app, monkeypatch)
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://localhost", follow_redirects=False
     ) as client:
@@ -229,7 +241,7 @@ def test_no_module_imports_the_deprecated_settings_shim():
         "import sys; sys.path.insert(0, 'host'); "
         "import records_collections; "
         "from simple_module_hosting import Settings, create_app; "
-        "create_app(Settings())"
+        "create_app(Settings(_env_file=None, environment='testing'))"
     )
     result = subprocess.run(
         [

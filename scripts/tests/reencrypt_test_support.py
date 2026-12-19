@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -11,12 +12,17 @@ from base64 import urlsafe_b64encode
 from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from cryptography.fernet import Fernet
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts"))
+_SCRIPTS_DIR = str(REPO / "scripts")
+_TESTS_DIR = str(Path(__file__).resolve().parent)
+for _path in (_SCRIPTS_DIR, _TESTS_DIR):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
 
 import reencrypt_secrets  # noqa: E402
 import reencrypt_support as rs  # noqa: E402
@@ -26,6 +32,13 @@ AI_KEY, BILLING_KEY = "sm_ai.chat_api_key", "sm_billing.stripe_secret_key"
 SMTP_KEY = "sm_newsletter.smtp_password"
 CAPTCHA_KEY = "sm_records.public_submissions_captcha_secret"
 PLAIN = {AI_KEY: "sk-ant-1", BILLING_KEY: "sk_test_1", SMTP_KEY: "smtp-pw", CAPTCHA_KEY: "cap-1"}
+_NO_ATTR: Any = object()
+
+
+def copy_db(migrated: Path, tmp_path: Path) -> Path:
+    copy = tmp_path / "host.db"
+    shutil.copy2(migrated, copy)
+    return copy
 
 
 def crypto(package: str, secret: str):
@@ -35,18 +48,30 @@ def crypto(package: str, secret: str):
     return module
 
 
-def snapshot_providers() -> list[tuple[object, object]]:
-    saved = []
+def snapshot_providers() -> list[tuple[Any, Any, Any]]:
+    saved: list[tuple[Any, Any, Any]] = []
     for package in rs.packages():
         module = rs.crypto_for(package)
         if module is not None:
-            saved.append((module, module._secret_provider))
+            saved.append((module, module._secret_provider, getattr(module, "_attached", _NO_ATTR)))
     return saved
 
 
-def restore_providers(saved: list[tuple[object, object]]) -> None:
-    for module, provider in saved:
+def restore_providers(saved: list[tuple[Any, Any, Any]]) -> None:
+    for module, provider, attached in saved:
         module._secret_provider = provider
+        if attached is not _NO_ATTR:
+            module._attached = attached
+
+
+def clear_dotenv_caches() -> None:
+    for package in rs.packages():
+        module = rs.crypto_for(package)
+        if module is None:
+            continue
+        helper = getattr(module, "_dotenv_previous", None)
+        if helper is not None and hasattr(helper, "cache_clear"):
+            helper.cache_clear()
 
 
 def v1(plain: str, secret: str) -> str:
@@ -77,6 +102,27 @@ def _project_root(tmp_path: Path) -> Path:
     return root
 
 
+def build_env(
+    db: Path,
+    tmp_path: Path,
+    *,
+    previous: str | None = OLD,
+    key: str | None = NEW,
+    project_root: Path | None = None,
+) -> dict[str, str]:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("SM_SECRET_KEY")}
+    env |= {
+        "SM_DATABASE_URL": f"sqlite+aiosqlite:///{db}",
+        "SM_ENVIRONMENT": "testing",
+        "SM_PROJECT_ROOT": str(project_root or _project_root(tmp_path)),
+    }
+    if key is not None:
+        env["SM_SECRET_KEY"] = key
+    if previous is not None:
+        env["SM_SECRET_KEY_PREVIOUS"] = previous
+    return env
+
+
 def reencrypt_cli(
     db: Path,
     tmp_path: Path,
@@ -84,20 +130,10 @@ def reencrypt_cli(
     previous: str | None = OLD,
     key: str | None = NEW,
 ):
-    env = {k: v for k, v in os.environ.items() if not k.startswith("SM_SECRET_KEY")}
-    env |= {
-        "SM_DATABASE_URL": f"sqlite+aiosqlite:///{db}",
-        "SM_ENVIRONMENT": "testing",
-        "SM_PROJECT_ROOT": str(_project_root(tmp_path)),
-    }
-    if key is not None:
-        env["SM_SECRET_KEY"] = key
-    if previous is not None:
-        env["SM_SECRET_KEY_PREVIOUS"] = previous
     return subprocess.run(
         [sys.executable, "scripts/reencrypt_secrets.py", *flags],
         cwd=REPO,
-        env=env,
+        env=build_env(db, tmp_path, previous=previous, key=key),
         capture_output=True,
         text=True,
         check=False,
@@ -113,31 +149,32 @@ def run_in_process(
     *args: str,
     previous: str | None = OLD,
     key: str | None = NEW,
+    project_root: Path | None = None,
 ):
-    for name in [k for k in os.environ if k.startswith("SM_SECRET_KEY")]:
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("SM_DATABASE_URL", f"sqlite+aiosqlite:///{db}")
-    monkeypatch.setenv("SM_ENVIRONMENT", "testing")
-    monkeypatch.setenv("SM_PROJECT_ROOT", str(_project_root(tmp_path)))
-    if key is not None:
-        monkeypatch.setenv("SM_SECRET_KEY", key)
-    if previous is not None:
-        monkeypatch.setenv("SM_SECRET_KEY_PREVIOUS", previous)
+    del monkeypatch  # Kept in caller signatures for drop-in parity; env is strictly scoped here.
+    env = build_env(db, tmp_path, previous=previous, key=key, project_root=project_root)
     saved = snapshot_providers()
     extra_err = ""
-    try:
+    with pytest.MonkeyPatch.context() as mp:
+        for name in [k for k in os.environ if k.startswith("SM_SECRET_KEY")]:
+            mp.delenv(name, raising=False)
+        for name, value in env.items():
+            mp.setenv(name, value)
+        clear_dotenv_caches()
         try:
-            rc = main_fn(list(args))
-        except SystemExit as exc:
-            if exc.code is None:
-                rc = 0
-            elif isinstance(exc.code, int):
-                rc = exc.code
-            else:
-                rc = 1
-                extra_err = str(exc.code)
-    finally:
-        restore_providers(saved)
+            try:
+                rc = main_fn(list(args))
+            except SystemExit as exc:
+                if exc.code is None:
+                    rc = 0
+                elif isinstance(exc.code, int):
+                    rc = exc.code
+                else:
+                    rc = 1
+                    extra_err = str(exc.code)
+        finally:
+            restore_providers(saved)
+            clear_dotenv_caches()
     out = capsys.readouterr()
     return SimpleNamespace(returncode=rc, stdout=out.out, stderr=out.err + extra_err)
 
@@ -155,8 +192,21 @@ def seed(db: Path) -> None:
     put(db, "other.thing", "enc:v2:not-ours")
 
 
+def decrypt_value_only(package: str, value: str, field: str, secret: str) -> str:
+    """Decrypt using ``secret`` alone, disabling env and dotenv previous-key fallbacks."""
+    saved = snapshot_providers()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("SM_SECRET_KEY_PREVIOUS", "")
+        clear_dotenv_caches()
+        try:
+            return crypto(package, secret).decrypt_value(value, field)
+        finally:
+            restore_providers(saved)
+            clear_dotenv_caches()
+
+
 def decrypt(key: str, row: tuple[str, str], secret: str) -> str:
     package, _, field = key.partition(".")
     value = json.loads(row[0]) if row[1] == "json" else row[0]
     assert value.startswith("enc:v2:"), key
-    return crypto(package, secret).decrypt_value(value, field)
+    return decrypt_value_only(package, value, field, secret)

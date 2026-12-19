@@ -2,62 +2,43 @@
 
 from __future__ import annotations
 
-import importlib
-import json
-import re
-import shutil
-import sys
-
 import pytest
 import pytest_asyncio
 from fastapi.routing import iter_route_contexts
+from host_harness import boot_host_app
 from httpx import ASGITransport, AsyncClient, Response
+from simple_module_test import inertia_page
 
 _ADMIN_EMAIL = "admin@example.com"
 _ADMIN_PASSWORD = "host-lang-logout-test-1"
 _BASE_URL = "https://test"
-_INERTIA_PAGE_RE = re.compile(
-    r'<script[^>]*type="application/json"[^>]*>(.*?)</script>', re.DOTALL
-)
 
 
 @pytest_asyncio.fixture(scope="module", loop_scope="module")
 async def host_app(migrated_sqlite_template, tmp_path_factory):
-    path = tmp_path_factory.mktemp("host-lang-logout") / "host.db"
-    shutil.copy2(migrated_sqlite_template, path)
-    with pytest.MonkeyPatch.context() as mp:
-        mp.setenv("SM_DATABASE_URL", f"sqlite+aiosqlite:///{path}")
-        mp.setenv("SM_I18N_SUPPORTED_LOCALES", '["en","de"]')
-        mp.setenv("SM_USERS_BOOTSTRAP_EMAIL", _ADMIN_EMAIL)
-        mp.setenv("SM_USERS_BOOTSTRAP_PASSWORD", _ADMIN_PASSWORD)
-        sys.modules.pop("main", None)
-        try:
-            app = importlib.import_module("main").app
-            async with app.router.lifespan_context(app):
-                yield app
-        finally:
-            sys.modules.pop("main", None)
-
-
-def _extract_inertia_page(html: str) -> dict:
-    match = _INERTIA_PAGE_RE.search(html)
-    assert match is not None, "Expected Inertia page JSON script in HTML response"
-    return json.loads(match.group(1))
+    async with boot_host_app(
+        migrated_sqlite_template,
+        tmp_path_factory.mktemp("host-lang-logout"),
+        SM_I18N_SUPPORTED_LOCALES='["en","de"]',
+        SM_USERS_BOOTSTRAP_EMAIL=_ADMIN_EMAIL,
+        SM_USERS_BOOTSTRAP_PASSWORD=_ADMIN_PASSWORD,
+    ) as app:
+        yield app
 
 
 async def _sign_in(client: AsyncClient, login_page: Response | None = None) -> str:
     if login_page is None:
         login_page = await client.get("/users/login")
         assert login_page.status_code == 200
-    page = _extract_inertia_page(login_page.text)
-    csrf = page["props"]["csrfToken"]
+    page = inertia_page(login_page)
+    csrf = page.props["csrfToken"]
     response = await client.post(
         "/api/users/auth/login",
         data={"username": _ADMIN_EMAIL, "password": _ADMIN_PASSWORD},
         headers={"origin": _BASE_URL, "x-csrf-token": csrf},
     )
     assert response.status_code == 204
-    return str(page["version"])
+    return str(page.version)
 
 
 @pytest.mark.asyncio(loop_scope="module")
@@ -79,14 +60,6 @@ async def test_html_lang_follows_active_locale_and_guards_switch(host_app) -> No
         assert unsupported.status_code == 422
         assert "locale" not in unsupported.cookies
 
-        offsite = await client.post(
-            "/i18n/set-locale",
-            data={"locale": "de"},
-            headers={"referer": "https://evil.example/x"},
-        )
-        assert offsite.status_code == 303
-        assert offsite.headers["location"] == "/"
-
         switch = await client.post(
             "/i18n/set-locale",
             data={"locale": "de"},
@@ -106,6 +79,38 @@ async def test_html_lang_follows_active_locale_and_guards_switch(host_app) -> No
         de_login = await client.get(logout.headers["location"])
         assert de_login.status_code == 200
         assert '<html lang="de">' in de_login.text
+
+
+@pytest.mark.asyncio(loop_scope="module")
+async def test_locale_switch_preserves_same_origin_query_anonymously(host_app) -> None:
+    async with AsyncClient(transport=ASGITransport(app=host_app), base_url=_BASE_URL) as client:
+        response = await client.post(
+            "/i18n/set-locale",
+            data={"locale": "de"},
+            headers={"referer": f"{_BASE_URL}/pagebuilder/?tab=2"},
+        )
+    assert response.status_code == 303
+    assert response.headers["location"] == "/pagebuilder/?tab=2"
+    assert response.cookies["locale"] == "de"
+
+
+@pytest.mark.parametrize(
+    "referer",
+    [
+        "https://evil.example/x",
+        "//evil.example/x",
+        "javascript:alert(1)",
+        f"{_BASE_URL}/\\evil.example",
+        "/\\evil.example",
+        None,
+    ],
+)
+@pytest.mark.asyncio(loop_scope="module")
+async def test_locale_switch_never_redirects_off_site(host_app, referer: str | None) -> None:
+    headers = {"referer": referer} if referer is not None else {}
+    async with AsyncClient(transport=ASGITransport(app=host_app), base_url=_BASE_URL) as client:
+        response = await client.post("/i18n/set-locale", data={"locale": "de"}, headers=headers)
+    assert response.headers["location"] == "/"
 
 
 @pytest.mark.parametrize("inertia", [False, True])

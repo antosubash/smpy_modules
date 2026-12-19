@@ -9,14 +9,9 @@ repo's ``.env`` supplies nothing; one smoke test executes the real CLI subproces
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
 import reencrypt_support as rs
 import reencrypt_test_support as rts
 import set_setting
@@ -24,9 +19,7 @@ import set_setting
 
 @pytest.fixture
 def db(_migrated, tmp_path) -> Path:
-    copy = tmp_path / "host.db"
-    copy.write_bytes(_migrated.read_bytes())
-    return copy
+    return rts.copy_db(_migrated, tmp_path)
 
 
 @pytest.fixture(autouse=True)
@@ -177,3 +170,58 @@ def test_an_orphaned_row_is_not_installed_whatever_it_holds(monkeypatch):
     for value, value_type in (("", "string"), ("[1]", "json"), ("null", "json")):
         row = rs.Row("system", "", rts.AI_KEY, value, value_type)
         assert rs.plan_row(row).outcome == rs.NOT_INSTALLED
+
+
+def test_decrypt_rejects_old_key_and_runner_restores_env(db, tmp_path, monkeypatch, capsys):
+    """Post-rotation decrypt disables previous keys, and caller env survives run_in_process."""
+    import os
+
+    from sm_ai.contracts.errors import AiKeyUnreadableError
+
+    monkeypatch.setenv("SM_SECRET_KEY_PREVIOUS", "caller-sentinel")
+    monkeypatch.setenv("SM_DATABASE_URL", "sqlite+aiosqlite:///caller-sentinel.db")
+    stale = rts.crypto("sm_ai", rts.OLD).encrypt_value("old-only")
+    result = rts.reencrypt(db, tmp_path, monkeypatch, capsys)
+    assert result.returncode == 0, result.stderr
+    assert os.environ["SM_SECRET_KEY_PREVIOUS"] == "caller-sentinel"
+    assert os.environ["SM_DATABASE_URL"] == "sqlite+aiosqlite:///caller-sentinel.db"
+    with pytest.raises(AiKeyUnreadableError):
+        rts.decrypt(rts.AI_KEY, (stale, "string"), rts.NEW)
+
+
+def test_run_in_process_restores_attached_provider_liveness(db, tmp_path, monkeypatch, capsys):
+    """Restoring ``_secret_provider`` without ``_attached`` would resurrect a dead app provider."""
+    billing = rs.crypto_for("sm_billing")
+    assert billing is not None
+    saved = rts.snapshot_providers()
+    try:
+        billing.attach_app(lambda: rts.OLD, alive=lambda: False)
+        assert billing.has_secret_provider() is False
+        attached_before = billing._attached
+        result = rts.reencrypt(db, tmp_path, monkeypatch, capsys)
+        assert result.returncode == 0, result.stderr
+        assert billing._attached == attached_before
+        assert billing.has_secret_provider() is False
+    finally:
+        rts.restore_providers(saved)
+
+
+def test_run_in_process_isolates_dotenv_previous_cache(db, tmp_path, monkeypatch, capsys):
+    """Different project roots with ``previous=None`` must not share cached ``_dotenv_previous``."""
+    ai = rs.crypto_for("sm_ai")
+    assert ai is not None
+    observed: list[str] = []
+
+    def inspect_dotenv(_argv: list[str]) -> int:
+        observed.append(ai._dotenv_previous())
+        return 0
+
+    root_a = tmp_path / "root-a"
+    root_b = tmp_path / "root-b"
+    for root, prev in ((root_a, "prev-a"), (root_b, "prev-b")):
+        root.mkdir()
+        (root / ".env").write_text(f'SM_SECRET_KEY_PREVIOUS="{prev}"\n', encoding="utf-8")
+        rts.run_in_process(
+            db, tmp_path, monkeypatch, capsys, inspect_dotenv, previous=None, project_root=root
+        )
+    assert observed == ["prev-a", "prev-b"]

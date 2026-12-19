@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from fastapi.routing import iter_route_contexts
+from host_harness import allow_setup_complete
 from httpx import ASGITransport, AsyncClient
 from simple_module_hosting.pipeline.public_access import is_public
 
@@ -20,16 +21,10 @@ async def test_public_routes_wired_by_startup(readonly_booted_host, monkeypatch)
     """``on_startup`` mounts the public routers, exempts them from auth for ``GET`` and
     ``HEAD`` only, adds the rate limits, and returns pagebuilder's 404."""
     app = readonly_booted_host
-
-    async def setup_done(_app) -> bool:
-        return True
-
-    monkeypatch.setattr(app.state.sm.setup_registry, "is_setup_complete", setup_done)
+    allow_setup_complete(app, monkeypatch)
     paths = {c.path for c in iter_route_contexts(app.routes)}
     rules = app.state.rate_limit_rules
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://localhost"
-    ) as http:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://localhost") as http:
         page = await http.get("/events/no-such-event")
         feed = await http.get("/events/calendar.ics")
         missing = await http.get("/events/no-such-event.ics")
@@ -69,14 +64,8 @@ async def test_public_routes_wired_by_startup(readonly_booted_host, monkeypatch)
 async def test_not_modified_carries_what_we_pin(readonly_booted_host, monkeypatch):
     """Pin cache headers and CSP presence on 200 vs 304 from public event feeds."""
     app = readonly_booted_host
-
-    async def setup_done(_app) -> bool:
-        return True
-
-    monkeypatch.setattr(app.state.sm.setup_registry, "is_setup_complete", setup_done)
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://localhost"
-    ) as http:
+    allow_setup_complete(app, monkeypatch)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://localhost") as http:
         first = await http.get("/events/calendar.ics")
         second = await http.get(
             "/events/calendar.ics", headers={"If-None-Match": first.headers["etag"]}
@@ -101,19 +90,13 @@ async def test_generated_urls_ignore_a_spoofed_host(readonly_booted_host, monkey
     from sm_events.core import host_settings
 
     app = readonly_booted_host
-
-    async def setup_done(_app) -> bool:
-        return True
-
-    monkeypatch.setattr(app.state.sm.setup_registry, "is_setup_complete", setup_done)
+    allow_setup_complete(app, monkeypatch)
     spoof = {"X-Forwarded-Host": "evil.test", "X-Forwarded-Proto": "http"}
     paths = ("/events/", "/events/calendar.ics", "/events/sitemap.xml")
     configured: dict[str, object] = {}
     guessed: dict[str, object] = {}
 
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://localhost"
-    ) as http:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://localhost") as http:
         live = host_settings.host_settings(app)
         for slot, base in ((configured, "https://events.example.org"), (guessed, "")):
             monkeypatch.setattr(live, "public_base_url", base, raising=False)

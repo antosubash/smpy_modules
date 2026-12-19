@@ -35,8 +35,12 @@ def block(app, locale, user=None, *, session=None, cached=None):
     if cached is not None:
         headers.append((b"x-sm-i18n", cached.encode()))
     scope = {
-        "type": "http", "method": "GET", "path": "/events/", "headers": headers,
-        "app": app, "session": session if session is not None else {},
+        "type": "http",
+        "method": "GET",
+        "path": "/events/",
+        "headers": headers,
+        "app": app,
+        "session": session if session is not None else {},
         "state": {"locale": locale, "user": user},
     }
     middleware = InertiaLayoutDataMiddleware(app, MenuRegistry(), PermissionRegistry())
@@ -108,19 +112,27 @@ def test_newsletter_unsubscribe_keeps_its_server_translations(catalogue_app, loc
 
 
 def test_anonymous_catalogue_saving(catalogue_app):
-    """Measure the real prop, using the initial HTML's JSON encoding (no gzip)."""
+    """Measure the #417 saving across ``SWITCHED`` namespaces only (no unrelated modules)."""
     app, _ = catalogue_app
     for locale in ("en", "de"):
         before = block(app, locale, SimpleNamespace(is_superuser=True))
-        # Before #417 every repo module was public, so its anonymous messages
-        # equalled today's full snapshot. Keep the audience field anonymous too.
-        before["audience"] = "public"
         after = block(app, locale)
-        saved = encoded_bytes(before["messages"]) - encoded_bytes(after["messages"])
+        before_switched = {
+            k: v
+            for k, v in before["messages"].items()
+            if any(k.startswith(f"{name}.") for name in SWITCHED)
+        }
+        after_switched = {
+            k: v
+            for k, v in after["messages"].items()
+            if any(k.startswith(f"{name}.") for name in SWITCHED)
+        }
+        assert after_switched == {}
+        saved = encoded_bytes(before_switched) - encoded_bytes(after_switched)
         assert saved > 130_000
         print(
-            f"{locale}: i18n {encoded_bytes(before):,} -> {encoded_bytes(after):,}; "
-            f"saved {saved:,}"
+            f"{locale}: switched namespaces {encoded_bytes(before_switched):,} -> "
+            f"{encoded_bytes(after_switched):,}; saved {saved:,}"
         )
         for name in (*SWITCHED, *PUBLIC, "ui"):
             print(f"  {name}: {encoded_bytes(namespace(before['messages'], name)):,}")

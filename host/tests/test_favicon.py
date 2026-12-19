@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import importlib
-import shutil
-import sys
 import uuid
 from types import SimpleNamespace
 
@@ -14,6 +11,7 @@ import pytest_asyncio
 from branding.core.settings import BrandingSettings
 from branding.core.tenant_branding import ResolvedBranding
 from file_storage.files.service import RedirectDownload, StoredFileNotFoundError, StreamDownload
+from host_harness import allow_setup_complete, boot_host_app
 from httpx import ASGITransport, AsyncClient
 
 SECRET = "host-favicon-test-secret-key-0123456789"
@@ -21,26 +19,17 @@ SECRET = "host-favicon-test-secret-key-0123456789"
 
 @pytest_asyncio.fixture(scope="module", loop_scope="module")
 async def host_app(migrated_sqlite_template, tmp_path_factory):
-    path = tmp_path_factory.mktemp("host-favicon") / "host.db"
-    shutil.copy2(migrated_sqlite_template, path)
-    with pytest.MonkeyPatch.context() as mp:
-        mp.setenv("SM_DATABASE_URL", f"sqlite+aiosqlite:///{path}")
-        mp.setenv("SM_SECRET_KEY", SECRET)
-        sys.modules.pop("main", None)
-        try:
-            app = importlib.import_module("main").app
-            async with app.router.lifespan_context(app):
-                yield app
-        finally:
-            sys.modules.pop("main", None)
+    async with boot_host_app(
+        migrated_sqlite_template,
+        tmp_path_factory.mktemp("host-favicon"),
+        SM_SECRET_KEY=SECRET,
+    ) as app:
+        yield app
 
 
 @pytest.fixture(autouse=True)
 def _reset_branding(host_app, monkeypatch):
-    async def setup_done(_app) -> bool:
-        return True
-
-    monkeypatch.setattr(host_app.state.sm.setup_registry, "is_setup_complete", setup_done)
+    allow_setup_complete(host_app, monkeypatch)
     monkeypatch.setattr(host_app.state.branding.settings, "favicon_file_id", None)
     host_app.dependency_overrides.clear()
     yield

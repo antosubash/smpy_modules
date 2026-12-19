@@ -179,3 +179,25 @@ async def test_german_and_english_sidebars(host_app):
     assert {"Inhalte", "Engagement", "Daten", "Zugriff", "System"} <= {e["group"] for e in de_menu}
     en_shipped = {(e["url"], e["label"]) for e in await _translated_menu(host_app, "en")}
     assert {(i.url, i.label) for i in await _ours(host_app)} <= en_shipped
+
+
+async def test_my_registrations_is_absent_on_a_host_without_events(monkeypatch):
+    import sys
+
+    from simple_module_hosting import Settings, create_app
+    from sm_records.core import constants
+
+    monkeypatch.setitem(sys.modules, "sm_events", None)
+    for name in [n for n in sys.modules if n.startswith("sm_events.")]:
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.delitem(sys.modules, "sm_records.integrations.events.registration", raising=False)
+    # Explicit entry-point selectors filter before import, avoiding strict failure on sm_events.
+    host = create_app(
+        Settings(
+            modules_enabled=["ep:settings", "ep:records"],
+            environment="testing",
+            _env_file=None,
+        )
+    )
+    assert all(type(m).__module__.split(".")[0] != "sm_events" for m in host.state.sm.modules)
+    assert constants.MENU_MINE_URL not in {item.url for item in await _ours(host)}

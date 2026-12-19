@@ -9,20 +9,20 @@ one smoke test executes the real CLI subprocess.
 from __future__ import annotations
 
 import sqlite3
-import sys
 import uuid
 from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
 import reencrypt_support as rs
 from reencrypt_test_support import (
     AI_KEY,
     NEW,
     OLD,
+    copy_db,
+    decrypt_value_only,
+)
+from reencrypt_test_support import (
+    crypto as _crypto,
 )
 from reencrypt_test_support import (
     put as _put,
@@ -46,9 +46,7 @@ from reencrypt_test_support import (
 
 @pytest.fixture
 def db(_migrated, tmp_path) -> Path:
-    copy = tmp_path / "host.db"
-    copy.write_bytes(_migrated.read_bytes())
-    return copy
+    return copy_db(_migrated, tmp_path)
 
 
 URL = "https://calendar.example/ical/private-TOKEN-1234/basic.ics"
@@ -56,10 +54,7 @@ TABLE, COLUMN = "events_subscription", "url_enc"
 
 
 def _events(secret: str):
-    module = rs.crypto_for("sm_events")
-    assert module is not None
-    module.set_secret_provider(lambda: secret)
-    return module
+    return _crypto("sm_events", secret)
 
 
 def _row(value: str, tenant="t1", row_id="r1") -> rs.ColumnRow:
@@ -96,7 +91,7 @@ def test_column_rows_planned(monkeypatch):
         assert rs.plan_column_row(_row(URL), seal_plaintext=False).outcome == rs.PLAINTEXT_KEPT
         plan = rs.plan_column_row(_row(sealed_old), seal_plaintext=True)
         assert plan.new_value is not None
-        assert new.decrypt_value(plan.new_value, "url") == URL
+        assert decrypt_value_only("sm_events", plan.new_value, "url", NEW) == URL
         assert URL not in plan.row.where()
         assert "TOKEN" not in plan.row.where()
     finally:
@@ -145,9 +140,8 @@ def test_a_run_rotates_every_tenants_rows_and_prints_no_value(db, tmp_path, monk
     result = _reencrypt(db, tmp_path, monkeypatch, capsys)
     assert result.returncode == 0, result.stderr
     assert "TOKEN" not in result.stdout + result.stderr
-    new = _events(NEW)
-    assert new.decrypt_value(_column(db, a), "url") == URL
-    assert new.decrypt_value(_column(db, b), "url") == URL + "b"
+    assert decrypt_value_only("sm_events", _column(db, a), "url", NEW) == URL
+    assert decrypt_value_only("sm_events", _column(db, b), "url", NEW) == URL + "b"
     assert _column(db, c) == current  # already current: untouched
     assert _column(db, gone) == ""  # a deleted row holds nothing and gets nothing
     again = _reencrypt(db, tmp_path, monkeypatch, capsys)
@@ -177,7 +171,7 @@ def test_plaintext_column_is_sealed_unless_told_not_to(db, tmp_path, monkeypatch
     sealed = _reencrypt(db, tmp_path, monkeypatch, capsys)
     assert sealed.returncode == 0, sealed.stderr
     assert _column(db, keep).startswith("enc:v2:")
-    assert _events(NEW).decrypt_value(_column(db, keep), "url") == URL
+    assert decrypt_value_only("sm_events", _column(db, keep), "url", NEW) == URL
 
 
 def test_a_missing_events_table_is_not_an_error(db, tmp_path, monkeypatch, capsys):

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import fcntl
-import importlib
 import os
 import shutil
 import subprocess
@@ -62,7 +61,9 @@ def migrated_db(migrated_sqlite_template: Path, tmp_path: Path) -> Path:
 @pytest.fixture(scope="session")
 def host_app():
     """Unstarted host app shared per worker by read-only wiring, menu, and i18n tests."""
-    return create_app(Settings(_env_file=None, i18n_supported_locales=["en", "de"]))
+    return create_app(
+        Settings(_env_file=None, environment="testing", i18n_supported_locales=["en", "de"])
+    )
 
 
 @pytest_asyncio.fixture(scope="session", loop_scope="session")
@@ -72,16 +73,11 @@ async def readonly_booted_host(
     """Started ``main:app`` shared per worker against its own SQLite copy.
 
     For tests that inspect lifespan-wired routes, subscribers, and read-only HTTP
-    behaviour (tests that mutate settings or DB state must build their own app).
+    behaviour (tests that mutate settings, DB state, or global factories must build their own app).
     """
-    path = tmp_path_factory.mktemp("host-readonly") / "host.db"
-    shutil.copy2(migrated_sqlite_template, path)
-    with pytest.MonkeyPatch.context() as mp:
-        mp.setenv("SM_DATABASE_URL", f"sqlite+aiosqlite:///{path}")
-        sys.modules.pop("main", None)
-        try:
-            app = importlib.import_module("main").app
-            async with app.router.lifespan_context(app):
-                yield app
-        finally:
-            sys.modules.pop("main", None)
+    from host_harness import boot_host_app
+
+    async with boot_host_app(
+        migrated_sqlite_template, tmp_path_factory.mktemp("host-readonly")
+    ) as app:
+        yield app
