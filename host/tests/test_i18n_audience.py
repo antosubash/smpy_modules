@@ -4,47 +4,30 @@ from __future__ import annotations
 
 import asyncio
 import json
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
-from news.module import NewsModule
-from pagebuilder.module import PagebuilderModule
 from simple_module_core.access.permissions import PermissionRegistry
 from simple_module_core.web.menu import MenuRegistry
-from simple_module_hosting import Settings
-from simple_module_hosting.i18n.i18n_manifest import build_i18n_registry
 from simple_module_hosting.pipeline.middleware import InertiaLayoutDataMiddleware
-from sm_ai.module import AiModule
-from sm_analytics.module import AnalyticsModule
-from sm_billing.module import BillingModule
-from sm_events.module import EventsModule
-from sm_images.module import ImagesModule
 from sm_newsletter.core.messages import server_copy
-from sm_newsletter.module import NewsletterModule
 from sm_newsletter.web.endpoints.unsubscribe_page import KEYS, render_page
-from sm_records.module import RecordsModule
 from starlette.requests import Request
 
-ROOT = Path(__file__).resolve().parents[2]
-MODULES = (
-    AiModule, AnalyticsModule, BillingModule, EventsModule, ImagesModule,
-    NewsModule, NewsletterModule, PagebuilderModule, RecordsModule,
-)
 SWITCHED = ("ai", "analytics", "billing", "events", "newsletter")
 PUBLIC = ("images", "news", "pagebuilder", "records")
 
 
 @pytest.fixture(scope="module")
-def catalogue_app():
-    # No host startup, dotenv, database, generated files or background jobs.
-    settings = Settings(_env_file=None, i18n_supported_locales=["en", "de"])
-    modules = [cls() for cls in MODULES]
-    registry, _ = build_i18n_registry(settings, modules, ROOT)
+def catalogue_app(host_app):
+    # Share the host's i18n registry/modules without its auth principal serializer.
     app = FastAPI()
-    app.state.sm = SimpleNamespace(i18n_registry=registry, settings=settings)
-    return app, modules
+    app.state.sm = SimpleNamespace(
+        i18n_registry=host_app.state.sm.i18n_registry,
+        settings=host_app.state.sm.settings,
+    )
+    return app, host_app.state.sm.modules
 
 
 def block(app, locale, user=None, *, session=None, cached=None):

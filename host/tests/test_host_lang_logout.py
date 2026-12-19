@@ -1,28 +1,17 @@
-"""Host root template ``<html lang>`` and post-logout redirect (#558).
-
-Verifies against the demo host's real ``main:app`` that:
-
-* ``host/templates/index.html`` renders ``<html lang>`` from the active request
-  locale (``en`` by default, ``de`` after switching to German), rather than
-  hard-coding ``en``.
-* Signing out via ``POST /users/logout`` (both plain and Inertia requests)
-  redirects to ``/users/login`` (200) instead of ``/`` (404).
-"""
+"""Host root template ``<html lang>``, locale switching, and post-logout redirect (#558)."""
 
 from __future__ import annotations
 
-import asyncio
 import importlib
 import json
 import re
+import shutil
 import sys
-from pathlib import Path
 
 import pytest
+import pytest_asyncio
+from fastapi.routing import iter_route_contexts
 from httpx import ASGITransport, AsyncClient, Response
-
-REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "host"))
 
 _ADMIN_EMAIL = "admin@example.com"
 _ADMIN_PASSWORD = "host-lang-logout-test-1"
@@ -32,18 +21,22 @@ _INERTIA_PAGE_RE = re.compile(
 )
 
 
-@pytest.fixture
-def host_app(migrated_db, monkeypatch):
-    url = f"sqlite+aiosqlite:///{migrated_db}"
-    monkeypatch.setenv("SM_DATABASE_URL", url)
-    monkeypatch.setenv("SM_I18N_SUPPORTED_LOCALES", '["en","de"]')
-    monkeypatch.setenv("SM_USERS_BOOTSTRAP_EMAIL", _ADMIN_EMAIL)
-    monkeypatch.setenv("SM_USERS_BOOTSTRAP_PASSWORD", _ADMIN_PASSWORD)
-    sys.modules.pop("main", None)
-    try:
-        yield importlib.import_module("main").app
-    finally:
+@pytest_asyncio.fixture(scope="module", loop_scope="module")
+async def host_app(migrated_sqlite_template, tmp_path_factory):
+    path = tmp_path_factory.mktemp("host-lang-logout") / "host.db"
+    shutil.copy2(migrated_sqlite_template, path)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("SM_DATABASE_URL", f"sqlite+aiosqlite:///{path}")
+        mp.setenv("SM_I18N_SUPPORTED_LOCALES", '["en","de"]')
+        mp.setenv("SM_USERS_BOOTSTRAP_EMAIL", _ADMIN_EMAIL)
+        mp.setenv("SM_USERS_BOOTSTRAP_PASSWORD", _ADMIN_PASSWORD)
         sys.modules.pop("main", None)
+        try:
+            app = importlib.import_module("main").app
+            async with app.router.lifespan_context(app):
+                yield app
+        finally:
+            sys.modules.pop("main", None)
 
 
 def _extract_inertia_page(html: str) -> dict:
@@ -67,62 +60,72 @@ async def _sign_in(client: AsyncClient, login_page: Response | None = None) -> s
     return str(page["version"])
 
 
-def test_html_lang_follows_active_locale(host_app) -> None:
-    async def run() -> None:
-        async with host_app.router.lifespan_context(host_app):
-            transport = ASGITransport(app=host_app)
-            async with AsyncClient(transport=transport, base_url=_BASE_URL) as client:
-                en_page = await client.get("/users/login")
-                assert en_page.status_code == 200
-                assert '<html lang="en">' in en_page.text
+@pytest.mark.asyncio(loop_scope="module")
+async def test_html_lang_follows_active_locale_and_guards_switch(host_app) -> None:
+    routes = [r for r in iter_route_contexts(host_app.routes) if r.path == "/i18n/set-locale"]
+    assert len(routes) == 1
 
-                await _sign_in(client, login_page=en_page)
+    transport = ASGITransport(app=host_app)
+    async with AsyncClient(transport=transport, base_url=_BASE_URL) as client:
+        en_page = await client.get("/users/login")
+        assert en_page.status_code == 200
+        assert '<html lang="en">' in en_page.text
 
-                switch = await client.post(
-                    "/i18n/set-locale",
-                    data={"locale": "de"},
-                    headers={"referer": f"{_BASE_URL}/dashboard/"},
-                )
-                assert switch.status_code == 303
-                assert switch.cookies["locale"] == "de"
+        await _sign_in(client, login_page=en_page)
 
-                de_console = await client.get("/dashboard/")
-                assert de_console.status_code == 200
-                assert '<html lang="de">' in de_console.text
+        unsupported = await client.post(
+            "/i18n/set-locale", data={"locale": "fr"}, headers={"referer": f"{_BASE_URL}/ai/"}
+        )
+        assert unsupported.status_code == 422
+        assert "locale" not in unsupported.cookies
 
-                # After signing out, the login page keeps the German locale too.
-                logout = await client.post("/users/logout", headers={"origin": _BASE_URL})
-                assert logout.status_code == 303
-                de_login = await client.get(logout.headers["location"])
-                assert de_login.status_code == 200
-                assert '<html lang="de">' in de_login.text
+        offsite = await client.post(
+            "/i18n/set-locale",
+            data={"locale": "de"},
+            headers={"referer": "https://evil.example/x"},
+        )
+        assert offsite.status_code == 303
+        assert offsite.headers["location"] == "/"
 
-    asyncio.run(run())
+        switch = await client.post(
+            "/i18n/set-locale",
+            data={"locale": "de"},
+            headers={"referer": f"{_BASE_URL}/dashboard/"},
+        )
+        assert switch.status_code == 303
+        assert switch.headers["location"] == "/dashboard/"
+        assert switch.cookies["locale"] == "de"
+
+        de_console = await client.get("/dashboard/")
+        assert de_console.status_code == 200
+        assert '<html lang="de">' in de_console.text
+
+        # After signing out, the login page keeps the German locale too.
+        logout = await client.post("/users/logout", headers={"origin": _BASE_URL})
+        assert logout.status_code == 303
+        de_login = await client.get(logout.headers["location"])
+        assert de_login.status_code == 200
+        assert '<html lang="de">' in de_login.text
 
 
 @pytest.mark.parametrize("inertia", [False, True])
-def test_logout_redirects_to_login_page_not_root_404(host_app, inertia: bool) -> None:
-    async def run() -> None:
-        async with host_app.router.lifespan_context(host_app):
-            transport = ASGITransport(app=host_app)
-            async with AsyncClient(transport=transport, base_url=_BASE_URL) as client:
-                version = await _sign_in(client)
+@pytest.mark.asyncio(loop_scope="module")
+async def test_logout_redirects_to_login_page_not_root_404(host_app, inertia: bool) -> None:
+    transport = ASGITransport(app=host_app)
+    async with AsyncClient(transport=transport, base_url=_BASE_URL) as client:
+        version = await _sign_in(client)
 
-                inertia_headers = (
-                    {"X-Inertia": "true", "X-Inertia-Version": version} if inertia else {}
-                )
-                logout = await client.post(
-                    "/users/logout", headers={"origin": _BASE_URL, **inertia_headers}
-                )
-                assert logout.status_code == 303
-                assert logout.headers["location"] == "/users/login"
+        inertia_headers = {"X-Inertia": "true", "X-Inertia-Version": version} if inertia else {}
+        logout = await client.post(
+            "/users/logout", headers={"origin": _BASE_URL, **inertia_headers}
+        )
+        assert logout.status_code == 303
+        assert logout.headers["location"] == "/users/login"
 
-                landing = await client.get(logout.headers["location"], headers=inertia_headers)
-                assert landing.status_code == 200
-                if inertia:
-                    assert landing.headers.get("x-inertia") == "true"
-                    payload = landing.json()
-                    assert payload["url"] == "/users/login"
-                    assert "login" in payload["component"].lower()
-
-    asyncio.run(run())
+        landing = await client.get(logout.headers["location"], headers=inertia_headers)
+        assert landing.status_code == 200
+        if inertia:
+            assert landing.headers.get("x-inertia") == "true"
+            payload = landing.json()
+            assert payload["url"] == "/users/login"
+            assert "login" in payload["component"].lower()
