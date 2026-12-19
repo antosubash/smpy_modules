@@ -152,3 +152,31 @@ test.describe('Admin search', () => {
     await expect(page).toHaveURL(/\/admin\/search\/$/);
   });
 });
+
+test.describe('Public search', () => {
+  test('public search page renders without authentication and handles empty and query states', async ({
+    page,
+  }) => {
+    await page.goto('/search/');
+
+    await expect(page.getByRole('heading', { name: 'Search' })).toBeVisible();
+    await expect(page.getByTestId('public-search-input')).toBeVisible();
+    await expect(page.getByTestId('public-search-empty')).toBeVisible();
+    await expect(page.getByTestId('search-index-status-panel')).toHaveCount(0);
+
+    const unmatchable = uniqueSlug('zzznomatch').replaceAll('-', '');
+    await page.getByTestId('public-search-input').fill(unmatchable);
+    const [searchResponse] = await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          new URL(r.url()).pathname === '/api/search/public' &&
+          new URL(r.url()).searchParams.get('q') === unmatchable &&
+          r.request().method() === 'GET',
+      ),
+      page.getByTestId('public-search-submit').click(),
+    ]);
+    expect(searchResponse.status()).toBe(200);
+
+    await expect(page.getByTestId('public-search-no-results')).toBeVisible();
+  });
+});

@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-import { apiCreateType, type FieldDef, type Json, uniqueTypeKey } from './records-api';
+import { apiCreateType, type Json, uniqueTypeKey } from './records-api';
 
 /**
  * Shared plumbing for the `records-*.spec.ts` suite: the page objects, plus a
@@ -98,27 +98,6 @@ export async function saveType(page: Page): Promise<void> {
 }
 
 /**
- * Save an existing type and wait for the server to answer the write.
- *
- * For a spec that reloads or reads the type back over the API next: neither
- * waits for anything, so after a bare `saveType` either can run while the
- * PUT is still in flight and see the pre-save row (#224). Nothing on screen
- * proves the write landed for a metadata-only change — "Preview changes" is
- * disabled before and after one, because it only tracks the schema
- * (`schemaIsDirty`). Asserts the write succeeded, so a refused save fails here
- * rather than as a confusing stale value later.
- */
-export async function saveTypeAndWait(page: Page, key: string): Promise<void> {
-  const written = page.waitForResponse(
-    (res) =>
-      res.request().method() === 'PUT' &&
-      new URL(res.url()).pathname === `/api/records/types/${key}`,
-  );
-  await saveType(page);
-  expect((await written).ok()).toBe(true);
-}
-
-/**
  * Wait for a schema write to land, without relying on a toast.
  *
  * `TypeEditor` re-seeds its draft from the server's response on success, so
@@ -180,31 +159,6 @@ export async function seedTextType(
       { key: field, type: 'text', label: field === 'title' ? 'Title' : 'Name', indexed: true },
     ],
     display_field: field,
-  });
-  return key;
-}
-
-/** An indexed text field whose label is its key, upper-cased. */
-export function textField(key: string, extra: Partial<FieldDef> = {}): FieldDef {
-  return { key, type: 'text', label: key.toUpperCase(), indexed: true, ...extra };
-}
-
-/** A type shaped like a seeded one — never a seeded type itself, which no
- *  type-editor test may edit. */
-export async function seedReviewedType(
-  page: Page,
-  prefix: string,
-  fields: FieldDef[],
-): Promise<string> {
-  const key = uniqueTypeKey(prefix);
-  await apiCreateType(page, {
-    key,
-    label: `Reviewed ${key}`,
-    label_plural: `Reviewed ${key} things`,
-    description: 'What this type is for.',
-    icon: 'package',
-    fields,
-    display_field: fields[0].key,
   });
   return key;
 }

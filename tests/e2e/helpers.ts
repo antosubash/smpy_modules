@@ -28,8 +28,7 @@ export async function clickAndConfirm(
   // unlocks. This helper is used for teardown, where the friction is not what
   // is under test, so it reads the phrase the dialog is asking for and types
   // it. That the gate EXISTS is asserted directly by the tests that care —
-  // trash.spec.ts for purge, page-list-delete.spec.ts for a published delete — so
-  // satisfying it here cannot hide its absence.
+  // trash.spec.ts for purge — so satisfying it here cannot hide its absence.
   //
   // Scoped to the phrase label, not just any <code>: the published-delete
   // description carries a <code>/p/{slug}</code> of its own, and typing that
@@ -88,15 +87,6 @@ export async function publishWithNote(page: Page, note = '') {
   await expect(dialog).toBeVisible();
   if (note) await dialog.getByRole('textbox').fill(note);
   await dialog.getByRole('button', { name: /^publish$/i }).click();
-  await expect(dialog).toHaveCount(0);
-}
-
-/** Open the publish dialog and back out of it — nothing should be published. */
-export async function cancelPublish(page: Page) {
-  await page.getByRole('button', { name: /^publish$/i }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: /^cancel$/i }).click();
   await expect(dialog).toHaveCount(0);
 }
 

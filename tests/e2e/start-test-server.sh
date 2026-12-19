@@ -113,11 +113,9 @@ uv run python scripts/set_setting.py sm_events \
 # capped total, 5,000 for a synchronous schema preview), and both are only
 # visible in the UI on the far side of the ceiling: the list footer renders a
 # capped total as "N+", and "Preview changes" becomes a polled job with a
-# progress label. The values sit *above* every other spec's fixtures —
-# `records-list-ux.spec.ts` pages through 30 records and asserts an exact total,
-# `records-schema-change.spec.ts` previews a type holding two — and low enough
-# that `records-paging.spec.ts` / `records-preview.spec.ts` can seed past them
-# over the API in seconds.
+# progress label. The values sit *above* the remaining specs' fixtures (e.g.
+# `records-schema-change.spec.ts` previews a type holding two) while staying
+# low enough for ad-hoc browser checks to seed past them over the API.
 uv run python scripts/set_setting.py sm_records \
   max_count 32 \
   preview_sync_limit 3
