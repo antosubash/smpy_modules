@@ -28,8 +28,7 @@ export async function clickAndConfirm(
   // unlocks. This helper is used for teardown, where the friction is not what
   // is under test, so it reads the phrase the dialog is asking for and types
   // it. That the gate EXISTS is asserted directly by the tests that care —
-  // trash.spec.ts for purge, page-list-delete.spec.ts for a published delete — so
-  // satisfying it here cannot hide its absence.
+  // trash.spec.ts for purge — so satisfying it here cannot hide its absence.
   //
   // Scoped to the phrase label, not just any <code>: the published-delete
   // description carries a <code>/p/{slug}</code> of its own, and typing that
@@ -62,7 +61,6 @@ export async function moduleCsrfHeader(
     | '/admin/records/'
     | '/admin/images/'
     | '/pagebuilder/'
-    | '/admin/ai/'
     | '/admin/billing/usage'
     | '/admin/newsletter/'
     | '/admin/events/calendars'
@@ -88,15 +86,6 @@ export async function publishWithNote(page: Page, note = '') {
   await expect(dialog).toBeVisible();
   if (note) await dialog.getByRole('textbox').fill(note);
   await dialog.getByRole('button', { name: /^publish$/i }).click();
-  await expect(dialog).toHaveCount(0);
-}
-
-/** Open the publish dialog and back out of it — nothing should be published. */
-export async function cancelPublish(page: Page) {
-  await page.getByRole('button', { name: /^publish$/i }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: /^cancel$/i }).click();
   await expect(dialog).toHaveCount(0);
 }
 
@@ -127,34 +116,4 @@ export async function logout(page: Page) {
 
 export function uniqueSlug(prefix = 'e2e-page') {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-}
-
-/** Create a pagebuilder page through the API (optionally published) and return its id. */
-export async function makePage(
-  page: Page,
-  { slug, publish = false, blocks = [] as unknown[], name = '' },
-): Promise<number> {
-  const headers = await moduleCsrfHeader(page, '/pagebuilder/');
-  const created = await page.request.post('/api/pagebuilder/pages', {
-    headers,
-    data: {
-      title: name || `QA ${slug}`,
-      slug,
-      draft_data: {
-        root: { props: { title: name || `QA ${slug}`, width: 'full' } },
-        content: blocks,
-        zones: {},
-      },
-    },
-  });
-  expect(created.status(), await created.text()).toBe(201);
-  const id = (await created.json()).id as number;
-  if (publish) {
-    const published = await page.request.post(`/api/pagebuilder/pages/${id}/publish`, {
-      headers,
-      data: {},
-    });
-    expect(published.ok(), await published.text()).toBeTruthy();
-  }
-  return id;
 }

@@ -51,7 +51,7 @@ images, newsletter, core; core also runs migrations and records perf smoke),
 `Frontend build (tsc + vite)`, `Frontend unit tests (vitest)`,
 `Docker image (build + boot)`, `Background tasks (Redis + Celery worker)`,
 `Repo checks (metadata, readmes, strings, file size)` (the lint scripts plus
-`pytest scripts/tests`), six `E2E shard` jobs merged into `E2E (Playwright)`,
+`pytest scripts/tests`), three `E2E shard` jobs merged into `E2E (Playwright)`,
 and the opt-in `E2E (multi-tenant)`, `E2E (billing per user)` and
 `E2E (newsletter)`. Also: `framework-latest.yml` (nightly, every module against
 the newest framework in range; red means the next bump needs work),

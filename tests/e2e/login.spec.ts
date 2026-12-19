@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { ADMIN_EMAIL, ADMIN_PASSWORD, login, logout } from './helpers';
+import { ADMIN_EMAIL, ADMIN_PASSWORD, login, logout, uniqueSlug } from './helpers';
 
 test.describe('Authentication', () => {
   test('unauthenticated visits are redirected to the login page', async ({ page }) => {
@@ -39,5 +39,23 @@ test.describe('Authentication', () => {
     await logout(page);
     await page.goto('/pagebuilder/');
     await expect(page).toHaveURL(/\/users\/login/);
+  });
+
+  test('admin page exposes csrfToken prop and POST without X-CSRF-Token returns 403', async ({
+    page,
+  }) => {
+    await login(page);
+    await page.goto('/pagebuilder/');
+    const prop = await page.evaluate(() => {
+      const raw = document.querySelector('script[data-page="app"]')?.textContent ?? '{}';
+      return (JSON.parse(raw) as { props?: { csrfToken?: string } }).props?.csrfToken ?? '';
+    });
+    expect(prop.length).toBeGreaterThan(20);
+
+    const response = await page.request.post('/api/pagebuilder/pages', {
+      data: { title: 'no-csrf', slug: uniqueSlug('no-csrf'), draft_data: {} },
+    });
+    expect(response.status()).toBe(403);
+    expect(await response.text()).toContain('CSRF');
   });
 });

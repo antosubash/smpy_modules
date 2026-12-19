@@ -103,8 +103,8 @@ uv run python scripts/set_setting.py sm_records \
   content_locales '["en","de"]' \
   default_content_locale en
 
-# The events module's own content languages (its public pages serve /de/events/...). Its
-# console specs use English texts only and are unaffected by a second language.
+# The events module's own content languages (its public pages serve /de/events/...).
+# Console specs that test German switch locale explicitly; the rest stay in English.
 uv run python scripts/set_setting.py sm_events \
   content_locales '["en","de"]'
 
@@ -113,11 +113,9 @@ uv run python scripts/set_setting.py sm_events \
 # capped total, 5,000 for a synchronous schema preview), and both are only
 # visible in the UI on the far side of the ceiling: the list footer renders a
 # capped total as "N+", and "Preview changes" becomes a polled job with a
-# progress label. The values sit *above* every other spec's fixtures —
-# `records-list-ux.spec.ts` pages through 30 records and asserts an exact total,
-# `records-schema-change.spec.ts` previews a type holding two — and low enough
-# that `records-paging.spec.ts` / `records-preview.spec.ts` can seed past them
-# over the API in seconds.
+# progress label. The values sit *above* the remaining specs' fixtures (e.g.
+# `records-schema-change.spec.ts` previews a type holding two) while staying
+# low enough for ad-hoc browser checks to seed past them over the API.
 uv run python scripts/set_setting.py sm_records \
   max_count 32 \
   preview_sync_limit 3
@@ -169,7 +167,7 @@ if [[ "${E2E_PREPARE_ONLY:-}" == "1" ]]; then
 fi
 
 # The host limits anonymous traffic to public routes per client IP
-# (`rate_limit_public`, 120/minute). Every test signs in from scratch — an
+# (`rate_limit_public`, 120/minute). Most tests sign in from scratch — an
 # anonymous GET /users/login and POST /api/users/auth/login — and all of them
 # come from 127.0.0.1, so a fast shard spends that budget on logins alone and
 # the next sign-in page is a 429 (#245). Raised rather than switched off, so
@@ -190,7 +188,7 @@ export SM_RATE_LIMIT_PUBLIC=100000/minute
 # e2e-setup action, or `make e2e-bundle`) rather than here, so a build failure
 # reports as a build failure and not as a webServer timeout. A missing
 # manifest would boot fine and render every page without its scripts, which
-# reads as 250 unrelated test failures, so refuse up front instead.
+# reads as widespread unrelated test failures, so refuse up front instead.
 if [[ "${E2E_BUNDLE:-}" == "1" ]]; then
   manifest="host/static/dist/.vite/manifest.json"
   if [[ ! -f "${manifest}" ]]; then

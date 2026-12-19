@@ -4,11 +4,7 @@ import { uniqueSlug } from './helpers';
 
 /** Seeds for events-calendar.spec.ts: everything is made through the API with unique names. */
 
-const _CSRF_VIEW = '/admin/events/calendars';
-
-export { ZONE };
-
-export type Seeded = { id: string; title: string; revision: number };
+type Seeded = { id: string; title: string; revision: number };
 
 /** A Wednesday at least three weeks away, as YYYY-MM-DD: always a whole week ahead of "now". */
 export function wednesday(weeksAhead = 3): string {
@@ -45,7 +41,7 @@ export async function seedEvent(page: Page, seed: SeedInput): Promise<Seeded> {
   return { id, title: seed.title, revision };
 }
 
-export type ApiEvent = {
+type ApiEvent = {
   start_local: string;
   end_local: string;
   status: string;
@@ -86,9 +82,6 @@ export function guard(page: Page, problems: string[]) {
 
 export const chip = (page: Page, title: string) =>
   page.getByRole('button', { name: new RegExp(title) }).first();
-/** A calendar's row by its slug: the name is plain (screenshots), so retries share it. */
-export const calendarRow = (page: Page, slug: string) =>
-  page.getByRole('row').filter({ has: page.getByRole('cell', { name: slug, exact: true }) });
 export const monthYear = (date: string) =>
   new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
     new Date(`${date}T12:00:00Z`),
@@ -176,18 +169,6 @@ export async function seedWriter(
   });
   expect(granted.status(), await granted.text()).toBe(200);
   return email;
-}
-
-/** The New York hour (as digits, no padding) of 10:00 in Vienna on that date. */
-export function viennaTenInNewYork(day: string): string {
-  const hourIn = (zone: string, at: Date) =>
-    new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', hourCycle: 'h23' }).format(
-      at,
-    );
-  const at = [8, 9]
-    .map((h) => new Date(`${day}T${String(h).padStart(2, '0')}:00:00Z`))
-    .find((d) => hourIn('Europe/Vienna', d) === '10') as Date;
-  return String(Number(hourIn('America/New_York', at)));
 }
 
 /** A one-hour 09:00 event on `day`. */

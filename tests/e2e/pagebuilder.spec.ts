@@ -23,9 +23,8 @@ test.describe('PageBuilder admin', () => {
     const title = `E2E page ${slug}`;
 
     // ── Create ────────────────────────────────────────────────
-    // "New page" opens the create dialog now — that flow has its own spec in
-    // create-flows.spec.ts. This case is about the editor's own
-    // create-and-save path, so it goes straight to the blank-editor route.
+    // Go straight to the blank-editor route to exercise the editor's own
+    // create-and-save path.
     await page.goto('/pagebuilder/new');
 
     // PageEditor's title field has no associated label — it's an

@@ -246,10 +246,6 @@ test.describe('Records — record CRUD', () => {
       .toBe('Agreed');
   });
 
-  // The "Overwrite anyway" branch of the same conflict (H1) lives in
-  // `records-crud-conflict.spec.ts` — this file was already near the
-  // 300-line cap.
-
   test('a deleted record can be reached and restored from the UI', async ({ page }) => {
     await login(page);
     const { key } = await seedSinkType(page);
