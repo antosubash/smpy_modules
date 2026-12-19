@@ -13,15 +13,15 @@ from typing import Any
 import pytest
 
 _MISSING: Any = object()
-_CRYPTO_MODULES = (
-    "sm_ai.core.crypto",
-    "sm_billing.core.crypto",
-    "sm_events.core.crypto",
-    "sm_newsletter.core.crypto",
-    "sm_notifications.core.crypto",
-    "sm_records.core.crypto",
-    "sm_webhooks.core.crypto",
-    "sm_workflows.core.secret",
+_CRYPTO_MODULES: tuple[tuple[str, str], ...] = (
+    ("sm_ai.core.crypto", "_secret_provider"),
+    ("sm_billing.core.crypto", "_secret_provider"),
+    ("sm_events.core.crypto", "_secret_provider"),
+    ("sm_newsletter.core.crypto", "_secret_provider"),
+    ("sm_notifications.core.crypto", "_secret_provider"),
+    ("sm_records.core.crypto", "_secret_provider"),
+    ("sm_webhooks.core.crypto", "_secret_provider"),
+    ("sm_workflows.core.secret", "_provider"),
 )
 
 
@@ -34,18 +34,21 @@ def allow_setup_complete(app: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(app.state.sm.setup_registry, "is_setup_complete", _setup_done)
 
 
-def _snapshot_app_globals() -> tuple[Any, Any, Any, list[tuple[Any, Any, Any]]]:
+def _snapshot_app_globals() -> tuple[Any, Any, Any, list[tuple[Any, str, Any, Any]]]:
     from sm_images.core.notifications import runtime as images_notifications
     from sm_images.core.storage import intents as images_intents
     from sm_images.pipeline import runtime as images_runtime
 
-    crypto_saved: list[tuple[Any, Any, Any]] = []
-    for mod_name in _CRYPTO_MODULES:
-        mod = sys.modules.get(mod_name)
-        if mod is None:
-            continue
+    crypto_saved: list[tuple[Any, str, Any, Any]] = []
+    for mod_name, provider_attr in _CRYPTO_MODULES:
+        mod = importlib.import_module(mod_name)
         crypto_saved.append(
-            (mod, getattr(mod, "_secret_provider", _MISSING), getattr(mod, "_attached", _MISSING))
+            (
+                mod,
+                provider_attr,
+                getattr(mod, provider_attr, _MISSING),
+                getattr(mod, "_attached", _MISSING),
+            )
         )
     return (
         images_intents._default_factory,
@@ -55,7 +58,7 @@ def _snapshot_app_globals() -> tuple[Any, Any, Any, list[tuple[Any, Any, Any]]]:
     )
 
 
-def _restore_app_globals(saved: tuple[Any, Any, Any, list[tuple[Any, Any, Any]]]) -> None:
+def _restore_app_globals(saved: tuple[Any, Any, Any, list[tuple[Any, str, Any, Any]]]) -> None:
     from sm_images.core.notifications import runtime as images_notifications
     from sm_images.core.storage import intents as images_intents
     from sm_images.pipeline import runtime as images_runtime
@@ -64,9 +67,9 @@ def _restore_app_globals(saved: tuple[Any, Any, Any, list[tuple[Any, Any, Any]]]
     images_intents.use_session_factory(factory)
     images_runtime.use_runtime(runtime)
     images_notifications._app_ref = app_ref
-    for mod, provider, attached in crypto_saved:
+    for mod, provider_attr, provider, attached in crypto_saved:
         if provider is not _MISSING:
-            mod._secret_provider = provider
+            setattr(mod, provider_attr, provider)
         if attached is not _MISSING:
             mod._attached = attached
 

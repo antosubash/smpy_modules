@@ -181,11 +181,11 @@ async def test_only_the_newsletter_mirror_subscribes_to_record_events(readonly_b
     }
 
 
-@pytest.mark.asyncio(loop_scope="session")
+@pytest.mark.asyncio
 async def test_images_object_intents_work_in_the_real_app(
-    readonly_booted_host, migrated_sqlite_template, tmp_path, monkeypatch
+    migrated_sqlite_template, tmp_path, monkeypatch
 ):
-    """Overlapping host boot isolates env, ``main``, images globals, and crypto providers."""
+    """Overlapping host boots isolate env, ``main``, images globals, and crypto providers."""
     import os
     from types import ModuleType
 
@@ -195,31 +195,44 @@ async def test_images_object_intents_work_in_the_real_app(
     from sm_images.core.storage import intents
     from sm_images.models import ObjectIntent
     from sm_images.pipeline import runtime as images_runtime
+    from sm_workflows.core import secret as workflows_secret
     from sqlalchemy import select
 
     sentinel_main = ModuleType("main")
     monkeypatch.setenv("SM_DATABASE_URL", "sqlite+aiosqlite:///sentinel.db")
     monkeypatch.setitem(sys.modules, "main", sentinel_main)
-    factory_a = intents._default_factory
-    runtime_a = images_runtime._runtime
-    app_ref_a = images_notifications._app_ref
-    ai_provider_a = ai_crypto._secret_provider
-    assert readonly_booted_host is not None and factory_a is not None and runtime_a is not None
     key = "images/default/boot-check"
-    async with boot_host_app(migrated_sqlite_template, tmp_path) as app:
-        assert os.environ["SM_DATABASE_URL"] == "sqlite+aiosqlite:///sentinel.db"
-        assert sys.modules["main"] is sentinel_main
-        assert intents._default_factory is app.state.sm.db.session_factory
-        async with intents.object_intent([key]):
-            pass
-        async with app.state.sm.db.session_factory() as session:
-            assert key in list((await session.execute(select(ObjectIntent.key))).scalars())
+    dir_a, dir_b = tmp_path / "a", tmp_path / "b"
+    dir_a.mkdir()
+    dir_b.mkdir()
+    async with boot_host_app(migrated_sqlite_template, dir_a, SM_SECRET_KEY="outer-key") as app_a:
+        factory_a = intents._default_factory
+        runtime_a = images_runtime._runtime
+        app_ref_a = images_notifications._app_ref
+        ai_provider_a = ai_crypto._secret_provider
+        wf_provider_a = workflows_secret._provider
+        assert factory_a is app_a.state.sm.db.session_factory and runtime_a is not None
+        assert wf_provider_a is not None and wf_provider_a() == "outer-key"
+        async with boot_host_app(
+            migrated_sqlite_template, dir_b, SM_SECRET_KEY="inner-key"
+        ) as app_b:
+            assert os.environ["SM_DATABASE_URL"] == "sqlite+aiosqlite:///sentinel.db"
+            assert sys.modules["main"] is sentinel_main
+            assert intents._default_factory is app_b.state.sm.db.session_factory
+            assert workflows_secret._provider is not None
+            assert workflows_secret._provider() == "inner-key"
+            async with intents.object_intent([key]):
+                pass
+            async with app_b.state.sm.db.session_factory() as session:
+                assert key in list((await session.execute(select(ObjectIntent.key))).scalars())
+        assert intents._default_factory is factory_a
+        assert images_runtime._runtime is runtime_a
+        assert images_notifications._app_ref is app_ref_a
+        assert ai_crypto._secret_provider is ai_provider_a
+        assert workflows_secret._provider is wf_provider_a
+        assert workflows_secret._provider() == "outer-key"
     assert os.environ["SM_DATABASE_URL"] == "sqlite+aiosqlite:///sentinel.db"
     assert sys.modules["main"] is sentinel_main
-    assert intents._default_factory is factory_a
-    assert images_runtime._runtime is runtime_a
-    assert images_notifications._app_ref is app_ref_a
-    assert ai_crypto._secret_provider is ai_provider_a
 
 
 @pytest.mark.asyncio(loop_scope="session")
