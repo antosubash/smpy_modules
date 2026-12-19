@@ -2,7 +2,7 @@
  *
  * Its own component for one reason: the byline is a link *or* plain text, never
  * a link to nowhere. A byline with no ASCII to fold onto has no archive address
- * — see `news/authors.py` — and the server sends `url` as null for it. Rendering
+ * — see `news/content/authors.py` — and the server sends `url` as null for it. Rendering
  * an `<a>` with an empty or missing `href` there would give a reader something
  * that looks clickable and isn't, which is worse than the plain text this
  * replaced. Pulling it out of `PublicArticle` keeps that contract explicit.

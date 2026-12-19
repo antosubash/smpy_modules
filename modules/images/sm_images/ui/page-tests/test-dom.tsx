@@ -29,7 +29,7 @@ import * as React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 
-export type Mounted = {
+type Mounted = {
   host: HTMLElement;
   /** Render again — for a parent that owns the component's state. */
   render: (next: React.ReactElement) => Promise<void>;
@@ -70,52 +70,6 @@ export async function mount(element: React.ReactElement): Promise<Mounted> {
         (el.textContent ?? '').includes(text),
       ) as HTMLElement | undefined,
   };
-}
-
-/** Type into a React-controlled input: the value goes through the prototype
- *  setter so React's own tracker sees a change, then `input` bubbles to the
- *  root listener. */
-export async function setValue(
-  el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement,
-  value: string,
-): Promise<void> {
-  const proto =
-    el instanceof HTMLSelectElement
-      ? HTMLSelectElement.prototype
-      : el instanceof HTMLTextAreaElement
-        ? HTMLTextAreaElement.prototype
-        : HTMLInputElement.prototype;
-  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-  await act(async () => {
-    setter?.call(el, value);
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    if (el instanceof HTMLSelectElement) el.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-}
-
-export async function click(el: Element | null | undefined): Promise<void> {
-  await act(async () => {
-    el?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-  });
-}
-
-/** Press a key on `target` — `{ key: 'Enter' }` and friends. `window` is a
- *  valid target: a document-level shortcut listens there. */
-export async function press(
-  el: EventTarget | null | undefined,
-  init: KeyboardEventInit,
-): Promise<void> {
-  await act(async () => {
-    el?.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
-  });
-}
-
-/** Let pending promises settle inside `act`, for a component that fetches. */
-export async function settle(): Promise<void> {
-  await act(async () => {
-    await Promise.resolve();
-    await Promise.resolve();
-  });
 }
 
 export { act };

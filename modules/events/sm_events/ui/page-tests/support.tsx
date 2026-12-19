@@ -2,7 +2,7 @@
 import { vi } from 'vitest';
 import { act } from './test-dom';
 
-export type Call = { url: string; method: string; body: unknown; headers: Headers };
+type Call = { url: string; method: string; body: unknown; headers: Headers };
 type Handler = (call: Call) => unknown;
 
 /** A JSON body parsed, a multipart one (an upload) kept as the raw text. */

@@ -7,7 +7,6 @@ import { describe, expect, it } from 'vitest';
  *  import it makes, from the entry points a host does load: the pages (a glob in the host) and
  *  `pagebuilder-blocks.ts`. */
 const ROOT = resolve(__dirname, '../..');
-const EXTENSIONS = join(ROOT, 'events-extensions.ts');
 const IMPORT = /(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g;
 const SUFFIXES = ['', '.ts', '.tsx', '/index.ts', '/index.tsx'];
 
@@ -83,7 +82,6 @@ describe('records without events', () => {
       'ui/events/RegistrationEditor.tsx',
       'ui/events/RegistrationPanel.tsx',
     ]);
-    expect(EXTENSIONS).toContain('events-extensions.ts');
   });
 
   it('declares the events package as an optional peer', () => {
