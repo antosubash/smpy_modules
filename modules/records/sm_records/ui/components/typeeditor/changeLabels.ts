@@ -2,9 +2,7 @@
  * Translating a `SchemaChange`/`SchemaPreview.kind` into a catalogue key, in
  * one place — `SchemaChangeList` and `ChangeKindBadge` both need it. The keys
  * are tables of `keys.records…` leaves rather than template literals, so `tsc`
- * checks each against `en.json`. Pure and dependency-free so
- * `changeLabels.test.ts` can enumerate every member of the closed `what` set
- * without a component to render.
+ * checks each against `en.json`. Pure and dependency-free.
  */
 
 import { keys, type Translate } from '../../utils/i18n';
@@ -15,7 +13,7 @@ import type { ChangeClass } from '../../utils/types';
  *  key rather than a guess. An unrecognised `what` still renders (as the raw
  *  value itself), because a value this build doesn't know about is more
  *  useful shown than swallowed. */
-export const CHANGE_WHAT_KEYS: Record<string, string> = {
+const CHANGE_WHAT_KEYS: Record<string, string> = {
   field_added: keys.records.type_editor.change.field_added,
   field_removed: keys.records.type_editor.change.field_removed,
   type_changed: keys.records.type_editor.change.type_changed,

@@ -5,8 +5,7 @@
  * — see `news/authors.py` — and the server sends `url` as null for it. Rendering
  * an `<a>` with an empty or missing `href` there would give a reader something
  * that looks clickable and isn't, which is worse than the plain text this
- * replaced. Pulling it out of `PublicArticle` is what lets that be asserted
- * (`Byline.test.tsx`) rather than read.
+ * replaced. Pulling it out of `PublicArticle` keeps that contract explicit.
  *
  * In `components/`, not `pages/`. Every file under a module's `pages` directory
  * is registered as an Inertia page by `import.meta.glob`.

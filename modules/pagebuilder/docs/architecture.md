@@ -284,8 +284,7 @@ one — ignoring trashed pages.
 - **Literal API paths before `/pages/{page_id}`**, or `trash` parses as an id
   (422). Same for `/uploads/{id}/checked`, which is why `media_detail` is
   included before `uploads`.
-- New UI strings go in `locales/en.json`; `ui/utils/i18n.test.ts` rejects unused
-  entries and unfilled placeholders.
+- New UI strings go in `locales/en.json` and `locales/de.json`; `scripts/check_locales.py` checks key and placeholder parity.
 
 ## File map
 

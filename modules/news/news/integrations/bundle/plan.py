@@ -26,7 +26,7 @@ LINE_KEYS: dict[str, str] = {
     "tags": "news.bundle.plan.tags",
     "redirects_dropped": "news.bundle.plan.redirects_dropped",
 }
-"""Every plan line's label, spelled out (the catalogue check reads these)."""
+"""Every plan line's label, spelled out for ``test_bundle_labels.py``."""
 
 
 def _item(prep: Prepared, key: ArticleKey) -> PlanItem:

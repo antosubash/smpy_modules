@@ -65,7 +65,7 @@ def test_public_events_cannot_bypass_their_own_catalogue(entry):
     for path, source in reachable(package / entry):
         if path == adapter:
             # The dual-use hook chooses PageCatalogueContext on public pages.
-            # PublicLocale.test.tsx verifies this with an empty shared catalogue.
+            # PageLocale.test.tsx covers loading the bundled page catalogue.
             continue
         assert "@simple-module-py/i18n" not in source, path
         # Non-hook translation bypasses React's PageLocale context. Two helpers take

@@ -273,11 +273,10 @@ screens never request it.
 
 The grid is FullCalendar 7 (`@fullcalendar/react` `^7.1.5`, as every module ranges its
 third-party packages; `package-lock.json` holds the resolved version), MIT packages only: the allow-list
-is `@fullcalendar/react`, `@fullcalendar/core` and `@full-ui/headless-calendar`,
-and `boundaries.test.ts` fails on any other `@fullcalendar/*` or `@full-ui/*`
-package, on a name containing `scheduler`, `resource`, `timeline` or `premium`,
-and on an allow-listed lockfile entry that is not MIT. It also fails on any
-import of `@fullcalendar/` outside `sm_events/ui/calendar/adapter/`. The
+is `@fullcalendar/react`, `@fullcalendar/core` and `@full-ui/headless-calendar`:
+do not add any other `@fullcalendar/*` or `@full-ui/*` package, any package name
+containing `scheduler`, `resource`, `timeline` or `premium`, any non-MIT entry,
+or any import of `@fullcalendar/` outside `sm_events/ui/calendar/adapter/`. The
 adapter loads the day-grid, time-grid, list and **interaction** plugins (without
 interaction nothing can be dragged, resized or selected) and the `classic`
 theme, whose variables `adapter/calendar.css` maps onto the console's tokens, so
