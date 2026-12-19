@@ -1,104 +1,29 @@
 """``reencrypt_secrets.py`` rotates, upgrades and seals, all or nothing (#351),
 and ``set_setting.py`` seals records' CAPTCHA and billing's Stripe secrets.
 
-Each run is a subprocess against a private copy of a migrated SQLite database,
-with ``SM_PROJECT_ROOT`` pointed at an empty directory so the repo's own
-``.env`` supplies nothing.
+Most runs invoke ``main(argv)`` in-process against a private copy of a migrated
+SQLite database, with ``SM_PROJECT_ROOT`` pointed at an empty directory so the
+repo's ``.env`` supplies nothing; one smoke test executes the real CLI subprocess.
 """
 
 from __future__ import annotations
 
 import json
 import os
-import sqlite3
-import subprocess
-import sys
-from base64 import urlsafe_b64encode
-from hashlib import sha256
 from pathlib import Path
 
 import pytest
-from cryptography.fernet import Fernet
+import reencrypt_support as rs
+import reencrypt_test_support as rts
+import set_setting
+from sm_ai.contracts.errors import AiKeyUnreadableError
 
-REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts"))
-
-import reencrypt_support as rs  # noqa: E402
-
-OLD, NEW = "the-old-secret-key", "the-new-secret-key"
-AI_KEY, BILLING_KEY = "sm_ai.chat_api_key", "sm_billing.stripe_secret_key"
-SMTP_KEY = "sm_newsletter.smtp_password"
-CAPTCHA_KEY = "sm_records.public_submissions_captcha_secret"
-PLAIN = {AI_KEY: "sk-ant-1", BILLING_KEY: "sk_test_1", SMTP_KEY: "smtp-pw", CAPTCHA_KEY: "cap-1"}
+pytestmark = pytest.mark.usefixtures("isolate_crypto_providers")
 
 
 @pytest.fixture
 def db(_migrated, tmp_path) -> Path:
-    copy = tmp_path / "host.db"
-    copy.write_bytes(_migrated.read_bytes())
-    return copy
-
-
-def _crypto(package: str, secret: str):
-    module = rs.crypto_for(package)
-    module.set_secret_provider(lambda: secret)
-    return module
-
-
-def _v1(plain: str, secret: str) -> str:
-    key = urlsafe_b64encode(sha256(secret.encode()).digest())
-    return "enc:v1:" + Fernet(key).encrypt(plain.encode()).decode()
-
-
-def _put(db: Path, key: str, value: str, value_type: str = "string") -> None:
-    with sqlite3.connect(db) as conn:
-        conn.execute(
-            "INSERT INTO settings_setting (scope, scope_id, key, value, value_type) "
-            "VALUES ('system', '', ?, ?, ?)",
-            (key, value, value_type),
-        )
-
-
-def _stored(db: Path) -> dict[str, tuple[str, str]]:
-    with sqlite3.connect(db) as conn:
-        rows = conn.execute("SELECT key, value, value_type FROM settings_setting").fetchall()
-    return {key: (value, value_type) for key, value, value_type in rows}
-
-
-def _run(db: Path, tmp_path: Path, *args: str, previous: str | None = OLD, key: str | None = NEW):
-    root = tmp_path / "project"  # the host's templates, but no .env
-    if not root.exists():
-        root.mkdir()
-        (root / "host").symlink_to(REPO / "host")
-    env = {k: v for k, v in os.environ.items() if not k.startswith("SM_SECRET_KEY")}
-    env |= {"SM_DATABASE_URL": f"sqlite+aiosqlite:///{db}", "SM_PROJECT_ROOT": str(root)}
-    if key is not None:
-        env["SM_SECRET_KEY"] = key
-    if previous is not None:
-        env["SM_SECRET_KEY_PREVIOUS"] = previous
-    return subprocess.run(
-        [sys.executable, *args], cwd=REPO, env=env, capture_output=True, text=True, check=False
-    )
-
-
-def _reencrypt(db: Path, tmp_path: Path, *flags: str, **kw):
-    return _run(db, tmp_path, "scripts/reencrypt_secrets.py", *flags, **kw)
-
-
-def _seed(db: Path) -> None:
-    """One row of each kind: a v2 under the old key, a v1, plaintext (string and json)."""
-    _put(db, AI_KEY, _crypto("sm_ai", OLD).encrypt_value(PLAIN[AI_KEY]))
-    _put(db, BILLING_KEY, _v1(PLAIN[BILLING_KEY], OLD))
-    _put(db, SMTP_KEY, PLAIN[SMTP_KEY])
-    _put(db, CAPTCHA_KEY, json.dumps(PLAIN[CAPTCHA_KEY]), "json")
-    _put(db, "other.thing", "enc:v2:not-ours")
-
-
-def _decrypt(key: str, stored: tuple[str, str], secret: str) -> str:
-    package, _, field = key.partition(".")
-    value = json.loads(stored[0]) if stored[1] == "json" else stored[0]
-    assert value.startswith("enc:v2:"), key
-    return _crypto(package, secret).decrypt_value(value, field)
+    return rts.copy_db(_migrated, tmp_path)
 
 
 def test_targets_match_each_modules_constants():
@@ -112,95 +37,99 @@ def test_targets_match_each_modules_constants():
 
 
 def test_dry_run_writes_nothing_and_prints_no_value(db, tmp_path):
-    _seed(db)
-    before = _stored(db)
-    result = _reencrypt(db, tmp_path, "--dry-run")
+    """CLI smoke test: invokes the real subprocess entry point and checks exit code + output."""
+    rts.seed(db)
+    before = rts.stored(db)
+    result = rts.reencrypt_cli(db, tmp_path, "--dry-run")
     assert result.returncode == 0, result.stderr
-    assert _stored(db) == before
+    assert rts.stored(db) == before
     out = result.stdout + result.stderr
     assert "4 secret(s) would be re-encrypted" in out
     for outcome in (rs.ROTATE, rs.UPGRADE, rs.SEAL):
         assert outcome in out
     assert "other.thing (system) (left untouched)" in out
-    for value in [*PLAIN.values(), *(v for v, _ in before.values())]:
+    for value in [*rts.PLAIN.values(), *(v for v, _ in before.values())]:
         assert value not in out
 
 
-def test_a_run_rotates_upgrades_and_seals_then_is_a_no_op(db, tmp_path):
-    _seed(db)
-    result = _reencrypt(db, tmp_path)
+def test_a_run_rotates_upgrades_and_seals_then_is_a_no_op(db, tmp_path, capsys):
+    rts.seed(db)
+    result = rts.reencrypt(db, tmp_path, capsys)
     assert result.returncode == 0, result.stderr
     assert "Re-encrypted 4 secret(s)" in result.stdout
-    stored = _stored(db)
-    for key, plain in PLAIN.items():
-        assert _decrypt(key, stored[key], NEW) == plain, "opens under the new key alone"
-    assert stored[CAPTCHA_KEY][1] == "json"
+    stored = rts.stored(db)
+    for key, plain in rts.PLAIN.items():
+        assert rts.decrypt(key, stored[key], rts.NEW) == plain, "opens under the new key alone"
+    assert stored[rts.CAPTCHA_KEY][1] == "json"
     assert stored["other.thing"][0] == "enc:v2:not-ours"
-    again = _reencrypt(db, tmp_path, previous=None)
+    again = rts.reencrypt(db, tmp_path, capsys, previous=None)
     assert again.returncode == 0, again.stderr
     assert "Nothing to re-encrypt" in again.stdout
-    assert _stored(db) == stored
+    assert rts.stored(db) == stored
 
 
-def test_one_unreadable_row_writes_nothing(db, tmp_path):
-    _seed(db)
-    _put(db, "sm_ai.embedding_api_key", _crypto("sm_ai", "a-lost-key").encrypt_value("x"))
-    before = _stored(db)
-    result = _reencrypt(db, tmp_path)
+def test_one_unreadable_row_writes_nothing(db, tmp_path, capsys):
+    rts.seed(db)
+    rts.put(db, "sm_ai.embedding_api_key", rts.crypto("sm_ai", "a-lost-key").encrypt_value("x"))
+    before = rts.stored(db)
+    result = rts.reencrypt(db, tmp_path, capsys)
     assert result.returncode == 1
     assert "sm_ai.embedding_api_key (system)" in result.stdout
     assert "nothing was written" in result.stderr
-    assert _stored(db) == before
+    assert rts.stored(db) == before
 
 
-def test_no_seal_plaintext_keeps_plaintext(db, tmp_path):
-    _put(db, SMTP_KEY, PLAIN[SMTP_KEY])
-    result = _reencrypt(db, tmp_path, "--no-seal-plaintext")
+def test_no_seal_plaintext_keeps_plaintext(db, tmp_path, capsys):
+    rts.put(db, rts.SMTP_KEY, rts.PLAIN[rts.SMTP_KEY])
+    result = rts.reencrypt(db, tmp_path, capsys, "--no-seal-plaintext")
     assert result.returncode == 0, result.stderr
     assert rs.PLAINTEXT_KEPT in result.stdout
-    assert _stored(db)[SMTP_KEY][0] == PLAIN[SMTP_KEY]
+    assert rts.stored(db)[rts.SMTP_KEY][0] == rts.PLAIN[rts.SMTP_KEY]
 
 
-def test_a_malformed_previous_refuses_before_writing(db, tmp_path):
+def test_a_malformed_previous_refuses_before_writing(db, tmp_path, capsys):
     """Even when every row opens with the current key, so none would need it."""
-    _put(db, SMTP_KEY, PLAIN[SMTP_KEY])
-    before = _stored(db)
-    result = _reencrypt(db, tmp_path, previous='["leaky-old-key"')
+    rts.put(db, rts.SMTP_KEY, rts.PLAIN[rts.SMTP_KEY])
+    before = rts.stored(db)
+    result = rts.reencrypt(db, tmp_path, capsys, previous='["leaky-old-key"')
     assert result.returncode == 1
     assert "SM_SECRET_KEY_PREVIOUS" in result.stderr
     assert "leaky-old-key" not in result.stdout + result.stderr
-    assert _stored(db) == before
+    assert rts.stored(db) == before
 
 
-def test_refuses_without_a_provisioned_key(db, tmp_path):
-    _seed(db)
-    before = _stored(db)
-    result = _reencrypt(db, tmp_path, key=None)
+def test_refuses_without_a_provisioned_key(db, tmp_path, capsys):
+    rts.seed(db)
+    before = rts.stored(db)
+    result = rts.reencrypt(db, tmp_path, capsys, key=None)
     assert result.returncode != 0
     assert "no secret key provisioned" in result.stderr
-    assert _stored(db) == before
+    assert rts.stored(db) == before
 
 
 def test_a_module_that_is_not_installed_is_an_error(monkeypatch):
     monkeypatch.setattr(rs, "crypto_for", lambda package: None)
-    row = rs.Row("system", "", AI_KEY, "enc:v2:x", "string")
+    row = rs.Row("system", "", rts.AI_KEY, "enc:v2:x", "string")
     assert rs.plan_row(row).outcome == rs.NOT_INSTALLED
     assert rs.NOT_INSTALLED in rs.ERRORS
 
 
 def test_a_json_null_is_empty_not_an_error():
-    row = rs.Row("system", "", CAPTCHA_KEY, "null", "json")
+    row = rs.Row("system", "", rts.CAPTCHA_KEY, "null", "json")
     assert rs.plan_row(row).outcome == rs.EMPTY
 
 
-@pytest.mark.parametrize("field", [CAPTCHA_KEY, BILLING_KEY, "sm_billing.stripe_webhook_secret"])
-def test_set_setting_stores_secrets_encrypted(db, tmp_path, field):
+@pytest.mark.parametrize(
+    "field", [rts.CAPTCHA_KEY, rts.BILLING_KEY, "sm_billing.stripe_webhook_secret"]
+)
+def test_set_setting_stores_secrets_encrypted(db, tmp_path, capsys, field):
     package, name = field.split(".")
     plain = "secret-from-headless-script"
-    result = _run(
+    result = rts.run_in_process(
         db,
         tmp_path,
-        "scripts/set_setting.py",
+        capsys,
+        set_setting.main,
         package,
         name,
         json.dumps(plain),
@@ -208,25 +137,24 @@ def test_set_setting_stores_secrets_encrypted(db, tmp_path, field):
     )
     assert result.returncode == 0, result.stderr
     assert plain not in result.stdout
-    stored = _stored(db)[field]
+    stored = rts.stored(db)[field]
     assert stored[1] == "json" and plain not in stored[0]
-    assert _decrypt(field, stored, NEW) == plain
+    assert rts.decrypt(field, stored, rts.NEW) == plain
 
 
 def test_a_missing_secret_is_one_check_before_planning():
-    """``run`` checks the current secret once, not per row: ``check_secret``
-    raises before ``plan_row`` is ever reached."""
+    """``run`` checks the current secret once, not per row: ``check_secret`` raises first."""
     rs.install_secret("")
     try:
         with pytest.raises(RuntimeError, match=r"(?i)secret"):
             rs.check_secret()
     finally:
-        rs.install_secret(NEW)
+        rs.install_secret(rts.NEW)
     rs.check_secret()
 
 
-def test_a_fresh_database_has_nothing_to_re_encrypt(tmp_path):
-    result = _reencrypt(tmp_path / "fresh.db", tmp_path)
+def test_a_fresh_database_has_nothing_to_re_encrypt(tmp_path, capsys):
+    result = rts.reencrypt(tmp_path / "fresh.db", tmp_path, capsys)
     assert result.returncode == 0, result.stderr
     assert "Nothing to re-encrypt" in result.stdout
 
@@ -234,5 +162,52 @@ def test_a_fresh_database_has_nothing_to_re_encrypt(tmp_path):
 def test_an_orphaned_row_is_not_installed_whatever_it_holds(monkeypatch):
     monkeypatch.setattr(rs, "crypto_for", lambda package: None)
     for value, value_type in (("", "string"), ("[1]", "json"), ("null", "json")):
-        row = rs.Row("system", "", AI_KEY, value, value_type)
+        row = rs.Row("system", "", rts.AI_KEY, value, value_type)
         assert rs.plan_row(row).outcome == rs.NOT_INSTALLED
+
+
+def test_decrypt_rejects_old_key_and_runner_restores_env(db, tmp_path, monkeypatch, capsys):
+    """Post-rotation decrypt blocks ``SM_SECRET_KEY_PREVIOUS`` fallback and caller env survives."""
+    monkeypatch.setenv("SM_SECRET_KEY_PREVIOUS", rts.OLD)
+    monkeypatch.setenv("SM_DATABASE_URL", "sqlite+aiosqlite:///caller-sentinel.db")
+    stale = rts.crypto("sm_ai", rts.OLD).encrypt_value("old-only")
+    result = rts.reencrypt(db, tmp_path, capsys)
+    assert result.returncode == 0, result.stderr
+    assert os.environ["SM_SECRET_KEY_PREVIOUS"] == rts.OLD
+    assert os.environ["SM_DATABASE_URL"] == "sqlite+aiosqlite:///caller-sentinel.db"
+    # Confirm ordinary decryption would succeed via the restored previous-key fallback.
+    assert rts.crypto("sm_ai", rts.NEW).decrypt_value(stale, "chat_api_key") == "old-only"
+    with pytest.raises(AiKeyUnreadableError):
+        rts.decrypt(rts.AI_KEY, (stale, "string"), rts.NEW)
+
+
+def test_run_in_process_restores_attached_provider_liveness(db, tmp_path, capsys):
+    """Restoring ``_secret_provider`` without ``_attached`` would resurrect a dead app provider."""
+    billing = rs.crypto_for("sm_billing")
+    assert billing is not None
+    billing.attach_app(lambda: rts.OLD, alive=lambda: False)
+    assert billing.has_secret_provider() is False
+    attached_before = billing._attached
+    result = rts.reencrypt(db, tmp_path, capsys)
+    assert result.returncode == 0, result.stderr
+    assert billing._attached == attached_before
+    assert billing.has_secret_provider() is False
+
+
+def test_run_in_process_isolates_dotenv_previous_cache(db, tmp_path, capsys):
+    """Different project roots with ``previous=None`` must not share cached ``_dotenv_previous``."""
+    ai = rs.crypto_for("sm_ai")
+    assert ai is not None
+    observed: list[str] = []
+
+    def inspect_dotenv(_argv: list[str]) -> int:
+        observed.append(ai._dotenv_previous())
+        return 0
+
+    root_a = tmp_path / "root-a"
+    root_b = tmp_path / "root-b"
+    for root, prev in ((root_a, "prev-a"), (root_b, "prev-b")):
+        root.mkdir()
+        (root / ".env").write_text(f'SM_SECRET_KEY_PREVIOUS="{prev}"\n', encoding="utf-8")
+        rts.run_in_process(db, tmp_path, capsys, inspect_dotenv, previous=None, project_root=root)
+    assert observed == ["prev-a", "prev-b"]

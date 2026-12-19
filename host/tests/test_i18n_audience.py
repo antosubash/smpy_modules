@@ -4,47 +4,30 @@ from __future__ import annotations
 
 import asyncio
 import json
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
-from news.module import NewsModule
-from pagebuilder.module import PagebuilderModule
 from simple_module_core.access.permissions import PermissionRegistry
 from simple_module_core.web.menu import MenuRegistry
-from simple_module_hosting import Settings
-from simple_module_hosting.i18n.i18n_manifest import build_i18n_registry
 from simple_module_hosting.pipeline.middleware import InertiaLayoutDataMiddleware
-from sm_ai.module import AiModule
-from sm_analytics.module import AnalyticsModule
-from sm_billing.module import BillingModule
-from sm_events.module import EventsModule
-from sm_images.module import ImagesModule
 from sm_newsletter.core.messages import server_copy
-from sm_newsletter.module import NewsletterModule
 from sm_newsletter.web.endpoints.unsubscribe_page import KEYS, render_page
-from sm_records.module import RecordsModule
 from starlette.requests import Request
 
-ROOT = Path(__file__).resolve().parents[2]
-MODULES = (
-    AiModule, AnalyticsModule, BillingModule, EventsModule, ImagesModule,
-    NewsModule, NewsletterModule, PagebuilderModule, RecordsModule,
-)
 SWITCHED = ("ai", "analytics", "billing", "events", "newsletter")
 PUBLIC = ("images", "news", "pagebuilder", "records")
 
 
 @pytest.fixture(scope="module")
-def catalogue_app():
-    # No host startup, dotenv, database, generated files or background jobs.
-    settings = Settings(_env_file=None, i18n_supported_locales=["en", "de"])
-    modules = [cls() for cls in MODULES]
-    registry, _ = build_i18n_registry(settings, modules, ROOT)
+def catalogue_app(host_app):
+    # Share the host's i18n registry/modules without its auth principal serializer.
     app = FastAPI()
-    app.state.sm = SimpleNamespace(i18n_registry=registry, settings=settings)
-    return app, modules
+    app.state.sm = SimpleNamespace(
+        i18n_registry=host_app.state.sm.i18n_registry,
+        settings=host_app.state.sm.settings,
+    )
+    return app, host_app.state.sm.modules
 
 
 def block(app, locale, user=None, *, session=None, cached=None):
@@ -52,8 +35,12 @@ def block(app, locale, user=None, *, session=None, cached=None):
     if cached is not None:
         headers.append((b"x-sm-i18n", cached.encode()))
     scope = {
-        "type": "http", "method": "GET", "path": "/events/", "headers": headers,
-        "app": app, "session": session if session is not None else {},
+        "type": "http",
+        "method": "GET",
+        "path": "/events/",
+        "headers": headers,
+        "app": app,
+        "session": session if session is not None else {},
         "state": {"locale": locale, "user": user},
     }
     middleware = InertiaLayoutDataMiddleware(app, MenuRegistry(), PermissionRegistry())
@@ -125,19 +112,27 @@ def test_newsletter_unsubscribe_keeps_its_server_translations(catalogue_app, loc
 
 
 def test_anonymous_catalogue_saving(catalogue_app):
-    """Measure the real prop, using the initial HTML's JSON encoding (no gzip)."""
+    """Measure the #417 saving across ``SWITCHED`` namespaces only (no unrelated modules)."""
     app, _ = catalogue_app
     for locale in ("en", "de"):
         before = block(app, locale, SimpleNamespace(is_superuser=True))
-        # Before #417 every repo module was public, so its anonymous messages
-        # equalled today's full snapshot. Keep the audience field anonymous too.
-        before["audience"] = "public"
         after = block(app, locale)
-        saved = encoded_bytes(before["messages"]) - encoded_bytes(after["messages"])
+        before_switched = {
+            k: v
+            for k, v in before["messages"].items()
+            if any(k.startswith(f"{name}.") for name in SWITCHED)
+        }
+        after_switched = {
+            k: v
+            for k, v in after["messages"].items()
+            if any(k.startswith(f"{name}.") for name in SWITCHED)
+        }
+        assert after_switched == {}
+        saved = encoded_bytes(before_switched) - encoded_bytes(after_switched)
         assert saved > 130_000
         print(
-            f"{locale}: i18n {encoded_bytes(before):,} -> {encoded_bytes(after):,}; "
-            f"saved {saved:,}"
+            f"{locale}: switched namespaces {encoded_bytes(before_switched):,} -> "
+            f"{encoded_bytes(after_switched):,}; saved {saved:,}"
         )
         for name in (*SWITCHED, *PUBLIC, "ui"):
             print(f"  {name}: {encoded_bytes(namespace(before['messages'], name)):,}")

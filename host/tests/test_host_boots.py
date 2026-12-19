@@ -7,7 +7,6 @@ minimal app instead of the real host.
 
 from __future__ import annotations
 
-import asyncio
 import importlib
 import subprocess
 import sys
@@ -16,133 +15,19 @@ from pathlib import Path
 
 import pytest
 from fastapi.routing import iter_route_contexts
-from simple_module_hosting import Settings, create_app
+from simple_module_core.modules.app_state import get_body_limits
+from starlette.routing import compile_path
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "host"))
-
-# What ``main.py`` imports before ``create_app``, imported here for the same
-# reason: the records module seals its collection registry in the first app it
-# builds, and ``booted_host`` imports ``main`` after the fixtures above built one.
-import records_collections  # noqa: E402, F401
-
-
-@pytest.fixture(scope="module")
-def app():
-    return create_app(Settings())
-
-
-def test_app_boots(app):
-    assert app is not None
 
 
 def _module_names(app) -> set[str]:
-    """Booted modules live on the framework's Services container."""
     return {m.meta.name for m in app.state.sm.modules}
 
 
-def test_core_modules_registered(app):
-    assert {"Auth", "Users", "Dashboard", "Permissions"} <= _module_names(app)
-
-
-def test_optional_framework_modules_registered(app):
-    """Demo host mounts the five optional framework modules (#403) and keeps
-    SiteLock disabled by default so anonymous routes remain reachable."""
-    from site_lock.core.settings import SiteLockSettings
-
-    assert {
-        "ApiTokens",
-        "AuditLog",
-        "Mail",
-        "FeatureFlags",
-        "SiteLock",
-    } <= _module_names(app)
-    assert SiteLockSettings().enabled is False
-
-
-def test_openapi_schema_generates(app):
-    schema = app.openapi()
-    assert schema["openapi"].startswith("3.")
-
-
-def test_pagebuilder_registered(app):
-    assert "PageBuilder" in _module_names(app)
-
-
 def _route_paths(app) -> set[str]:
-    """Every path the app serves, view routes included.
-
-    Not ``app.routes``: since FastAPI 0.141 ``include_router`` wraps the
-    sub-router in one lazily-resolved ``_IncludedRouter`` with no ``path``.
-    Not the OpenAPI schema: since framework 0.0.37 view routers are included
-    with ``include_in_schema=False``, so the schema lists only ``/api/...``
-    (#186).
-    ``iter_route_contexts`` ships with the FastAPI 0.141 every lock here
-    resolves, so it is imported unguarded.
-    """
+    """Every path the app serves, view routes included (FastAPI 0.141+ wraps sub-routers)."""
     return {r.path for r in iter_route_contexts(app.routes) if r.path}
-
-
-def test_pagebuilder_routes_mounted(app):
-    paths = _route_paths(app)
-    assert "/api/pagebuilder/pages" in paths
-    assert "/pagebuilder/media" in paths
-
-
-def test_ai_registered(app):
-    assert "Ai" in _module_names(app)
-
-
-def test_ai_routes_mounted(app):
-    # Only /api/... paths, which stay in the OpenAPI schema on every framework.
-    paths = set(app.openapi()["paths"])
-    assert "/api/ai/settings" in paths
-    assert "/api/ai/test" in paths
-    assert {"/admin/ai/", "/ai", "/ai/{path:path}"} <= _route_paths(app)
-
-
-def test_chat_registered(app):
-    assert "Chat" in _module_names(app)
-
-
-def test_chat_routes_mounted(app):
-    api_paths = set(app.openapi()["paths"])
-    assert "/api/chat/context" in api_paths
-    assert "/chat/" in _route_paths(app)
-
-
-def test_realtime_routes_mounted(app):
-    paths = _route_paths(app)
-    assert "/realtime/stream" in paths
-    assert "/api/realtime/test" in paths
-
-
-def test_realtime_origin_middleware_wraps_auth(app):
-    # The stream's handshake revocation check snapshots the hub's generation
-    # before auth resolves the principal, so it must sit outside AuthMiddleware.
-    names = [m.cls.__name__ for m in app.user_middleware]  # outermost first
-    assert names.index("OriginStreamMiddleware") < names.index("AuthMiddleware")
-
-
-def test_search_registered(app):
-    assert "Search" in _module_names(app)
-
-
-def test_search_routes_mounted(app):
-    api_paths = set(app.openapi()["paths"])
-    assert "/api/search/admin" in api_paths
-    assert "/api/search/public" in api_paths
-    assert "/api/search/public/suggest" in api_paths
-    assert "/api/search/status" in api_paths
-    assert "/admin/search/" in _route_paths(app)
-
-
-def test_workflows_registered(app):
-    assert "Workflows" in _module_names(app)
-
-
-def test_notifications_registered(app):
-    assert "Notifications" in _module_names(app)
 
 
 def _repo_module_names() -> set[str]:
@@ -159,63 +44,131 @@ def _repo_module_names() -> set[str]:
     return names
 
 
-# Every distributable module in this repo. The subscriber check below is only
-# evidence if each of them is booted, so it asserts that first.
 REPO_MODULES = _repo_module_names()
 
 
-@pytest.fixture
-def booted_host(migrated_db, monkeypatch):
-    """The demo host's own ``main:app``, against a migrated database of its own.
+def test_core_and_optional_modules_registered(host_app):
+    from site_lock.core.settings import SiteLockSettings
 
-    Imported fresh with ``SM_DATABASE_URL`` pointing at ``tmp_path``, and
-    taken back out of ``sys.modules`` afterwards, so neither the developer's
-    ``host/app.db`` nor another test's import is involved.
-    """
-    url = f"sqlite+aiosqlite:///{migrated_db}"
-    monkeypatch.setenv("SM_DATABASE_URL", url)
-    sys.modules.pop("main", None)
-    try:
-        yield importlib.import_module("main").app
-    finally:
-        sys.modules.pop("main", None)
+    names = _module_names(host_app)
+    assert {"Auth", "Users", "Dashboard", "Permissions"} <= names
+    assert {"ApiTokens", "AuditLog", "Mail", "FeatureFlags", "SiteLock"} <= names
+    assert SiteLockSettings().enabled is False
+    assert {
+        "PageBuilder",
+        "Ai",
+        "Chat",
+        "Search",
+        "Workflows",
+        "Notifications",
+        "Events",
+        "Newsletter",
+    } <= names
+    assert names >= REPO_MODULES
 
 
-def test_only_the_newsletter_mirror_subscribes_to_record_events(booted_host):
-    """The evidence behind GH #157's "leave publishing inline" call.
+def test_openapi_schema_generates(host_app):
+    assert host_app.openapi()["openapi"].startswith("3.")
 
-    Record events publish at commit, inside the request, so whatever subscribes
-    adds its time to every record write's response. Today only
-    ``SubscriptionChanged`` has a listener: the newsletter suppression mirror,
-    which hears subscriber status transitions (signup, confirm, unsubscribe),
-    not every record write. It does one indexed read and one upsert in its own
-    session after records' commit and swallows its own failures, which is the
-    "cheap" this asks for. A publish with no listener returns before gathering
-    anything. When this fails, a module started listening: check that its
-    handler is cheap, or hands its work off, before updating the expectation.
 
-    Read inside the host's lifespan, since a module may subscribe from
-    ``on_startup`` as well as from ``register_event_handlers``. ``_emitter`` is
-    read because ``EventBus`` has no public way to list listeners.
-    """
+def test_module_routes_mounted(host_app):
+    api_paths = set(host_app.openapi()["paths"])
+    paths = _route_paths(host_app)
+    assert {"/api/pagebuilder/pages", "/pagebuilder/media"} <= paths
+    assert {"/api/ai/settings", "/api/ai/test"} <= api_paths
+    assert {"/admin/ai/", "/ai", "/ai/{path:path}"} <= paths
+    assert "/api/chat/context" in api_paths
+    assert "/chat/" in paths
+    assert {"/realtime/stream", "/api/realtime/test"} <= paths
+    assert {
+        "/api/search/admin",
+        "/api/search/public",
+        "/api/search/public/suggest",
+        "/api/search/status",
+    } <= api_paths
+    assert "/admin/search/" in paths
+
+
+def test_realtime_origin_middleware_wraps_auth(host_app):
+    # The handshake revocation check snapshots hub generation before auth resolves principal.
+    names = [m.cls.__name__ for m in host_app.user_middleware]  # outermost first
+    assert names.index("OriginStreamMiddleware") < names.index("AuthMiddleware")
+
+
+def test_events_wiring(host_app):
+    from sm_events.core.tenancy.request_context import RequestContextMiddleware
+
+    paths = _route_paths(host_app)
+    assert {
+        "/admin/events/",
+        "/admin/events/calendars",
+        "/admin/events/categories",
+        "/admin/events/import",
+        "/admin/events/list",
+        "/admin/events/reminders",
+        "/admin/events/edit/new",
+        "/admin/events/edit/{event_id}",
+    } <= paths
+    items = [i for i in host_app.state.sm.menu_registry.all_items if i.key.startswith("events.")]
+    assert next(i for i in items if not i.parent).url == "/admin/events/"
+    assert {i.url: i.permissions for i in items} == {
+        "/admin/events/": ["events.view"],
+        "/admin/events/list": ["events.view"],
+        "/admin/events/calendars": ["events.view"],
+        "/admin/events/categories": ["events.view", "events.manage"],
+        "/admin/events/import": ["events.view", "events.manage"],
+        "/admin/events/reminders": ["events.view"],
+    }
+    assert host_app.state.sm.resource_types.get("events.calendar") is not None
+    assert RequestContextMiddleware in {m.cls for m in host_app.user_middleware}
+
+
+def test_newsletter_wiring(host_app):
+    routes = {
+        (ctx.path, m) for ctx in iter_route_contexts(host_app.routes) for m in ctx.methods or ()
+    }
+    assert {
+        ("/admin/newsletter/", "GET"),
+        ("/admin/newsletter/settings", "GET"),
+        ("/admin/newsletter/campaigns/{campaign_id}", "GET"),
+        ("/admin/newsletter/segments", "GET"),
+        ("/admin/newsletter/subscribers", "GET"),
+        ("/admin/newsletter/suppressions", "GET"),
+        ("/admin/newsletter/import", "GET"),
+        ("/api/newsletter/imports", "POST"),
+    } <= routes
+    perms = {
+        i.url: set(i.permissions)
+        for i in host_app.state.sm.menu_registry.all_items
+        if i.key.startswith("newsletter.")
+    }
+    assert perms == {
+        "/admin/newsletter/": {"newsletter.view"},
+        "/admin/newsletter/segments": {"newsletter.view"},
+        "/admin/newsletter/subscribers": {"newsletter.view", "records.view"},
+        "/admin/newsletter/suppressions": {"newsletter.manage"},
+        "/admin/newsletter/import": {"newsletter.manage"},
+        "/admin/newsletter/settings": {"newsletter.manage"},
+    }
+    limit = get_body_limits(host_app).limit_for("POST", "/api/newsletter/imports")
+    assert limit is not None and limit > host_app.state.sm.settings.max_request_body_bytes
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_only_the_newsletter_mirror_subscribes_to_record_events(readonly_booted_host):
+    """Evidence for GH #157: only SubscriptionChanged and search's O(1) outbox listen inline."""
     from sm_records.contracts import events
 
-    app = booted_host
-
-    async def listening_inside_lifespan() -> set[str]:
-        async with app.router.lifespan_context(app):
-            assert app.state.migration["is_current"]
-            assert _module_names(app) >= REPO_MODULES
-            bus = app.state.sm.event_bus
-            return {
-                name
-                for name in events.__all__
-                if bus._emitter.listeners(bus._event_key(getattr(events, name)))
-            }
-
-    # Newsletter listens to SubscriptionChanged; search's records source does an O(1)
-    # outbox enqueue on record/type lifecycle events (swallowing failures, async drain).
-    assert asyncio.run(listening_inside_lifespan()) == {
+    app = readonly_booted_host
+    assert app.state.migration["is_current"]
+    assert _module_names(app) >= REPO_MODULES
+    bus = app.state.sm.event_bus
+    listeners = {
+        name
+        for name in events.__all__
+        if bus._emitter.listeners(bus._event_key(getattr(events, name)))
+    }
+    assert listeners == {
         "SubscriptionChanged",
         "RecordCreated",
         "RecordUpdated",
@@ -228,58 +181,98 @@ def test_only_the_newsletter_mirror_subscribes_to_record_events(booted_host):
     }
 
 
-def test_images_object_intents_work_in_the_real_app(booted_host):
-    """``on_startup`` hands images the host's session factory, so a handler's
-    bare ``object_intent(keys)`` writes to the host database."""
-    from sm_images.core.storage.intents import object_intent, use_session_factory
+@pytest.mark.asyncio
+async def test_images_object_intents_work_in_the_real_app(
+    migrated_sqlite_template, tmp_path, monkeypatch
+):
+    """Overlapping host boots isolate env, ``main``, images globals, and crypto providers."""
+    import os
+    from types import ModuleType
+
+    from host_harness import boot_host_app
+    from sm_ai.core import crypto as ai_crypto
+    from sm_images.core.notifications import runtime as images_notifications
+    from sm_images.core.storage import intents
     from sm_images.models import ObjectIntent
+    from sm_images.pipeline import runtime as images_runtime
+    from sm_workflows.core import secret as workflows_secret
     from sqlalchemy import select
 
-    app = booted_host
-
-    async def write_and_read() -> list[str]:
-        async with app.router.lifespan_context(app):
-            async with object_intent(["images/default/boot-check"]):
+    sentinel_main = ModuleType("main")
+    monkeypatch.setenv("SM_DATABASE_URL", "sqlite+aiosqlite:///sentinel.db")
+    monkeypatch.setitem(sys.modules, "main", sentinel_main)
+    key = "images/default/boot-check"
+    dir_a, dir_b = tmp_path / "a", tmp_path / "b"
+    dir_a.mkdir()
+    dir_b.mkdir()
+    async with boot_host_app(migrated_sqlite_template, dir_a, SM_SECRET_KEY="outer-key") as app_a:
+        factory_a = intents._default_factory
+        runtime_a = images_runtime._runtime
+        app_ref_a = images_notifications._app_ref
+        ai_provider_a = ai_crypto._secret_provider
+        wf_provider_a = workflows_secret._provider
+        assert factory_a is app_a.state.sm.db.session_factory and runtime_a is not None
+        assert wf_provider_a is not None and wf_provider_a() == "outer-key"
+        async with boot_host_app(
+            migrated_sqlite_template, dir_b, SM_SECRET_KEY="inner-key"
+        ) as app_b:
+            assert os.environ["SM_DATABASE_URL"] == "sqlite+aiosqlite:///sentinel.db"
+            assert sys.modules["main"] is sentinel_main
+            assert intents._default_factory is app_b.state.sm.db.session_factory
+            assert workflows_secret._provider is not None
+            assert workflows_secret._provider() == "inner-key"
+            async with intents.object_intent([key]):
                 pass
-            async with app.state.sm.db.session_factory() as session:
-                return list((await session.execute(select(ObjectIntent.key))).scalars())
+            async with app_b.state.sm.db.session_factory() as session:
+                assert key in list((await session.execute(select(ObjectIntent.key))).scalars())
+        assert intents._default_factory is factory_a
+        assert images_runtime._runtime is runtime_a
+        assert images_notifications._app_ref is app_ref_a
+        assert ai_crypto._secret_provider is ai_provider_a
+        assert workflows_secret._provider is wf_provider_a
+        assert workflows_secret._provider() == "outer-key"
+    assert os.environ["SM_DATABASE_URL"] == "sqlite+aiosqlite:///sentinel.db"
+    assert sys.modules["main"] is sentinel_main
 
-    try:
-        assert "images/default/boot-check" in asyncio.run(write_and_read())
-    finally:
-        use_session_factory(None)
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_images_public_page_is_not_shadowed_by_another_route(readonly_booted_host):
+    """``/images/c/{slug}`` must match images' route before any catch-all."""
+    matched = None
+    for route in iter_route_contexts(readonly_booted_host.routes):
+        if route.path and compile_path(route.path)[0].match("/images/c/some-slug"):
+            matched = route.path
+            break
+    assert matched == "/images/c/{slug}"
 
 
-def test_images_public_page_is_not_shadowed_by_another_route(booted_host):
-    """``/images/c/{slug}`` is mounted at the app root during the lifespan. Walk
-    the routes in registration order, as Starlette does: the first that matches
-    must be images' own, not a catch-all (a pagebuilder slug route, a locale
-    prefix) registered before it."""
-    from starlette.routing import compile_path
+@pytest.mark.asyncio(loop_scope="session")
+async def test_newsletter_public_routes_bypass_auth(readonly_booted_host, monkeypatch):
+    from host_harness import allow_setup_complete
+    from httpx import ASGITransport, AsyncClient
 
-    app = booted_host
-
-    async def first_match() -> str | None:
-        async with app.router.lifespan_context(app):
-            for route in iter_route_contexts(app.routes):
-                if route.path and compile_path(route.path)[0].match("/images/c/some-slug"):
-                    return route.path
-        return None
-
-    assert asyncio.run(first_match()) == "/images/c/{slug}"
+    app = readonly_booted_host
+    allow_setup_complete(app, monkeypatch)
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://localhost", follow_redirects=False
+    ) as client:
+        unsub = await client.get("/newsletter/u/test")
+        pixel = await client.get("/newsletter/o/x.1.1.AAAA.gif")
+        click = await client.get("/newsletter/c/test/1")
+    assert unsub.status_code == 200
+    assert unsub.headers["content-type"].startswith("text/html")
+    assert pixel.status_code == 200
+    assert pixel.headers["content-type"] == "image/gif"
+    assert click.status_code == 404
 
 
 def test_no_module_imports_the_deprecated_settings_shim():
-    """``settings.registration`` warns on import and goes away in 0.1.0 (#273).
-
-    Fresh interpreter: an earlier test may already have imported the shim, and
-    a module imports it only once, so the warning would not fire again here.
-    """
+    """Fresh interpreter check that no module imports ``settings.registration`` (#273)."""
     code = (
         "import sys; sys.path.insert(0, 'host'); "
         "import records_collections; "
         "from simple_module_hosting import Settings, create_app; "
-        "create_app(Settings())"
+        "create_app(Settings(_env_file=None, environment='testing'))"
     )
     result = subprocess.run(
         [

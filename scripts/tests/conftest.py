@@ -10,6 +10,9 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
+for _path in (str(REPO / "scripts"), str(Path(__file__).resolve().parent)):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
 
 
 @pytest.fixture(scope="module")
@@ -26,3 +29,15 @@ def _migrated(tmp_path_factory) -> Path:
     )
     assert result.returncode == 0, result.stderr[-2000:]
     return path
+
+
+@pytest.fixture
+def isolate_crypto_providers():
+    """Opt-in isolation for tests that mutate module crypto providers or ``_attached``."""
+    from reencrypt_test_support import restore_providers, snapshot_providers
+
+    saved = snapshot_providers()
+    try:
+        yield
+    finally:
+        restore_providers(saved)
