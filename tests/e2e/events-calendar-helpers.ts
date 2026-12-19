@@ -4,11 +4,7 @@ import { uniqueSlug } from './helpers';
 
 /** Seeds for events-calendar.spec.ts: everything is made through the API with unique names. */
 
-const _CSRF_VIEW = '/admin/events/calendars';
-
-export { ZONE };
-
-export type Seeded = { id: string; title: string; revision: number };
+type Seeded = { id: string; title: string; revision: number };
 
 /** A Wednesday at least three weeks away, as YYYY-MM-DD: always a whole week ahead of "now". */
 export function wednesday(weeksAhead = 3): string {
@@ -45,7 +41,7 @@ export async function seedEvent(page: Page, seed: SeedInput): Promise<Seeded> {
   return { id, title: seed.title, revision };
 }
 
-export type ApiEvent = {
+type ApiEvent = {
   start_local: string;
   end_local: string;
   status: string;

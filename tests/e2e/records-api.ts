@@ -16,7 +16,7 @@ const BASE = '/api/records';
 
 export type Json = Record<string, unknown>;
 
-export type FieldDef = {
+type FieldDef = {
   key: string;
   type: string;
   label: string;
@@ -29,7 +29,7 @@ export type FieldDef = {
   options?: Json;
 };
 
-export type TypeRead = {
+type TypeRead = {
   key: string;
   label: string;
   label_plural: string;
@@ -47,7 +47,7 @@ export type TypeRead = {
   public_submissions: Json | null;
 };
 
-export type RecordRead = {
+type RecordRead = {
   uuid: string;
   version: number;
   data: Json;
@@ -62,7 +62,7 @@ export type RecordRead = {
 };
 
 /** `total` is capped at `max_count` (F4); `next_cursor` feeds `?after=` (F11). */
-export type RecordPage = {
+type RecordPage = {
   items: RecordRead[];
   total: number;
   total_capped: boolean;

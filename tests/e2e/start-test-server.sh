@@ -103,8 +103,8 @@ uv run python scripts/set_setting.py sm_records \
   content_locales '["en","de"]' \
   default_content_locale en
 
-# The events module's own content languages (its public pages serve /de/events/...). Its
-# console specs use English texts only and are unaffected by a second language.
+# The events module's own content languages (its public pages serve /de/events/...).
+# Console specs that test German switch locale explicitly; the rest stay in English.
 uv run python scripts/set_setting.py sm_events \
   content_locales '["en","de"]'
 
@@ -167,7 +167,7 @@ if [[ "${E2E_PREPARE_ONLY:-}" == "1" ]]; then
 fi
 
 # The host limits anonymous traffic to public routes per client IP
-# (`rate_limit_public`, 120/minute). Every test signs in from scratch — an
+# (`rate_limit_public`, 120/minute). Most tests sign in from scratch — an
 # anonymous GET /users/login and POST /api/users/auth/login — and all of them
 # come from 127.0.0.1, so a fast shard spends that budget on logins alone and
 # the next sign-in page is a 429 (#245). Raised rather than switched off, so
@@ -188,7 +188,7 @@ export SM_RATE_LIMIT_PUBLIC=100000/minute
 # e2e-setup action, or `make e2e-bundle`) rather than here, so a build failure
 # reports as a build failure and not as a webServer timeout. A missing
 # manifest would boot fine and render every page without its scripts, which
-# reads as 250 unrelated test failures, so refuse up front instead.
+# reads as widespread unrelated test failures, so refuse up front instead.
 if [[ "${E2E_BUNDLE:-}" == "1" ]]; then
   manifest="host/static/dist/.vite/manifest.json"
   if [[ ! -f "${manifest}" ]]; then

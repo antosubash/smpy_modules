@@ -42,7 +42,7 @@ export function recordFieldError(page: Page, key: string): Locator {
   return page.getByTestId(`records-field-error-${key}`);
 }
 
-export type EditorField = {
+type EditorField = {
   key: string;
   type: string;
   label: string;
@@ -165,7 +165,7 @@ export async function seedTextType(
 
 // ---- Import / export ----------------------------------------------------
 
-export type ImportRow = { uuid?: string; locale?: string; data: Record<string, unknown> };
+type ImportRow = { uuid?: string; locale?: string; data: Record<string, unknown> };
 
 export function jsonFile(rows: ImportRow[]) {
   return {

@@ -85,14 +85,20 @@ test.describe('Workflows: demo approval', () => {
   });
 });
 
+/** Start the demo through the API and return its run id. */
+async function startDemoViaApi(page: Page): Promise<string> {
+  const csrf = await moduleCsrfHeader(page, '/admin/workflows/');
+  const started = await page.request.post('/api/workflows/demo/start', { headers: csrf });
+  expect(started.status()).toBe(200);
+  return ((await started.json()) as { run_id: string }).run_id;
+}
+
 // The definitions page end to end: with one demo run started, `demo.approval`
 // is listed with a run count, and "View runs" opens the runs list filtered to it.
 test.describe('Workflows: definitions', () => {
   test('lists demo.approval with a count and links to its runs', async ({ page }) => {
     await login(page);
-    const csrf = await moduleCsrfHeader(page, '/admin/workflows/');
-    const started = await page.request.post('/api/workflows/demo/start', { headers: csrf });
-    expect(started.status()).toBe(200);
+    await startDemoViaApi(page);
 
     await page.goto('/admin/workflows/definitions');
     await expect(page.getByRole('heading', { name: 'Workflow definitions' })).toBeVisible();
@@ -113,11 +119,7 @@ test.describe('Workflows: approvals inbox', () => {
   test('an admin approves a wait from the inbox and the run completes', async ({ page }) => {
     test.setTimeout(180_000);
     await login(page);
-    const csrf = await moduleCsrfHeader(page, '/admin/workflows/');
-
-    const started = await page.request.post('/api/workflows/demo/start', { headers: csrf });
-    expect(started.status()).toBe(200);
-    const { run_id: runId } = (await started.json()) as { run_id: string };
+    const runId = await startDemoViaApi(page);
 
     const runUrl = `/api/workflows/runs/${encodeURIComponent(runId)}`;
     // The in-process scheduler wakes the demo from its (zero-length) sleep; on a
