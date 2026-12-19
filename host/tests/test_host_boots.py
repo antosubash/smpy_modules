@@ -16,7 +16,6 @@ from pathlib import Path
 import pytest
 from fastapi.routing import iter_route_contexts
 from simple_module_core.modules.app_state import get_body_limits
-from simple_module_hosting import Settings
 from starlette.routing import compile_path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -55,6 +54,16 @@ def test_core_and_optional_modules_registered(host_app):
     assert {"Auth", "Users", "Dashboard", "Permissions"} <= names
     assert {"ApiTokens", "AuditLog", "Mail", "FeatureFlags", "SiteLock"} <= names
     assert SiteLockSettings().enabled is False
+    assert {
+        "PageBuilder",
+        "Ai",
+        "Chat",
+        "Search",
+        "Workflows",
+        "Notifications",
+        "Events",
+        "Newsletter",
+    } <= names
     assert names >= REPO_MODULES
 
 
@@ -142,7 +151,7 @@ def test_newsletter_wiring(host_app):
         "/admin/newsletter/settings": {"newsletter.manage"},
     }
     limit = get_body_limits(host_app).limit_for("POST", "/api/newsletter/imports")
-    assert limit is not None and limit > Settings().max_request_body_bytes
+    assert limit is not None and limit > host_app.state.sm.settings.max_request_body_bytes
 
 
 @pytest.mark.asyncio(loop_scope="session")
@@ -172,36 +181,45 @@ async def test_only_the_newsletter_mirror_subscribes_to_record_events(readonly_b
     }
 
 
-@pytest.mark.asyncio
+@pytest.mark.asyncio(loop_scope="session")
 async def test_images_object_intents_work_in_the_real_app(
-    migrated_sqlite_template, tmp_path, monkeypatch
+    readonly_booted_host, migrated_sqlite_template, tmp_path, monkeypatch
 ):
-    """``on_startup`` hands images the host's session factory without leaking env or ``main``."""
+    """Overlapping host boot isolates env, ``main``, images globals, and crypto providers."""
     import os
     from types import ModuleType
 
     from host_harness import boot_host_app
+    from sm_ai.core import crypto as ai_crypto
+    from sm_images.core.notifications import runtime as images_notifications
     from sm_images.core.storage import intents
     from sm_images.models import ObjectIntent
+    from sm_images.pipeline import runtime as images_runtime
     from sqlalchemy import select
 
     sentinel_main = ModuleType("main")
     monkeypatch.setenv("SM_DATABASE_URL", "sqlite+aiosqlite:///sentinel.db")
     monkeypatch.setitem(sys.modules, "main", sentinel_main)
-    previous_factory = intents._default_factory
+    factory_a = intents._default_factory
+    runtime_a = images_runtime._runtime
+    app_ref_a = images_notifications._app_ref
+    ai_provider_a = ai_crypto._secret_provider
+    assert readonly_booted_host is not None and factory_a is not None and runtime_a is not None
     key = "images/default/boot-check"
-    try:
-        async with boot_host_app(migrated_sqlite_template, tmp_path) as app:
-            assert os.environ["SM_DATABASE_URL"] == "sqlite+aiosqlite:///sentinel.db"
-            assert sys.modules["main"] is sentinel_main
-            async with intents.object_intent([key]):
-                pass
-            async with app.state.sm.db.session_factory() as session:
-                assert key in list((await session.execute(select(ObjectIntent.key))).scalars())
-    finally:
-        intents.use_session_factory(previous_factory)
+    async with boot_host_app(migrated_sqlite_template, tmp_path) as app:
+        assert os.environ["SM_DATABASE_URL"] == "sqlite+aiosqlite:///sentinel.db"
+        assert sys.modules["main"] is sentinel_main
+        assert intents._default_factory is app.state.sm.db.session_factory
+        async with intents.object_intent([key]):
+            pass
+        async with app.state.sm.db.session_factory() as session:
+            assert key in list((await session.execute(select(ObjectIntent.key))).scalars())
     assert os.environ["SM_DATABASE_URL"] == "sqlite+aiosqlite:///sentinel.db"
     assert sys.modules["main"] is sentinel_main
+    assert intents._default_factory is factory_a
+    assert images_runtime._runtime is runtime_a
+    assert images_notifications._app_ref is app_ref_a
+    assert ai_crypto._secret_provider is ai_provider_a
 
 
 @pytest.mark.asyncio(loop_scope="session")

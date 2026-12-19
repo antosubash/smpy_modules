@@ -15,17 +15,11 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+import reencrypt_secrets
+import reencrypt_support as rs
 from cryptography.fernet import Fernet
 
 REPO = Path(__file__).resolve().parents[2]
-_SCRIPTS_DIR = str(REPO / "scripts")
-_TESTS_DIR = str(Path(__file__).resolve().parent)
-for _path in (_SCRIPTS_DIR, _TESTS_DIR):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
-
-import reencrypt_secrets  # noqa: E402
-import reencrypt_support as rs  # noqa: E402
 
 OLD, NEW = "the-old-secret-key", "the-new-secret-key"
 AI_KEY, BILLING_KEY = "sm_ai.chat_api_key", "sm_billing.stripe_secret_key"
@@ -102,7 +96,7 @@ def _project_root(tmp_path: Path) -> Path:
     return root
 
 
-def build_env(
+def env_overrides(
     db: Path,
     tmp_path: Path,
     *,
@@ -110,17 +104,16 @@ def build_env(
     key: str | None = NEW,
     project_root: Path | None = None,
 ) -> dict[str, str]:
-    env = {k: v for k, v in os.environ.items() if not k.startswith("SM_SECRET_KEY")}
-    env |= {
+    overrides = {
         "SM_DATABASE_URL": f"sqlite+aiosqlite:///{db}",
         "SM_ENVIRONMENT": "testing",
         "SM_PROJECT_ROOT": str(project_root or _project_root(tmp_path)),
     }
     if key is not None:
-        env["SM_SECRET_KEY"] = key
+        overrides["SM_SECRET_KEY"] = key
     if previous is not None:
-        env["SM_SECRET_KEY_PREVIOUS"] = previous
-    return env
+        overrides["SM_SECRET_KEY_PREVIOUS"] = previous
+    return overrides
 
 
 def reencrypt_cli(
@@ -130,10 +123,12 @@ def reencrypt_cli(
     previous: str | None = OLD,
     key: str | None = NEW,
 ):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("SM_SECRET_KEY")}
+    env |= env_overrides(db, tmp_path, previous=previous, key=key)
     return subprocess.run(
         [sys.executable, "scripts/reencrypt_secrets.py", *flags],
         cwd=REPO,
-        env=build_env(db, tmp_path, previous=previous, key=key),
+        env=env,
         capture_output=True,
         text=True,
         check=False,
@@ -143,7 +138,6 @@ def reencrypt_cli(
 def run_in_process(
     db: Path,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     main_fn,
     *args: str,
@@ -151,14 +145,13 @@ def run_in_process(
     key: str | None = NEW,
     project_root: Path | None = None,
 ):
-    del monkeypatch  # Kept in caller signatures for drop-in parity; env is strictly scoped here.
-    env = build_env(db, tmp_path, previous=previous, key=key, project_root=project_root)
+    overrides = env_overrides(db, tmp_path, previous=previous, key=key, project_root=project_root)
     saved = snapshot_providers()
     extra_err = ""
     with pytest.MonkeyPatch.context() as mp:
         for name in [k for k in os.environ if k.startswith("SM_SECRET_KEY")]:
             mp.delenv(name, raising=False)
-        for name, value in env.items():
+        for name, value in overrides.items():
             mp.setenv(name, value)
         clear_dotenv_caches()
         try:
@@ -179,8 +172,8 @@ def run_in_process(
     return SimpleNamespace(returncode=rc, stdout=out.out, stderr=out.err + extra_err)
 
 
-def reencrypt(db: Path, tmp_path: Path, monkeypatch, capsys, *flags: str, **kw):
-    return run_in_process(db, tmp_path, monkeypatch, capsys, reencrypt_secrets.main, *flags, **kw)
+def reencrypt(db: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], *flags: str, **kw):
+    return run_in_process(db, tmp_path, capsys, reencrypt_secrets.main, *flags, **kw)
 
 
 def seed(db: Path) -> None:

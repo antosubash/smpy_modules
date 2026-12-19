@@ -34,14 +34,10 @@ from reencrypt_test_support import (
     reencrypt_cli as _reencrypt_cli,
 )
 from reencrypt_test_support import (
-    restore_providers as _restore_providers,
-)
-from reencrypt_test_support import (
-    snapshot_providers as _snapshot_providers,
-)
-from reencrypt_test_support import (
     v1 as _v1,
 )
+
+pytestmark = pytest.mark.usefixtures("isolate_crypto_providers")
 
 
 @pytest.fixture
@@ -80,22 +76,19 @@ def test_column_rows_planned(monkeypatch):
     sealed_old = _events(OLD).encrypt_value(URL)
     foreign = _events("a-key-nobody-lists").encrypt_value(URL)
     new = _events(NEW)
-    try:
-        assert rs.plan_column_row(_row(sealed_old)).outcome == rs.ROTATE
-        assert rs.plan_column_row(_row(new.encrypt_value(URL))).outcome == rs.CURRENT
-        assert rs.plan_column_row(_row("")).outcome == rs.EMPTY  # a deleted row
-        assert rs.plan_column_row(_row("enc:v9:zzz")).outcome == rs.UNREADABLE
-        assert rs.plan_column_row(_row(foreign)).outcome == rs.UNREADABLE  # no key opens it
-        assert rs.plan_column_row(_row(_v1(URL, NEW))).outcome == rs.UPGRADE
-        assert rs.plan_column_row(_row(URL)).outcome == rs.SEAL
-        assert rs.plan_column_row(_row(URL), seal_plaintext=False).outcome == rs.PLAINTEXT_KEPT
-        plan = rs.plan_column_row(_row(sealed_old), seal_plaintext=True)
-        assert plan.new_value is not None
-        assert decrypt_value_only("sm_events", plan.new_value, "url", NEW) == URL
-        assert URL not in plan.row.where()
-        assert "TOKEN" not in plan.row.where()
-    finally:
-        _events(NEW)
+    assert rs.plan_column_row(_row(sealed_old)).outcome == rs.ROTATE
+    assert rs.plan_column_row(_row(new.encrypt_value(URL))).outcome == rs.CURRENT
+    assert rs.plan_column_row(_row("")).outcome == rs.EMPTY  # a deleted row
+    assert rs.plan_column_row(_row("enc:v9:zzz")).outcome == rs.UNREADABLE
+    assert rs.plan_column_row(_row(foreign)).outcome == rs.UNREADABLE  # no key opens it
+    assert rs.plan_column_row(_row(_v1(URL, NEW))).outcome == rs.UPGRADE
+    assert rs.plan_column_row(_row(URL)).outcome == rs.SEAL
+    assert rs.plan_column_row(_row(URL), seal_plaintext=False).outcome == rs.PLAINTEXT_KEPT
+    plan = rs.plan_column_row(_row(sealed_old), seal_plaintext=True)
+    assert plan.new_value is not None
+    assert decrypt_value_only("sm_events", plan.new_value, "url", NEW) == URL
+    assert URL not in plan.row.where()
+    assert "TOKEN" not in plan.row.where()
 
 
 def test_where_names_the_row_never_the_value():
@@ -123,28 +116,28 @@ def _column(db: Path, row_id: str) -> str:
         return conn.execute(f"SELECT {COLUMN} FROM {TABLE} WHERE id = ?", (row_id,)).fetchone()[0]
 
 
-def test_a_run_rotates_every_tenants_rows_and_prints_no_value(db, tmp_path, monkeypatch, capsys):
+def test_a_run_rotates_every_tenants_rows_and_prints_no_value(db, tmp_path, capsys):
     old = _events(OLD)
     a = _insert(db, old.encrypt_value(URL), tenant="t1")
     b = _insert(db, old.encrypt_value(URL + "b"), tenant="t2")
     gone = _insert(db, "", tenant="t1", deleted=True)
     current = _events(NEW).encrypt_value(URL + "c")
     c = _insert(db, current, tenant="t2")
-    dry = _reencrypt(db, tmp_path, monkeypatch, capsys, "--dry-run")
+    dry = _reencrypt(db, tmp_path, capsys, "--dry-run")
     assert dry.returncode == 0, dry.stderr
     assert f"events_subscription.url_enc (tenant t1, id {a})" in dry.stdout
     assert f"events_subscription.url_enc (tenant t2, id {b})" in dry.stdout
     assert "TOKEN" not in dry.stdout + dry.stderr
     assert "enc:v2" not in dry.stdout + dry.stderr
     assert _events(OLD).decrypt_value(_column(db, a), "url") == URL  # nothing written yet
-    result = _reencrypt(db, tmp_path, monkeypatch, capsys)
+    result = _reencrypt(db, tmp_path, capsys)
     assert result.returncode == 0, result.stderr
     assert "TOKEN" not in result.stdout + result.stderr
     assert decrypt_value_only("sm_events", _column(db, a), "url", NEW) == URL
     assert decrypt_value_only("sm_events", _column(db, b), "url", NEW) == URL + "b"
     assert _column(db, c) == current  # already current: untouched
     assert _column(db, gone) == ""  # a deleted row holds nothing and gets nothing
-    again = _reencrypt(db, tmp_path, monkeypatch, capsys)
+    again = _reencrypt(db, tmp_path, capsys)
     assert again.returncode == 0
     assert "Nothing to re-encrypt" in again.stdout
 
@@ -163,29 +156,20 @@ def test_one_unreadable_column_row_writes_nothing_anywhere(db, tmp_path):
     assert (_column(db, good), _column(db, bad)) == before
 
 
-def test_plaintext_column_is_sealed_unless_told_not_to(db, tmp_path, monkeypatch, capsys):
+def test_plaintext_column_is_sealed_unless_told_not_to(db, tmp_path, capsys):
     keep = _insert(db, URL)
-    result = _reencrypt(db, tmp_path, monkeypatch, capsys, "--no-seal-plaintext")
+    result = _reencrypt(db, tmp_path, capsys, "--no-seal-plaintext")
     assert result.returncode == 0, result.stderr
     assert _column(db, keep) == URL
-    sealed = _reencrypt(db, tmp_path, monkeypatch, capsys)
+    sealed = _reencrypt(db, tmp_path, capsys)
     assert sealed.returncode == 0, sealed.stderr
     assert _column(db, keep).startswith("enc:v2:")
     assert decrypt_value_only("sm_events", _column(db, keep), "url", NEW) == URL
 
 
-def test_a_missing_events_table_is_not_an_error(db, tmp_path, monkeypatch, capsys):
+def test_a_missing_events_table_is_not_an_error(db, tmp_path, capsys):
     """A database migrated before events existed has no such table."""
     with sqlite3.connect(db) as conn:
         conn.execute(f"DROP TABLE {TABLE}")
-    result = _reencrypt(db, tmp_path, monkeypatch, capsys)
+    result = _reencrypt(db, tmp_path, capsys)
     assert result.returncode == 0, result.stderr
-
-
-@pytest.fixture(autouse=True)
-def _restore_provider():
-    saved = _snapshot_providers()
-    try:
-        yield
-    finally:
-        _restore_providers(saved)

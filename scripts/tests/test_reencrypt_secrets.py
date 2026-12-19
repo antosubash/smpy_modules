@@ -9,26 +9,21 @@ repo's ``.env`` supplies nothing; one smoke test executes the real CLI subproces
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
 import reencrypt_support as rs
 import reencrypt_test_support as rts
 import set_setting
+from sm_ai.contracts.errors import AiKeyUnreadableError
+
+pytestmark = pytest.mark.usefixtures("isolate_crypto_providers")
 
 
 @pytest.fixture
 def db(_migrated, tmp_path) -> Path:
     return rts.copy_db(_migrated, tmp_path)
-
-
-@pytest.fixture(autouse=True)
-def _isolate_providers():
-    saved = rts.snapshot_providers()
-    try:
-        yield
-    finally:
-        rts.restore_providers(saved)
 
 
 def test_targets_match_each_modules_constants():
@@ -57,9 +52,9 @@ def test_dry_run_writes_nothing_and_prints_no_value(db, tmp_path):
         assert value not in out
 
 
-def test_a_run_rotates_upgrades_and_seals_then_is_a_no_op(db, tmp_path, monkeypatch, capsys):
+def test_a_run_rotates_upgrades_and_seals_then_is_a_no_op(db, tmp_path, capsys):
     rts.seed(db)
-    result = rts.reencrypt(db, tmp_path, monkeypatch, capsys)
+    result = rts.reencrypt(db, tmp_path, capsys)
     assert result.returncode == 0, result.stderr
     assert "Re-encrypted 4 secret(s)" in result.stdout
     stored = rts.stored(db)
@@ -67,46 +62,46 @@ def test_a_run_rotates_upgrades_and_seals_then_is_a_no_op(db, tmp_path, monkeypa
         assert rts.decrypt(key, stored[key], rts.NEW) == plain, "opens under the new key alone"
     assert stored[rts.CAPTCHA_KEY][1] == "json"
     assert stored["other.thing"][0] == "enc:v2:not-ours"
-    again = rts.reencrypt(db, tmp_path, monkeypatch, capsys, previous=None)
+    again = rts.reencrypt(db, tmp_path, capsys, previous=None)
     assert again.returncode == 0, again.stderr
     assert "Nothing to re-encrypt" in again.stdout
     assert rts.stored(db) == stored
 
 
-def test_one_unreadable_row_writes_nothing(db, tmp_path, monkeypatch, capsys):
+def test_one_unreadable_row_writes_nothing(db, tmp_path, capsys):
     rts.seed(db)
     rts.put(db, "sm_ai.embedding_api_key", rts.crypto("sm_ai", "a-lost-key").encrypt_value("x"))
     before = rts.stored(db)
-    result = rts.reencrypt(db, tmp_path, monkeypatch, capsys)
+    result = rts.reencrypt(db, tmp_path, capsys)
     assert result.returncode == 1
     assert "sm_ai.embedding_api_key (system)" in result.stdout
     assert "nothing was written" in result.stderr
     assert rts.stored(db) == before
 
 
-def test_no_seal_plaintext_keeps_plaintext(db, tmp_path, monkeypatch, capsys):
+def test_no_seal_plaintext_keeps_plaintext(db, tmp_path, capsys):
     rts.put(db, rts.SMTP_KEY, rts.PLAIN[rts.SMTP_KEY])
-    result = rts.reencrypt(db, tmp_path, monkeypatch, capsys, "--no-seal-plaintext")
+    result = rts.reencrypt(db, tmp_path, capsys, "--no-seal-plaintext")
     assert result.returncode == 0, result.stderr
     assert rs.PLAINTEXT_KEPT in result.stdout
     assert rts.stored(db)[rts.SMTP_KEY][0] == rts.PLAIN[rts.SMTP_KEY]
 
 
-def test_a_malformed_previous_refuses_before_writing(db, tmp_path, monkeypatch, capsys):
+def test_a_malformed_previous_refuses_before_writing(db, tmp_path, capsys):
     """Even when every row opens with the current key, so none would need it."""
     rts.put(db, rts.SMTP_KEY, rts.PLAIN[rts.SMTP_KEY])
     before = rts.stored(db)
-    result = rts.reencrypt(db, tmp_path, monkeypatch, capsys, previous='["leaky-old-key"')
+    result = rts.reencrypt(db, tmp_path, capsys, previous='["leaky-old-key"')
     assert result.returncode == 1
     assert "SM_SECRET_KEY_PREVIOUS" in result.stderr
     assert "leaky-old-key" not in result.stdout + result.stderr
     assert rts.stored(db) == before
 
 
-def test_refuses_without_a_provisioned_key(db, tmp_path, monkeypatch, capsys):
+def test_refuses_without_a_provisioned_key(db, tmp_path, capsys):
     rts.seed(db)
     before = rts.stored(db)
-    result = rts.reencrypt(db, tmp_path, monkeypatch, capsys, key=None)
+    result = rts.reencrypt(db, tmp_path, capsys, key=None)
     assert result.returncode != 0
     assert "no secret key provisioned" in result.stderr
     assert rts.stored(db) == before
@@ -127,13 +122,12 @@ def test_a_json_null_is_empty_not_an_error():
 @pytest.mark.parametrize(
     "field", [rts.CAPTCHA_KEY, rts.BILLING_KEY, "sm_billing.stripe_webhook_secret"]
 )
-def test_set_setting_stores_secrets_encrypted(db, tmp_path, monkeypatch, capsys, field):
+def test_set_setting_stores_secrets_encrypted(db, tmp_path, capsys, field):
     package, name = field.split(".")
     plain = "secret-from-headless-script"
     result = rts.run_in_process(
         db,
         tmp_path,
-        monkeypatch,
         capsys,
         set_setting.main,
         package,
@@ -159,8 +153,8 @@ def test_a_missing_secret_is_one_check_before_planning():
     rs.check_secret()
 
 
-def test_a_fresh_database_has_nothing_to_re_encrypt(tmp_path, monkeypatch, capsys):
-    result = rts.reencrypt(tmp_path / "fresh.db", tmp_path, monkeypatch, capsys)
+def test_a_fresh_database_has_nothing_to_re_encrypt(tmp_path, capsys):
+    result = rts.reencrypt(tmp_path / "fresh.db", tmp_path, capsys)
     assert result.returncode == 0, result.stderr
     assert "Nothing to re-encrypt" in result.stdout
 
@@ -173,40 +167,34 @@ def test_an_orphaned_row_is_not_installed_whatever_it_holds(monkeypatch):
 
 
 def test_decrypt_rejects_old_key_and_runner_restores_env(db, tmp_path, monkeypatch, capsys):
-    """Post-rotation decrypt disables previous keys, and caller env survives run_in_process."""
-    import os
-
-    from sm_ai.contracts.errors import AiKeyUnreadableError
-
-    monkeypatch.setenv("SM_SECRET_KEY_PREVIOUS", "caller-sentinel")
+    """Post-rotation decrypt blocks ``SM_SECRET_KEY_PREVIOUS`` fallback and caller env survives."""
+    monkeypatch.setenv("SM_SECRET_KEY_PREVIOUS", rts.OLD)
     monkeypatch.setenv("SM_DATABASE_URL", "sqlite+aiosqlite:///caller-sentinel.db")
     stale = rts.crypto("sm_ai", rts.OLD).encrypt_value("old-only")
-    result = rts.reencrypt(db, tmp_path, monkeypatch, capsys)
+    result = rts.reencrypt(db, tmp_path, capsys)
     assert result.returncode == 0, result.stderr
-    assert os.environ["SM_SECRET_KEY_PREVIOUS"] == "caller-sentinel"
+    assert os.environ["SM_SECRET_KEY_PREVIOUS"] == rts.OLD
     assert os.environ["SM_DATABASE_URL"] == "sqlite+aiosqlite:///caller-sentinel.db"
+    # Confirm ordinary decryption would succeed via the restored previous-key fallback.
+    assert rts.crypto("sm_ai", rts.NEW).decrypt_value(stale, "chat_api_key") == "old-only"
     with pytest.raises(AiKeyUnreadableError):
         rts.decrypt(rts.AI_KEY, (stale, "string"), rts.NEW)
 
 
-def test_run_in_process_restores_attached_provider_liveness(db, tmp_path, monkeypatch, capsys):
+def test_run_in_process_restores_attached_provider_liveness(db, tmp_path, capsys):
     """Restoring ``_secret_provider`` without ``_attached`` would resurrect a dead app provider."""
     billing = rs.crypto_for("sm_billing")
     assert billing is not None
-    saved = rts.snapshot_providers()
-    try:
-        billing.attach_app(lambda: rts.OLD, alive=lambda: False)
-        assert billing.has_secret_provider() is False
-        attached_before = billing._attached
-        result = rts.reencrypt(db, tmp_path, monkeypatch, capsys)
-        assert result.returncode == 0, result.stderr
-        assert billing._attached == attached_before
-        assert billing.has_secret_provider() is False
-    finally:
-        rts.restore_providers(saved)
+    billing.attach_app(lambda: rts.OLD, alive=lambda: False)
+    assert billing.has_secret_provider() is False
+    attached_before = billing._attached
+    result = rts.reencrypt(db, tmp_path, capsys)
+    assert result.returncode == 0, result.stderr
+    assert billing._attached == attached_before
+    assert billing.has_secret_provider() is False
 
 
-def test_run_in_process_isolates_dotenv_previous_cache(db, tmp_path, monkeypatch, capsys):
+def test_run_in_process_isolates_dotenv_previous_cache(db, tmp_path, capsys):
     """Different project roots with ``previous=None`` must not share cached ``_dotenv_previous``."""
     ai = rs.crypto_for("sm_ai")
     assert ai is not None
@@ -221,7 +209,5 @@ def test_run_in_process_isolates_dotenv_previous_cache(db, tmp_path, monkeypatch
     for root, prev in ((root_a, "prev-a"), (root_b, "prev-b")):
         root.mkdir()
         (root / ".env").write_text(f'SM_SECRET_KEY_PREVIOUS="{prev}"\n', encoding="utf-8")
-        rts.run_in_process(
-            db, tmp_path, monkeypatch, capsys, inspect_dotenv, previous=None, project_root=root
-        )
+        rts.run_in_process(db, tmp_path, capsys, inspect_dotenv, previous=None, project_root=root)
     assert observed == ["prev-a", "prev-b"]
