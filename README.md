@@ -10,22 +10,64 @@ and adds one dependency line, no registration code.
 
 ## Modules
 
-| Directory | Package | Purpose |
-|---|---|---|
-| `modules/pagebuilder` | [`simple_module_pagebuilder`](https://pypi.org/project/simple_module_pagebuilder/) | Drag-and-drop visual page builder with revisions, approvals, media library, scheduling, multilingual content, and SEO |
-| `modules/news` | [`simple_module_news`](https://pypi.org/project/simple_module_news/) | A self-contained news archive — articles with categories, tags, revisions, approvals, translations, SEO and a public viewer. Pagebuilder is an optional extra (`[pagebuilder]`): with it, a News feed block, Pages and Media in the admin search, and articles in the content bundle |
-| `modules/records` | [`simple_module_records`](https://pypi.org/project/simple_module_records/) | Admin-defined record types stored as JSON documents with typed SQL indexes — schema editor, generic CRUD screens, relations, revisions, import/export, and an anonymous read API |
-| `modules/billing` | [`simple_module_billing`](https://pypi.org/project/simple_module_billing/) | Plans, Stripe subscriptions and entitlements for multi-tenant apps — plan editor, Checkout and Customer Portal, webhooks, per-seat sync, dunning suspension, and a manual provider for installs without Stripe ([docs](modules/billing/docs/index.md)) |
-| `modules/ai` | [`simple_module_ai`](https://pypi.org/project/simple_module_ai/) | AI base module: provider-configurable Pydantic AI service layer, encrypted key storage, admin settings UI ([README](modules/ai/README.md)) |
-| `modules/newsletter` | [`simple_module_newsletter`](https://pypi.org/project/simple_module_newsletter/) | Email campaigns to records' subscription lists — tenant-wide suppressions mirrored from unsubscribes, DB-backed SMTP settings with an encrypted password, Puck campaign editor, email renderer, preview and test send, throttled sending with retries, open and click tracking and reports, segments and audiences, subscriber and suppression screens, and a Mailchimp import. **Needs a Celery worker and beat (Redis) in production** ([operations](modules/newsletter/docs/operations.md)) |
-| `modules/images` | [`simple_module_images`](https://pypi.org/project/simple_module_images/) | Image collections with an immutable-original processing pipeline — EXIF and location, renditions, quality checks, optional anonymisation, geo-located imports and map tiles; private, shared, internal or public per collection. **Needs Celery workers (Redis) in production** ([workers](modules/images/docs/worker.md)) |
-| `modules/analytics` | [`simple_module_analytics`](https://pypi.org/project/simple_module_analytics/) | Anonymous traffic and application events, with tenant reports and local country/region/city geolocation ([docs](modules/analytics/docs/index.md)) |
-| `modules/events` | [`simple_module_events`](https://pypi.org/project/simple_module_events/) | Calendars and events — shareable private, internal or public calendars, events with texts in each content language, recurrence and per-occurrence overrides, a review workflow with scheduled publishing, the Events list and editor, a console calendar (month, week, day and list views; create, drag and resize, a Move dialog), and a public site (event pages, calendar pages, `.ics` feeds, JSON-LD, sitemap), private feed links, an `.ics` import and a plugin registry so another module can add dates, event types and UI, pagebuilder blocks (upcoming list, read-only calendar), a newsletter event card, reminders, registration through records and read-only subscriptions to external `.ics` calendars ([docs](modules/events/docs/index.md), [plugin guide](modules/events/docs/extensions.md), [blocks and cards](modules/events/docs/blocks.md), [reminders](modules/events/docs/reminders.md), [registration](modules/records/docs/registration.md), [subscriptions](modules/events/docs/subscriptions.md)) |
-| `modules/search` | [`simple_module_search`](https://pypi.org/project/simple_module_search/) | Unified tenant-scoped full-text search index with optional hybrid semantic ranking, an outbox drained by Celery, an admin console and public site search; sibling modules plug in through the `SearchSource` contract ([README](modules/search/README.md)) |
-| `modules/chat` | [`simple_module_chat`](https://pypi.org/project/simple_module_chat/) | Cross-module workspace chat assistant built on `simple_module_ai`: the `ChatProvider` contract, a `/chat/` console workspace and slide-over drawer, and human-approved drafts ([extending](modules/chat/docs/extending.md)) |
-| `modules/workflows` | [`simple_module_workflows`](https://pypi.org/project/simple_module_workflows/) | Durable, replayable async workflows on the database and Celery: persisted steps, sleeps and waits that cost nothing while idle, single-use resume tokens for human approvals, a sweep watchdog and an admin console. **Needs a Celery worker serving the `workflows` queue in production** ([docs](modules/workflows/docs/index.md), [operations](modules/workflows/docs/operations.md)) |
-| `modules/notifications` | [`simple_module_notifications`](https://pypi.org/project/simple_module_notifications/) | In-app notifications and email delivery: a `notify()` contract other modules call, a per-user inbox with live updates, per-kind channel preferences, immediate or daily-digest email, and retention. **Needs a Celery worker serving the `notifications` queue (and beat) in production** ([docs](modules/notifications/docs/index.md), [operations](modules/notifications/docs/operations.md)) |
-| `modules/webhooks` | [`simple_module_webhooks`](https://pypi.org/project/simple_module_webhooks/) | Tenant-scoped outbound webhooks with HMAC-SHA256 signing, SSRF-guarded IP-pinned delivery, exponential-backoff retries, circuit-breaker auto-disable, secret rotation grace windows, and an admin delivery log. **Needs a Celery worker serving the `webhooks` queue (and beat) in production** ([README](modules/webhooks/README.md)) |
+Every package shares one version number, so the number says nothing about how
+settled a module is. The status does:
+
+- **Stable**: released, and running in applications outside this repository.
+- **Beta**: released and complete, with little or no use outside the demo host
+  yet. Expect fixes, and read the changelog before upgrading.
+- **Experimental**: new, or not released yet. Its contracts may change
+  without a deprecation period.
+
+### Content
+
+What a site publishes.
+
+| Directory | Package | Status | Purpose |
+|---|---|---|---|
+| `modules/pagebuilder` | [`simple_module_pagebuilder`](https://pypi.org/project/simple_module_pagebuilder/) | Stable | Drag-and-drop visual page builder with revisions, approvals, media library, scheduling, multilingual content, and SEO |
+| `modules/news` | [`simple_module_news`](https://pypi.org/project/simple_module_news/) | Stable | A self-contained news archive — articles with categories, tags, revisions, approvals, translations, SEO and a public viewer. Pagebuilder is an optional extra (`[pagebuilder]`): with it, a News feed block, Pages and Media in the admin search, and articles in the content bundle |
+
+### Data
+
+What an application stores.
+
+| Directory | Package | Status | Purpose |
+|---|---|---|---|
+| `modules/records` | [`simple_module_records`](https://pypi.org/project/simple_module_records/) | Beta | Admin-defined record types stored as JSON documents with typed SQL indexes — schema editor, generic CRUD screens, relations, revisions, import/export, and an anonymous read API |
+| `modules/images` | [`simple_module_images`](https://pypi.org/project/simple_module_images/) | Beta | Image collections with an immutable-original processing pipeline — EXIF and location, renditions, quality checks, optional anonymisation, geo-located imports and map tiles; private, shared, internal or public per collection. **Needs Celery workers (Redis) in production** ([workers](modules/images/docs/worker.md)) |
+
+### Engagement
+
+Reaching an audience and measuring it.
+
+| Directory | Package | Status | Purpose |
+|---|---|---|---|
+| `modules/events` | [`simple_module_events`](https://pypi.org/project/simple_module_events/) | Beta | Calendars and events: recurrence with per-occurrence overrides, a review workflow with scheduled publishing, a console calendar, and a public site with `.ics` feeds. Adds pagebuilder blocks, reminders, registration through records, `.ics` import and external calendar subscriptions; other modules can plug in dates and event types ([docs](modules/events/docs/index.md), [plugin guide](modules/events/docs/extensions.md)) |
+| `modules/newsletter` | [`simple_module_newsletter`](https://pypi.org/project/simple_module_newsletter/) | Beta | Email campaigns to records' subscription lists — tenant-wide suppressions mirrored from unsubscribes, DB-backed SMTP settings with an encrypted password, Puck campaign editor, email renderer, preview and test send, throttled sending with retries, open and click tracking and reports, segments and audiences, subscriber and suppression screens, and a Mailchimp import. **Needs a Celery worker and beat (Redis) in production** ([operations](modules/newsletter/docs/operations.md)) |
+| `modules/analytics` | [`simple_module_analytics`](https://pypi.org/project/simple_module_analytics/) | Stable | Anonymous traffic and application events, with tenant reports and local country/region/city geolocation ([docs](modules/analytics/docs/index.md)) |
+
+### AI
+
+Assistants and the services behind them.
+
+| Directory | Package | Status | Purpose |
+|---|---|---|---|
+| `modules/ai` | [`simple_module_ai`](https://pypi.org/project/simple_module_ai/) | Stable | AI base module: provider-configurable Pydantic AI service layer, encrypted key storage, admin settings UI ([README](modules/ai/README.md)) |
+| `modules/chat` | [`simple_module_chat`](https://pypi.org/project/simple_module_chat/) | Beta | Cross-module workspace chat assistant built on `simple_module_ai`: the `ChatProvider` contract, a `/chat/` console workspace and slide-over drawer, and human-approved drafts ([extending](modules/chat/docs/extending.md)) |
+
+### Platform
+
+Services the other modules build on.
+
+| Directory | Package | Status | Purpose |
+|---|---|---|---|
+| `modules/billing` | [`simple_module_billing`](https://pypi.org/project/simple_module_billing/) | Beta | Plans, Stripe subscriptions and entitlements for multi-tenant apps — plan editor, Checkout and Customer Portal, webhooks, per-seat sync, dunning suspension, and a manual provider for installs without Stripe ([docs](modules/billing/docs/index.md)) |
+| `modules/search` | [`simple_module_search`](https://pypi.org/project/simple_module_search/) | Experimental | Unified tenant-scoped full-text search index with optional hybrid semantic ranking, an outbox drained by Celery, an admin console and public site search; sibling modules plug in through the `SearchSource` contract ([README](modules/search/README.md)) |
+| `modules/notifications` | [`simple_module_notifications`](https://pypi.org/project/simple_module_notifications/) | Experimental | In-app notifications and email delivery: a `notify()` contract other modules call, a per-user inbox with live updates, per-kind channel preferences, immediate or daily-digest email, and retention. **Needs a Celery worker serving the `notifications` queue (and beat) in production** ([docs](modules/notifications/docs/index.md), [operations](modules/notifications/docs/operations.md)) |
+| `modules/realtime` | [`simple_module_realtime`](https://pypi.org/project/simple_module_realtime/) | Experimental | Tells signed-in browsers over Server-Sent Events when data changed, so open pages reload it through their existing routes and permission checks; a diagnostics page and per-tenant channels ([README](modules/realtime/README.md), [usage](modules/realtime/docs/usage.md)) |
+| `modules/webhooks` | [`simple_module_webhooks`](https://pypi.org/project/simple_module_webhooks/) | Experimental | Tenant-scoped outbound webhooks with HMAC-SHA256 signing, SSRF-guarded IP-pinned delivery, exponential-backoff retries, circuit-breaker auto-disable, secret rotation grace windows, and an admin delivery log. **Needs a Celery worker serving the `webhooks` queue (and beat) in production** ([README](modules/webhooks/README.md)) |
+| `modules/workflows` | [`simple_module_workflows`](https://pypi.org/project/simple_module_workflows/) | Experimental | Durable, replayable async workflows on the database and Celery: persisted steps, sleeps and waits that cost nothing while idle, single-use resume tokens for human approvals, a sweep watchdog and an admin console. **Needs a Celery worker serving the `workflows` queue in production** ([docs](modules/workflows/docs/index.md), [operations](modules/workflows/docs/operations.md)) |
 
 ### Publishing in more than one language
 

@@ -59,6 +59,7 @@ feature.
 | `core/` | What every feature builds on: `constants.py`, `errors.py`, `events.py`, and the cross-cutting packages `settings/`, `tenancy/`, `clock/`, `access/`, `storage/`, `billing/` (whichever the module has) |
 | `web/` | The HTTP side: `endpoints/` (routers, request deps, CSRF, the menu), `schemas/` (request and response shapes), `services/` (reads and writes the endpoints share), `serving/` if the module serves files |
 | one per domain | The module's own subject. Images has `ingest/` (uploads, `imports/`), `pipeline/` (the engine, `steps/`, `processing/`, `ai/`), `jobs/` (beats, `regroup/`) and `map/`. A news module would have `content/`, `scheduling/`, … |
+| `integrations/` | Adapters for optional sibling modules, one file or package per sibling (`integrations/webhooks.py`, records' `integrations/events/`). It imports the sibling only through its `contracts` and does nothing when the sibling is not installed |
 | `ui/` | The frontend that is not a page (below) |
 
 Choosing where a package goes:
@@ -198,18 +199,14 @@ Do it in small PRs, one module at a time, each containing only moves:
    moves in `CHANGELOG.md`. (The 0.0.14 moved-path aliases and generator were
    removed once the repo reached 0.0.17.)
 
-### Where each module stands (2026-11-08)
+### Where each module stands (2026-12-21)
 
-| Module | Root `.py` files | Root folders | Flat `tests/test_*.py` | State |
-| --- | --- | --- | --- | --- |
-| images | 4 | 11 | 0 | follows this layout |
-| ai | 2 | 8 | 0 | follows this layout |
-| billing | 3 | 11 | 0 | follows this layout |
-| news | 2 | 10 | 0 | follows this layout |
-| pagebuilder | 2 | 11 | 0 | follows this layout |
-| records | 6 | 10 | 0 | follows this layout |
-| analytics | 2 | 8 | 0 | follows this layout |
-| newsletter | 4 | 13 | 0 | follows this layout |
-| events | 4 | 11 | 0 | follows this layout (`feeds/` for ICS output, private tokens, `feeds/importing/` for the .ics import and `feeds/subscriptions/` for the pinned fetcher, store and beat, `integrations/` for optional neighbours) |
+All fifteen modules follow this layout. What still differs:
 
-Update this table when a module moves.
+| Module | Difference |
+| --- | --- |
+| search, notifications, webhooks, workflows | some `test_*.py` files sit at the top of `tests/` instead of in the folder of the area they test |
+| workflows | `api/` holds the operations behind `contracts/`, beside `web/` |
+| analytics, events, images, newsletter, pagebuilder, records | some adapters for a sibling (`chat_provider.py`, `search_source.py`) sit in `core/` or `content/`, not in `integrations/` |
+
+Remove a row when its difference is gone.

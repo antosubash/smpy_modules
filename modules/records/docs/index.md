@@ -60,6 +60,24 @@ The maintainer's copy of the performance findings: what each fixed finding cost
 before and after, what a list page costs now, what each Phase 5 feature costs
 when used and when not, and how to run the `perf` suite yourself.
 
+## Topics
+
+One page per feature, with the reasoning behind it.
+
+- [Working with records](working-with-records.md)
+- [Settings](settings.md)
+- [Relations](relations.md)
+- [Public read API](public-read-api.md)
+- [Public forms and newsletters](website-forms.md)
+- [Permissions](permissions.md)
+- [Multi-tenancy](multi-tenancy.md)
+- [Data model notes worth knowing before you rely on them](data-model.md)
+- [Collections](collections.md)
+- [Content languages](content-languages.md)
+- [Changing a schema that already holds records](schema-changes.md)
+- [Import and export](import-export.md)
+- [Development](development.md)
+
 ## Reference material
 
 These are point-in-time records, not living documentation. Read them for
@@ -95,6 +113,4 @@ currently does.
 
 ## Also
 
-- [`../README.md`](../README.md) — the package README: install, usage, and the
-  long-form notes on relations, collections, content languages and the index
-  extension points.
+- [`../README.md`](../README.md) — the package README: install and first use.

@@ -34,7 +34,7 @@ uses `--app-dir host`, so the root `.env` is the one source of settings.
 | `scripts/check_rules.py` | No `==` framework pin in a module; sibling requirements carry a `>=` floor and `# floor:` comment; only real pages under `pages/` |
 | `scripts/check_sibling_contracts.py` | Each `<sibling>.contracts` import exists at the floor's tag; no import of a sibling's other code (needs `git fetch --tags`) |
 | `scripts/check_ts_imports.py` | No deep frontend import into another module (#337) |
-| `scripts/check_readmes.py` | Each module README exists, is ≥500 bytes, has an H1, Install and Usage |
+| `scripts/check_readmes.py` | Each module README exists, is ≥500 bytes, has an H1, Install and Usage; the root README lists every module with a status |
 | `scripts/check_hardcoded_strings.py` | Permissions, roles, Inertia pages and module deps are named constants |
 | `scripts/check_file_size.py` | 300-line cap; 280+ warns |
 | `scripts/check_locales.py` | Each `locales/<lang>.json` matches `en.json`'s keys and placeholders |
@@ -98,7 +98,7 @@ venv; `make unlink-framework` reverts. Neither touches a tracked file;
 ## i18n
 
 - Set `ModuleMeta.i18n_audience="admin"` when no anonymous page, form or embedded block reads that module's shared catalogue; public strings must then come from server copy or a bundled catalogue (events' `PageLocale` is the reference).
-- **Console UI is English and German in all nine modules**: `locales/en.json` and
+- **Console UI is English and German in every module**: `locales/en.json` and
   `de.json`, every string through `t(keys.<module>.<section>.<key>)`, no
   `defaultValue`. Add a key to every catalogue at once. A runtime-chosen family
   (`filters.op.<op>`) is a `Record<Union, string>` of `keys.…` leaves. The

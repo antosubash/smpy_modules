@@ -6,6 +6,9 @@ Rules for every package directory (under modules/*):
   * It must contain an H1 (line starting with "# ").
   * It must mention "Install" and "Usage" as section headings or inline text.
 
+The root README's catalogue must have one row per package, with a status
+(Stable, Beta or Experimental).
+
 Exit 0 if all pass, 1 otherwise.
 """
 
@@ -17,6 +20,7 @@ from pathlib import Path
 
 MIN_BYTES = 500
 REQUIRED_SECTIONS = ("Install", "Usage")
+STATUSES = ("Stable", "Beta", "Experimental")
 
 
 def check_readme(package_dir: Path) -> list[str]:
@@ -40,6 +44,19 @@ def check_readme(package_dir: Path) -> list[str]:
     return errors
 
 
+def check_catalogue(root: Path, packages: list[Path]) -> list[str]:
+    readme = root / "README.md"
+    lines = readme.read_text(encoding="utf-8").splitlines() if readme.exists() else []
+    errors: list[str] = []
+    for package in packages:
+        rows = [line for line in lines if line.startswith(f"| `modules/{package.name}` |")]
+        if len(rows) != 1:
+            errors.append(f"{readme}: {len(rows)} catalogue rows for {package.name}, expected 1")
+        elif not any(f"| {status} |" in rows[0] for status in STATUSES):
+            errors.append(f"{readme}: {package.name} has no status ({', '.join(STATUSES)})")
+    return errors
+
+
 def discover_packages(root: Path) -> list[Path]:
     dirs: list[Path] = []
     base_dir = root / "modules"
@@ -59,8 +76,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     errors: list[str] = []
-    for pkg_dir in discover_packages(args.root):
+    packages = discover_packages(args.root)
+    for pkg_dir in packages:
         errors.extend(check_readme(pkg_dir))
+    errors.extend(check_catalogue(args.root, packages))
 
     if errors:
         for e in errors:
