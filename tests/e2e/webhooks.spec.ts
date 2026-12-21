@@ -33,6 +33,11 @@ test.describe('Webhooks admin console', () => {
     // Nothing is subscribed until it is ticked, and siblings' domain events are offered.
     await expect(formDialog.getByRole('checkbox', { name: /records\.created/ })).not.toBeChecked();
     await formDialog.getByRole('checkbox', { name: /webhooks\.test/ }).check();
+    // The long event rows must not push Save off a phone screen.
+    const desktop = page.viewportSize();
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect(formDialog.getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 1 });
+    if (desktop) await page.setViewportSize(desktop);
     await formDialog.getByRole('button', { name: 'Save' }).click();
 
     const banner = page.getByTestId('secret-once-banner');

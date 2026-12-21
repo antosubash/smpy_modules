@@ -79,7 +79,7 @@ export function EndpointFormDialog({
         <DialogHeader>
           <DialogTitle>{editing ? t(copy.edit_title) : t(copy.create_title)}</DialogTitle>
         </DialogHeader>
-        <form className="space-y-4" onSubmit={handleSubmit}>
+        <form className="min-w-0 space-y-4" onSubmit={handleSubmit}>
           <div className="space-y-1">
             <label htmlFor="webhook-name" className="text-sm font-medium">
               {t(copy.name_label)}
@@ -119,7 +119,7 @@ export function EndpointFormDialog({
                       onChange={() => toggleEvent(ev.name)}
                       className="mt-1"
                     />
-                    <span>
+                    <span className="min-w-0 break-words">
                       <span className="font-mono text-xs">{ev.name}</span>
                       <span className="ml-2 text-xs text-muted-foreground">{t(ev.label_key)}</span>
                     </span>
