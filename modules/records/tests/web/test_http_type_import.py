@@ -88,7 +88,7 @@ async def test_changing_allowed_roles_by_import_costs_the_narrowing(client):
     """A *different* list is a request to change the narrowing, and a caller
     the current list excludes does not get to make it as a side effect of
     importing a file. The schema editor's ``PUT`` is where that is asked for
-    deliberately (README § Permissions)."""
+    deliberately (docs/permissions.md)."""
     before = await _narrow(client, "guarded")
     definition = {
         "mode": "update",

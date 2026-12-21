@@ -162,7 +162,7 @@ async def test_a_narrowed_target_type_reads_as_restricted(client):
 
 
 async def test_the_admin_wildcard_is_not_an_exception(client):
-    """Narrowing has no exceptions (README § Permissions), and the read path
+    """Narrowing has no exceptions (docs/permissions.md), and the read path
     reuses ``deps.check_type_roles``'s predicate rather than a second rule —
     so ``admin`` sees ``restricted`` here exactly as it is refused a write."""
     await library(client, author_roles=[ROLE_EDITOR])

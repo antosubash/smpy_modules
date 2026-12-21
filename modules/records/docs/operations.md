@@ -463,7 +463,7 @@ python scripts/set_setting.py sm_records content_locales '["en","de"]'
 | `reindex_batch_size` | `500` | no | Records per batch in a rebuild, and the export's page size |
 | `reindex_stale_after_seconds` | `900` (15 min) | no | How old a `reindex_pending` entry may get before `/health/ready` degrades |
 | `menu_refresh_seconds` | `5` | no | How stale a per-type sidebar entry, or the role editor's list of per-type permissions, may get in a worker that did not serve the type write. `0` re-reads on every request |
-| `public_submissions_*` | see the README | no | Website forms and newsletters — see [Website forms and newsletters](#website-forms-and-newsletters) |
+| `public_submissions_*` | see [website-forms.md](website-forms.md) | no | Website forms and newsletters — see [Website forms and newsletters](#website-forms-and-newsletters) |
 
 Everything not marked *restart* is read per request and takes effect on save.
 

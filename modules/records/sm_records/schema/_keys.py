@@ -76,7 +76,7 @@ def validate_key(raw: dict[str, Any], seen: set[str], *, on_save: bool = False) 
     # and mirrored by hand in the TypeScript editor, which has no way to know
     # what the host installed. The editor therefore cannot grey the key out;
     # refusing it on save with a message that names the reason is the
-    # contract, and the README says so. ``on_save`` is why it is the only
+    # contract, and the docs say so. ``on_save`` is why it is the only
     # check here that a *load* skips — see the docstring.
     if on_save:
         require(

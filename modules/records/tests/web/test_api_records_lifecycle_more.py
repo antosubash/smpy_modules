@@ -147,7 +147,7 @@ async def test_record_revision_restore_requires_edit_and_allowed_roles(client):
         json={"expected_version": 1, "data": {"name": "Widget v2", "price": 2}},
         headers=roles(ROLE_EDITOR),
     )
-    # ``allowed_roles`` narrows reads too, wildcard included (README § Permissions).
+    # ``allowed_roles`` narrows reads too, wildcard included (docs/permissions.md).
     history = f"/api/records/types/product/records/{uuid}/revisions"
     assert (await client.get(history, headers=roles(ADMIN))).status_code == 403
     revisions = await client.get(history, headers=roles(ROLE_EDITOR))

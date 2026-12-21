@@ -14,7 +14,7 @@ maintained aggregate was exactly that it can drift, and the answer was that
 drift would be *detectable* — which means nothing unless something says so out
 loud. It is in-process state (:mod:`sm_records.records.index._drift`), so it reflects
 verifies run by *this* process; a CLI verify runs in another one and reports on
-its own stdout instead, which the README says.
+its own stdout instead, which the docs say.
 
 The third is ``invalid_records``: records carrying a stored ``invalid_since``
 mark (§8.3, :mod:`sm_records.records.services.schema_changes._invalid`) — content a forced schema
@@ -35,7 +35,7 @@ says how many there are and in which language. It is counted at
 :meth:`~sm_records.module.RecordsModule.on_startup` and **only there**: the
 framework's settings registry has no post-hydration hook to re-run it from
 (``register_module_settings`` records a class and nothing else), so an operator
-who drops a locale sees the count at the next restart. The README says so, and
+who drops a locale sees the count at the next restart. The docs say so, and
 says how to list them meanwhile.
 
 **Every read here is across tenants** (tenancy design §A.5), through

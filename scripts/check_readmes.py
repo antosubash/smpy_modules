@@ -46,14 +46,24 @@ def check_readme(package_dir: Path) -> list[str]:
 
 def check_catalogue(root: Path, packages: list[Path]) -> list[str]:
     readme = root / "README.md"
-    lines = readme.read_text(encoding="utf-8").splitlines() if readme.exists() else []
+    text = readme.read_text(encoding="utf-8") if readme.exists() else ""
+    # Cells of the "Directory | Package | Status | Purpose" tables, by module.
+    rows: dict[str, list[list[str]]] = {package.name: [] for package in packages}
     errors: list[str] = []
-    for package in packages:
-        rows = [line for line in lines if line.startswith(f"| `modules/{package.name}` |")]
-        if len(rows) != 1:
-            errors.append(f"{readme}: {len(rows)} catalogue rows for {package.name}, expected 1")
-        elif not any(f"| {status} |" in rows[0] for status in STATUSES):
-            errors.append(f"{readme}: {package.name} has no status ({', '.join(STATUSES)})")
+    for line in text.splitlines():
+        if not line.startswith("| `modules/"):
+            continue
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        name = cells[0].strip("`").removeprefix("modules/")
+        if name in rows:
+            rows[name].append(cells)
+        else:
+            errors.append(f"{readme}: catalogue row for {name}, which is not a module")
+    for name, found in rows.items():
+        if len(found) != 1:
+            errors.append(f"{readme}: {len(found)} catalogue rows for {name}, expected 1")
+        elif len(found[0]) < 3 or found[0][2] not in STATUSES:
+            errors.append(f"{readme}: {name} has no status ({', '.join(STATUSES)})")
     return errors
 
 

@@ -38,7 +38,7 @@ def prefix_range(term: str) -> tuple[str, str | None]:
 
     The cost is that this is **case- and collation-sensitive**, where
     ``contains`` is neither. That is the operator's contract, stated in the
-    README: ``starts_with`` is the cheap, exact one and ``contains`` is the
+    docs: ``starts_with`` is the cheap, exact one and ``contains`` is the
     forgiving, expensive one, and the picker asks in that order.
     """
     for position in range(len(term) - 1, -1, -1):

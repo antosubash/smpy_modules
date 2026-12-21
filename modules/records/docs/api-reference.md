@@ -1039,7 +1039,7 @@ nothing, and neither does a dry-run import.
 
 See
 [architecture.md § Extension points](architecture.md#extension-points) for the
-reasoning and the README for a worked subscriber.
+reasoning and [development.md](development.md#subscribing-to-what-records-do) for a worked subscriber.
 
 ---
 

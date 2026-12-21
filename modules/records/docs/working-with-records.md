@@ -153,7 +153,7 @@ the numbers the list would show.
 | `?metric=` | `count` (the default), `sum:<number field>`, or `min:<field>` / `max:<field>` over a number, date, datetime or text field |
 | `?filter=` | repeats, and means exactly what it means on the list |
 | `?locale=` | shorthand for `filter=locale:eq:<tag>` |
-| `?reduce=` | read a maintained aggregate instead — see **Maintained aggregates** below |
+| `?reduce=` | read a maintained aggregate instead — see [Maintained aggregates](development.md#maintained-aggregates) |
 
 ```
 GET /api/records/types/order/records/aggregate?group_by=state&metric=sum:total&filter=status:eq:published

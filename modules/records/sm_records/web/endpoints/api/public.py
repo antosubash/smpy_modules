@@ -266,7 +266,7 @@ async def get_public_record(
     It is not locale-*blind* about the site's own languages: a record whose
     locale has since been dropped from ``content_locales`` is the shared 404
     here too, because the listing already refuses to name that language (§4.4,
-    and the README's "Content languages").
+    and docs/content-languages.md).
     """
     rtype = await public_service.get_public_type(db, type_key)
     record = await public_service.get_public_record(db, rtype, uuid, settings=settings)

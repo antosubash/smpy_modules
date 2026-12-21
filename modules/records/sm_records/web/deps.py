@@ -218,7 +218,7 @@ async def load_schema_type(
     """:func:`load_type` for the three routes that serve a type's *definition*
     — ``GET /types/{key}``, ``…/revisions`` and ``…/export``.
 
-    The rule is the README's, and it is ``views_types``': the type editor over
+    The rule is the docs', and it is ``views_types``': the type editor over
     the same object is ``require_manage_types``, because a manager locked out
     of the screen that edits ``allowed_roles`` would be a one-way door. That
     is the whole exception, so a caller who does *not* hold

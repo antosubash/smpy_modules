@@ -226,7 +226,7 @@ A few consequences worth knowing before you use it:
 An index provider makes a record *queryable*; a **reduce provider** keeps a
 running aggregate of the whole type, updated on every write. It is the answer
 to one problem only — a `GROUP BY` over a type so large that the live
-`/aggregate` above has become too slow — and it is opt-in per provider,
+[`/aggregate`](working-with-records.md#counting-records-by-group) has become too slow — and it is opt-in per provider,
 because it buys that speed with a second source of truth.
 
 ```python

@@ -33,8 +33,10 @@ def test_a_listed_module_with_a_status_passes(tmp_path):
         ("", "0 catalogue rows for news"),
         (ROW.format(status="Beta") * 2, "2 catalogue rows for news"),
         (ROW.format(status="Great"), "news has no status"),
+        ("| `modules/news` | x | Great | Not | Beta | yet |\n", "news has no status"),
+        (ROW.format(status="Beta") + "| `modules/gone` | x | Beta | y |\n", "gone, which is not"),
     ],
 )
-def test_a_missing_repeated_or_unlabelled_module_fails(tmp_path, capsys, catalogue, message):
+def test_a_wrong_catalogue_fails(tmp_path, capsys, catalogue, message):
     assert _repo(tmp_path, catalogue) == 1
     assert message in capsys.readouterr().err

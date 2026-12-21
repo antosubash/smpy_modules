@@ -10,7 +10,7 @@ here, and :mod:`sm_records.core.health` turns it into a ``reduce_drift`` detail 
 **In process, deliberately not in the database.** Storing it would make the
 drift record itself a third thing to keep in step, and a stale "this drifted
 once" row outliving the rebuild that fixed it is worse than no row at all. The
-cost is the honest one and the README says it: a verify run by the CLI is a
+cost is the honest one and the docs say it: a verify run by the CLI is a
 *different process* from the server, so it degrades that process's health
 check and not the running host's. A verify run in-process — from the reindex
 the host schedules — is what reaches the live check.

@@ -15,7 +15,7 @@ batches, accumulates ``{group: (count, sum)}`` in memory, and bulk-inserts the
 result — one statement per table per rebuild rather than per group. What is
 bounded is the number of *records* held at once (the batch) and the number of
 *groups* (the accumulator); a spec whose groups are unbounded — one per record
-— is a spec whose stored table is as big as the type, which the README warns
+— is a spec whose stored table is as big as the type, which the docs warn
 about because no implementation here can fix it.
 
 The trash is **excluded**, deliberately and unlike the map-index rebuild.

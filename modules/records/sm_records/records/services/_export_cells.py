@@ -129,7 +129,7 @@ starts with one. It can, if the exporter doubles it: exactly one apostrophe is
 added on the way out and exactly one taken off on the way in
 (:func:`sm_records.records.services.imports._import_parse.parse_csv`), for every cell, and the
 pair is lossless. The cost is a *hand-written* CSV, which has no doubling and
-loses a leading apostrophe on import; the README says so.
+loses a leading apostrophe on import; the docs say so.
 """
 
 

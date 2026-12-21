@@ -37,7 +37,7 @@ async def test_every_record_read_of_a_narrowed_type_is_403(client):
 
 
 async def test_the_admin_wildcard_is_no_exception_on_a_read_either(client):
-    """Narrowing has no wildcard exception on writes (README § Permissions),
+    """Narrowing has no wildcard exception on writes (docs/permissions.md),
     and a read that ignored that would be the hole the ``restricted`` badge
     was pretending to cover."""
     record = await _narrowed(client)

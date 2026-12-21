@@ -72,7 +72,7 @@ class BootSettings(DbBackedSettings):
     ``records`` must not depend on ``pagebuilder`` — it is published on its own
     and a host may install either without the other — and the two may
     legitimately publish in different language sets. A host that wants them
-    aligned sets both; the README says so. Distinct again from the host's
+    aligned sets both; the docs say so. Distinct again from the host's
     ``SM_I18N_SUPPORTED_LOCALES``, which decides what the *admin console*
     speaks rather than what the content is published in.
     """

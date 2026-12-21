@@ -14,7 +14,7 @@ STATE = "orders_per_state"
 
 
 def state_spec(with_value: bool = True) -> ReduceSpec:
-    """The README's example: orders grouped by ship state, totals folded."""
+    """The docs' example: orders grouped by ship state, totals folded."""
     return ReduceSpec(
         key=STATE,
         group_by=lambda record, rtype: (record.data or {}).get("state"),

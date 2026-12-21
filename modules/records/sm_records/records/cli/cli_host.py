@@ -164,7 +164,7 @@ def warn_no_bus(command: str) -> None:
         "handler the host\n"
         "  subscribes to RecordCreated, RecordUpdated, RecordPurged or RecordTypeDeleted "
         "(see the\n"
-        "  records README, 'Subscribing to what records do'). Pass the host's app to "
+        "  records docs, 'Subscribing to what records do'). Pass the host's app to "
         "publish to them:\n"
         f"  python -m sm_records.cli {command} ... --app main:app --app-dir host",
         file=sys.stderr,

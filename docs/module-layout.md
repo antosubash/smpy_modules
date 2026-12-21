@@ -59,7 +59,7 @@ feature.
 | `core/` | What every feature builds on: `constants.py`, `errors.py`, `events.py`, and the cross-cutting packages `settings/`, `tenancy/`, `clock/`, `access/`, `storage/`, `billing/` (whichever the module has) |
 | `web/` | The HTTP side: `endpoints/` (routers, request deps, CSRF, the menu), `schemas/` (request and response shapes), `services/` (reads and writes the endpoints share), `serving/` if the module serves files |
 | one per domain | The module's own subject. Images has `ingest/` (uploads, `imports/`), `pipeline/` (the engine, `steps/`, `processing/`, `ai/`), `jobs/` (beats, `regroup/`) and `map/`. A news module would have `content/`, `scheduling/`, … |
-| `integrations/` | Adapters for optional sibling modules, one file or package per sibling (`integrations/webhooks.py`, records' `integrations/events/`). It imports the sibling only through its `contracts` and does nothing when the sibling is not installed |
+| `integrations/` | Adapters for optional sibling modules, one file or package per sibling (news' `integrations/ai_seo.py`, records' `integrations/events/`). It imports the sibling only through its `contracts` and does nothing when the sibling is not installed |
 | `ui/` | The frontend that is not a page (below) |
 
 Choosing where a package goes:

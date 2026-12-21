@@ -71,7 +71,7 @@ def _update_changes(request: Request, rtype: RecordType, body: TypeImportRequest
     one never agreed to: sending a list that differs from the stored one costs
     the same ``check_type_roles`` a record write does. Re-importing this
     install's own export sends the list it already has and is unaffected;
-    widening a narrowing the caller is outside of stays where the README puts
+    widening a narrowing the caller is outside of stays where the docs put
     it — on the schema editor and its ``PUT``, where it is what the caller
     asked for rather than a side effect of a file.
 
