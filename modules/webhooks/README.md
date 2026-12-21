@@ -50,8 +50,8 @@ forward_event(OrderShipped, "orders.shipped", "orders.webhooks.shipped")
 The event must carry `tenant_id`, which picks the endpoints and is not sent.
 Every other field is, so forward only events that hold nothing private. Pass
 `durable=True` when the module publishes the event through
-`bus.publish_durable`: the delivery is then queued from the outbox and survives a
-crash. Without it the delivery is queued right after the commit, best effort.
+`bus.publish_durable` (or `publish_durable_or_inline`): the delivery is then
+queued from the outbox and survives a crash. Without it the delivery is queued right after the commit, best effort.
 
 ### Events from the sibling modules
 

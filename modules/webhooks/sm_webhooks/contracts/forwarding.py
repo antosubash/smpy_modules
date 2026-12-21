@@ -45,8 +45,9 @@ def forward_event(
     may leave the app.
 
     Set ``durable=True`` only when the producer publishes ``event_type`` through
-    ``bus.publish_durable``. The delivery is then queued from the outbox and
-    survives a crash. Otherwise it is queued just after the commit, best effort.
+    ``bus.publish_durable`` or ``publish_durable_or_inline``. The delivery is then
+    queued from the outbox and survives a crash. Otherwise it is queued just after
+    the commit, best effort.
     """
     if "tenant_id" not in getattr(event_type, "__dataclass_fields__", {}):
         raise ValueError(f"{event_type.__name__} must carry tenant_id to be sent as a webhook")
