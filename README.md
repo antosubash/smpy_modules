@@ -16,8 +16,8 @@ settled a module is. The status does:
 - **Stable**: released, and running in applications outside this repository.
 - **Beta**: released and complete, with little or no use outside the demo host
   yet. Expect fixes, and read the changelog before upgrading.
-- **Experimental**: new, or not released yet. Its contracts may change
-  without a deprecation period.
+- **Experimental**: new, or not released yet, in which case its PyPI link does
+  not work. Its contracts may change without a deprecation period.
 
 ### Content
 

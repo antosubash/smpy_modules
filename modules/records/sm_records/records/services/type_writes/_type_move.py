@@ -23,7 +23,7 @@ something the move leaves alone:
 
 What *does* change is every row id, because two table sets number their rows
 independently. Nothing outside the moved rows stores one, with one caveat
-documented in docs/: an ``?after=`` cursor taken before the move encodes
+documented in docs/collections.md: an ``?after=`` cursor taken before the move encodes
 an old id, and pages from the wrong place once.
 
 **Set-based, never per record**: one ``INSERT … SELECT`` per index table and
