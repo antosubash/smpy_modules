@@ -18,7 +18,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "host"))
 
 from simple_module_core.eventing.events import EventBus  # noqa: E402
-from simple_module_db import tenant_context  # noqa: E402
+from simple_module_db import finalize_session, mark_written, tenant_context  # noqa: E402
 from sm_events.contracts.events import EventPublished  # noqa: E402
 from sm_events.integrations import webhooks as events_webhooks  # noqa: E402
 from sm_images.integrations import webhooks as images_webhooks  # noqa: E402
@@ -118,8 +118,6 @@ async def test_record_write_and_published_event_queue_deliveries(host):
                     EventPublished("default", event_id, uuid.uuid4(), "uid-1", datetime.now(UTC)),
                     db,
                 )
-                from simple_module_db import finalize_session, mark_written
-
                 mark_written(db)
                 await finalize_session(db)
 

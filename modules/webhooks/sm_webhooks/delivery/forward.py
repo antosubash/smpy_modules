@@ -19,7 +19,7 @@ from simple_module_core.runtime.datetimes import utcnow
 from simple_module_db import finalize_session
 
 from sm_webhooks.contracts.emit import emit_event
-from sm_webhooks.contracts.forwarding import EventForward, all_forwards
+from sm_webhooks.contracts.forwarding import all_forwards
 from sm_webhooks.core.tenancy import tenant_scope
 
 __all__ = ["envelope", "subscribe"]
@@ -74,19 +74,15 @@ def _in_process_handler(name: str, app: Any) -> Callable[[Any], Awaitable[None]]
     return handler
 
 
-def _subscribe_one(bus: EventBus, app: Any, forward: EventForward) -> None:
-    if forward.durable:
-        # Outbox rows are keyed by this name: renaming it strands undelivered ones.
-        bus.subscribe_durable(
-            forward.event_type,
-            _durable_handler(forward.name),
-            name=f"sm_webhooks.forward.{forward.name}",
-        )
-    else:
-        bus.subscribe(forward.event_type, _in_process_handler(forward.name, app))
-
-
 def subscribe(bus: EventBus, app: Any) -> None:
     """Subscribe every declared forward. ``app`` is ``None`` in a worker."""
     for forward in all_forwards():
-        _subscribe_one(bus, app, forward)
+        if forward.durable:
+            # Outbox rows are keyed by this name: renaming it strands undelivered ones.
+            bus.subscribe_durable(
+                forward.event_type,
+                _durable_handler(forward.name),
+                name=f"sm_webhooks.forward.{forward.name}",
+            )
+        else:
+            bus.subscribe(forward.event_type, _in_process_handler(forward.name, app))
