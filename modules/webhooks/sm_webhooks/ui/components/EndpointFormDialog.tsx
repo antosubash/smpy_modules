@@ -45,10 +45,10 @@ export function EndpointFormDialog({
     if (!open) return;
     setName(editing?.name ?? '');
     setUrl(editing?.url ?? '');
-    setSelected(editing ? [...editing.events] : events.length > 0 ? [events[0].name] : []);
+    setSelected(editing ? [...editing.events] : []);
     setEnabled(editing ? editing.enabled : true);
     setLocalError(null);
-  }, [open, editing, events]);
+  }, [open, editing]);
 
   function toggleEvent(eventName: string) {
     setSelected((prev) =>
@@ -110,7 +110,7 @@ export function EndpointFormDialog({
             {events.length === 0 ? (
               <p className="text-xs text-muted-foreground">{t(copy.events_empty)}</p>
             ) : (
-              <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-md border p-2.5">
+              <div className="max-h-64 space-y-1.5 overflow-y-auto rounded-md border p-2.5">
                 {events.map((ev) => (
                   <label key={ev.name} className="flex items-start gap-2 text-sm">
                     <input

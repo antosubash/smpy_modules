@@ -94,6 +94,12 @@ description: Per-module invariants for records, events, newsletter, billing, ima
   Tokens are HMAC-derived, stored only as `sha256`, single-use and never shown
   (the admin gets metadata, never hash or nonce); every resume failure is
   `NotFound`. Every advance, sweep and step runs under the run's own tenant.
+- **webhooks** ([README](../../modules/webhooks/README.md)): a module offers a
+  domain event with `sm_webhooks.contracts.forward_event` in its
+  `integrations/webhooks.py`, imported by `module.py` (import time, like
+  notification kinds: workers only know those). `durable=True` only for events
+  the producer sends through `publish_durable`. Every field but `tenant_id` is
+  sent, so an event that names a user or carries content is not forwarded.
 - **notifications** ([usage](../../modules/notifications/docs/usage.md),
   [operations](../../modules/notifications/docs/operations.md)):
   `notify()` never commits; the email and the live update go out after the

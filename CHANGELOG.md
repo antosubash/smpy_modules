@@ -16,6 +16,14 @@ name the module they affect.
   circuit-breaker auto-disable, daily retention pruning, cross-module contracts
   (`sm_webhooks.contracts`: `register_event`, `emit_event`, `emit_event_in_worker`),
   and an English/German admin console at `/admin/webhooks`.
+- **webhooks, records, events, images: domain events as webhooks.**
+  `sm_webhooks.contracts.forward_event` sends a bus event as a webhook, and the
+  webhooks module subscribes to every declared one. Records offers 7 events,
+  events 9 and images 4, each behind a new optional `webhooks` extra
+  (`simple_module_webhooks>=0.0.21,<0.1`). Events' and `images.processed` are
+  queued from the outbox; the rest are best effort after the commit. Bodies carry
+  identifiers and states, never content or the tenant id. The endpoint form no
+  longer ticks the first event for a new endpoint.
 
 ### Changed
 

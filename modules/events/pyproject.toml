@@ -47,6 +47,8 @@ chat = ["simple_module_chat>=0.0.20,<0.1"]
 search = ["simple_module_search>=0.0.21,<0.1"]
 # floor: 0.0.21 - notifications contracts (NotificationKind, register_kind, notify) first ship in 0.0.21.
 notifications = ["simple_module_notifications>=0.0.21,<0.1"]
+# floor: 0.0.21 - forward_event first ships in 0.0.21, the first webhooks release.
+webhooks = ["simple_module_webhooks>=0.0.21,<0.1"]
 dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.24",
@@ -96,3 +98,4 @@ simple_module_chat = { workspace = true }
 simple_module_notifications = { workspace = true }
 simple_module_pagebuilder = { workspace = true }
 simple_module_search = { workspace = true }
+simple_module_webhooks = { workspace = true }

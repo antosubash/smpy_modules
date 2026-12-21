@@ -101,6 +101,10 @@ class WebhooksModule(ModuleBase):
         register_exception_handlers(app)
 
     def register_event_handlers(self, bus: EventBus, app: FastAPI | None = None) -> None:
+        """Forwards also register in workers (``app is None``), which deliver the outbox."""
+        from sm_webhooks.delivery import forward
+
+        forward.subscribe(bus, app)
         if app is None:
             return
         from sm_webhooks.core import teardown

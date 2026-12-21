@@ -710,5 +710,11 @@
     "regroup_failed_title": "Image regroup failed for {name}",
     "regroup_failed_body": "Regroup failed.",
     "regroup_failed_body_code": "Regroup failed ({code})."
+  },
+  "webhooks": {
+    "added": "Image added",
+    "processed": "Image processing finished",
+    "collection_visibility_changed": "Collection visibility changed",
+    "collection_deleted": "Collection deleted"
   }
 }

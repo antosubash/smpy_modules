@@ -30,6 +30,9 @@ test.describe('Webhooks admin console', () => {
     await expect(formDialog).toBeVisible();
     await formDialog.getByLabel('Name').fill('QA Orders Hook');
     await formDialog.getByLabel('Endpoint URL').fill('https://1.1.1.1/webhook');
+    // Nothing is subscribed until it is ticked, and siblings' domain events are offered.
+    await expect(formDialog.getByRole('checkbox', { name: /records\.created/ })).not.toBeChecked();
+    await formDialog.getByRole('checkbox', { name: /webhooks\.test/ }).check();
     await formDialog.getByRole('button', { name: 'Save' }).click();
 
     const banner = page.getByTestId('secret-once-banner');

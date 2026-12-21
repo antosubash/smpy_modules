@@ -54,6 +54,8 @@ search = ["simple_module_search>=0.0.21,<0.1"]
 realtime = ["simple_module_realtime>=0.0.21,<0.1"]
 # floor: 0.0.21 - NotificationKind, register_kind, and notify first ship in 0.0.21.
 notifications = ["simple_module_notifications>=0.0.21,<0.1"]
+# floor: 0.0.21 - forward_event first ships in 0.0.21, the first webhooks release.
+webhooks = ["simple_module_webhooks>=0.0.21,<0.1"]
 
 [build-system]
 requires = ["hatchling"]
@@ -105,3 +107,4 @@ simple_module_events = { workspace = true }
 simple_module_search = { workspace = true }
 simple_module_realtime = { workspace = true }
 simple_module_notifications = { workspace = true }
+simple_module_webhooks = { workspace = true }

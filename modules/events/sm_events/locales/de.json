@@ -1185,5 +1185,16 @@
       "field_details": "Details",
       "list_and": "{head} und {last}"
     }
+  },
+  "webhooks": {
+    "published": "Veranstaltung veröffentlicht",
+    "updated": "Veröffentlichte Veranstaltung aktualisiert",
+    "rescheduled": "Veranstaltung verschoben",
+    "cancelled": "Veranstaltung oder Termin abgesagt",
+    "reinstated": "Absage zurückgenommen",
+    "occurrence_skipped": "Einzeltermin ausgelassen",
+    "unpublished": "Veröffentlichung der Veranstaltung zurückgezogen",
+    "deleted": "Veranstaltung in den Papierkorb verschoben",
+    "restored": "Veranstaltung aus dem Papierkorb wiederhergestellt"
   }
 }

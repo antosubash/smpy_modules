@@ -14,6 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 from background_tasks.core import sync_db
+from background_tasks.models import Base as BackgroundBase
 from background_tasks.worker.settings import clear_settings_cache
 from simple_module_db import tenant_context
 from simple_module_db.queries.stored_settings import Base as SettingsBase
@@ -47,6 +48,8 @@ def worker_db(tmp_path):
         state = await make_db_state(file=db_file)
         async with state.engine.begin() as conn:
             await conn.run_sync(SettingsBase.metadata.create_all)
+            # The worker's bus has durable ``ImageProcessed`` subscribers when a sibling adds one.
+            await conn.run_sync(BackgroundBase.metadata.create_all)
         async with state.session_factory() as s:
             s.add(Setting(key="file_storage.fs_root_path", value=str(root)))
             sizes = json.dumps({"tiny": 8})

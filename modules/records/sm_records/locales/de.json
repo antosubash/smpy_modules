@@ -1057,5 +1057,14 @@
       "draft": "Entwurf",
       "published": "Veröffentlicht"
     }
+  },
+  "webhooks": {
+    "created": "Datensatz erstellt",
+    "updated": "Datensatz aktualisiert",
+    "trashed": "Datensatz in den Papierkorb verschoben",
+    "restored": "Datensatz aus dem Papierkorb wiederhergestellt",
+    "purged": "Datensatz endgültig gelöscht",
+    "form_submitted": "Kontaktformular abgeschickt",
+    "subscription_changed": "Newsletter-Abonnement geändert"
   }
 }
