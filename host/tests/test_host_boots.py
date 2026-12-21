@@ -191,9 +191,8 @@ def test_only_known_cheap_handlers_subscribe_to_record_events(booted_host):
     - newsletter's suppression mirror (``SubscriptionChanged``): one indexed read
       and one upsert in its own session;
     - search's records source (lifecycle and type events): one outbox enqueue;
-    - webhooks' forwards (``FormSubmitted``, ``SubscriptionChanged`` and the five
-      record lifecycle events): one read and one insert per subscribed event. A
-      tenant with no endpoint is looked up at most once a second.
+    - webhooks' forwards (all but the type events): one read and one insert, and
+      at most one read a second for a tenant with no endpoint.
 
     A publish with no listener returns before gathering anything. When this
     fails, a module started listening: check that its handler is cheap, or hands
