@@ -77,7 +77,11 @@ through the API. The body is:
 ```
 
 `event_id` equals the `X-Webhook-Id` header and stays the same across retries, so
-use it to ignore duplicates.
+use it to ignore duplicates. It identifies the webhook event: in an `events.*`
+body, `data.event_id` is the calendar event. `timestamp` is when the delivery was
+queued.
+
+A new endpoint can miss best-effort events for up to a second after it is added.
 
 ### Verifying signatures
 

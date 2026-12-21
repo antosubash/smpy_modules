@@ -39,6 +39,7 @@ extras, imported only inside the step that needs them:
 | `billing` | `simple_module_billing`: storage and request metering |
 | `notifications` | `simple_module_notifications`: localized processing, import, and regroup completion/failure notifications |
 | `pagebuilder` | `simple_module_pagebuilder`: an image gallery block |
+| `webhooks` | `simple_module_webhooks`: four `images.*` events for outbound webhooks |
 
 The map view needs no extra: its PMTiles archive is built by the `tippecanoe`
 binary (`tippecanoe_path`), which must be on the worker's machine.

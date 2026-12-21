@@ -109,6 +109,32 @@ async def test_in_process_event_reaches_only_its_tenants_subscribed_endpoints(db
 
 
 @pytest.mark.unbound_tenant
+async def test_a_tenant_without_an_endpoint_is_looked_up_once_per_second(db_state, monkeypatch):
+    await _endpoint(db_state, "globex", [NAME])
+    forward_event(OrderShipped, NAME, "orders.webhooks.shipped")
+    bus = EventBus()
+    forward.subscribe(bus, _app(db_state))
+    clock = SimpleNamespace(now=100.0)
+    monkeypatch.setattr(forward, "time", SimpleNamespace(monotonic=lambda: clock.now))
+
+    with patch.object(forward, "emit_event", wraps=forward.emit_event) as emit:
+        await bus.publish(OrderShipped("acme", ORDER, AT))
+        await bus.publish(OrderShipped("acme", ORDER, AT))
+        assert emit.call_count == 1
+        await bus.publish(OrderShipped("globex", ORDER, AT))
+        await _endpoint(db_state, "acme", [NAME])
+        clock.now += forward.NO_ENDPOINT_SECONDS
+        await bus.publish(OrderShipped("acme", ORDER, AT))
+        await bus.publish(OrderShipped("acme", ORDER, AT))
+
+    assert sorted(row.tenant_id for row in await _deliveries(db_state)) == [
+        "acme",
+        "acme",
+        "globex",
+    ]
+
+
+@pytest.mark.unbound_tenant
 async def test_in_process_failure_is_logged_and_does_not_reach_the_publisher(db_state, caplog):
     forward_event(OrderShipped, NAME, "orders.webhooks.shipped")
     bus = EventBus()

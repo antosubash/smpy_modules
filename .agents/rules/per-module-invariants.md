@@ -98,8 +98,8 @@ description: Per-module invariants for records, events, newsletter, billing, ima
   domain event with `sm_webhooks.contracts.forward_event` in its
   `integrations/webhooks.py`, imported by `module.py` (import time, like
   notification kinds: workers only know those). `durable=True` only for events
-  the producer sends through `publish_durable`. Every field but `tenant_id` is
-  sent, so an event that names a user or carries content is not forwarded.
+  the producer sends through `publish_durable` or `publish_durable_or_inline`.
+  Every field but `tenant_id` is sent, so an event that names a user or carries content is not forwarded.
 - **notifications** ([usage](../../modules/notifications/docs/usage.md),
   [operations](../../modules/notifications/docs/operations.md)):
   `notify()` never commits; the email and the live update go out after the

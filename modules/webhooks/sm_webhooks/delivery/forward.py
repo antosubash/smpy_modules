@@ -9,6 +9,7 @@ commit, on a session of its own; a failure there is logged and the event is lost
 from __future__ import annotations
 
 import logging
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -26,6 +27,14 @@ __all__ = ["envelope", "subscribe"]
 
 logger = logging.getLogger(__name__)
 
+NO_ENDPOINT_SECONDS = 1.0
+"""How long an in-process forward trusts that a tenant has no endpoint for it.
+
+A bulk write publishes one event per row, and each lookup costs a session and a
+query while the request waits. Kept short: an endpoint added meanwhile, perhaps
+in another process, misses events for no longer than this.
+"""
+
 
 def envelope(name: str, event: Any, event_id: str) -> dict[str, Any]:
     """The JSON body of a forwarded event; ``tenant_id`` is internal and left out."""
@@ -39,9 +48,9 @@ def envelope(name: str, event: Any, event_id: str) -> dict[str, Any]:
     }
 
 
-async def _emit(db: Any, name: str, event: Any) -> None:
+async def _emit(db: Any, name: str, event: Any) -> list[uuid.UUID]:
     event_id = str(uuid.uuid4())
-    await emit_event(
+    return await emit_event(
         db, name, envelope(name, event, event_id), event_id=event_id, tenant_id=event.tenant_id
     )
 
@@ -62,12 +71,21 @@ def _durable_handler(name: str) -> Callable[[Any, DurableContext], Awaitable[Non
 
 
 def _in_process_handler(name: str, app: Any) -> Callable[[Any], Awaitable[None]]:
+    skip_until: dict[str, float] = {}
+
     async def handler(event: Any) -> None:
+        tenant = event.tenant_id
+        if time.monotonic() < skip_until.get(tenant, 0.0):
+            return
         try:
-            with tenant_scope(event.tenant_id):
+            with tenant_scope(tenant):
                 async with _session_factory(app)() as db:
-                    await _emit(db, name, event)
+                    queued = await _emit(db, name, event)
                     await finalize_session(db)
+            if queued:
+                skip_until.pop(tenant, None)
+            else:
+                skip_until[tenant] = time.monotonic() + NO_ENDPOINT_SECONDS
         except Exception as exc:
             logger.warning("webhooks: could not queue %s (%s)", name, type(exc).__name__)
 
