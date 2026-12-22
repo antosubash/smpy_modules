@@ -32,7 +32,7 @@ HTTPS_BASE = "https://news.example.org"
 
 
 async def _setup_keila(state, tenant: str, api_key: str = "k-secret", sender_id: str = "snd_1"):
-    crypto.set_secret_provider(lambda: SECRET)
+    crypto.sealed.set_provider(lambda: SECRET)
     with tenant_scope(tenant):
         async with state.session_factory() as db:
             await update_keila_config(

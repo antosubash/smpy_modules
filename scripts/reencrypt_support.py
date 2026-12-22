@@ -128,7 +128,7 @@ def install_secret(secret: str) -> None:
     for package in packages():
         crypto = crypto_for(package)
         if crypto is not None:
-            crypto.set_secret_provider(lambda: secret)
+            crypto.sealed.set_provider(lambda: secret)
 
 
 def _installed_copies():
@@ -146,7 +146,7 @@ def check_secret() -> None:
     rather than letting the first row's plan raise it.
     """
     for crypto in _installed_copies():
-        crypto._current_secret()
+        crypto.sealed.current_secret()
 
 
 def check_previous() -> None:

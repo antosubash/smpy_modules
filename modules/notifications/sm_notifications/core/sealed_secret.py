@@ -8,19 +8,10 @@ from pydantic import AfterValidator, PlainSerializer
 
 from sm_notifications.core import crypto
 
-
-def seal_secret(value: str | None) -> str:
-    """Dump plaintext encrypted; preserve empty values and any ``enc:`` prefix."""
-    text = (value or "").strip()
-    if not text or crypto.is_encrypted(text) or not crypto.has_secret_provider():
-        return text
-    return crypto.encrypt_value(text)
-
-
 SealedSecret = Annotated[
     str | None,
     AfterValidator(lambda value: value or ""),
-    PlainSerializer(seal_secret, return_type=str),
+    PlainSerializer(crypto.sealed.seal, return_type=str),
 ]
 """Nullable string selects the framework's JSON validated-dump storage path.
 

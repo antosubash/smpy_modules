@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import FastAPI
 from simple_module_core.settings.module_settings import ModuleSettingsRegistry
+from simple_module_hosting.auth.sealed_secrets import clear_env_cache
 from sm_events.core import crypto
 from sm_events.core.clock import utcnow
 from sm_events.feeds.subscriptions import urls
@@ -48,9 +49,11 @@ async def test_url_column_is_ciphertext(db):
 
 
 def test_unseal_with_previous_key(monkeypatch):
-    monkeypatch.setattr(crypto, "_secret_provider", lambda: "the-old-key")
+    monkeypatch.setattr(crypto.sealed, "_app", None)
+    monkeypatch.setattr(crypto.sealed, "_provider", lambda: "the-old-key")
     stored = urls.seal(URL)
-    monkeypatch.setattr(crypto, "_secret_provider", lambda: "the-new-key")
+    monkeypatch.setattr(crypto.sealed, "_app", None)
+    monkeypatch.setattr(crypto.sealed, "_provider", lambda: "the-new-key")
     with pytest.raises(urls.UrlUnreadable):
         urls.unseal(stored)  # no previous key configured: closed
     monkeypatch.setenv("SM_SECRET_KEY_PREVIOUS", "the-old-key")
@@ -78,7 +81,8 @@ def test_unseal_unreadable(stored):
 
 def test_unseal_wrong_key(monkeypatch):
     stored = urls.seal(URL)
-    monkeypatch.setattr(crypto, "_secret_provider", lambda: "another-secret")
+    monkeypatch.setattr(crypto.sealed, "_app", None)
+    monkeypatch.setattr(crypto.sealed, "_provider", lambda: "another-secret")
     with pytest.raises(urls.UrlUnreadable) as caught:
         urls.unseal(stored)
     assert URL not in str(caught.value)
@@ -111,17 +115,21 @@ def test_display_of_never_carries_path_query_or_credentials():
 
 def test_worker_fallback_reads_env_secret(monkeypatch):
     """A Celery worker builds no app: the secret comes from the environment."""
-    monkeypatch.setattr(crypto, "_secret_provider", None)
+    monkeypatch.setattr(crypto.sealed, "_app", None)
+    monkeypatch.setattr(crypto.sealed, "_provider", None)
     monkeypatch.setenv("SM_SECRET_KEY", "worker-secret")
     stored = urls.seal(URL)
-    monkeypatch.setattr(crypto, "_secret_provider", lambda: "worker-secret")
+    monkeypatch.setattr(crypto.sealed, "_app", None)
+    monkeypatch.setattr(crypto.sealed, "_provider", lambda: "worker-secret")
     assert urls.unseal(stored) == URL
 
 
-def test_no_secret_anywhere_refuses_with_a_message_that_names_no_value(monkeypatch):
-    monkeypatch.setattr(crypto, "_secret_provider", None)
+def test_no_secret_anywhere_refuses_with_a_message_that_names_no_value(monkeypatch, tmp_path):
+    monkeypatch.setattr(crypto.sealed, "_app", None)
+    monkeypatch.setattr(crypto.sealed, "_provider", None)
     monkeypatch.delenv("SM_SECRET_KEY", raising=False)
-    monkeypatch.setattr(crypto, "_dotenv_secret", lambda: "")
+    monkeypatch.setenv("SM_PROJECT_ROOT", str(tmp_path))  # no .env there
+    clear_env_cache()
     with pytest.raises(RuntimeError, match="SM_SECRET_KEY"):
         urls.seal(URL)
 
@@ -132,5 +140,5 @@ def test_the_module_installs_the_apps_secret():
     app.state.settings = SimpleNamespace(module_registry=ModuleSettingsRegistry())
     module.register_settings(app)
     app.state.sm = SimpleNamespace(settings=SimpleNamespace(secret_key="the-live-secret"))
-    assert crypto._secret_provider is not None
-    assert crypto._secret_provider() == "the-live-secret"
+    assert crypto.sealed._provider is not None
+    assert crypto.sealed._provider() == "the-live-secret"

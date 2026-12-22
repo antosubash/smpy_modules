@@ -14,14 +14,13 @@ import hashlib
 import hmac
 import json
 import logging
-import os
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
-from functools import lru_cache
 from typing import Any, Final
 
 from simple_module_core.runtime.datetimes import utcnow
+from simple_module_hosting.auth.sealed_secrets import previous_secrets
 
 from sm_notifications.core import constants
 from sm_notifications.core._links import build_unsubscribe_link
@@ -30,7 +29,6 @@ from sm_notifications.core.tenancy import valid_tenant
 __all__ = [
     "DEFAULT_PURPOSE",
     "MAX_TOKEN",
-    "PREVIOUS_ENV",
     "TokenStatus",
     "UnsubscribeClaims",
     "VerifyResult",
@@ -44,7 +42,6 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 DEFAULT_PURPOSE: Final = "sm_notifications:unsubscribe:v1"
-PREVIOUS_ENV: Final = "SM_SECRET_KEY_PREVIOUS"
 MAX_TOKEN: Final = 2500
 """Deliberate upper bound on accepted tokens; oversized links omit email headers."""
 
@@ -80,33 +77,6 @@ def _mac(secret: str, payload_b64: str, *, purpose: str) -> str:
         _subkey(secret, purpose), payload_b64.encode("ascii"), hashlib.sha256
     ).digest()
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
-
-
-@lru_cache(maxsize=1)
-def _dotenv_previous() -> str:
-    from simple_module_core.settings.dotenv import find_env_file, parse_dotenv
-
-    return parse_dotenv(find_env_file()).get(PREVIOUS_ENV, "")
-
-
-@lru_cache(maxsize=8)
-def _parse_previous(raw: str) -> tuple[str, ...]:
-    if not raw.strip():
-        return ()
-    if not raw.lstrip().startswith("["):
-        return (raw,)
-    try:
-        values = json.loads(raw)
-    except ValueError:
-        values = None
-    if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
-        raise RuntimeError(f"{PREVIOUS_ENV} must be one key or a JSON list of keys")
-    return tuple(v for v in values if v.strip())
-
-
-def _previous_secrets() -> tuple[str, ...]:
-    raw = os.environ.get(PREVIOUS_ENV)
-    return _parse_previous(_dotenv_previous() if raw is None else raw)
 
 
 def _valid_scope(scope: object) -> bool:
@@ -183,7 +153,7 @@ def _mac_matches(secret: str, payload_b64: str, mac: str, *, purpose: str) -> bo
     try:
         return any(
             hmac.compare_digest(_mac(key, payload_b64, purpose=purpose), mac)
-            for key in _previous_secrets()
+            for key in previous_secrets()
         )
     except (RuntimeError, UnicodeEncodeError):
         logger.error("notifications: invalid SM_SECRET_KEY_PREVIOUS; token refused")

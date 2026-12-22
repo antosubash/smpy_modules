@@ -63,9 +63,9 @@ class TestSecretFromAnotherDirectory:
         monkeypatch.chdir(elsewhere)
         monkeypatch.setenv("SM_PROJECT_ROOT", str(project))
 
-        crypto.set_secret_provider(lambda: "project-env-secret")
+        crypto.sealed.set_provider(lambda: "project-env-secret")
         stored = crypto.encrypt_value("sk-project")
-        crypto._secret_provider = None
+        crypto.sealed.set_provider(None)
         put(db, "host.secret_key", DB_SECRET)
         put(db, "sm_ai.chat_api_key", stored)
 

@@ -102,6 +102,6 @@ def test_wrong_secret_never_yields_plaintext(db, monkeypatch):
 
 
 def test_install_keeps_an_app_provider(clean, monkeypatch):
-    crypto.set_secret_provider(lambda: "app-secret")
+    crypto.sealed.set_provider(lambda: "app-secret")
     secret.install("worker-secret")
-    assert crypto._secret_provider() == "app-secret"
+    assert crypto.sealed._provider() == "app-secret"

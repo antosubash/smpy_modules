@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from background_tasks.worker.settings import clear_settings_cache
+from simple_module_hosting.auth.sealed_secrets import SealedSecrets, clear_env_cache
 from sm_newsletter.core import crypto
 
 
@@ -21,16 +22,18 @@ def isolate_worker_env(monkeypatch: Any, root: Path) -> None:
     monkeypatch.setenv("SM_PROJECT_ROOT", str(root))
     monkeypatch.delenv("SM_SECRET_KEY", raising=False)
     monkeypatch.delenv("SM_SECRET_KEY_PREVIOUS", raising=False)
-    monkeypatch.setattr(crypto, "_secret_provider", None)
+    monkeypatch.setattr(crypto.sealed, "_app", None)
+    monkeypatch.setattr(crypto.sealed, "_provider", None)
     reset_worker_caches()
 
 
 def reset_worker_caches() -> None:
-    crypto._dotenv_secret.cache_clear()
-    crypto._dotenv_previous.cache_clear()
+    clear_env_cache()
     clear_settings_cache()
 
 
 def encrypted(plain: str, under: str) -> str:
     """``plain`` as a stored secret encrypted under the key ``under``."""
-    return crypto.ENC_V2 + crypto._keys((under,), crypto.ENC_V2).encrypt(plain.encode()).decode()
+    other = SealedSecrets("sm_newsletter", label="", fix="", unreadable=ValueError)
+    other.set_provider(lambda: under)
+    return other.encrypt(plain)

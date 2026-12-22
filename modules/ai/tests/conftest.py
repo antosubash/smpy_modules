@@ -16,6 +16,7 @@ import os
 
 import pytest
 from settings.models import Setting
+from simple_module_hosting.auth.sealed_secrets import clear_env_cache
 from sm_ai.core import crypto, services
 from sqlmodel import create_engine
 
@@ -29,12 +30,12 @@ def _hermetic_env(monkeypatch, tmp_path):
     monkeypatch.delenv("SM_SECRET_KEY", raising=False)
     monkeypatch.delenv("SM_SECRET_KEY_PREVIOUS", raising=False)
     monkeypatch.delenv("SM_PROJECT_ROOT", raising=False)
-    monkeypatch.setattr(crypto, "_secret_provider", None)
+    monkeypatch.setattr(crypto.sealed, "_app", None)
+    monkeypatch.setattr(crypto.sealed, "_provider", None)
     monkeypatch.chdir(tmp_path)
     # The .env fallback is cached per process; each test gets its own cwd, so
     # a value cached under another test's tmp dir must not leak in.
-    crypto._dotenv_secret.cache_clear()
-    crypto._dotenv_previous.cache_clear()
+    clear_env_cache()
     yield
 
 

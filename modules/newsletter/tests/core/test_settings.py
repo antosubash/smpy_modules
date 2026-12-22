@@ -105,7 +105,7 @@ def test_secret_provider_reads_the_live_apps_secret_then_yields_nothing():
     app = _app()
     app.state.sm = SimpleNamespace(settings=SimpleNamespace(secret_key="live-secret"))
     NewsletterModule().register_settings(app)
-    provider = crypto._secret_provider
+    provider = crypto.sealed._provider
     assert provider is not None
     assert provider() == "live-secret"
     del app

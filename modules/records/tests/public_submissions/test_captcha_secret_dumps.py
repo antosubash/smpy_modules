@@ -25,7 +25,8 @@ ROWS = {captcha_secret.FIELD: (PLAIN, "string")}
 
 
 def test_a_worker_style_hydration_and_dump_without_a_provider_does_not_raise(monkeypatch):
-    monkeypatch.setattr(crypto, "_secret_provider", None)
+    monkeypatch.setattr(crypto.sealed, "_app", None)
+    monkeypatch.setattr(crypto.sealed, "_provider", None)
     settings = build_settings(RecordsSettings, ROWS, lenient=True)
     copy = settings.model_copy(deep=True)  # what ``settings_for`` hands a task
     assert copy.public_submissions_captcha_secret == PLAIN
@@ -79,14 +80,14 @@ def test_a_provider_whose_app_is_gone_dumps_without_raising(monkeypatch):
 
     from fastapi import FastAPI
 
-    monkeypatch.setattr(crypto, "_secret_provider", None)
-    monkeypatch.setattr(crypto, "_attached", None)
+    monkeypatch.setattr(crypto.sealed, "_app", None)
+    monkeypatch.setattr(crypto.sealed, "_provider", None)
     app = FastAPI()
     captcha_secret.install_secret_provider(app)
     del app
     gc.collect()
-    assert crypto._secret_provider is not None and crypto._secret_provider() == ""
-    assert not crypto.has_secret_provider()
+    assert crypto.sealed._provider is not None and crypto.sealed._provider() == ""
+    assert not crypto.sealed.has_provider
     settings = build_settings(RecordsSettings, ROWS, lenient=True)
     assert settings.model_dump()[captcha_secret.FIELD] == PLAIN
 

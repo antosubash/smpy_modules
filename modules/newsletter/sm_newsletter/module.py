@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import importlib.metadata
 import importlib.resources
-import weakref
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI
@@ -80,16 +79,7 @@ class NewsletterModule(ModuleBase):
         # ``create_app(settings=...)``). Resolved lazily - app.state.sm is
         # assigned after this phase - and through a weakref, because the
         # provider is process-global and must not keep a discarded app alive.
-        app_ref = weakref.ref(app)
-
-        def _live_secret() -> str:
-            live_app = app_ref()
-            if live_app is None:
-                return ""
-            sm = getattr(live_app.state, "sm", None)
-            return getattr(getattr(sm, "settings", None), "secret_key", "") or ""
-
-        crypto.set_secret_provider(_live_secret)
+        crypto.sealed.attach(app)
         _notifications.configure_app(app)
 
     def register_exception_handlers(self, app: FastAPI) -> None:

@@ -221,7 +221,7 @@ async def test_post_does_not_recreate_rows_for_deleted_user_or_tenant(db_state):
 
 async def test_post_accepts_previous_secret_during_rotation(client, monkeypatch):
     old_tok = tokens.sign("retired-secret", tenant_id="default", user_id="u1", scope="demo.alpha")
-    monkeypatch.setenv(tokens.PREVIOUS_ENV, "retired-secret")
+    monkeypatch.setenv("SM_SECRET_KEY_PREVIOUS", "retired-secret")
     resp = await client.post(f"{constants.UNSUBSCRIBE_PREFIX}{old_tok}")
     assert resp.status_code == 200
 

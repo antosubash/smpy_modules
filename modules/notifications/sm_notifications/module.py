@@ -5,7 +5,6 @@ from __future__ import annotations
 import importlib.metadata
 import importlib.resources
 import logging
-import weakref
 from pathlib import Path
 
 from fastapi import APIRouter, FastAPI
@@ -55,15 +54,7 @@ class NotificationsModule(ModuleBase):
             ),
         )
 
-        from sm_notifications.core.tokens import host_secret
-
-        app_ref = weakref.ref(app)
-
-        def _live_secret() -> str:
-            live = app_ref()
-            return host_secret(live) if live is not None else ""
-
-        crypto.attach_app(_live_secret, lambda: app_ref() is not None)
+        crypto.sealed.attach(app)
 
     def register_permissions(self, registry: PermissionRegistry) -> None:
         registry.add_group(

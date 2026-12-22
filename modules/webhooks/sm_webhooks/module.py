@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import importlib.metadata
 import importlib.resources
-import weakref
 from pathlib import Path
 
 from fastapi import APIRouter, FastAPI
@@ -36,7 +35,6 @@ class WebhooksModule(ModuleBase):
         from sm_webhooks.core.settings import (
             WebhooksServices,
             WebhooksSettings,
-            host_secret,
             install,
         )
 
@@ -47,13 +45,7 @@ class WebhooksModule(ModuleBase):
             lambda s: install(WebhooksServices(settings=s)),
         )
 
-        app_ref = weakref.ref(app)
-
-        def _live_secret() -> str:
-            live = app_ref()
-            return host_secret(live) if live is not None else ""
-
-        crypto.set_secret_provider(_live_secret)
+        crypto.sealed.attach(app)
 
     def register_permissions(self, registry: PermissionRegistry) -> None:
         registry.add_group(

@@ -8,6 +8,7 @@ from contextlib import nullcontext
 import pytest
 from simple_module_db.scoping.query_filter import EngineTenancy, bind_engine_policy
 from simple_module_db.scoping.tenancy import MissingTenantError
+from simple_module_hosting.auth.sealed_secrets import clear_env_cache
 from sm_events import tasks
 from sm_events.core import secret
 from sm_events.core.settings import EventsSettings
@@ -144,7 +145,7 @@ def test_settings_read_in_worker(due_in_worker_db, monkeypatch):
 def test_no_secret_means_nothing_is_fetched_and_nothing_is_disabled(
     due_in_worker_db,
     worker_db,  # noqa: F811
-    monkeypatch,
+    monkeypatch, tmp_path,
 ):
     fetcher = Fetcher()
     _install(monkeypatch, fetcher)
@@ -155,9 +156,11 @@ def test_no_secret_means_nothing_is_fetched_and_nothing_is_disabled(
     monkeypatch.setattr(secret, "resolve_worker_secret", missing)
     from sm_events.core import crypto
 
-    monkeypatch.setattr(crypto, "_secret_provider", None)
+    monkeypatch.setattr(crypto.sealed, "_app", None)
+    monkeypatch.setattr(crypto.sealed, "_provider", None)
     monkeypatch.delenv("SM_SECRET_KEY", raising=False)
-    monkeypatch.setattr(crypto, "_dotenv_secret", lambda: "")
+    monkeypatch.setenv("SM_PROJECT_ROOT", str(tmp_path))  # no .env there
+    clear_env_cache()
     got = tasks.refresh_subscriptions()
     assert got["unavailable"] == 1 and got["fetched"] == 0 and fetcher.calls == []
     sub = asyncio.run(_state(worker_db, due_in_worker_db))

@@ -14,6 +14,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
+from simple_module_hosting.auth.sealed_secrets import clear_env_cache
 from sm_events.core import crypto
 from sm_events.feeds.subscriptions import client, policy
 
@@ -24,11 +25,12 @@ SECRET = "subscription-test-secret"
 
 @pytest.fixture(autouse=True)
 def _secret(monkeypatch):
-    monkeypatch.setattr(crypto, "_secret_provider", lambda: SECRET)
+    monkeypatch.setattr(crypto.sealed, "_app", None)
+    monkeypatch.setattr(crypto.sealed, "_provider", lambda: SECRET)
     monkeypatch.delenv("SM_SECRET_KEY_PREVIOUS", raising=False)
-    crypto._dotenv_previous.cache_clear()
+    clear_env_cache()
     yield
-    crypto._dotenv_previous.cache_clear()
+    clear_env_cache()
 
 
 # --- a real TLS server on loopback (the one real socket in the suite) ------------------------

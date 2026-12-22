@@ -11,7 +11,6 @@ import importlib.metadata
 import importlib.resources
 import logging
 import os
-import weakref
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI
@@ -85,16 +84,7 @@ class AiModule(ModuleBase):
         # so resolve lazily — through a weakref, because the provider is a
         # process-global and a strong closure would keep a discarded app's
         # whole object graph alive (app-factory test suites build many).
-        app_ref = weakref.ref(app)
-
-        def _live_secret() -> str:
-            live_app = app_ref()
-            if live_app is None:
-                return ""
-            sm = getattr(live_app.state, "sm", None)
-            return getattr(getattr(sm, "settings", None), "secret_key", "") or ""
-
-        crypto.set_secret_provider(_live_secret)
+        crypto.sealed.attach(app)
 
     async def on_startup(self, app: FastAPI) -> None:
         """Configure tenancy + fail-closed ORM guard, register billing meter, and wire UI props.

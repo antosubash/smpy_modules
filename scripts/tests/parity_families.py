@@ -6,14 +6,12 @@ Adding one to get a red build green is the drift this file exists to catch —
 the fix is usually to change the lagging copy instead.
 
 The tenancy families (the ``core/tenancy/`` copies: mode detection, binding
-and the fail-closed guard) live in ``parity_tenancy.py``, the stored-secret
-crypto families in ``parity_crypto.py`` and the Celery worker families in
+and the fail-closed guard) live in ``parity_tenancy.py`` and the Celery worker families in
 ``parity_worker.py``; all are appended below.
 """
 
 from __future__ import annotations
 
-from parity_crypto import CRYPTO_FAMILIES
 from parity_public import PUBLIC_FAMILIES
 from parity_ssrf import SSRF_FAMILIES
 from parity_support import Copy, Family
@@ -257,7 +255,6 @@ FAMILIES: tuple[Family, ...] = (
         ),
     ),
     *SSRF_FAMILIES,
-    *CRYPTO_FAMILIES,
     *PUBLIC_FAMILIES,
     *TENANCY_FAMILIES,
     *WORKER_FAMILIES,

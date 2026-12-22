@@ -45,10 +45,7 @@ def seal_secret(value: str | None) -> str:
     reload comparison (``getattr``) never call it, so a legacy plaintext value
     in memory is stable and never reported as changed.
     """
-    text = (value or "").strip()
-    if not text or crypto.is_encrypted(text) or not crypto.has_secret_provider():
-        return text
-    return crypto.encrypt_value(text)
+    return crypto.sealed.seal(value)
 
 
 SealedSecret = Annotated[

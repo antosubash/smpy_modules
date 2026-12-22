@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import json
 import logging
-import weakref
 from typing import Any
 
 from fastapi import FastAPI
@@ -49,24 +48,8 @@ KEY = f"{constants.PACKAGE}.{FIELD}"
 
 
 def install_secret_provider(app: FastAPI) -> None:
-    """Make :mod:`sm_records.core.crypto` encrypt under this app's secret key.
-
-    Lazily and through a weakref, as ai and billing do: ``app.state.sm`` is
-    assigned after ``register_settings``, and the provider is process-global,
-    so a strong closure would keep a discarded test app alive.
-    """
-    app_ref = weakref.ref(app)
-
-    def _live_secret() -> str:
-        live_app = app_ref()
-        if live_app is None:
-            return ""
-        sm = getattr(live_app.state, "sm", None)
-        return getattr(getattr(sm, "settings", None), "secret_key", "") or ""
-
-    # Paired with the weakref, so "the app is gone" (dump as held) is never
-    # confused with "the app has no key" (refuse to dump in the clear).
-    crypto.attach_app(_live_secret, lambda: app_ref() is not None)
+    """Make :mod:`sm_records.core.crypto` encrypt under this app's secret key."""
+    crypto.sealed.attach(app)
 
 
 def secret(settings: RecordsSettings) -> str:

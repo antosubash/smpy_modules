@@ -19,8 +19,8 @@ PLAIN = "legacy-stripe-secret"
 
 @pytest.fixture(autouse=True)
 def isolated_provider(monkeypatch):
-    monkeypatch.setattr(crypto, "_secret_provider", None)
-    monkeypatch.setattr(crypto, "_attached", None, raising=False)
+    monkeypatch.setattr(crypto.sealed, "_app", None)
+    monkeypatch.setattr(crypto.sealed, "_provider", None)
 
 
 def attached_app(secret="test-secret"):
@@ -78,7 +78,7 @@ def test_a_script_provider_supersedes_a_dead_app_provider():
     app = attached_app()
     del app
     gc.collect()
-    crypto.set_secret_provider(lambda: "script-secret")
+    crypto.sealed.set_provider(lambda: "script-secret")
     stored = BillingSettings(stripe_secret_key=PLAIN).model_dump()[FIELDS[0]]
     assert stored.startswith("enc:v2:")
     assert crypto.decrypt_value(stored, FIELDS[0]) == PLAIN

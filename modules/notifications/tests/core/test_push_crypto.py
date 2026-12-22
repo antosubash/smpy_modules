@@ -14,7 +14,6 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from sm_notifications.core import crypto
 from sm_notifications.core.settings import NotificationsSettings
-from sm_notifications.core.tokens import PREVIOUS_ENV
 from sm_notifications.delivery.push_crypto import (
     b64u_decode,
     b64u_encode,
@@ -66,10 +65,9 @@ def _decrypt_rfc8291(
 
 
 def test_sealed_vapid_private_key_round_trip_and_rotation(monkeypatch):
-    crypto._warned_plaintext.clear()
-    crypto._warned_v1.clear()
-    prev = crypto._secret_provider
-    crypto.set_secret_provider(lambda: "current-secret-key")
+    crypto.sealed._warned.clear()
+    prev = crypto.sealed._provider
+    crypto.sealed.set_provider(lambda: "current-secret-key")
     try:
         settings = NotificationsSettings(vapid_private_key="raw-vapid-scalar")
         dumped = settings.model_dump()
@@ -79,20 +77,20 @@ def test_sealed_vapid_private_key_round_trip_and_rotation(monkeypatch):
         assert crypto.decrypt_value(sealed, "vapid_private_key") == "raw-vapid-scalar"
 
         # Rotate key: old secret moves to SM_SECRET_KEY_PREVIOUS.
-        crypto.set_secret_provider(lambda: "new-secret-key")
-        monkeypatch.setenv(PREVIOUS_ENV, "current-secret-key")
+        crypto.sealed.set_provider(lambda: "new-secret-key")
+        monkeypatch.setenv("SM_SECRET_KEY_PREVIOUS", "current-secret-key")
         assert crypto.decrypt_value(sealed, "vapid_private_key") == "raw-vapid-scalar"
         rotated = crypto.reencrypt_value(sealed, "vapid_private_key")
         assert rotated is not None and rotated.startswith(crypto.ENC_V2)
 
         # Without previous key, rotated value opens with new secret alone; old sealed fails closed.
-        monkeypatch.delenv(PREVIOUS_ENV, raising=False)
+        monkeypatch.delenv("SM_SECRET_KEY_PREVIOUS", raising=False)
         assert crypto.decrypt_value(rotated, "vapid_private_key") == "raw-vapid-scalar"
         assert crypto.reencrypt_value(rotated, "vapid_private_key") is None
         with pytest.raises(crypto.NotificationsKeyUnreadableError):
             crypto.decrypt_value(sealed, "vapid_private_key")
     finally:
-        crypto._secret_provider = prev
+        crypto.sealed.set_provider(prev)
 
 
 def test_vapid_jwt_signature_verifies_for_raw_and_pem_keys():

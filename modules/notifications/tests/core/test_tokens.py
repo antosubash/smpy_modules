@@ -111,14 +111,14 @@ def test_secret_rotation_accepts_previous_keys_and_enforces_expiry_and_tenant(mo
     older_tok = tokens.sign(
         "older-key", tenant_id="acme", user_id="u2", scope="*", now=NOW, ttl_seconds=60
     )
-    monkeypatch.setenv(tokens.PREVIOUS_ENV, "")
+    monkeypatch.setenv("SM_SECRET_KEY_PREVIOUS", "")
     assert tokens.parse("new-key", old_tok, now=NOW).status is tokens.TokenStatus.INVALID
 
-    monkeypatch.setenv(tokens.PREVIOUS_ENV, "old-key")
+    monkeypatch.setenv("SM_SECRET_KEY_PREVIOUS", "old-key")
     assert tokens.parse("new-key", old_tok, now=NOW).status is tokens.TokenStatus.VALID
     assert tokens.parse("new-key", older_tok, now=NOW).status is tokens.TokenStatus.INVALID
 
-    monkeypatch.setenv(tokens.PREVIOUS_ENV, '["old-key", "older-key"]')
+    monkeypatch.setenv("SM_SECRET_KEY_PREVIOUS", '["old-key", "older-key"]')
     assert tokens.parse("new-key", old_tok, now=NOW).status is tokens.TokenStatus.VALID
     assert tokens.parse("new-key", older_tok, now=NOW).status is tokens.TokenStatus.VALID
     assert (
@@ -132,9 +132,9 @@ def test_secret_rotation_accepts_previous_keys_and_enforces_expiry_and_tenant(mo
         is tokens.TokenStatus.EXPIRED
     )
 
-    monkeypatch.setenv(tokens.PREVIOUS_ENV, "[not-valid-json")
+    monkeypatch.setenv("SM_SECRET_KEY_PREVIOUS", "[not-valid-json")
     assert tokens.parse("new-key", old_tok, now=NOW).status is tokens.TokenStatus.INVALID
-    assert tokens.PREVIOUS_ENV in caplog.text
+    assert "SM_SECRET_KEY_PREVIOUS" in caplog.text
 
 
 def test_verify_enforces_tenant_match_even_when_expired():
