@@ -85,8 +85,10 @@ async def test_notify_enqueues_push_only_when_configured_subscribed_and_enabled(
 
     await notify(db, recipients=["u1", "u2", "u3"], kind="push.demo", title="Hi")
     rows = (
-        await db.execute(select(Delivery).where(col(Delivery.channel) == constants.CHANNEL_PUSH))
-    ).scalars().all()
+        (await db.execute(select(Delivery).where(col(Delivery.channel) == constants.CHANNEL_PUSH)))
+        .scalars()
+        .all()
+    )
     # Only u1 has push enabled + a subscription; u2 opted out, u3 has no subscription.
     assert [r.user_id for r in rows] == ["u1"]
 
