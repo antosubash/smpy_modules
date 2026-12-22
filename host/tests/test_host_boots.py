@@ -181,18 +181,22 @@ def booted_host(migrated_db, monkeypatch):
         sys.modules.pop("main", None)
 
 
-def test_only_the_newsletter_mirror_subscribes_to_record_events(booted_host):
+def test_only_known_cheap_handlers_subscribe_to_record_events(booted_host):
     """The evidence behind GH #157's "leave publishing inline" call.
 
     Record events publish at commit, inside the request, so whatever subscribes
-    adds its time to every record write's response. Today only
-    ``SubscriptionChanged`` has a listener: the newsletter suppression mirror,
-    which hears subscriber status transitions (signup, confirm, unsubscribe),
-    not every record write. It does one indexed read and one upsert in its own
-    session after records' commit and swallows its own failures, which is the
-    "cheap" this asks for. A publish with no listener returns before gathering
-    anything. When this fails, a module started listening: check that its
-    handler is cheap, or hands its work off, before updating the expectation.
+    adds its time to every record write's response. The known ones run after
+    records' commit and swallow their own failures:
+
+    - newsletter's suppression mirror (``SubscriptionChanged``): one indexed read
+      and one upsert in its own session;
+    - search's records source (lifecycle and type events): one outbox enqueue;
+    - webhooks' forwards (all but the type events): one read and one insert, and
+      at most one read a second for a tenant with no endpoint.
+
+    A publish with no listener returns before gathering anything. When this
+    fails, a module started listening: check that its handler is cheap, or hands
+    its work off, before updating the expectation.
 
     Read inside the host's lifespan, since a module may subscribe from
     ``on_startup`` as well as from ``register_event_handlers``. ``_emitter`` is
@@ -213,9 +217,8 @@ def test_only_the_newsletter_mirror_subscribes_to_record_events(booted_host):
                 if bus._emitter.listeners(bus._event_key(getattr(events, name)))
             }
 
-    # Newsletter listens to SubscriptionChanged; search's records source does an O(1)
-    # outbox enqueue on record/type lifecycle events (swallowing failures, async drain).
     assert asyncio.run(listening_inside_lifespan()) == {
+        "FormSubmitted",
         "SubscriptionChanged",
         "RecordCreated",
         "RecordUpdated",

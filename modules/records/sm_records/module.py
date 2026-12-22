@@ -21,6 +21,7 @@ from simple_module_core.web.public_routes import PublicRouteRegistry
 
 from sm_records.core import constants
 from sm_records.core import notifications as _notifications  # noqa: F401 - registers notification kinds at import time
+from sm_records.integrations import webhooks as _webhooks  # noqa: F401 - declares webhook forwards at import time
 from sm_records.public_submissions._module_submissions import SubmissionHooks
 
 if TYPE_CHECKING:

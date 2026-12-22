@@ -102,8 +102,21 @@ describe('WebhooksIndex', () => {
         },
       ],
     });
-    const view = await mount(<WebhooksIndex {...baseProps({ can_manage: true })} />);
+    const events = [
+      { name: 'events.published', label_key: 'events.webhooks.published', description_key: null },
+      ...baseProps().events,
+    ];
+    const view = await mount(<WebhooksIndex {...baseProps({ can_manage: true, events })} />);
     await click(button('New endpoint', view.host));
+
+    // No event is subscribed until the admin ticks it.
+    const boxes = Array.from(
+      document.body.querySelectorAll<HTMLLabelElement>(
+        '[data-testid="endpoint-form-dialog"] label',
+      ),
+    ).filter((label) => label.querySelector('.font-mono'));
+    expect(boxes.map((label) => label.querySelector('input')?.checked)).toEqual([false, false]);
+    await click(boxes[1].querySelector('input'));
 
     const nameInput = document.body.querySelector('#webhook-name') as HTMLInputElement;
     const urlInput = document.body.querySelector('#webhook-url') as HTMLInputElement;
@@ -118,6 +131,7 @@ describe('WebhooksIndex', () => {
     await flush();
 
     expect(calls).toHaveLength(1);
+    expect(calls[0].body).toMatchObject({ events: ['webhooks.test'] });
     expect(view.host.querySelector('[data-testid="signing-secret-value"]')?.textContent).toBe(
       'whsec_copy_me_once',
     );

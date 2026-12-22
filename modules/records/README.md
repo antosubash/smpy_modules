@@ -35,6 +35,8 @@ Each feature also has a page of its own, listed under [Topics](#topics).
 pip install simple_module_records
 # With optional assigned-record notifications:
 pip install "simple_module_records[notifications]"
+# With seven records.* events for outbound webhooks:
+pip install "simple_module_records[webhooks]"
 ```
 
 Add `simple_module_records` to your host's dependencies; for an in-repo

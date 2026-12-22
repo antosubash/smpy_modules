@@ -23,6 +23,13 @@ PAST = NOW - timedelta(hours=1)
 FUTURE = NOW + timedelta(hours=1)
 
 
+@pytest.fixture(autouse=True)
+def _capture_celery_kicks(captured_tasks):
+    """Publishing through the worker's bus wakes the outbox through the broker as soon as
+    an installed module (webhooks) subscribes durably; without a broker that send blocks."""
+    yield captured_tasks
+
+
 async def seed(state, tenant="default", count=1, **fields):
     """``count`` events with a text in a new calendar of ``tenant``, committed."""
     fields.setdefault("status", "draft")

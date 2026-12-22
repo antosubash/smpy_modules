@@ -18,6 +18,7 @@ from simple_module_core.web.rate_limit import RateLimitRegistry, RateLimitRule
 
 from sm_events.core import constants
 from sm_events.core import notifications as _notifications
+from sm_events.integrations import webhooks as _webhooks  # noqa: F401 - declares forwards at import
 
 # Read from installed package metadata so pyproject.toml is the single source
 # of truth. The lockstep release bump edits pyproject only.

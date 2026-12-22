@@ -30,6 +30,7 @@ from simple_module_core.web.rate_limit import RateLimitRegistry, RateLimitRule
 
 from sm_images.core import constants
 from sm_images.core import notifications as _notifications  # noqa: F401 - registers kinds at import
+from sm_images.integrations import webhooks as _webhooks  # noqa: F401 - declares forwards at import
 
 if TYPE_CHECKING:
     from fastapi import FastAPI

@@ -1185,5 +1185,16 @@
       "field_details": "details",
       "list_and": "{head} and {last}"
     }
+  },
+  "webhooks": {
+    "published": "Event published",
+    "updated": "Published event updated",
+    "rescheduled": "Event rescheduled",
+    "cancelled": "Event or occurrence cancelled",
+    "reinstated": "Cancellation undone",
+    "occurrence_skipped": "Occurrence skipped",
+    "unpublished": "Event unpublished",
+    "deleted": "Event moved to trash",
+    "restored": "Event restored from trash"
   }
 }
