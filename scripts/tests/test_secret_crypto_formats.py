@@ -1,9 +1,9 @@
-"""The stored-secret formats, pinned by value across the five copies (#351, #350).
+"""The stored-secret formats, pinned by value per module (#351, #350).
 
-``parity_crypto.py`` pins that the copies are one design; this pins the bytes:
+The implementation is the framework's; this pins the bytes each module stores:
 a known secret derives a known ``enc:v2:`` key per module (RFC 5869 HKDF-SHA256,
-no salt, ``info = <package>:settings``), the five keys differ from each other
-and from the 0.0.15 ``enc:v1:`` key, and each copy still opens a ``v1`` token
+no salt, ``info = <package>:settings``), the keys differ from each other
+and from the 0.0.15 ``enc:v1:`` key, and each module still opens a ``v1`` token
 made the 0.0.15 way. A change here strands every stored secret.
 """
 

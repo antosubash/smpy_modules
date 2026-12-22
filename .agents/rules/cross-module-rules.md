@@ -107,15 +107,15 @@ Tables carry `MultiTenantMixin`, filtered only while a tenant is bound; with
   tenant resolved upstream always wins, so a mis-detected child app fails closed,
   and a public answer for another tenant is never shareable-cached (records #196;
   pagebuilder and news #192).
-- **Fail-closed guard** in pagebuilder, news, records, images, newsletter and events
-  (`core/tenancy/_guard.py`, records' `_tenant_guard.py`, parity-checked by
-  `scripts/tests/parity_tenancy.py`, #335): an unbound statement raises
-  `TenantUnbound`; a deliberate cross-tenant read is `tenancy.all_tenants(stmt)`;
-  Core and `text()` need their own `tenant_id` predicate. **Analytics binds but
-  has no guard**: each of its queries carries a `tenant_id` predicate; keep it so.
-- **Copies, not imports**: `news.core.tenancy`, `sm_records.core.tenancy` (403 as
-  the `{"detail","code"}` envelope), images' copy of records', newsletter's of
-  images', events' (`sm_events.core.tenancy`) of newsletter's. Billing reads `request.state.tenant_id` via `context.billing_context`.
+- **One implementation**: each `core/tenancy/__init__.py` builds the framework's
+  `ModuleTenancy` (`simple_module_hosting.pipeline.module_tenancy`) with the module's own
+  errors and re-exports its methods; a rule that is wrong is fixed upstream, never here.
+  Billing reads `request.state.tenant_id` via `context.billing_context`.
+- **Fail-closed guard** (`tenancy.install_guard`, #335) in every module with tenant tables
+  except analytics and billing: an unbound statement raises `TenantUnbound`; a deliberate
+  cross-tenant read is `tenancy.all_tenants(stmt)`; Core and `text()` need their own
+  `tenant_id` predicate. **Analytics binds but has no guard**: each of its queries carries
+  a `tenant_id` predicate; keep it so.
 - **Background work runs per tenant** under `tenant_context`: schedulers open one
   session per tenant (events' beat: `all_tenants()`, then one session and
   `tenant_scope` per tenant); `images.reconcile`, `images.janitor` and newsletter's hourly
@@ -155,15 +155,15 @@ Tables carry `MultiTenantMixin`, filtered only while a tenant is bound; with
 
 ### Stored secrets (#351)
 
-ai, billing, newsletter, notifications, records, events and webhooks keep copies of one
-`core/crypto.py` (`scripts/tests/parity_crypto.py`; vectors in
-`scripts/tests/test_secret_crypto_formats.py`); change all seven together. Writes
+ai, billing, newsletter, notifications, records, events and webhooks each build one
+`SealedSecrets` in `core/crypto.py` (the framework's `simple_module_hosting.auth.sealed_secrets`;
+vectors in `scripts/tests/test_secret_crypto_formats.py`). Writes
 are `enc:v2:` (HKDF-SHA256, info `<package>:settings`), `enc:v1:` is read until
 0.1.0, any other `enc:` is unreadable (never plaintext); test with
-`crypto.is_encrypted`, not a prefix. Every copy also decrypts with
-`SM_SECRET_KEY_PREVIOUS` (key or JSON list; env, else the located `.env`), the
-one env read billing, notifications and records make; ai, newsletter, events and
-webhooks read `SM_SECRET_KEY` too. `scripts/reencrypt_secrets.py` lists the settings fields
+`crypto.is_encrypted`, not a prefix. Previous keys come from `SM_SECRET_KEY_PREVIOUS`
+(key or JSON list) and the framework's `SM_PREVIOUS_SECRET_KEYS` (env, else the located
+`.env`). `env_fallback=True` (ai, newsletter, events, webhooks) also reads `SM_SECRET_KEY`,
+for workers with no app. `scripts/reencrypt_secrets.py` lists the settings fields
 (`reencrypt_support.TARGETS`) and encrypted non-setting columns across every tenant's rows
 (`COLUMN_TARGETS`: `events_subscription.url_enc`, `webhooks_endpoint.signing_secret`,
 `webhooks_endpoint.previous_signing_secret`).

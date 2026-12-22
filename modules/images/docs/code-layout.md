@@ -55,7 +55,6 @@ discovery, plus `access/`, `billing/`, `storage/`), `tests/web/` (`serving/`,
 Shared helpers are in `tests/support/`; files the tests read are in
 `tests/fixtures/` and `tests/plugin_fixture/`.
 
-`tests/pg_support.py` stays at the root, and the tenancy helpers
-(`core/tenancy/__init__.py`, `core/tenancy/_mode.py`) are copies of records'.
-The repo's parity checks hold both identical across modules; see
+`tests/pg_support.py` stays at the root: the repo's parity checks hold it identical
+across modules. `core/tenancy/__init__.py` builds the framework's `ModuleTenancy`; see
 [module layout](../../../docs/module-layout.md#tests).

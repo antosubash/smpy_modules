@@ -190,21 +190,21 @@ added to the class, never to `.env.example`. A value the module reads while
 booting (a route prefix, a mount) must be read from `app.state` in
 `on_startup`, because hydration happens at lifespan start, and its field is
 marked `json_schema_extra={"requires_restart": True}`. A stored secret is never
-a plain `str`: copy the stored-secret crypto (`core/crypto.py`, see section 11)
-or records' `SealedSecret`.
+a plain `str`: seal it with the framework's `SealedSecrets` (`core/crypto.py`, see
+section 11), as records' `SealedSecret` field type does.
 
 ## 7. Tenancy
 
 If the module's tables carry `MultiTenantMixin`, every entry point binds a
 tenant, because the framework filters those tables only while one is bound
 (and on a single-tenant host nothing is bound, so a read is unfiltered).
-Copy images' `sm_images/core/tenancy/` rather than writing a new one: routers
-get `bind_admin` / `bind_public` (single-tenant host → `"default"`;
+Build the framework's `ModuleTenancy` in `core/tenancy/__init__.py`, as images'
+`sm_images/core/tenancy/` does, rather than writing the rules again: routers get `bind_admin` / `bind_public` (single-tenant host → `"default"`;
 multi-tenant → the tenant the framework resolved; none → 403
 `tenant_required` for admin, 404 for public), background work runs under
 `tenant_scope`, and `install_guard` installs the fail-closed guard that raises
 on ORM work with no tenant bound. A deliberate cross-tenant read is tagged with
-`all_tenants(...)`. Add the copy to the tenancy parity families (section 11).
+`all_tenants(...)`.
 
 ## 8. Read other modules only through their contracts
 
@@ -281,12 +281,15 @@ module; an English fallback alone does not preserve German translations.
 
 ## 11. Copied helpers stay in step
 
-When the module copies a helper another module already has (tenancy, the
-stored-secret crypto, public cache headers, …), add the copy to its family in
-`scripts/tests/parity_families.py`, `parity_tenancy.py` or `parity_crypto.py`.
-`scripts/tests/test_helper_parity.py` (in `make test-py` and CI's repo checks)
-then fails when the copies drift. A stored-secret field also goes in
-`reencrypt_support.TARGETS`, so `scripts/reencrypt_secrets.py` rotates it.
+Tenancy and stored secrets need no copy: build the framework's `ModuleTenancy` in
+`core/tenancy/__init__.py` and `SealedSecrets` in `core/crypto.py` (webhooks has both). A
+stored-secret field also goes in `reencrypt_support.TARGETS`, so
+`scripts/reencrypt_secrets.py` rotates it.
+
+When the module copies any other helper (public cache headers, the worker runtime, …), add
+the copy to its family in `scripts/tests/parity_families.py`.
+`scripts/tests/test_helper_parity.py` (in `make test-py` and CI's repo checks) then fails
+when the copies drift.
 
 ## 12. Wire it into the UI and the auth layer
 

@@ -27,6 +27,14 @@ name the module they affect.
 
 ### Changed
 
+- **Every module's tenancy and stored-secret crypto now come from the framework**
+  (`ModuleTenancy`, `SealedSecrets`; needs framework 0.0.55), replacing twelve tenancy and
+  seven crypto copies. Stored `enc:v1:` and `enc:v2:` values open unchanged. Behaviour
+  changes: `SM_PREVIOUS_SECRET_KEYS` is honoured beside `SM_SECRET_KEY_PREVIOUS`; records
+  and images refuse the reserved tenant id `platform`, like the other modules; news and
+  pagebuilder raise instead of silently replacing a different bound tenant; webhooks no
+  longer reports single-tenant mode on a multi-tenant host before startup. The private
+  modules `core/tenancy/_mode.py`, `_guard.py`, `_scope.py` and `_configure.py` are gone.
 - **ai, chat: long-running job completion and failure notifications** (#573).
   `simple_module_ai` adds an optional `notifications` Python extra
   (`simple_module_notifications>=0.0.21,<0.1`) and registers two notification

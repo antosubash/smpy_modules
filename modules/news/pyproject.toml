@@ -12,7 +12,7 @@ keywords = ["simple-module", "news", "articles", "cms"]
 dependencies = [
     "simple_module_core>=0.0.53,<0.1",  # floor: stable menu keys, parents and canonical groups first shipped in 0.0.53
     "simple_module_db>=0.0.50,<0.1",  # floor: framework area imports first shipped in 0.0.50
-    "simple_module_hosting>=0.0.50,<0.1",  # floor: framework area imports first shipped in 0.0.50
+    "simple_module_hosting>=0.0.55,<0.1",  # floor: ModuleTenancy and SealedSecrets first shipped in 0.0.55
     "simple_module_inertia>=0.0.36,<0.1",
     # This module's settings are DB-backed rather than read from the
     # environment: the settings plugin hydrates and edits them.

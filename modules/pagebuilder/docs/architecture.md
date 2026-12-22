@@ -61,7 +61,7 @@ detected once, in `on_startup`, from the built middleware stack
 predicate (there are none).
 
 **The guard (#335).** `on_startup` installs the fail-closed ORM guard records,
-images and newsletter use (`core/tenancy/_guard.py`, parity-checked): an ORM
+images and newsletter use (the framework's `ModuleTenancy.install_guard`): an ORM
 statement or flush on a pagebuilder table with no tenant bound raises
 `TenantUnbound` instead of reading every tenant's rows. A deliberate
 cross-tenant read is tagged `tenancy.all_tenants(stmt)` (the scheduler's

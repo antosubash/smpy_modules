@@ -135,7 +135,7 @@ Public responses add `Vary: Cookie` (plus the tenant header) in MULTI mode
 via `vary_on_tenant`, since the same URL can serve different tenants.
 
 **The guard (#335).** `on_startup` installs the fail-closed ORM guard records,
-images and newsletter use (`core/tenancy/_guard.py`, parity-checked): an ORM
+images and newsletter use (the framework's `ModuleTenancy.install_guard`): an ORM
 statement or flush on a news table with no tenant bound raises `TenantUnbound`
 instead of reading every tenant's rows. The scheduler's tenant scan is the one
 deliberate cross-tenant read, tagged `tenancy.all_tenants(stmt)`;

@@ -46,7 +46,10 @@ SM_SECRET_KEY_PREVIOUS=old-key
 SM_SECRET_KEY_PREVIOUS=["old-key", "older-key"]
 ```
 
-It is read from the process environment, else from the project `.env` (the one
+The framework's own `SM_PREVIOUS_SECRET_KEYS` (comma-separated or a JSON list) works for
+stored credentials and unsubscribe tokens too, and its keys are tried first.
+
+`SM_SECRET_KEY_PREVIOUS` is read from the process environment, else from the project `.env` (the one
 the framework's `BootstrapSettings` locates), and only when a stored value does
 not open or a signed token does not verify with the current key — the current
 host key is always tried first. A value
