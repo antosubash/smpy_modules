@@ -30,10 +30,11 @@ from typing import Any
 from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Depends, Request
+from simple_module_hosting.pipeline.module_tenancy import upstream_tenant
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_records.core.settings import RecordsSettings
-from sm_records.core.tenancy import _resolved, tenant_scope
+from sm_records.core.tenancy import tenant_scope
 from sm_records.public_submissions import abuse, links, opt_in
 from sm_records.public_submissions.errors import SubmissionRefused
 from sm_records.public_submissions.registration import cancel as registration_cancel
@@ -74,7 +75,7 @@ def _bind(action: links.Action) -> Callable[[Request], AsyncIterator[links.Link 
         except links.LinkInvalid:
             yield None
             return
-        resolved = _resolved(request)
+        resolved = upstream_tenant(request)
         if resolved is not None and resolved != link.tenant:
             yield None
             return

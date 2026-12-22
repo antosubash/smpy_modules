@@ -52,7 +52,7 @@ class WebhooksSettings(DbBackedSettings):
 @dataclass
 class WebhooksServices:
     settings: WebhooksSettings
-    tenancy: TenancyMode = TenancyMode.SINGLE
+    tenancy: TenancyMode | None = None
     tenant_header: str | None = None
 
 
