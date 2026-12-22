@@ -21,7 +21,6 @@ from simple_module_hosting.pipeline.middleware import TenantMiddleware
 from sm_records.core import constants
 from sm_records.core.tenancy import (
     ALL_TENANTS,
-    TENANT_RE,
     TenancyMode,
     TenantUnbound,
     all_tenants,
@@ -30,6 +29,7 @@ from sm_records.core.tenancy import (
     detect_mode,
     tenant_header,
     tenant_scope,
+    valid_tenant,
 )
 from sqlalchemy import select
 
@@ -77,7 +77,7 @@ def test_the_scope_refuses_a_malformed_tenant(value):
 
 @pytest.mark.parametrize("value", ["default", "acme", "A", "a1_b.c:d-e", "x" * 50])
 def test_the_grammar_accepts_what_a_header_or_user_row_plausibly_holds(value):
-    assert TENANT_RE.match(value)
+    assert valid_tenant(value)
 
 
 def test_all_tenants_tags_the_statement():

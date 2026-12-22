@@ -10,7 +10,7 @@ as an ``AiKeyUnreadableError`` in a production worker.
   read by ``worker_settings._read``) — where ``simple_module_hosting.config._secret_key``
   stores a generated key. No public replacement yet (wanted:
   ``resolve_secret_key()``).
-* ``sm_ai/core/crypto.py`` (``explicit_secret``, used by ``worker_settings._hydrate``)
+* ``sm_ai/core/worker_settings.py`` (``_hydrate``, through the framework's ``explicit_secret``)
   — that ``BootstrapSettings.secret_key`` is in ``model_fields_set`` only when
   it was actually supplied. No public replacement yet.
 """
@@ -18,10 +18,11 @@ as an ``AiKeyUnreadableError`` in a production worker.
 from __future__ import annotations
 
 import pytest
-from sm_ai.core import constants, crypto
+from simple_module_hosting.auth.sealed_secrets import explicit_secret
+from sm_ai.core import constants
 
 _CONSTANTS = "sm_ai/core/constants.py (HOST_SETTINGS_PACKAGE / HOST_SECRET_FIELD)"
-_EXPLICIT = "sm_ai/core/crypto.py (explicit_secret)"
+_EXPLICIT = "sm_ai/core/worker_settings.py (explicit_secret)"
 
 
 def test_the_generated_secret_is_still_stored_where_a_worker_reads_it():
@@ -58,11 +59,11 @@ def test_model_fields_set_tells_a_supplied_secret_from_the_default(monkeypatch):
         f"{_EXPLICIT}: an unset SM_SECRET_KEY now shows in model_fields_set, so the "
         "placeholder default would win over the key the host generated"
     )
-    assert crypto.explicit_secret(unset) == ""
+    assert explicit_secret(unset) == ""
 
     monkeypatch.setenv("SM_SECRET_KEY", "pinned-secret")
     supplied = BootstrapSettings(_env_file=None)
     assert "secret_key" in supplied.model_fields_set, (
         f"{_EXPLICIT}: an explicit SM_SECRET_KEY no longer shows in model_fields_set"
     )
-    assert crypto.explicit_secret(supplied) == "pinned-secret"
+    assert explicit_secret(supplied) == "pinned-secret"

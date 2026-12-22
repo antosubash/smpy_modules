@@ -47,10 +47,9 @@ def test_configure_stores_the_mode_on_news_state():
     assert tenancy.mode_of(app) is TenancyMode.MULTI
 
 
-def test_configure_without_news_state_uses_fallback_attribute():
+def test_configure_without_news_state_still_remembers_the_mode():
     app = _app()
     assert tenancy.configure(app) is TenancyMode.MULTI
-    assert app.state.news_tenancy is TenancyMode.MULTI
     assert tenancy.mode_of(app) is TenancyMode.MULTI
 
 
@@ -128,14 +127,17 @@ def test_search_tenant_refuses_when_nothing_is_bound():
         assert tenancy.search_tenant() == "acme"
 
 
-def test_tenant_vary_is_empty_on_a_single_tenant_host():
-    assert tenancy.tenant_vary(FastAPI()) == ()
-    assert tenancy.tenant_vary(_app(fixed=DEFAULT_TENANT)) == ()
+def test_request_vary_is_empty_on_a_single_tenant_host():
+    assert tenancy.request_vary(_request(FastAPI())) == ()
+    assert tenancy.request_vary(_request(_app(fixed=DEFAULT_TENANT))) == ()
 
 
-def test_tenant_vary_names_cookie_and_the_configured_header():
-    assert tenancy.tenant_vary(_app()) == ("Cookie",)
-    assert tenancy.tenant_vary(_app(header="X-Tenant-ID")) == ("Cookie", "X-Tenant-ID")
+def test_request_vary_names_cookie_and_the_configured_header():
+    assert tenancy.request_vary(_request(_app())) == ("Cookie",)
+    assert tenancy.request_vary(_request(_app(header="X-Tenant-ID"))) == (
+        "Cookie",
+        "X-Tenant-ID",
+    )
 
 
 def _with_base_url(app: FastAPI, url: str) -> FastAPI:

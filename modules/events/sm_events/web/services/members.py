@@ -20,7 +20,7 @@ from simple_module_core.access.user_directory import (
 
 from sm_events.core import constants
 from sm_events.core.errors import ServiceUnavailable
-from sm_events.core.tenancy import DEFAULT_TENANT, TenancyMode, bound_tenant, mode_of, request_mode
+from sm_events.core.tenancy import DEFAULT_TENANT, TenancyMode, bound_tenant, request_mode
 
 __all__ = ["active_member", "directory_or_unavailable", "members_only", "unscoped_single"]
 
@@ -29,7 +29,7 @@ def unscoped_single(request: Request) -> bool:
     """True only for a single-tenant host where nothing upstream resolved
     another tenant. Anything else (multi, a mis-detected mount, an upstream
     tenant, a bound tenant other than the default) filters by membership."""
-    if request_mode(request, mode_of(request.app)) is not TenancyMode.SINGLE:
+    if request_mode(request) is not TenancyMode.SINGLE:
         return False
     upstream = getattr(request.state, "tenant_id", None)
     return upstream in (None, DEFAULT_TENANT) and bound_tenant() == DEFAULT_TENANT

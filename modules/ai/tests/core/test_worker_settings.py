@@ -49,9 +49,9 @@ class TestDbStoredSettings:
     def test_explicit_env_secret_beats_the_stored_one(self, db, monkeypatch):
         monkeypatch.setenv("SM_SECRET_KEY", "explicit-env-secret")
         put(db, "host.secret_key", DB_SECRET)
-        crypto.set_secret_provider(lambda: "explicit-env-secret")
+        crypto.sealed.set_provider(lambda: "explicit-env-secret")
         stored = crypto.encrypt_value("sk-env-secret")
-        crypto._secret_provider = None
+        crypto.sealed.set_provider(None)
         put(db, "sm_ai.chat_api_key", stored)
 
         assert key_of(run_task()) == "sk-env-secret"
@@ -184,6 +184,6 @@ class TestWebHostUnchanged:
         def live() -> str:
             return "live-app-secret"
 
-        crypto.set_secret_provider(live)
+        crypto.sealed.set_provider(live)
         services.current_settings()
-        assert crypto._secret_provider is live
+        assert crypto.sealed._provider is live

@@ -22,7 +22,6 @@ from simple_module_db import tenant_context
 from simple_module_db.models.listeners import TenantIsolationError
 from sm_images.core import constants
 from sm_images.core.tenancy import ALL_TENANTS, tenant_scope
-from sm_images.core.tenancy import _mode as _tenancy_mode
 from sm_images.models import Collection
 from sqlalchemy import select
 from starlette.applications import Starlette
@@ -207,7 +206,9 @@ async def test_a_mounted_child_the_framework_cannot_answer_for_fails_closed(clie
     mount_sharing(client.app)
     olga = as_user("olga", OWNER_PERMS)
     cid = await make_collection(client, olga)
-    monkeypatch.setattr(_tenancy_mode, "_framework_mode", lambda app: None)
+    monkeypatch.setattr(
+        "simple_module_hosting.pipeline._module_tenancy_mode.framework_mode", lambda app: None
+    )
     parent = Starlette(routes=[Mount("/child", app=client.app)])
     async with AsyncClient(transport=ASGITransport(app=parent), base_url="http://p") as outer:
         got = await outer.post(f"/child{SHARES}", json=grant_body(cid), headers=olga)

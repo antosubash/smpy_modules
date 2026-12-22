@@ -28,11 +28,11 @@ def put(engine, key: str, value: str, value_type: str = "string") -> None:
 
 
 def encrypt_as_web_host(plain: str) -> str:
-    crypto.set_secret_provider(lambda: DB_SECRET)
+    crypto.sealed.set_provider(lambda: DB_SECRET)
     try:
         return crypto.encrypt_value(plain)
     finally:
-        crypto._secret_provider = None
+        crypto.sealed.set_provider(None)
 
 
 def run_task(call=resolve_model):

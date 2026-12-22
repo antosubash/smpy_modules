@@ -20,7 +20,8 @@ from sm_newsletter.models.keila import KeilaConfig
 
 @pytest.fixture(autouse=True)
 def _secret(monkeypatch):
-    monkeypatch.setattr(crypto, "_secret_provider", lambda: "test-keila-secret")
+    monkeypatch.setattr(crypto.sealed, "_app", None)
+    monkeypatch.setattr(crypto.sealed, "_provider", lambda: "test-keila-secret")
 
 
 async def test_resolve_defaults_when_no_row(db) -> None:

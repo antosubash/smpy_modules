@@ -65,8 +65,8 @@ def _restore_secret_provider(monkeypatch):
     """Restore the process-wide notifications crypto secret provider after each test."""
     from sm_notifications.core import crypto
 
-    monkeypatch.setattr(crypto, "_secret_provider", crypto._secret_provider)
-    monkeypatch.setattr(crypto, "_attached", crypto._attached)
+    monkeypatch.setattr(crypto.sealed, "_provider", crypto.sealed._provider)
+    monkeypatch.setattr(crypto.sealed, "_app", crypto.sealed._app)
 
 
 @pytest.fixture(autouse=True)

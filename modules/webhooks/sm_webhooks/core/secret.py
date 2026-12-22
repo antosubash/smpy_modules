@@ -8,7 +8,7 @@ decrypts under a guessed key.
 
 from __future__ import annotations
 
-import os
+from simple_module_hosting.auth.sealed_secrets import env_secret
 
 from sm_webhooks.core import crypto
 
@@ -33,7 +33,7 @@ def _stored_secret() -> str:
 
 
 def resolve_worker_secret() -> str:
-    secret = os.environ.get("SM_SECRET_KEY", "") or crypto._dotenv_secret() or _stored_secret()
+    secret = env_secret() or _stored_secret()
     if not secret:
         raise SecretMissing(
             "no secret key: set SM_SECRET_KEY, or boot the app once so host.secret_key is stored"
@@ -43,5 +43,5 @@ def resolve_worker_secret() -> str:
 
 def install(secret: str) -> None:
     """Make ``crypto`` use ``secret``, unless an app already installed a provider."""
-    if crypto._secret_provider is None:
-        crypto.set_secret_provider(lambda: secret)
+    if not crypto.sealed.has_provider:
+        crypto.sealed.set_provider(lambda: secret)

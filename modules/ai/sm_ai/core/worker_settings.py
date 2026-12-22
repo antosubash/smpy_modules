@@ -40,6 +40,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from simple_module_hosting.auth.sealed_secrets import explicit_secret
+
 from sm_ai.core import constants, crypto
 from sm_ai.core.settings import AiSettings
 
@@ -121,8 +123,8 @@ def _current_snapshot() -> _Snapshot:
             _refresh.release()
     # Never displace the web host's provider: registration installs one
     # bound to the live app, which is authoritative where it exists.
-    if crypto._secret_provider is None:
-        crypto.set_secret_provider(_worker_secret)
+    if not crypto.sealed.has_provider:
+        crypto.sealed.set_provider(_worker_secret)
     assert snap is not None
     return snap
 
@@ -152,7 +154,7 @@ def _hydrate() -> tuple[AiSettings, str, bool]:
     # Deliberately outside the try: a placeholder SM_SECRET_KEY in production
     # makes BootstrapSettings raise, and the web host refuses to boot on it too.
     boot = BootstrapSettings()
-    explicit = crypto.explicit_secret(boot)
+    explicit = explicit_secret(boot)
     reason = _unreadable(boot.database_url)
     if reason is None:
         pool = ThreadPoolExecutor(max_workers=1)

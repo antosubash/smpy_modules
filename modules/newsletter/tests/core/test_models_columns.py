@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sm_newsletter.core.tenancy._guard import owned
+from simple_module_db.models.mixins import MultiTenantMixin
 from sm_newsletter.models import Base, Campaign, CampaignRender, Segment, Send, SuppressionLift
 from sqlalchemy import insert
 
@@ -86,7 +86,7 @@ async def test_lift_row_is_tenant_owned(db):
     assert lift.id > 0
     assert lift.list_type_key == ""
     assert lift.lifted_by is None
-    assert owned(SuppressionLift)
+    assert issubclass(SuppressionLift, MultiTenantMixin)
 
 
 def test_pause_codes_include_audience_unavailable():

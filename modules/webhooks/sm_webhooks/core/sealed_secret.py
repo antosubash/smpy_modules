@@ -12,12 +12,7 @@ def generate_signing_secret() -> str:
     return f"{constants.SECRET_PREFIX}{secrets.token_urlsafe(32)}"
 
 
-def seal_secret(value: str | None) -> str:
-    """Encrypt a plaintext secret; preserve empty values and existing ``enc:`` values."""
-    text = (value or "").strip()
-    if not text or crypto.is_encrypted(text):
-        return text
-    return crypto.encrypt_value(text)
+seal_secret = crypto.sealed.seal
 
 
 def unseal_secret(stored: str | None, *, field: str = "signing_secret") -> str:

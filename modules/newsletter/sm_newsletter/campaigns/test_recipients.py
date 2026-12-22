@@ -44,7 +44,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from sm_newsletter.core.settings import NewsletterSettings
 from sm_newsletter.core.suppression.hashing import normalise_email
-from sm_newsletter.core.tenancy import DEFAULT_TENANT, TenancyMode, mode_of, request_mode
+from sm_newsletter.core.tenancy import DEFAULT_TENANT, TenancyMode, request_mode
 
 __test__ = False  # a module named test_*, not a pytest test module
 
@@ -71,7 +71,7 @@ def _single_tenant(request: Any, tenant_id: str) -> bool:
     """True only for a single-tenant host where nothing upstream resolved another
     tenant (images' share picker applies the same test). Anything else filters
     by membership."""
-    if request_mode(request, mode_of(request.app)) is not TenancyMode.SINGLE:
+    if request_mode(request) is not TenancyMode.SINGLE:
         return False
     upstream = getattr(request.state, "tenant_id", None)
     return upstream in (None, DEFAULT_TENANT) and tenant_id == DEFAULT_TENANT

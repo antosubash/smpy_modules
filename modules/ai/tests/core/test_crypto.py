@@ -7,6 +7,7 @@ from hashlib import sha256
 
 import pytest
 from cryptography.fernet import Fernet
+from simple_module_hosting.auth.sealed_secrets import clear_env_cache
 from sm_ai.contracts.errors import AiKeyUnreadableError
 from sm_ai.core import crypto
 
@@ -17,11 +18,10 @@ SECRET = "test-secret-key-for-crypto"
 def _secret_env(monkeypatch):
     monkeypatch.setenv("SM_SECRET_KEY", SECRET)
     monkeypatch.delenv("SM_SECRET_KEY_PREVIOUS", raising=False)
-    crypto._dotenv_previous.cache_clear()
-    crypto._warned_plaintext.clear()
-    crypto._warned_v1.clear()
+    clear_env_cache()
+    crypto.sealed._warned.clear()
     yield
-    crypto._dotenv_previous.cache_clear()
+    clear_env_cache()
 
 
 def _v1(plain: str, secret: str = SECRET) -> str:
@@ -124,7 +124,7 @@ class TestRotation:
         (tmp_path / ".env").write_text(f"SM_SECRET_KEY_PREVIOUS={SECRET}\n")
         monkeypatch.setenv("SM_PROJECT_ROOT", str(tmp_path))
         monkeypatch.setenv("SM_SECRET_KEY", "the-new-secret")
-        crypto._dotenv_previous.cache_clear()
+        clear_env_cache()
         assert crypto.decrypt_value(old, "chat_api_key") == "sk-1"
 
     def test_reencrypt(self, monkeypatch):
@@ -151,9 +151,9 @@ class TestDotenvFallback:
     @pytest.fixture(autouse=True)
     def _no_env_secret(self, monkeypatch):
         monkeypatch.delenv("SM_SECRET_KEY", raising=False)
-        crypto._dotenv_secret.cache_clear()
+        clear_env_cache()
         yield
-        crypto._dotenv_secret.cache_clear()
+        clear_env_cache()
 
     def _project(self, root, secret: str):
         root.mkdir(parents=True)
@@ -169,7 +169,7 @@ class TestDotenvFallback:
 
         stored = crypto.encrypt_value("sk-1")
 
-        crypto.set_secret_provider(lambda: "project-secret")
+        crypto.sealed.set_provider(lambda: "project-secret")
         assert crypto.decrypt_value(stored, "chat_api_key") == "sk-1"
 
     def test_a_subdirectory_finds_the_project_root_file(self, monkeypatch, tmp_path):
@@ -180,7 +180,7 @@ class TestDotenvFallback:
 
         stored = crypto.encrypt_value("sk-2")
 
-        crypto.set_secret_provider(lambda: "root-secret")
+        crypto.sealed.set_provider(lambda: "root-secret")
         assert crypto.decrypt_value(stored, "chat_api_key") == "sk-2"
 
     def test_the_placeholder_default_is_never_used(self, monkeypatch, tmp_path):

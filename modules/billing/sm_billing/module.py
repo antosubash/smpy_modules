@@ -13,7 +13,6 @@ from __future__ import annotations
 import importlib.metadata
 import importlib.resources
 import logging
-import weakref
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -74,14 +73,7 @@ class BillingModule(ModuleBase):
         # Encrypt under the secret the running app holds (hosts may inject it
         # programmatically). Through a weakref: the provider is process-global
         # and a strong closure would keep discarded test apps alive.
-        app_ref = weakref.ref(app)
-
-        def _live_secret() -> str:
-            live_app = app_ref()
-            sm = getattr(getattr(live_app, "state", None), "sm", None)
-            return getattr(getattr(sm, "settings", None), "secret_key", "") or ""
-
-        crypto.attach_app(_live_secret, lambda: app_ref() is not None)
+        crypto.sealed.attach(app)
 
         # Here, at construction, so consumers can define meters in their own
         # ``on_startup`` whatever order the modules start in.

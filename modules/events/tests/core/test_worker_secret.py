@@ -6,6 +6,7 @@ import pytest
 from background_tasks.core import sync_db
 from background_tasks.worker.settings import clear_settings_cache
 from simple_module_db.queries.stored_settings import Setting
+from simple_module_hosting.auth.sealed_secrets import SealedSecrets, clear_env_cache
 from sm_events.core import crypto, secret
 from sm_events.core.errors_subscriptions import SecretUnreadable
 from sqlalchemy import create_engine
@@ -19,13 +20,14 @@ pytestmark = pytest.mark.skipif(
 
 
 def _reset() -> None:
-    crypto._dotenv_secret.cache_clear()
-    crypto._dotenv_previous.cache_clear()
+    clear_env_cache()
     clear_settings_cache()
 
 
 def _encrypted(plain: str, under: str) -> str:
-    return crypto.ENC_V2 + crypto._keys((under,), crypto.ENC_V2).encrypt(plain.encode()).decode()
+    other = SealedSecrets("sm_events", label="", fix="", unreadable=ValueError)
+    other.set_provider(lambda: under)
+    return other.encrypt(plain)
 
 
 @pytest.fixture
@@ -33,7 +35,8 @@ def clean(tmp_path, monkeypatch):
     monkeypatch.setenv("SM_PROJECT_ROOT", str(tmp_path))
     monkeypatch.delenv("SM_SECRET_KEY", raising=False)
     monkeypatch.delenv("SM_SECRET_KEY_PREVIOUS", raising=False)
-    monkeypatch.setattr(crypto, "_secret_provider", None)
+    monkeypatch.setattr(crypto.sealed, "_app", None)
+    monkeypatch.setattr(crypto.sealed, "_provider", None)
     _reset()
     yield tmp_path
     _reset()
@@ -102,6 +105,6 @@ def test_wrong_secret_never_yields_plaintext(db, monkeypatch):
 
 
 def test_install_keeps_an_app_provider(clean):
-    crypto.set_secret_provider(lambda: "app-secret")
+    crypto.sealed.set_provider(lambda: "app-secret")
     secret.install("worker-secret")
-    assert crypto._secret_provider() == "app-secret"
+    assert crypto.sealed._provider() == "app-secret"

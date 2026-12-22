@@ -130,7 +130,7 @@ async def test_stripe_errors_become_provider_errors(provider):
 
 
 def test_factory_builds_stripe_with_encrypted_secrets():
-    crypto.set_secret_provider(lambda: "app-secret")
+    crypto.sealed.set_provider(lambda: "app-secret")
     try:
         settings = BillingSettings(
             provider="stripe",
@@ -139,6 +139,6 @@ def test_factory_builds_stripe_with_encrypted_secrets():
         )
         provider, error = build_provider(settings)
     finally:
-        crypto.set_secret_provider(lambda: "")
+        crypto.sealed.set_provider(lambda: "")
     assert isinstance(provider, StripeProvider)
     assert error == ""

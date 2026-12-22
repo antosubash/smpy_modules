@@ -8,6 +8,7 @@ from hashlib import sha256
 
 import pytest
 from cryptography.fernet import Fernet
+from simple_module_hosting.auth.sealed_secrets import clear_env_cache
 from sm_newsletter.core import crypto
 from sm_newsletter.core.errors import SmtpPasswordUnreadable
 from sm_newsletter.core.settings import NewsletterSettings
@@ -18,12 +19,12 @@ from sm_newsletter.sending.runtime import PlaintextPassword, refuse_plaintext_pa
 def _secret(monkeypatch):
     monkeypatch.setenv("SM_SECRET_KEY", "secret-a")
     monkeypatch.delenv("SM_SECRET_KEY_PREVIOUS", raising=False)
-    monkeypatch.setattr(crypto, "_secret_provider", None)
-    crypto._dotenv_previous.cache_clear()
-    crypto._warned_plaintext.clear()
-    crypto._warned_v1.clear()
+    monkeypatch.setattr(crypto.sealed, "_app", None)
+    monkeypatch.setattr(crypto.sealed, "_provider", None)
+    clear_env_cache()
+    crypto.sealed._warned.clear()
     yield
-    crypto._dotenv_previous.cache_clear()
+    clear_env_cache()
 
 
 def _v1(plain: str, secret: str = "secret-a") -> str:
@@ -38,7 +39,7 @@ def test_round_trip():
 
 
 def test_plaintext_tolerated_and_warned_once(caplog):
-    with caplog.at_level(logging.WARNING, logger=crypto.logger.name):
+    with caplog.at_level(logging.WARNING):
         assert crypto.decrypt_value("pw", "smtp_password") == "pw"
         assert crypto.decrypt_value("pw", "smtp_password") == "pw"
     assert len([r for r in caplog.records if r.levelno == logging.WARNING]) == 1
@@ -51,9 +52,10 @@ def test_other_secret_is_unreadable(monkeypatch):
         crypto.decrypt_value(stored, "smtp_password")
 
 
-def test_missing_secret_raises(monkeypatch):
+def test_missing_secret_raises(monkeypatch, tmp_path):
     monkeypatch.delenv("SM_SECRET_KEY")
-    monkeypatch.setattr(crypto, "_dotenv_secret", lambda: "")
+    monkeypatch.setenv("SM_PROJECT_ROOT", str(tmp_path))  # no .env there
+    clear_env_cache()
     with pytest.raises(RuntimeError, match="SM_SECRET_KEY"):
         crypto.encrypt_value("pw")
 
@@ -65,7 +67,7 @@ def test_smtp_password_helper_decrypts():
 
 
 def test_v1_still_decrypts_and_warns_once(caplog):
-    with caplog.at_level(logging.WARNING, logger=crypto.logger.name):
+    with caplog.at_level(logging.WARNING):
         assert crypto.decrypt_value(_v1("pw"), "smtp_password") == "pw"
         assert crypto.decrypt_value(_v1("pw"), "smtp_password") == "pw"
     assert sum("v1 format" in r.getMessage() for r in caplog.records) == 1

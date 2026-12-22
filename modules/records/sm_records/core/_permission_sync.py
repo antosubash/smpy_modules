@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from sm_records.core import constants, type_permissions
-from sm_records.core.tenancy._mode import TenancyMode, scope_mode
+from sm_records.core.tenancy import TenancyMode, mode_of, scope_mode
 
 if TYPE_CHECKING:  # pragma: no cover - imports for typing only
     from sm_records.module import RecordsModule
@@ -66,7 +66,9 @@ def _ambiguous(scope: Scope) -> bool:
     """Whether this request reached a single-detected app through a mount the
     framework cannot answer for — :func:`sm_records.core.tenancy.request_mode`'s rule."""
     app = scope.get("app")
-    return app is not None and scope_mode(app, scope, TenancyMode.SINGLE) is TenancyMode.MULTI
+    if app is None or mode_of(app) is not TenancyMode.SINGLE:
+        return False  # a multi-tenant app shows no labels anyway
+    return scope_mode(app, scope) is TenancyMode.MULTI
 
 
 def _covered(path: str) -> bool:

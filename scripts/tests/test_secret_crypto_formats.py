@@ -1,9 +1,9 @@
-"""The stored-secret formats, pinned by value across the five copies (#351, #350).
+"""The stored-secret formats, pinned by value per module (#351, #350).
 
-``parity_crypto.py`` pins that the copies are one design; this pins the bytes:
+The implementation is the framework's; this pins the bytes each module stores:
 a known secret derives a known ``enc:v2:`` key per module (RFC 5869 HKDF-SHA256,
-no salt, ``info = <package>:settings``), the five keys differ from each other
-and from the 0.0.15 ``enc:v1:`` key, and each copy still opens a ``v1`` token
+no salt, ``info = <package>:settings``), the keys differ from each other
+and from the 0.0.15 ``enc:v1:`` key, and each module still opens a ``v1`` token
 made the 0.0.15 way. A change here strands every stored secret.
 """
 
@@ -15,6 +15,7 @@ from hashlib import sha256
 
 import pytest
 from cryptography.fernet import Fernet
+from simple_module_hosting.auth.sealed_secrets import clear_env_cache
 from sm_ai.core import crypto as ai_crypto
 from sm_billing.core import crypto as billing_crypto
 from sm_events.core import crypto as events_crypto
@@ -44,17 +45,19 @@ IDS = [m.__name__.split(".")[0] for m in MODULES]
 def _known_secret(monkeypatch):
     monkeypatch.delenv("SM_SECRET_KEY_PREVIOUS", raising=False)
     for module in MODULES:
-        monkeypatch.setattr(module, "_secret_provider", lambda: SECRET)
-        module._dotenv_previous.cache_clear()
+        monkeypatch.setattr(module.sealed, "_app", None)
+        monkeypatch.setattr(module.sealed, "_provider", lambda: SECRET)
+    clear_env_cache()
     yield
-    for module in MODULES:
-        module._dotenv_previous.cache_clear()
+    clear_env_cache()
 
 
 @pytest.mark.parametrize("module", MODULES, ids=IDS)
 def test_v2_key_is_the_known_answer(module):
-    assert module._v2_key(SECRET).decode() == V2_KEYS[module]
-    assert module._v1_key(SECRET).decode() == V1_KEY
+    stored = module.encrypt_value("pw").removeprefix("enc:v2:")
+    assert Fernet(V2_KEYS[module].encode()).decrypt(stored.encode()) == b"pw"
+    legacy = "enc:v1:" + Fernet(V1_KEY.encode()).encrypt(b"old").decode()
+    assert module.decrypt_value(legacy, "field") == "old"
 
 
 def test_every_module_has_its_own_key():
@@ -88,9 +91,11 @@ def test_a_whitespace_padded_old_key_still_opens(module, monkeypatch, as_json):
     """A previous key is used exactly as given: the secret it replaces may carry
     leading or trailing whitespace, and a trimmed key would open nothing."""
     old = "  padded-old-key \t"
-    monkeypatch.setattr(module, "_secret_provider", lambda: old)
+    monkeypatch.setattr(module.sealed, "_app", None)
+    monkeypatch.setattr(module.sealed, "_provider", lambda: old)
     stored = module.encrypt_value("pw")
-    monkeypatch.setattr(module, "_secret_provider", lambda: SECRET)
+    monkeypatch.setattr(module.sealed, "_app", None)
+    monkeypatch.setattr(module.sealed, "_provider", lambda: SECRET)
     monkeypatch.setenv("SM_SECRET_KEY_PREVIOUS", json.dumps([old]) if as_json else old)
     assert module.decrypt_value(stored, "field") == "pw"
 
@@ -111,20 +116,16 @@ def test_a_malformed_previous_never_breaks_what_the_current_key_opens(module, mo
 
 @pytest.mark.parametrize("module", MODULES, ids=IDS)
 def test_a_malformed_previous_fails_a_value_that_needs_it(module, monkeypatch):
-    monkeypatch.setattr(module, "_secret_provider", lambda: "an-old-key")
+    monkeypatch.setattr(module.sealed, "_app", None)
+    monkeypatch.setattr(module.sealed, "_provider", lambda: "an-old-key")
     old = module.encrypt_value("pw")
-    monkeypatch.setattr(module, "_secret_provider", lambda: SECRET)
+    monkeypatch.setattr(module.sealed, "_app", None)
+    monkeypatch.setattr(module.sealed, "_provider", lambda: SECRET)
     monkeypatch.setenv("SM_SECRET_KEY_PREVIOUS", MALFORMED)
     with pytest.raises(RuntimeError) as exc:
         module.decrypt_value(old, "field")
     assert "SM_SECRET_KEY_PREVIOUS" in str(exc.value)
     assert "leaky-old-key" not in str(exc.value)
-
-
-def test_events_derives_with_its_own_info():
-    """The fifth copy: HKDF-SHA256, no salt, ``info = b"sm_events:settings"``."""
-    assert events_crypto._INFO == b"sm_events:settings"
-    assert events_crypto._v2_key(SECRET).decode() == V2_KEYS[events_crypto]
 
 
 def test_events_unreadable_error_carries_nothing():

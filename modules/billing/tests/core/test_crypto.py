@@ -7,19 +7,19 @@ from hashlib import sha256
 
 import pytest
 from cryptography.fernet import Fernet
+from simple_module_hosting.auth.sealed_secrets import clear_env_cache
 from sm_billing.core import crypto
 
 
 @pytest.fixture(autouse=True)
 def _secret(monkeypatch):
     monkeypatch.delenv("SM_SECRET_KEY_PREVIOUS", raising=False)
-    crypto._dotenv_previous.cache_clear()
-    crypto.set_secret_provider(lambda: "test-secret")
-    crypto._warned_plaintext.clear()
-    crypto._warned_v1.clear()
+    clear_env_cache()
+    crypto.sealed.set_provider(lambda: "test-secret")
+    crypto.sealed._warned.clear()
     yield
-    crypto.set_secret_provider(lambda: "")
-    crypto._dotenv_previous.cache_clear()
+    crypto.sealed.set_provider(lambda: "")
+    clear_env_cache()
 
 
 def _v1(plain: str, secret: str = "test-secret") -> str:
@@ -44,7 +44,7 @@ def test_empty_passes_through():
 
 def test_rotated_secret_is_unreadable():
     stored = crypto.encrypt_value("sk_test_123")
-    crypto.set_secret_provider(lambda: "another-secret")
+    crypto.sealed.set_provider(lambda: "another-secret")
     with pytest.raises(crypto.BillingKeyUnreadableError) as exc:
         crypto.decrypt_value(stored, "stripe_secret_key")
     assert exc.value.field == "stripe_secret_key"
@@ -58,7 +58,7 @@ def test_plaintext_passes_through_and_warns_once(caplog):
 
 
 def test_no_secret_refuses_to_encrypt():
-    crypto.set_secret_provider(lambda: "")
+    crypto.sealed.set_provider(lambda: "")
     with pytest.raises(RuntimeError, match="secret_key"):
         crypto.encrypt_value("x")
 
@@ -78,7 +78,7 @@ def test_unknown_version_is_unreadable():
 def test_previous_secret_opens_old_values(monkeypatch):
     v2 = crypto.encrypt_value("sk_v2")
     v1 = _v1("sk_v1")
-    crypto.set_secret_provider(lambda: "rotated-secret")
+    crypto.sealed.set_provider(lambda: "rotated-secret")
     with pytest.raises(crypto.BillingKeyUnreadableError) as exc:
         crypto.decrypt_value(v2, "stripe_secret_key")
     assert "SM_SECRET_KEY_PREVIOUS" in str(exc.value)

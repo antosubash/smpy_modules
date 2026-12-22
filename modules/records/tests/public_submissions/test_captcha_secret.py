@@ -172,7 +172,7 @@ async def test_a_live_app_without_a_key_refuses_to_store_it_in_the_clear(site, s
     raise, so the Settings write path stores nothing rather than plaintext."""
     app = site.app
     app.state.sm.settings.secret_key = ""
-    assert crypto.has_secret_provider()
+    assert crypto.sealed.has_provider
     with pytest.raises(Exception, match="secret_key"):
         RecordsSettings(**{captcha_secret.FIELD: SECRET}).model_dump()
     async with settings_db.session_factory() as session:

@@ -44,7 +44,7 @@ def _make_sub(user_id: str, suffix: str) -> PushSubscription:
 def _vapid_runtime(emails: dict[str, str], *, skipped: dict[str, str] | None = None) -> FakeRuntime:
     pub, priv = generate_vapid_keypair()
     rt = FakeRuntime(emails, skipped=skipped)
-    crypto.set_secret_provider(lambda: rt.signing_secret)
+    crypto.sealed.set_provider(lambda: rt.signing_secret)
     sealed = crypto.encrypt_value(priv)
     rt.settings = settings.NotificationsSettings(
         email_enabled=True,

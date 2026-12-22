@@ -85,7 +85,7 @@ Rules for a package:
   an import cycle waiting for a different entry point. Break a cycle with a
   call-time import and a comment saying why.
 - **Private helpers live in the package they serve**, named with `_`: for
-  example `core/tenancy/_mode.py`, not `_tenancy_mode.py` at the root.
+  example `core/tenancy/request_context.py`, not `_tenancy_context.py` at the root.
 - **The 300-line cap still applies** (`scripts/check_file_size.py`). Split a
   file by responsibility, inside its package.
 
@@ -162,13 +162,11 @@ events' `feeds/subscriptions/lease.py` is a third copy of the idea with a differ
 slot caps, a per-tenant share and a fence on the lease, not slices), so a change to what a lease
 means (its expiry, the compare-and-set claim, the fenced store) is made there too.
 
-**Parity exceptions.** `tests/pg_support.py`, the tenancy helpers and the worker
-runtime (`core/worker.py`, events and newsletter) are
-copies kept identical across modules by `scripts/tests/test_helper_parity.py`
-(`parity_tenancy.py`, `parity_families.py`). Those checks compare paths and
-path depth, so `pg_support.py` stays at the tests root. When a module moves its
-tenancy copy into `core/tenancy/`, update the module's entries in
-`parity_tenancy.py` in the same commit.
+**Parity exceptions.** `tests/pg_support.py` and the worker runtime (`core/worker.py`,
+events and newsletter) are copies kept identical across modules by
+`scripts/tests/test_helper_parity.py` (`parity_families.py`). Those checks compare paths
+and path depth, so `pg_support.py` stays at the tests root. Tenancy and stored-secret
+crypto are not copies: they are the framework's `ModuleTenancy` and `SealedSecrets`.
 
 ## Moving an existing module
 

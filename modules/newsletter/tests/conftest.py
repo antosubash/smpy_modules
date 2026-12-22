@@ -46,7 +46,8 @@ def _restore_secret_provider(monkeypatch):
     previous one back so it cannot leak into the next test."""
     from sm_newsletter.core import crypto
 
-    monkeypatch.setattr(crypto, "_secret_provider", crypto._secret_provider)
+    monkeypatch.setattr(crypto.sealed, "_provider", crypto.sealed._provider)
+    monkeypatch.setattr(crypto.sealed, "_app", crypto.sealed._app)
 
 
 @pytest.fixture(autouse=True)

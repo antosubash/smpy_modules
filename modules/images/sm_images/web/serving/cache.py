@@ -49,11 +49,10 @@ from typing import Any, Final
 from sm_images.core.tenancy import (
     DEFAULT_TENANT,
     TenancyMode,
-    mode_of,
+    request_mode,
     resolve_public,
     tenant_from_request,
 )
-from sm_images.core.tenancy._mode import request_mode
 from sm_images.models import Visibility
 
 __all__ = [
@@ -91,7 +90,7 @@ def _shared_tenant(request: Any) -> bool:
     """Whether this request's tenant is the host-wide single-tenant fallback."""
     if tenant_from_request(request):
         return False
-    single = request_mode(request, mode_of(request.app)) is TenancyMode.SINGLE
+    single = request_mode(request) is TenancyMode.SINGLE
     return single and resolve_public(request) == DEFAULT_TENANT
 
 

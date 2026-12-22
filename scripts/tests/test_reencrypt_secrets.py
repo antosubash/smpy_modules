@@ -41,7 +41,7 @@ def db(_migrated, tmp_path) -> Path:
 
 def _crypto(package: str, secret: str):
     module = rs.crypto_for(package)
-    module.set_secret_provider(lambda: secret)
+    module.sealed.set_provider(lambda: secret)
     return module
 
 

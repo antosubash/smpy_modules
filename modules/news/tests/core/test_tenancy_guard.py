@@ -21,16 +21,22 @@ from news.core.tenancy import (
     install_guard,
     tenant_scope,
 )
-from news.core.tenancy._guard import is_guarded, owned
+from news.core.tenancy import tenancy as module_tenancy
 from news.models import ArticleStatus, Base, NewsArticle, NewsTag
 from news.scheduling import scheduler
 from pg_support import make_db_state
+from simple_module_db.models.mixins import MultiTenantMixin
 from sqlalchemy import func, select
 from sqlmodel import SQLModel
 
 from tests.support.app import _build_app
 
 pytestmark = pytest.mark.unbound_tenant
+
+
+def owned(cls: type) -> bool:
+    """What ``install_guard`` covers: the module's own tenant tables."""
+    return issubclass(cls, MultiTenantMixin) and issubclass(cls, Base)
 
 
 @pytest.fixture
@@ -65,7 +71,7 @@ def test_every_news_table_is_guarded():
 
 async def test_an_unbound_read_or_write_is_refused(guarded):
     await _seed(guarded, "acme", "a")
-    assert is_guarded(guarded.sync_session_class)
+    assert module_tenancy.is_guarded(guarded.sync_session_class)
     async with guarded.session_factory() as session:
         with pytest.raises(TenantUnbound, match="NewsArticle"):
             await session.execute(select(NewsArticle))
@@ -122,6 +128,6 @@ async def test_the_article_contract_binds_the_tenant_it_is_given(guarded):
 async def test_startup_installs_the_guard():
     _app, state = await _build_app(None, mount_public=True)
     try:
-        assert is_guarded(state.sync_session_class)
+        assert module_tenancy.is_guarded(state.sync_session_class)
     finally:
         await state.engine.dispose()

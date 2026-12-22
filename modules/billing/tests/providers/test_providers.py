@@ -69,9 +69,9 @@ def test_fallback_message_names_one_missing_key_in_the_singular(present, missing
 
 
 def test_factory_falls_back_on_unreadable_secret():
-    crypto.set_secret_provider(lambda: "one")
+    crypto.sealed.set_provider(lambda: "one")
     stored = crypto.encrypt_value("sk_test")
-    crypto.set_secret_provider(lambda: "two")
+    crypto.sealed.set_provider(lambda: "two")
     try:
         provider, error = build_provider(
             BillingSettings(
@@ -79,7 +79,7 @@ def test_factory_falls_back_on_unreadable_secret():
             )
         )
     finally:
-        crypto.set_secret_provider(lambda: "")
+        crypto.sealed.set_provider(lambda: "")
     assert isinstance(provider, ManualProvider)
     assert "cannot be decrypted" in error
 
@@ -92,12 +92,12 @@ async def test_startup_installs_manual_provider(app):
 
 def test_unreadable_secret_reason_has_no_trailing_full_stop():
     # The screens write "{error}. Plans are ..."; a reason already ending in "." doubles it.
-    crypto.set_secret_provider(lambda: "one")
+    crypto.sealed.set_provider(lambda: "one")
     stored = crypto.encrypt_value("sk_test")
-    crypto.set_secret_provider(lambda: "two")
+    crypto.sealed.set_provider(lambda: "two")
     try:
         _, error = build_provider(BillingSettings(provider="stripe", stripe_secret_key=stored))
     finally:
-        crypto.set_secret_provider(lambda: "")
+        crypto.sealed.set_provider(lambda: "")
     assert "stripe_secret_key" in error
     assert not error.endswith(".")

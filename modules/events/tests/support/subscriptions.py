@@ -20,7 +20,8 @@ URL = "https://cal.example/feed.ics"
 def sealing_secret(monkeypatch) -> str:
     """A secret for a test that seals an address without building the app. Without it the test
     passes only if an earlier test in the same worker left a provider installed (#471)."""
-    monkeypatch.setattr(crypto, "_secret_provider", lambda: "sealing-test-secret")
+    monkeypatch.setattr(crypto.sealed, "_app", None)
+    monkeypatch.setattr(crypto.sealed, "_provider", lambda: "sealing-test-secret")
     return "sealing-test-secret"
 
 

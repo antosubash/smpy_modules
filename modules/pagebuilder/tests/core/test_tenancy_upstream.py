@@ -183,19 +183,3 @@ def test_a_mounted_child_without_its_own_framework_answer_fails_closed():
     assert tenancy.resolve_public(request) is None
     app.state.sm = SimpleNamespace()  # built by create_app: its SINGLE stands
     assert tenancy.resolve_admin(request) == DEFAULT_TENANT
-
-
-@pytest.mark.parametrize(
-    ("before", "after"),
-    [
-        (None, "private"),
-        ("public, max-age=60, s-maxage=600", "private, max-age=60"),
-        ("private, no-store", "private, no-store"),
-    ],
-)
-def test_make_private_keeps_every_other_directive(before, after):
-    response = JSONResponse({})
-    if before is not None:
-        response.headers["Cache-Control"] = before
-    tenancy._make_private(response)
-    assert response.headers["cache-control"] == after

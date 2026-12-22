@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from simple_module_hosting.auth.sealed_secrets import clear_env_cache
 from sm_webhooks.core import crypto, tenancy
 from sm_webhooks.core.settings import WebhooksServices, WebhooksSettings, install
 
@@ -13,13 +14,12 @@ from tests.pg_support import arm_reset, make_db_state
 def _default_crypto_and_settings(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("SM_SECRET_KEY", "test-webhooks-secret-key-0123456789")
     monkeypatch.delenv("SM_SECRET_KEY_PREVIOUS", raising=False)
-    monkeypatch.setattr(crypto, "_secret_provider", lambda: "test-webhooks-secret-key-0123456789")
-    crypto._dotenv_previous.cache_clear()
-    crypto._dotenv_secret.cache_clear()
+    monkeypatch.setattr(crypto.sealed, "_app", None)
+    monkeypatch.setattr(crypto.sealed, "_provider", lambda: "test-webhooks-secret-key-0123456789")
+    clear_env_cache()
     install(WebhooksServices(settings=WebhooksSettings()))
     yield
-    crypto._dotenv_previous.cache_clear()
-    crypto._dotenv_secret.cache_clear()
+    clear_env_cache()
 
 
 @pytest.fixture(autouse=True)

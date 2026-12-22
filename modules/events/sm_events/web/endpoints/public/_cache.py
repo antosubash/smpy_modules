@@ -44,7 +44,6 @@ from sm_events.core.settings import EventsSettings
 from sm_events.core.tenancy import (
     DEFAULT_TENANT,
     TenancyMode,
-    mode_of,
     request_mode,
     resolve_public,
     tenant_from_request,
@@ -111,7 +110,7 @@ def shared_tenant(request: Request) -> bool:
     shared cache may hold for every reader."""
     if tenant_from_request(request):
         return False
-    single = request_mode(request, mode_of(request.app)) is TenancyMode.SINGLE
+    single = request_mode(request) is TenancyMode.SINGLE
     return single and resolve_public(request) == DEFAULT_TENANT
 
 

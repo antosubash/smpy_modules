@@ -42,7 +42,7 @@ TABLE, COLUMN = "events_subscription", "url_enc"
 def _events(secret: str):
     module = rs.crypto_for("sm_events")
     assert module is not None
-    module.set_secret_provider(lambda: secret)
+    module.sealed.set_provider(lambda: secret)
     return module
 
 

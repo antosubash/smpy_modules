@@ -130,7 +130,7 @@ def _tenancy(request: Request) -> tuple[str | None, bool]:
     single = mode_of(request.app) is TenancyMode.SINGLE
     # A mounted child's ``default`` may be the parent's tenant of that name,
     # not this host's only one (#210): only a request-level SINGLE is shared.
-    shared = request_mode(request, mode_of(request.app)) is TenancyMode.SINGLE
+    shared = request_mode(request) is TenancyMode.SINGLE
     if shared and resolve_public(request) == DEFAULT_TENANT:
         return None, False
     services = getattr(request.app.state, constants.PACKAGE, None)

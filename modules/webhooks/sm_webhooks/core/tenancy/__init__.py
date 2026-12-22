@@ -1,31 +1,25 @@
-"""Which tenant a webhooks statement runs in, and the refusal when there is none."""
+"""Which tenant a webhooks statement runs in, and the refusal when there is none.
+
+The rules are the framework's
+(``simple_module_hosting.pipeline.module_tenancy``); this names the module's errors.
+"""
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Iterator
-from contextlib import contextmanager
 from typing import Any, Final
 
-from fastapi import HTTPException, Request
-from simple_module_db import TENANT_ID_PATTERN as TENANT_RE
-from simple_module_db import is_valid_tenant_id, tenant_context
-from simple_module_db.models.listeners import TenantIsolationError, current_tenant_id
+from fastapi import HTTPException
+from simple_module_core.access.tenancy import TenancyMode
+from simple_module_db import DEFAULT_TENANT_ID as DEFAULT_TENANT
+from simple_module_db import is_valid_tenant_id as valid_tenant
+from simple_module_hosting.pipeline.module_tenancy import ModuleTenancy
+from simple_module_hosting.pipeline.module_tenancy import TenantUnboundError as TenantUnbound
 
-from sm_webhooks.core.constants import NOT_FOUND_DETAIL
-from sm_webhooks.core.tenancy._mode import (
-    DEFAULT_TENANT,
-    TenancyMode,
-    configure,
-    detect_mode,
-    mode_of,
-    request_mode,
-    tenant_header,
-)
+from sm_webhooks.core.constants import NOT_FOUND_DETAIL, PACKAGE
 
 __all__ = [
     "ALL_TENANTS",
     "DEFAULT_TENANT",
-    "TENANT_RE",
     "TenancyMode",
     "TenantRequired",
     "TenantUnbound",
@@ -34,21 +28,15 @@ __all__ = [
     "bind_public",
     "bound_tenant",
     "configure",
-    "detect_mode",
     "install_guard",
     "mode_of",
+    "request_mode",
     "resolve_admin",
     "resolve_public",
-    "tenant_header",
+    "tenancy",
     "tenant_scope",
     "valid_tenant",
 ]
-
-ALL_TENANTS: Final = "webhooks_all_tenants"
-
-
-class TenantUnbound(RuntimeError):  # noqa: N818 - matches cross-module tenancy parity
-    """A webhooks statement ran with no tenant bound."""
 
 
 class TenantRequired(HTTPException):
@@ -63,88 +51,29 @@ class TenantRequired(HTTPException):
         super().__init__(status_code=403, detail=detail)
 
 
-def valid_tenant(value: object) -> bool:
-    """The framework's own check (``fullmatch``, and never ``"platform"``)."""
-    return is_valid_tenant_id(value)
+def _not_found() -> Exception:
+    return HTTPException(status_code=404, detail=NOT_FOUND_DETAIL)
 
 
-@contextmanager
-def tenant_scope(tenant_id: str) -> Iterator[str]:
-    """Bind ``tenant_id`` for the block, and always unbind it."""
-    if not valid_tenant(tenant_id):
-        raise ValueError(f"not a valid tenant id: {tenant_id!r}")
-    current = current_tenant_id.get()
-    if current is not None and current != tenant_id:
-        raise TenantIsolationError(
-            f"cannot bind tenant {tenant_id!r} inside a scope bound to {current!r}"
-        )
-    with tenant_context(tenant_id):
-        yield tenant_id
+tenancy = ModuleTenancy(
+    "webhooks", state_attr=PACKAGE, on_required=TenantRequired, on_not_found=_not_found
+)
 
-
-def bound_tenant() -> str:
-    """The tenant this code runs in; :class:`TenantUnbound` if there is none."""
-    tenant = current_tenant_id.get()
-    if tenant is None:
-        raise TenantUnbound("no tenant is bound for this webhooks operation")
-    return tenant
-
-
-def _resolved(request: Any) -> str | None:
-    """The tenant something upstream already chose for this request, or ``None``."""
-    tenant = getattr(request.state, "tenant_id", None)
-    if valid_tenant(tenant):
-        return tenant
-    bound = current_tenant_id.get()
-    return bound if valid_tenant(bound) else None
-
-
-def resolve_admin(request: Any) -> str:
-    """The authenticated surface's tenant."""
-    single = mode_of(request.app) is TenancyMode.SINGLE
-    if not single and getattr(request.state, "user", None) is None:
-        raise HTTPException(status_code=401, detail="Not authenticated")
-    tenant = _resolved(request)
-    if tenant is None and request_mode(request, mode_of(request.app)) is TenancyMode.SINGLE:
-        return DEFAULT_TENANT
-    if tenant is None:
-        raise TenantRequired(
-            "no organisation is active for this account; pick one (or have an "
-            "administrator assign one) before using webhooks on a multi-tenant host"
-        )
-    return tenant
-
-
-def resolve_public(request: Any) -> str | None:
-    """The anonymous surface's tenant, or ``None``."""
-    tenant = _resolved(request)
-    if tenant is None and request_mode(request, mode_of(request.app)) is TenancyMode.SINGLE:
-        return DEFAULT_TENANT
-    return tenant
-
-
-async def bind_admin(request: Request) -> AsyncIterator[str]:
-    """Router dependency: binds the request's tenant for the whole request."""
-    with tenant_scope(resolve_admin(request)) as tenant:
-        yield tenant
-
-
-async def bind_public(request: Request) -> AsyncIterator[str]:
-    """Router dependency for the anonymous surface; 404 without a tenant."""
-    tenant = resolve_public(request)
-    if tenant is None:
-        raise HTTPException(status_code=404, detail=NOT_FOUND_DETAIL)
-    with tenant_scope(tenant):
-        yield tenant
-
-
-def all_tenants(stmt: Any) -> Any:
-    """Tag ``stmt`` as a deliberate cross-tenant read, past :func:`install_guard`."""
-    return stmt.execution_options(**{ALL_TENANTS: True})
+all_tenants = tenancy.all_tenants
+ALL_TENANTS = tenancy.all_tenants_option
+bind_admin = tenancy.bind_admin
+bind_public = tenancy.bind_public
+bound_tenant = tenancy.bound
+configure = tenancy.configure
+mode_of = tenancy.mode_of
+request_mode = tenancy.request_mode
+resolve_admin = tenancy.resolve_admin
+resolve_public = tenancy.resolve_public
+tenant_scope = tenancy.scope
 
 
 def install_guard(sync_session_class: Any) -> None:
     """Refuse webhooks ORM work with no tenant bound. Idempotent."""
-    from sm_webhooks.core.tenancy._guard import install
+    from sm_webhooks.models._base import Base
 
-    install(sync_session_class)
+    tenancy.install_guard(sync_session_class, Base)
