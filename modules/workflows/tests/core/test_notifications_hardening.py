@@ -255,6 +255,7 @@ async def test_overlapping_runners_route_notifications_to_own_db(notif_sf, captu
     try:
         await runner_a.run_until_idle(run_id)
     finally:
-        runner_a.close()
+        # Last opened, first closed: each puts back the dispatcher it found.
         runner_b.close()
+        runner_a.close()
     assert len(captured_notifications.for_user("approver-1")) == 1
