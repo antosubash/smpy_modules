@@ -70,13 +70,13 @@ def _restore_secret_provider(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _restore_installed_settings(monkeypatch):
-    """Restore the process-wide services and live app after each test, so settings one
-    test installs are not the defaults of the next app a test builds."""
+def _no_installed_settings(monkeypatch):
+    """Every test starts with no process-wide services or live app, and leaves none behind:
+    settings one test installs must not be the defaults of the next app a test builds."""
     from sm_notifications.core import settings
 
-    monkeypatch.setattr(settings, "_current", settings._current)
-    monkeypatch.setattr(settings, "_live_app", settings._live_app)
+    monkeypatch.setattr(settings, "_current", None)
+    monkeypatch.setattr(settings, "_live_app", None)
 
 
 @pytest_asyncio.fixture

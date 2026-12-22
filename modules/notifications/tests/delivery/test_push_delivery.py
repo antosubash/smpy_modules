@@ -7,7 +7,7 @@ from datetime import timedelta
 
 from cryptography.hazmat.primitives.asymmetric import ec
 from simple_module_core.runtime.datetimes import utcnow
-from sm_notifications.contracts import NotificationKind, notify, register_kind
+from sm_notifications.contracts import NotificationKind, kinds, notify, register_kind
 from sm_notifications.core import constants, crypto, settings, teardown
 from sm_notifications.delivery import push_send
 from sm_notifications.delivery.claim import claim_batch
@@ -60,7 +60,8 @@ async def _add_push_delivery(db, user_id: str, *, at) -> Delivery:
     return await add_pending(db, user_id, channel=constants.CHANNEL_PUSH, at=at)
 
 
-async def test_notify_enqueues_push_only_when_configured_subscribed_and_enabled(db):
+async def test_notify_enqueues_push_only_when_configured_subscribed_and_enabled(db, monkeypatch):
+    monkeypatch.setattr(kinds, "_REGISTRY", {})
     register_kind(NotificationKind("push.demo", "push.demo.label"))
     pub, priv = generate_vapid_keypair()
     settings.install(
