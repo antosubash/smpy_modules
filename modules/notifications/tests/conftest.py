@@ -69,6 +69,16 @@ def _restore_secret_provider(monkeypatch):
     monkeypatch.setattr(crypto, "_attached", crypto._attached)
 
 
+@pytest.fixture(autouse=True)
+def _restore_installed_settings(monkeypatch):
+    """Restore the process-wide services and live app after each test, so settings one
+    test installs are not the defaults of the next app a test builds."""
+    from sm_notifications.core import settings
+
+    monkeypatch.setattr(settings, "_current", settings._current)
+    monkeypatch.setattr(settings, "_live_app", settings._live_app)
+
+
 @pytest_asyncio.fixture
 async def db_state() -> AsyncIterator[Any]:
     """In-memory SQLite by default; Postgres when ``SM_TEST_DATABASE_URL`` says so.
