@@ -19,7 +19,7 @@ from httpx import ASGITransport, AsyncClient
 from simple_module_db.engine.deps import get_db
 from sm_ai.core import constants, services, tenancy
 from sm_ai.core.settings import AiSettings
-from sm_ai.core.tenancy._mode import TenancyMode
+from sm_ai.core.tenancy import TenancyMode
 from sm_ai.models._base import Base
 from sm_ai.web.endpoints.agents import router as agents_router
 from sm_ai.web.endpoints.threads import router as threads_router

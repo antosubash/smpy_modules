@@ -18,7 +18,7 @@ from __future__ import annotations
 import pytest
 from simple_module_db.models.listeners import TenantIsolationError
 from sm_records.core.tenancy import TenantUnbound
-from sm_records.core.tenancy._tenant_guard import is_guarded
+from sm_records.core.tenancy import tenancy as module_tenancy
 from sm_records.models import RecordStatus
 from sm_records.records.services import public as public_service
 from sm_records.records.services import records as record_service
@@ -97,7 +97,7 @@ async def test_the_public_reads_resolve_in_the_bound_tenant(db_state, two):
 async def test_an_unbound_lookup_is_refused_without_the_guard(db_state):
     """``db_state`` never had the guard put on its session class: what refuses
     here is the lookup's own ``bound_tenant()``."""
-    assert not is_guarded(db_state.sync_session_class)
+    assert not module_tenancy.is_guarded(db_state.sync_session_class)
     async with db_state.session_factory() as session:
         with pytest.raises(TenantUnbound):
             await type_service.get_type(session, "post")

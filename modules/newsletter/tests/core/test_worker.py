@@ -14,8 +14,7 @@ import pytest
 from background_tasks.core import sync_db
 from sm_newsletter import tasks
 from sm_newsletter.core import worker
-from sm_newsletter.core.tenancy import tenant_scope
-from sm_newsletter.core.tenancy._guard import is_guarded
+from sm_newsletter.core.tenancy import tenancy, tenant_scope
 from sm_newsletter.models import Suppression
 from sqlalchemy import select
 
@@ -144,7 +143,7 @@ async def test_join_eager_tasks_recovers_from_thread_start_failure(monkeypatch):
 def test_worker_engine_is_guarded_and_rebuilt_in_a_forked_child(worker_db, monkeypatch):
     first = worker.worker_session_factory()
     assert worker.worker_session_factory() is first
-    assert is_guarded(worker._engine[2].sync_session_class)
+    assert tenancy.is_guarded(worker._engine[2].sync_session_class)
     pid = os.getpid()
     monkeypatch.setattr(os, "getpid", lambda: pid + 1)
     assert worker.worker_session_factory() is not first

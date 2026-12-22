@@ -34,10 +34,9 @@ def _everyone_is_in(app: Any, tenant_id: str, request: Request | None) -> bool:
     SINGLE mode with the default tenant may skip the lookup."""
     if tenant_id != DEFAULT_TENANT:
         return False
-    stored = mode_of(app)
     if request is None:
-        return stored is TenancyMode.SINGLE
-    if request_mode(request, stored) is not TenancyMode.SINGLE:
+        return mode_of(app) is TenancyMode.SINGLE
+    if request_mode(request) is not TenancyMode.SINGLE:
         return False
     return getattr(request.state, "tenant_id", None) in (None, DEFAULT_TENANT)
 

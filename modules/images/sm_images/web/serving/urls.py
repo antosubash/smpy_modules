@@ -23,7 +23,7 @@ from typing import Any
 from urllib.parse import quote
 
 from sm_images.core import constants
-from sm_images.core.tenancy._mode import TenancyMode
+from sm_images.core.tenancy import TenancyMode
 from sm_images.models import Visibility
 from sm_images.web.serving import cache
 

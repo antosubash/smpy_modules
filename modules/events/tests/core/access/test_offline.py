@@ -139,10 +139,11 @@ async def test_a_mounted_child_with_no_framework_answer_is_not_single(single, mo
     may be multi-tenant: the request resolves ``default`` upstream and the link's tenant is
     ``default``, but ``scope_mode`` says MULTI, so membership is asked, and a removed member
     (or no store at all) is refused."""
-    from sm_events.core.tenancy import _mode
-
     app, state = single
-    monkeypatch.setattr(_mode, "_framework_mode", lambda _app: None)
+    monkeypatch.setattr(
+        "simple_module_hosting.pipeline._module_tenancy_mode.framework_mode",
+        lambda _app: None,
+    )
     mounted = Request(
         {
             "type": "http",

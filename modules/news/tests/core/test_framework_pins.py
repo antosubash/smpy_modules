@@ -1,24 +1,7 @@
-"""Pins on the framework internals news reads (#125).
-
-The module range admits any 0.0.x framework, but tenancy-mode detection reads
-names the framework does not promise to keep: the ``TenantMiddleware`` class,
-its ``fixed``/``header`` keywords, and Starlette's ``user_middleware`` entry
-shape. Each test here fails, with a message naming the call site, the moment
-one of them changes — in CI on the framework bump, not in production.
-
-Since the 0.0.36 floor (#211) the framework's public answers come first:
-``tenancy_mode`` for the mode and ``single_tenant_id`` for a ``create_app``
-host's pinned tenant. The stack reading stays as the fallback for an app
-built outside ``create_app`` (whose ``tenancy_mode`` is always ``SINGLE``),
-and for the tenant header the public cache key varies on, which has no
-public replacement yet. ``require_tenant`` is not used: it binds
-``single_tenant_id`` whatever an upstream layer resolved, which breaks the
-request-time rule of #192.
-"""
+"""How news reads the host's tenancy through ``ModuleTenancy`` (#125, #211, #212)."""
 
 from __future__ import annotations
 
-import inspect
 import logging
 from types import SimpleNamespace
 
@@ -26,42 +9,6 @@ import pytest
 from fastapi import FastAPI
 from news.core import tenancy
 from news.core.tenancy import TenancyMode
-
-_SITE = "news/core/tenancy/__init__.py (_tenant_middleware / _kwargs)"
-
-
-def test_tenant_middleware_is_importable():
-    try:
-        from simple_module_hosting.pipeline.middleware import TenantMiddleware  # noqa: F401
-    except ImportError as exc:  # pragma: no cover - only on a framework change
-        pytest.fail(
-            f"{_SITE}: simple_module_hosting.pipeline.middleware.TenantMiddleware is gone: {exc}"
-        )
-
-
-@pytest.mark.parametrize("name", sorted(tenancy._KNOWN_KWARGS))
-def test_tenant_middleware_still_takes_the_keywords_read(name):
-    from simple_module_hosting.pipeline.middleware import TenantMiddleware
-
-    params = inspect.signature(TenantMiddleware.__init__).parameters
-    assert name in params and params[name].kind is inspect.Parameter.KEYWORD_ONLY, (
-        f"{_SITE}: TenantMiddleware.__init__ no longer takes keyword {name!r} "
-        f"(has {list(params)}); mode detection reads it off the built stack"
-    )
-
-
-def test_starlette_middleware_entries_keep_cls_args_kwargs():
-    from simple_module_hosting.pipeline.middleware import TenantMiddleware
-
-    app = FastAPI()
-    app.add_middleware(TenantMiddleware, fixed="default")
-    entries = getattr(app, "user_middleware", None)
-    assert isinstance(entries, list), f"{_SITE}: app.user_middleware is gone"
-    [entry] = entries
-    assert entry.cls is TenantMiddleware, f"{_SITE}: user_middleware entries lost .cls"
-    assert tuple(entry.args) == (), f"{_SITE}: user_middleware entries lost .args"
-    assert dict(entry.kwargs) == {"fixed": "default"}, f"{_SITE}: entries lost .kwargs"
-
 
 # --- fail-safe ----------------------------------------------------------------
 
@@ -87,7 +34,7 @@ def test_unrecognised_arguments_are_multi_not_single(fields, caplog):
     app = _with_entry(**fields)
     app.state.news = SimpleNamespace()
     assert tenancy.detect_mode(app) is TenancyMode.MULTI
-    with caplog.at_level(logging.WARNING, logger="simple_module.news"):
+    with caplog.at_level(logging.WARNING, logger="news.tenancy"):
         assert tenancy.configure(app) is TenancyMode.MULTI
     assert "does not recognise" in caplog.text
 

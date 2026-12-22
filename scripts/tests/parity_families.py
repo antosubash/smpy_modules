@@ -5,9 +5,8 @@ An entry in a ``differ`` or ``own`` map is a decision, so each one says why.
 Adding one to get a red build green is the drift this file exists to catch —
 the fix is usually to change the lagging copy instead.
 
-The tenancy families (the ``core/tenancy/`` copies: mode detection, binding
-and the fail-closed guard) live in ``parity_tenancy.py`` and the Celery worker families in
-``parity_worker.py``; all are appended below.
+The Celery worker families live in ``parity_worker.py`` and are appended below. Tenancy and
+stored-secret crypto are not copied any more: the framework has them.
 """
 
 from __future__ import annotations
@@ -15,7 +14,6 @@ from __future__ import annotations
 from parity_public import PUBLIC_FAMILIES
 from parity_ssrf import SSRF_FAMILIES
 from parity_support import Copy, Family
-from parity_tenancy import TENANCY_FAMILIES
 from parity_worker import WORKER_FAMILIES
 
 PB = "modules/pagebuilder/pagebuilder"
@@ -256,6 +254,5 @@ FAMILIES: tuple[Family, ...] = (
     ),
     *SSRF_FAMILIES,
     *PUBLIC_FAMILIES,
-    *TENANCY_FAMILIES,
     *WORKER_FAMILIES,
 )

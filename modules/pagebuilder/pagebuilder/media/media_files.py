@@ -20,8 +20,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import PlainTextResponse, Response
 from starlette.types import Scope
 
-from pagebuilder.core.tenancy import DEFAULT_TENANT, TenancyMode, mode_of
-from pagebuilder.core.tenancy._mode import scope_mode
+from pagebuilder.core.tenancy import DEFAULT_TENANT, TenancyMode, scope_mode
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -162,7 +161,7 @@ def _serving_tenant(scope: Scope, own_prefix: str = "") -> str | None:
     app = scope.get("app")
     if app is None:
         return None
-    mode = scope_mode(app, scope, mode_of(app), own_prefix)
+    mode = scope_mode(app, scope, own_prefix)
     return DEFAULT_TENANT if mode is TenancyMode.SINGLE else None
 
 

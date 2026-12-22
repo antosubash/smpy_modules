@@ -9,7 +9,7 @@ from pydantic import Field
 from simple_module_core.settings.settings_base import DbBackedSettings
 
 from sm_webhooks.core import constants
-from sm_webhooks.core.tenancy._mode import TenancyMode
+from sm_webhooks.core.tenancy import TenancyMode
 
 
 class WebhooksSettings(DbBackedSettings):

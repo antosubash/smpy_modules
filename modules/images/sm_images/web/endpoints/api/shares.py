@@ -34,7 +34,7 @@ from simple_module_db.engine.deps import get_db
 from sm_images.core import constants
 from sm_images.core.access import CollectionOwner
 from sm_images.core.errors import ServiceUnavailable
-from sm_images.core.tenancy import DEFAULT_TENANT, TenancyMode, bound_tenant, mode_of, request_mode
+from sm_images.core.tenancy import DEFAULT_TENANT, TenancyMode, bound_tenant, request_mode
 from sm_images.web.endpoints.deps import require_view
 from sm_images.web.schemas.collection import ShareCandidate
 from sm_images.web.services.masking import matches_query, safe_display_name, visible_email
@@ -44,7 +44,7 @@ def _unscoped_single(request: Request) -> bool:
     """True only for a single-tenant host where nothing upstream resolved
     another tenant. Anything else (multi, a mis-detected mount, an upstream
     tenant, a bound tenant other than the default) filters by membership."""
-    if request_mode(request, mode_of(request.app)) is not TenancyMode.SINGLE:
+    if request_mode(request) is not TenancyMode.SINGLE:
         return False
     upstream = getattr(request.state, "tenant_id", None)
     return upstream in (None, DEFAULT_TENANT) and bound_tenant() == DEFAULT_TENANT

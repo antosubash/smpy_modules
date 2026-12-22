@@ -31,7 +31,7 @@ from sm_records.core.tenancy import (
     bind_public,
     tenant_scope,
 )
-from sm_records.core.tenancy._tenant_guard import is_guarded
+from sm_records.core.tenancy import tenancy as module_tenancy
 from sm_records.models import RecordType
 from sm_records.web.deps import request_db, require_view
 from sm_records.web.endpoints.api import router as api_router
@@ -162,9 +162,9 @@ async def test_on_startup_puts_the_guard_on_the_hosts_session_class(client):
     fresh = await make_db_state()
     try:
         client.app.state.sm.db = fresh
-        assert not is_guarded(fresh.sync_session_class)
+        assert not module_tenancy.is_guarded(fresh.sync_session_class)
         with tenant_scope(DEFAULT_TENANT):
             await client.app.state.records_module.on_startup(client.app)
-        assert is_guarded(fresh.sync_session_class)
+        assert module_tenancy.is_guarded(fresh.sync_session_class)
     finally:
         await fresh.engine.dispose()

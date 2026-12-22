@@ -212,7 +212,6 @@ async def test_a_mounted_child_with_no_framework_answer_is_not_single(monkeypatc
     bytes as a forged token, never the feed the single-tenant shortcut would have served."""
     from fastapi import FastAPI
     from httpx import ASGITransport, AsyncClient
-    from sm_events.core.tenancy import _mode
 
     from tests.support.tokens import install_members
 
@@ -227,7 +226,10 @@ async def test_a_mounted_child_with_no_framework_answer_is_not_single(monkeypatc
             path = f"/child{world.path}"
             # A normal single-tenant answer first: the framework answers for this app.
             assert (await via.get(path)).status_code == 200
-            monkeypatch.setattr(_mode, "_framework_mode", lambda _app: None)
+            monkeypatch.setattr(
+                "simple_module_hosting.pipeline._module_tenancy_mode.framework_mode",
+                lambda _app: None,
+            )
             baseline = fingerprint(await via.get(f"/child{feed_path(invented('U'))}"))
             assert (await via.get(path)).status_code == 200  # a member
             members["default"].discard("sv")  # the owner's membership removed

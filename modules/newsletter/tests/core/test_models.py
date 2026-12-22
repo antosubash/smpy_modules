@@ -6,9 +6,9 @@ from datetime import UTC, datetime
 
 import pytest
 from simple_module_core.diagnostics._tenancy import check_tenant_unique_keys, module_tables
+from simple_module_db.models.mixins import MultiTenantMixin
 from sm_newsletter import models
 from sm_newsletter.core.tenancy import TenantUnbound, all_tenants, install_guard
-from sm_newsletter.core.tenancy._guard import owned
 from sm_newsletter.models import (
     Base,
     Campaign,
@@ -152,7 +152,8 @@ def test_every_table_but_the_lock_is_guarded():
     classes = [getattr(models, name) for name in models.__all__ if name != "Base"]
     mapped = {cls.__tablename__: cls for cls in classes}
     assert set(mapped) == TABLES
-    assert {name for name, cls in mapped.items() if not owned(cls)} == {LOCK_TABLE}
+    shared = {name for name, cls in mapped.items() if not issubclass(cls, MultiTenantMixin)}
+    assert shared == {LOCK_TABLE}
 
 
 @pytest.mark.unbound_tenant
