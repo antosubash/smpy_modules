@@ -13,7 +13,7 @@ import pytest
 from simple_module_core.eventing.durable_events import DurableContext
 from simple_module_core.eventing.events import Event, EventBus
 from simple_module_core.runtime.datetimes import utcnow
-from simple_module_db import finalize_session
+from simple_module_db import finalize_session, tenant_context
 from sm_webhooks.contracts import forward_event, forwarding, get_event, registry
 from sm_webhooks.core import sealed_secret, tenancy
 from sm_webhooks.delivery import forward
@@ -49,7 +49,7 @@ def _own_registry(monkeypatch: pytest.MonkeyPatch):
 
 async def _endpoint(db_state, tenant: str, events: list[str]) -> uuid.UUID:
     now = utcnow()
-    with tenancy.tenant_context(tenant):
+    with tenant_context(tenant):
         async with db_state.session_factory() as db:
             endpoint = WebhookEndpoint(
                 name=tenant,
@@ -70,9 +70,9 @@ async def _endpoint(db_state, tenant: str, events: list[str]) -> uuid.UUID:
 async def _deliveries(db_state) -> list[WebhookDelivery]:
     async with db_state.session_factory() as db:
         stmt = tenancy.all_tenants(select(WebhookDelivery))
-        with tenancy.tenant_context("acme"):
+        with tenant_context("acme"):
             acme = list((await db.execute(stmt)).scalars())
-        with tenancy.tenant_context("globex"):
+        with tenant_context("globex"):
             return acme + list((await db.execute(stmt)).scalars())
 
 
@@ -176,7 +176,7 @@ async def test_durable_event_is_queued_in_the_outbox_transaction(db_state):
     subscription = bus.durable.lookup(bus._event_key(OrderShipped), name)
     assert subscription is not None
 
-    with tenancy.tenant_context("acme"):
+    with tenant_context("acme"):
         async with db_state.session_factory() as db:
             await subscription.handler(event, DurableContext(db=db, attempt=1))
             await db.rollback()  # the attempt failed: nothing is queued
