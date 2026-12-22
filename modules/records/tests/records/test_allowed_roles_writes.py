@@ -1,7 +1,7 @@
 """``allowed_roles`` and the wide writes.
 
 A type's ``allowed_roles`` narrows the static ``records.edit`` /
-``records.manage_types`` permissions (README § Permissions), and narrowing has
+``records.manage_types`` permissions (docs/permissions.md), and narrowing has
 no exceptions: the ``admin`` wildcard is not a bypass. It reached every record
 write and a cascade into the type, but not the two widest writes of all —
 ``DELETE /api/records/types/{key}``, which purges every record the type holds,
@@ -39,7 +39,7 @@ async def test_type_delete_is_refused_for_a_caller_outside_allowed_roles(client)
 
 
 async def test_type_delete_is_refused_for_the_admin_wildcard_too(client):
-    """Narrowing has no exceptions — the README's rule, unchanged. ``admin``
+    """Narrowing has no exceptions — the docs' rule, unchanged. ``admin``
     resolves to the wildcard permission and is still not in the list."""
     await _type_with_roles(client, "narrow", [ROLE_MANAGER])
     resp = await client.delete(

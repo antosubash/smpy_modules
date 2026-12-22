@@ -128,7 +128,7 @@ def _unescape(cell: str) -> str:
     exporter's one exemption too — a plain negative number is written bare, so
     there is no apostrophe here to take off and ``-5`` reads back as ``-5``.
     The cost is a CSV written *by hand*, which carries no doubling and loses a
-    leading apostrophe — the README states that next to the export.
+    leading apostrophe — the docs state that next to the export.
     """
     return cell[1:] if cell.startswith(APOSTROPHE) else cell
 

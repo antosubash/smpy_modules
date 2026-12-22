@@ -23,7 +23,7 @@ API stops serving them, and they are counted at startup and only there
 ``media_api_prefix`` is the fourth: the media backend the ``media`` field
 picker talks to is chosen once, from ``on_startup`` (:mod:`sm_records.web.media`).
 Those four are the whole ``requires_restart`` set, and they are declared on
-the base class :class:`~sm_records.core.settings.settings_boot.BootSettings` — the README's
+the base class :class:`~sm_records.core.settings.settings_boot.BootSettings` — the docs'
 settings table lists the same four.
 
 Everything else is read per request and takes effect on save. The per-field

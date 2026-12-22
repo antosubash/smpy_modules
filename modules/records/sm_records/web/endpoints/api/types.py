@@ -87,7 +87,7 @@ async def read_type(
     """One type's definition, and how many records it holds.
 
     ``load_schema_type`` and not ``load_type``: ``records.manage_types``
-    reads this whatever ``allowed_roles`` says — the README's one exception,
+    reads this whatever ``allowed_roles`` says — the docs' one exception,
     and the same one the type editor makes — and everybody else meets the
     narrowing. The ``record_count``/``trashed_record_count`` on ``TypeRead``
     are why it cannot simply be ``records.view``: they are a live count of a

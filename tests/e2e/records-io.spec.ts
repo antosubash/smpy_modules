@@ -195,7 +195,7 @@ test.describe('Records — import / export from the list toolbar', () => {
       );
 
       // Nothing moved: `skipped` is what keeps a re-import from bumping every
-      // record's version (README § Import and export).
+      // record's version (docs/import-export.md).
       expect((await apiGetRecord(page, key, first.uuid)).version).toBe(first.version);
     });
   }

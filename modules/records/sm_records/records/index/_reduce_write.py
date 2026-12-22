@@ -132,7 +132,7 @@ async def apply_delta(
     ``before`` again (a trashed record is not counted, so bringing it back is
     an arrival), and a purge of an already-trashed record has neither — which
     is why it issues no statement at all. The transitions are listed in the
-    README and each one has its own test.
+    docs and each one has its own test.
 
     A spec whose contribution is unchanged costs **zero** statements: the
     common edit does not touch the group it is in and the database is not told

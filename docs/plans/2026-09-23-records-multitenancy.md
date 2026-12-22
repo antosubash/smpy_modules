@@ -5,7 +5,7 @@
 **Status: implemented**, across Phases 1–7 below (see "Implementation notes"
 after each phase's section for what changed on contact with the code). The
 module documentation this design produced is the contract to read for day to
-day use: [`modules/records/README.md`](../../modules/records/README.md#multi-tenancy)
+day use: [`modules/records/docs/multi-tenancy.md`](../../modules/records/docs/multi-tenancy.md)
 (what changes and what doesn't), [`docs/operations.md`](../../modules/records/docs/operations.md#multi-tenancy-operations)
 (the runbook — upgrading, switching modes, the CLI, health, upstream issues),
 [`docs/api-reference.md`](../../modules/records/docs/api-reference.md) (tenant

@@ -17,7 +17,7 @@ Start with the document that matches what you are trying to do.
 | An operator installing, configuring or running it | [operations.md](operations.md) |
 | A developer extending or modifying the module | [architecture.md](architecture.md), [code-layout.md](code-layout.md) |
 | Anyone wondering what it costs at scale | [performance.md](performance.md) |
-| A developer showing records' dates on an events calendar | the README's "Showing records' dates on an events calendar" |
+| A developer showing records' dates on an events calendar | [working-with-records.md](working-with-records.md#showing-records-dates-on-an-events-calendar) |
 
 ### [user-guide.md](user-guide.md) — for administrators
 
@@ -60,6 +60,26 @@ The maintainer's copy of the performance findings: what each fixed finding cost
 before and after, what a list page costs now, what each Phase 5 feature costs
 when used and when not, and how to run the `perf` suite yourself.
 
+## Topics
+
+One page per feature: what it does, why, and how to use it. The guides above cover the
+same features by audience; for exact settings and endpoints,
+[operations.md](operations.md) and [api-reference.md](api-reference.md) are the reference.
+
+- [Working with records](working-with-records.md)
+- [Settings](settings.md)
+- [Relations](relations.md)
+- [Public read API](public-read-api.md)
+- [Public forms and newsletters](website-forms.md)
+- [Permissions](permissions.md)
+- [Multi-tenancy](multi-tenancy.md)
+- [Data model notes worth knowing before you rely on them](data-model.md)
+- [Collections](collections.md)
+- [Content languages](content-languages.md)
+- [Changing a schema that already holds records](schema-changes.md)
+- [Import and export](import-export.md)
+- [Development](development.md)
+
 ## Reference material
 
 These are point-in-time records, not living documentation. Read them for
@@ -95,6 +115,4 @@ currently does.
 
 ## Also
 
-- [`../README.md`](../README.md) — the package README: install, usage, and the
-  long-form notes on relations, collections, content languages and the index
-  extension points.
+- [`../README.md`](../README.md) — the package README: install and first use.

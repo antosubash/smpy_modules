@@ -6,6 +6,9 @@ Rules for every package directory (under modules/*):
   * It must contain an H1 (line starting with "# ").
   * It must mention "Install" and "Usage" as section headings or inline text.
 
+The root README's catalogue must have one row per package, with a status
+(Stable, Beta or Experimental).
+
 Exit 0 if all pass, 1 otherwise.
 """
 
@@ -17,6 +20,7 @@ from pathlib import Path
 
 MIN_BYTES = 500
 REQUIRED_SECTIONS = ("Install", "Usage")
+STATUSES = ("Stable", "Beta", "Experimental")
 
 
 def check_readme(package_dir: Path) -> list[str]:
@@ -40,6 +44,29 @@ def check_readme(package_dir: Path) -> list[str]:
     return errors
 
 
+def check_catalogue(root: Path, packages: list[Path]) -> list[str]:
+    readme = root / "README.md"
+    text = readme.read_text(encoding="utf-8") if readme.exists() else ""
+    # Cells of the "Directory | Package | Status | Purpose" tables, by module.
+    rows: dict[str, list[list[str]]] = {package.name: [] for package in packages}
+    errors: list[str] = []
+    for line in text.splitlines():
+        if not line.startswith("| `modules/"):
+            continue
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        name = cells[0].strip("`").removeprefix("modules/")
+        if name in rows:
+            rows[name].append(cells)
+        else:
+            errors.append(f"{readme}: catalogue row for {name}, which is not a module")
+    for name, found in rows.items():
+        if len(found) != 1:
+            errors.append(f"{readme}: {len(found)} catalogue rows for {name}, expected 1")
+        elif len(found[0]) < 3 or found[0][2] not in STATUSES:
+            errors.append(f"{readme}: {name} has no status ({', '.join(STATUSES)})")
+    return errors
+
+
 def discover_packages(root: Path) -> list[Path]:
     dirs: list[Path] = []
     base_dir = root / "modules"
@@ -59,8 +86,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     errors: list[str] = []
-    for pkg_dir in discover_packages(args.root):
+    packages = discover_packages(args.root)
+    for pkg_dir in packages:
         errors.extend(check_readme(pkg_dir))
+    errors.extend(check_catalogue(args.root, packages))
 
     if errors:
         for e in errors:

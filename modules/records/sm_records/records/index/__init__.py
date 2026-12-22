@@ -34,7 +34,7 @@ maintained on write rather than a row per record, for a volume where the live
 Read it back with ``?reduce=orders_per_state`` on that same endpoint, rebuild
 it with ``python -m sm_records.cli reindex``, and check it with
 ``reindex --verify``. The maintained rows are a second source of truth, so the
-verifier is not optional decoration — see the README.
+verifier is not optional decoration — see the docs.
 
 The eight names below are the whole promise. Everything else in this package —
 the writer, the filter grammar, the rebuild — is internal and moves between

@@ -113,7 +113,7 @@ async def test_a_trashed_record_still_owns_its_uuid(two_sets, client):
 
 
 async def test_purge_then_import_is_the_supported_move(two_sets, client):
-    """The README's sequence: export, delete the type (which purges), import.
+    """The docs' sequence: export, delete the type (which purges), import.
 
     Doing it the other way round is what the refusal above is about, so this
     is the test that the supported path still works end to end.

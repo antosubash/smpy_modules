@@ -147,7 +147,7 @@ def group_text(value: Any) -> str | None:
     Truncated at :data:`~sm_records.core.constants.REDUCE_GROUP_LEN`, which is the
     §7.4 truncation applied to a fold: two groups differing only after the cut
     merge into one. A spec grouping on free text rather than on a bounded
-    value is asking for that, and the README says so.
+    value is asking for that, and the docs say so.
     """
     if value is None:
         return None

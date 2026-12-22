@@ -180,7 +180,7 @@ async def lock_type(
     leaving the attribute expired, the trap ``_common.guarded_bump`` documents.
 
     This serialises every write to the type on SQLite, which is the trade §7.8
-    describes and the README states. It is taken for every write rather than
+    describes and the docs state. It is taken for every write rather than
     only for types with a ``unique`` field: the slug claim of §5 is the same
     check-then-act, and every type can have one.
 

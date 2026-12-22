@@ -45,7 +45,7 @@ def new_uuid() -> str:
     index, so nothing at the database level stops one uuid appearing in two
     collections, or in two tenants (an export from one imported into another
     keeps its uuids); nothing at the generator level makes it plausible within
-    one tenant, and the importer generates uuids the same way. The README says so out loud, because
+    one tenant, and the importer generates uuids the same way. The docs say so out loud, because
     the cross-collection reads below (referrers, ``?expand=``) resolve a target
     by uuid and would otherwise be relying on it silently.
     """
