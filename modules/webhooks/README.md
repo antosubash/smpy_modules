@@ -36,6 +36,54 @@ await emit_event(db, "orders.created", {"order_id": str(order.id)})
 
 From an async Celery worker without an open session, call `await emit_event_in_worker(event_name, payload, tenant_id=...)`.
 
+### Forwarding domain events
+
+A module that already publishes domain events on the event bus declares which of
+them leave the app, once, at import time:
+
+```python
+from sm_webhooks.contracts import forward_event
+
+forward_event(OrderShipped, "orders.shipped", "orders.webhooks.shipped")
+```
+
+The event must carry `tenant_id`, which picks the endpoints and is not sent.
+Every other field is, so forward only events that hold nothing private. Pass
+`durable=True` when the module publishes the event through
+`bus.publish_durable` (or `publish_durable_or_inline`): the delivery is then
+queued from the outbox and survives a crash. Without it the delivery is queued
+right after the commit, best effort.
+
+### Events from the sibling modules
+
+With these modules installed, an endpoint can subscribe to:
+
+| Module | Events | Queued |
+|---|---|---|
+| records | `records.created`, `.updated`, `.trashed`, `.restored`, `.purged`, `.form_submitted`, `.subscription_changed` | best effort |
+| events | `events.published`, `.updated`, `.rescheduled`, `.cancelled`, `.reinstated`, `.occurrence_skipped`, `.unpublished`, `.deleted`, `.restored` | durable |
+| images | `images.processed` | durable |
+| images | `images.added`, `.collection_visibility_changed`, `.collection_deleted` | best effort |
+
+They carry identifiers and states, never content; the receiver reads the rest
+through the API. The body is:
+
+```json
+{
+  "event": "records.created",
+  "event_id": "0b0c6c1e-…",
+  "timestamp": "2026-12-21T09:30:00+00:00",
+  "data": {"type_key": "lead", "uuid": "…", "status": "published", "locale": "en", "translation_group": "…"}
+}
+```
+
+`event_id` equals the `X-Webhook-Id` header and stays the same across retries, so
+use it to ignore duplicates. It identifies the webhook event: in an `events.*`
+body, `data.event_id` is the calendar event. `timestamp` is when the delivery was
+queued.
+
+A new endpoint can miss best-effort events for up to a second after it is added.
+
 ### Verifying signatures
 
 Every outbound request carries:

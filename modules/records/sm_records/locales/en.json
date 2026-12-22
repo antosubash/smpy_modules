@@ -1057,5 +1057,14 @@
       "draft": "Draft",
       "published": "Published"
     }
+  },
+  "webhooks": {
+    "created": "Record created",
+    "updated": "Record updated",
+    "trashed": "Record moved to trash",
+    "restored": "Record restored from trash",
+    "purged": "Record permanently deleted",
+    "form_submitted": "Contact form submitted",
+    "subscription_changed": "Newsletter subscription changed"
   }
 }

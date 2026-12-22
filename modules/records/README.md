@@ -35,6 +35,8 @@ The rest of this file is the long-form reference. Start with
 pip install simple_module_records
 # With optional assigned-record notifications:
 pip install "simple_module_records[notifications]"
+# With seven records.* events for outbound webhooks:
+pip install "simple_module_records[webhooks]"
 ```
 
 Add `simple_module_records` to your host's dependencies; for an in-repo

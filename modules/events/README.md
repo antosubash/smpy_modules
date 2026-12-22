@@ -80,6 +80,12 @@ reads and writes run inside savepoints so failures never roll back event writes 
 admissions (external email and live delivery run after commit), and the integration degrades
 cleanly when `simple_module_notifications` is absent or not mounted.
 
+## Webhooks
+
+With the optional `webhooks` extra, nine `events.*` events (published, updated, cancelled and so
+on) can be sent to a tenant's webhook endpoints. The
+[webhooks README](../webhooks/README.md) lists them.
+
 ## Usage
 
 Open `/admin/events/calendars` to create a calendar, edit its metadata, change

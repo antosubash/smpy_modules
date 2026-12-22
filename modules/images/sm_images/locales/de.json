@@ -710,5 +710,11 @@
     "regroup_failed_title": "Neugruppierung für {name} fehlgeschlagen",
     "regroup_failed_body": "Neugruppierung fehlgeschlagen.",
     "regroup_failed_body_code": "Neugruppierung fehlgeschlagen ({code})."
+  },
+  "webhooks": {
+    "added": "Bild hinzugefügt",
+    "processed": "Bildverarbeitung abgeschlossen",
+    "collection_visibility_changed": "Sichtbarkeit der Sammlung geändert",
+    "collection_deleted": "Sammlung gelöscht"
   }
 }
