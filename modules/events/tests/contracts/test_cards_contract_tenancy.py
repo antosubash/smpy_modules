@@ -7,9 +7,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from simple_module_db import MissingTenantError, like_contains_pattern
+from simple_module_db.models.listeners import TenantIsolationError
 from sm_events.contracts import cards as contract
 from sm_events.core import clock
-from sm_events.core.tenancy import TenantIsolationError, tenant_scope
+from sm_events.core.tenancy import tenant_scope
 from sm_events.models import Calendar, Visibility
 from sqlalchemy import event as sa_event
 
