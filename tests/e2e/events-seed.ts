@@ -17,7 +17,7 @@ export type CalendarSeed = {
   color?: string;
   zone?: string;
 };
-export type CreatedCalendar = { id: string; slug: string; name: string };
+type CreatedCalendar = { id: string; slug: string; name: string };
 
 export async function postCalendar(page: Page, seed: CalendarSeed): Promise<CreatedCalendar> {
   const created = await page.request.post('/api/events/calendars', {

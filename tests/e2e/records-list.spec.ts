@@ -13,8 +13,7 @@ import {
  * The generic record list (design §12's `RecordList.tsx`): the filter bar,
  * which only ever offers indexed fields plus the three fixed columns (§7.2),
  * the sortable headers and the refusal notice for a filter the index layer
- * won't build. Paging is `records-list-ux.spec.ts` (First/Last, page size)
- * and `records-paging.spec.ts` (Next/Previous, the capped total).
+ * won't build.
  */
 
 const FIELDS = [

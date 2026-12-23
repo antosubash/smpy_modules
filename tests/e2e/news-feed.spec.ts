@@ -15,9 +15,8 @@ import { login, moduleCsrfHeader, uniqueSlug } from './helpers';
  *
  * The unfiltered feed below shows the newest four articles in the whole
  * archive, so it is only deterministic if this one is guaranteed to be among
- * them. It is not enough to be recent: `create-flows.spec.ts` creates articles
- * through the New-article dialog, whose date field defaults to *today*, and
- * "today" beats any fixed date in the past. A date far enough ahead that no
+ * them. It is not enough to be recent: articles created with today's default
+ * date beat any fixed date in the past. A date far enough ahead that no
  * suite run can produce a later one is what makes this test order-independent
  * rather than merely usually-passing.
  */

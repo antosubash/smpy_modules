@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../utils/api';
 import { takeDuplicate } from '../utils/duplicate';
 import type { RecordRead, TypeRead } from '../utils/types';
-import { click, mount, settle } from './test-dom';
+import { click, mount, settle, setValue } from './test-dom';
 
 vi.mock('@inertiajs/react', () => ({
   Head: () => null,
@@ -168,6 +168,49 @@ describe('RecordEditor — a stale save’s Reload adopts the server copy', () =
     expect(view.find('[data-testid="records-conflict-panel"]')).toBeNull();
     expect(view.find<HTMLInputElement>('#record-field-title')?.value).toBe('Dune II');
     expect(view.find<HTMLInputElement>('#record-slug')?.value).toBe('dune-2');
+    await view.unmount();
+  });
+
+  it('Overwrite anyway retries with the server version and preserves local edits', async () => {
+    vi.mocked(updateRecord).mockClear();
+    const server = {
+      ...record(),
+      version: 4,
+      slug: 'dune-2',
+      data: { title: 'Dune II', isbn: '000-1' },
+    };
+    const saved = {
+      ...server,
+      version: 5,
+      data: { title: 'My Dune', isbn: '000-1' },
+    };
+    vi.mocked(updateRecord)
+      .mockRejectedValueOnce(
+        new ApiError(409, { detail: 'stale', current: server } as never, 'stale'),
+      )
+      .mockResolvedValueOnce(saved);
+
+    const view = await mount(<RecordEditor type={type()} record={record()} />);
+    await setValue(
+      view.find<HTMLInputElement>('#record-field-title') as HTMLInputElement,
+      'My Dune',
+    );
+    await act(async () => {
+      (view.find('form') as HTMLFormElement).requestSubmit();
+    });
+    await settle();
+    expect(view.find('[data-testid="records-conflict-panel"]')).not.toBeNull();
+
+    await click(view.find('[data-testid="records-conflict-overwrite"]'));
+    await settle();
+
+    expect(updateRecord).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(updateRecord).mock.calls[1][2]).toBe(4);
+    expect(vi.mocked(updateRecord).mock.calls[1][3]).toMatchObject({
+      data: { title: 'My Dune', isbn: '000-1' },
+    });
+    expect(view.find('[data-testid="records-conflict-panel"]')).toBeNull();
+    expect(view.find<HTMLInputElement>('#record-field-title')?.value).toBe('My Dune');
     await view.unmount();
   });
 });

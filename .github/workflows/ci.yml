@@ -437,14 +437,14 @@ jobs:
   # files in order. What sharding does require is that every spec file passes
   # without the others having run first, since a shard sees only its share.
   #
-  # Six shards keep the growing single-tenant suite's wall time down,
+  # Three shards keep the single-tenant suite's wall time down,
   # with one isolated host and database per runner.
   e2e-shard:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
     name: E2E shard ${{ matrix.shard }}/${{ strategy.job-total }}
     runs-on: ubuntu-latest
-    # A shard runs a sixth of the single-tenant suite. The budget
+    # A shard runs a third of the single-tenant suite. The budget
     # is set by the browser install's own 20-min cap (e2e-setup), which should
     # be what fires on a stalled apt mirror rather than this — the same
     # reasoning as `e2e-multi-tenant` below. Was 45 for the unsharded suite.
@@ -453,7 +453,7 @@ jobs:
       # Let every shard finish, so one failure does not hide another's.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3]
     env:
       # The production bundle, served by uvicorn without --reload (#119).
       E2E_BUNDLE: "1"

@@ -167,10 +167,6 @@ test.describe('Records — import / export from the list toolbar', () => {
     await dialog.getByRole('button', { name: 'Close' }).first().click();
   });
 
-  // The import-options popover (`force`/`mode`/`on_error`/`match_by`) and
-  // what the export menu says about a trash export are covered in
-  // `records-io-options.spec.ts`, split out for the 300-line cap.
-
   for (const format of ['json', 'csv'] as const) {
     test(`re-importing a ${format.toUpperCase()} export reports every row unchanged`, async ({
       page,

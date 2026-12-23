@@ -16,7 +16,7 @@ const BASE = '/api/records';
 
 export type Json = Record<string, unknown>;
 
-export type FieldDef = {
+type FieldDef = {
   key: string;
   type: string;
   label: string;
@@ -29,7 +29,7 @@ export type FieldDef = {
   options?: Json;
 };
 
-export type TypeRead = {
+type TypeRead = {
   key: string;
   label: string;
   label_plural: string;
@@ -47,7 +47,7 @@ export type TypeRead = {
   public_submissions: Json | null;
 };
 
-export type RecordRead = {
+type RecordRead = {
   uuid: string;
   version: number;
   data: Json;
@@ -62,7 +62,7 @@ export type RecordRead = {
 };
 
 /** `total` is capped at `max_count` (F4); `next_cursor` feeds `?after=` (F11). */
-export type RecordPage = {
+type RecordPage = {
   items: RecordRead[];
   total: number;
   total_capped: boolean;
@@ -146,23 +146,6 @@ export async function apiCreateType(page: Page, body: Json): Promise<TypeRead> {
 
 export function apiGetType(page: Page, key: string): Promise<TypeRead> {
   return api(page, 'GET', `/types/${key}`);
-}
-
-export async function apiUpdateType(
-  page: Page,
-  key: string,
-  expectedVersion: number,
-  changes: Json,
-): Promise<TypeRead> {
-  const updated = await api<TypeRead>(page, 'PUT', `/types/${key}`, {
-    expected_version: expectedVersion,
-    ...changes,
-  });
-  // Same GH #257 window as `readable`: the 200 can arrive before the commit,
-  // and a page rendered in between (the sidebar sync reads the type row)
-  // still shows the old value. Wait on the row's version, not on a clock.
-  await expect.poll(async () => (await apiGetType(page, key)).version).toBe(updated.version);
-  return updated;
 }
 
 export function apiListTypes(page: Page): Promise<{ items: TypeRead[] }> {
