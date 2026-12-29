@@ -8,7 +8,7 @@
   },
   "description": "Frontend assets for the Workflows module",
   "peerDependencies": {
-    "@inertiajs/react": "^3.9.1",
+    "@inertiajs/react": "^3.12.0",
     "@simple-module-py/ui": ">=0.0.38",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
